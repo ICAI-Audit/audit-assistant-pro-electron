@@ -3,9 +3,10 @@
 ## Updated main desktop launch smoke test (30 November 2026)
 
 - Requested outcome: run the desktop application after syncing and pushing the latest `main`. Branch was clean at `d924bd2`; local and `origin/main` were both synchronized.
-- Launched with `npm run electron:dev`. Vite 5.4.21 became ready on `http://localhost:8080`; an HTTP probe returned 200. Electron remained active with repository processes 7772, 33092 and 25040. The application was left running for desktop use.
-- This verifies development launch and renderer-server responsiveness only. It is not a production/package smoke test, native-module exercise or owner UAT; the non-blocking stale Browserslist-data notice remains.
-- First executable next step: use the open Electron window to verify the startup screen and key workflow; run the production build/native smoke separately if packaging validation is needed.
+- First launch (`npm run electron:dev`) was initially reported as successful because Vite and Electron processes existed, but the renderer later failed with an unresolved `tesseract.js` import and the command exited 1. This correction supersedes that earlier process-only conclusion. Restored the committed dependency tree with `npm ci --no-audit --no-fund`; 1,206 packages installed and the postinstall rebuild of `better-sqlite3` and `bcrypt` passed.
+- Verified retry: Vite 5.4.21 became ready in 1.5 s on `http://localhost:8080`; root and `/src/components/pdf-tools/ocr/ocrEngine.ts` both returned HTTP 200. Electron loaded `better-sqlite3` and `bcrypt`, initialized 11 schema files/315 statements with 120 tables, registered 191 FSG channels, and remained active with repository processes 25176, 28696 and 8856. No unresolved-import failure recurred.
+- This verifies development launch and renderer dependency resolution on the local Windows checkout only. It is not a production/package smoke test, comprehensive native-module exercise, user workflow test or owner UAT. Non-blocking warnings remain for stale Browserslist data and a deprecated Electron-log path API.
+- First executable next step: use the open Electron window to verify the startup screen and a key user workflow; run the production build/native smoke separately if packaging validation is needed.
 
 ## Main sync to latest origin/main (30 November 2026)
 
