@@ -1,5 +1,12 @@
 # Latest session handoff
 
+## Updated main desktop launch smoke test (30 November 2026)
+
+- Requested outcome: run the desktop application after syncing and pushing the latest `main`. Branch was clean at `d924bd2`; local and `origin/main` were both synchronized.
+- Launched with `npm run electron:dev`. Vite 5.4.21 became ready on `http://localhost:8080`; an HTTP probe returned 200. Electron remained active with repository processes 7772, 33092 and 25040. The application was left running for desktop use.
+- This verifies development launch and renderer-server responsiveness only. It is not a production/package smoke test, native-module exercise or owner UAT; the non-blocking stale Browserslist-data notice remains.
+- First executable next step: use the open Electron window to verify the startup screen and key workflow; run the production build/native smoke separately if packaging validation is needed.
+
 ## Main sync to latest origin/main (30 November 2026)
 
 - Requested outcome: fetch and merge all latest authoritative Git changes into local `main`. Task: repository sync follow-up to T-065; incoming merged work includes T-067, T-069 to T-087 and provisional T-088. The shared label/static metadata is part of the incoming history; this session did not change its content or application behaviour.
