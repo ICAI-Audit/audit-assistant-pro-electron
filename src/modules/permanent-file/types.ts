@@ -20,7 +20,7 @@ export type PermanentDocument = {
 export type PermanentFileRequest =
   | { action: 'list'; clientId: string }
   | { action: 'upload'; clientId: string; documentId?: string; category?: string; name?: string; fileName: string; bytes: ArrayBuffer; engagementIds: string[] }
-  | { action: 'download'; clientId: string; versionId: string }
+  | { action: 'download'; clientId: string; versionId: string; purpose: 'preview' | 'export' }
   | { action: 'updateMetadata'; clientId: string; versionId: string; verificationStatus: string;
       reviewedDate: string | null; expiryDate: string | null; documentYear: string | null; keywords: string | null; engagementIds: string[] }
   | { action: 'history'; clientId: string }

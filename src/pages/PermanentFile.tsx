@@ -59,7 +59,7 @@ export default function PermanentFile() {
     if (!clientId) return;
     const token = generation.current;
     try {
-      const result = await request({ action: 'download', clientId, versionId });
+      const result = await request({ action: 'download', clientId, versionId, purpose: 'preview' });
       if (token !== generation.current) return;
       if (!('bytes' in result)) throw new Error('Unexpected preview response.');
       const ext = result.fileName.split('.').pop()?.toLowerCase();
@@ -76,7 +76,7 @@ export default function PermanentFile() {
     if (!clientId) return;
     const token = generation.current;
     try {
-      const result = await request({ action: 'download', clientId, versionId });
+      const result = await request({ action: 'download', clientId, versionId, purpose: 'export' });
       if (token !== generation.current) return;
       if (!('bytes' in result)) throw new Error('Unexpected download response.');
       const bytes = new Uint8Array(result.bytes);

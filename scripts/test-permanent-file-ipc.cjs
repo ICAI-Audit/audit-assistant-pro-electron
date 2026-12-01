@@ -26,7 +26,9 @@ function fixture(t) {
     getDb: () => db,
     getContext: (_db, event) => {
       if (!event.user) throw new Error('Authentication required.');
-      return { userId: event.user, isAdmin: false, isManagerOrAbove: event.manager === true };
+      // The fixture supplies the same shape the main process does, roles included.
+      return { userId: event.user, isAdmin: false, isManagerOrAbove: event.manager === true,
+        roles: new Set([event.manager === true ? 'manager' : 'senior']) };
     },
     backupDir: path.join(dir, 'backup'),
     storageDir: path.join(dir, 'files'),

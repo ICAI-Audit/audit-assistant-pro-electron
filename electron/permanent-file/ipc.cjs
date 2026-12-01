@@ -1,6 +1,7 @@
 'use strict';
 
 const { canAccessPermanentFile } = require('./authorization.cjs');
+const { PafError, DENIED_MESSAGE, ensureGrantStorage, giveGrant, listGrants, requireCapability, revokeGrant } = require('./guard.cjs');
 const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday } = require('./domain.cjs');
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
@@ -17,10 +18,16 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         throw new TypeError('Invalid permanent-file request.');
       }
       const { action, clientId } = request;
-      if (!canAccessPermanentFile(db, context, clientId)) throw new Error('Permanent-file access denied.');
+      if (typeof action !== 'string') throw new TypeError('Invalid permanent-file request.');
+      if (!canAccessPermanentFile(db, context, clientId)) throw new PafError(DENIED_MESSAGE, 'DENIED');
       upgradePermanentFile(db, backupDir);
+      ensureGrantStorage(db);
+      // Who may do what is decided here, from the session's roles and recorded
+      // grants only. The request never supplies a user, role or grant.
+      const need = (capability) => requireCapability(db, context, capability, clientId);
 
       if (action === 'list') {
+        need('view');
         const client = db.prepare('SELECT id, name FROM clients WHERE id = ?').get(clientId);
         const documents = db.prepare(`
           SELECT d.id, d.name, d.category, d.document_number AS documentNumber,
@@ -46,6 +53,7 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         } };
       }
       if (action === 'upload') {
+        need('upload');
         if (!(request.bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(request.bytes)) {
           throw new TypeError('Document contents are required.');
         }
@@ -65,10 +73,19 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         return { success: true, data: result };
       }
       if (action === 'download') {
+        // Preview is for everyone with access; saving a copy is an export.
+        // Limit (PAF step 2.3 closes it): a preview returns the same bytes, so
+        // until a secure preview exists the export capability governs what the
+        // application offers and records, not what a determined caller can read.
+        if (request.purpose !== undefined && request.purpose !== 'preview' && request.purpose !== 'export') {
+          throw new PafError('Unknown download purpose.', 'INVALID');
+        }
+        need(request.purpose === 'export' ? 'export' : 'preview');
         const result = downloadVersion({ db, root: storageDir, context, clientId, versionId: request.versionId });
         return { success: true, data: { fileName: result.fileName, bytes: result.bytes } };
       }
       if (action === 'updateMetadata') {
+        need('edit');
         const { versionId, verificationStatus, reviewedDate, expiryDate, documentYear, keywords, engagementIds } = request;
         if (!['unverified', 'verified', 'rejected'].includes(verificationStatus)) throw new TypeError('Invalid verification status.');
         for (const [label, date] of [['Reviewed date', reviewedDate], ['Expiry date', expiryDate]]) {
@@ -82,6 +99,8 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         const row = db.prepare(`SELECT d.id FROM permanent_file_versions v JOIN permanent_file_documents d ON d.id = v.document_id
           WHERE v.id = ? AND d.client_id = ?`).get(versionId, clientId);
         if (!row) throw new Error('Document version not found for this client.');
+        const current = db.prepare('SELECT verification_status AS status FROM permanent_file_versions WHERE id = ?').get(versionId);
+        if (current.status !== verificationStatus) need('verify');
         const belongs = db.prepare('SELECT 1 FROM engagements WHERE id = ? AND client_id = ?');
         if (engagementIds.some((id) => !belongs.get(id, clientId))) throw new Error('Linked engagement does not belong to this client.');
         db.exec('BEGIN IMMEDIATE');
@@ -99,22 +118,30 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         return { success: true, data: { updated: true } };
       }
       if (action === 'history') {
+        need('view');
         return { success: true, data: { history: readHistory(db, context, clientId) } };
       }
-      if (action === 'entity') return { success: true, data: { entity: readEntity(db, context, clientId) } };
+      if (action === 'entity') {
+        need('view');
+        return { success: true, data: { entity: readEntity(db, context, clientId) } };
+      }
       if (action === 'saveClientMaster') {
+        need('edit');
         saveClientMaster(db, context, clientId, request.master);
         return { success: true, data: { updated: true } };
       }
       if (action === 'saveEntity') {
+        need('edit');
         saveEntity(db, context, clientId, request.details);
         return { success: true, data: { updated: true } };
       }
       if (action === 'addHistory') {
+        need('create');
         const id = addHistory(db, context, clientId, request.entry);
         return { success: true, data: { historyId: id } };
       }
       if (action === 'compareHistory') {
+        need('view');
         requirePastOrToday(request.previousDate, 'Previous year end');
         requirePastOrToday(request.currentDate, 'Current year end');
         const history = readHistory(db, context, clientId);
@@ -125,12 +152,27 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         } };
       }
       if (action === 'endHistory') {
+        need('edit');
         endHistory(db, context, clientId, request.historyId, request.effectiveUntil);
         return { success: true, data: { ended: true } };
       }
+      if (action === 'grant.list') {
+        need('configure');
+        return { success: true, data: { grants: listGrants(db, context, clientId) } };
+      }
+      if (action === 'grant.give') {
+        need('configure');
+        return { success: true, data: giveGrant(db, context, { ...request, clientId }) };
+      }
+      if (action === 'grant.revoke') {
+        need('configure');
+        return { success: true, data: revokeGrant(db, context, request) };
+      }
       throw new Error('Unsupported permanent-file action.');
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : 'Permanent-file operation failed.' };
+      const failure = { success: false, error: error instanceof Error ? error.message : 'Permanent-file operation failed.' };
+      if (error instanceof PafError) failure.code = error.code;
+      return failure;
     }
   };
 }

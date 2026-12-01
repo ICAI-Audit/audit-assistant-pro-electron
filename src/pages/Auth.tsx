@@ -204,7 +204,7 @@ export default function Auth() {
     }
 
     setIsSubmitting(true);
-    const { error: signUpError } = await signUp(signupEmail, signupPassword, signupFullName);
+    const { error: signUpError, awaitingRole } = await signUp(signupEmail, signupPassword, signupFullName);
     setIsSubmitting(false);
 
     if (signUpError) {
@@ -213,6 +213,12 @@ export default function Auth() {
       } else {
         setError(signUpError.message);
       }
+    } else if (awaitingRole) {
+      setActiveTab('login');
+      setLoginEmail(signupEmail);
+      setSignupPassword('');
+      setSignupConfirmPassword('');
+      setSuccessMessage('Account created. Ask your Admin to assign a role, then sign in.');
     }
   };
 

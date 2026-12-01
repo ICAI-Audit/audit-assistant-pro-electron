@@ -1744,6 +1744,7 @@
     "electron/permanent-file/documents.cjs",
     "electron/permanent-file/domain.cjs",
     "electron/permanent-file/entities.cjs",
+    "electron/permanent-file/guard.cjs",
     "electron/permanent-file/ipc.cjs",
     "electron/permanent-file/migration.cjs",
     "electron/permanent-file/records.cjs",

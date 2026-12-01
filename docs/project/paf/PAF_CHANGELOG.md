@@ -7,3 +7,8 @@
 - Received the owner's 101-feature CSV and mapped every row to the requirements (crosswalk in the matrix).
 - After the owner's instruction, BD-01 and BD-02 were fixed on a separate branch (not part of this folder).
 - By the specification work, no application code, schema, database, test or Git history changed. Not approved.
+
+## 2 December 2026 — implementation started
+
+- Owner approved the package and implementation of steps 1.0 to 1.5 (decisions in [open decisions](PAF_OPEN_DECISIONS.md)). Progress is recorded in [current status](../CURRENT_STATUS.md) and the [handoff](../SESSION_HANDOFF.md), task T-114.
+- Step 1.1: guard and grants built; the matrix rows `link` and export are only partly enforced until steps 1.5 and 2.3 (see handoff).

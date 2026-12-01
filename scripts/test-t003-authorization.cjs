@@ -252,21 +252,13 @@ async function testHarness(t) {
   const admin = adminSignup.data;
   assert.equal(admin.role, 'admin', 'first synthetic account should receive the production first-user role');
 
-  const managerSignup = await auth('signup', managerEmail, password, 'Synthetic T003 Manager');
-  assert.equal(managerSignup.error, null, `synthetic manager signup failed: ${managerSignup.error?.message}`);
-  const staffSignup = await auth('signup', staffEmail, password, 'Synthetic T003 Staff');
-  assert.equal(staffSignup.error, null, `synthetic staff signup failed: ${staffSignup.error?.message}`);
-  const manager = managerSignup.data;
-  const staff = staffSignup.data;
-
-  await login(adminEmail, password);
-  const managerRoleChange = await query({
-    table: 'user_roles',
-    action: 'update',
-    filters: [{ column: 'user_id', value: manager.user_id }],
-    data: { role: 'manager' },
-  });
-  assert.equal(managerRoleChange.error, null, 'failed to assign synthetic manager role');
+  const createUser = async (email, fullName, role) => {
+    const result = await evaluate(`globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'admin_create_user', email, password, fullName, role })})`);
+    assert.equal(result.error, null, `synthetic ${role} creation failed: ${result.error?.message}`);
+    return result.data;
+  };
+  const manager = await createUser(managerEmail, 'Synthetic T003 Manager', 'manager');
+  const staff = await createUser(staffEmail, 'Synthetic T003 Staff', 'staff');
 
   await login(adminEmail, password);
   const clientA = await insert('clients', { id: 't003-client-a', name: 'Synthetic Client A' });

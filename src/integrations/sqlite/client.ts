@@ -16,6 +16,10 @@ export interface DatabaseManager {
     data: { id: string; user_id: string; email: string; full_name: string; role: string } | null;
     error: { message: string } | null;
   }>;
+  adminSetRole: (userId: string, role: string) => Promise<{
+    data: { user_id: string; role: string } | null;
+    error: { message: string } | null;
+  }>;
   logout: () => void;
   getCurrentUser: () => any;
 }
@@ -271,6 +275,11 @@ function createIPCClient(electronAPI: any): DatabaseManager {
       const result = await electronAPI.sqliteAuth?.({ action: 'admin_create_user', email, password, fullName, role, phone });
       return { data: result?.data || null, error: result?.error || null };
     },
+    // Admin only: gives another user exactly one role.
+    adminSetRole: async (userId: string, role: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_set_role', userId, role });
+      return { data: result?.data || null, error: result?.error || null };
+    },
     logout: () => {
       electronAPI.sqliteAuth?.({ action: 'logout' });
     },
@@ -343,14 +352,23 @@ export const auth = {
     const db = getSQLiteClient();
     const fullName = options?.data?.full_name || email.split('@')[0];
     const result = await db.signup(email, password, fullName);
-    
+
     if (result.error) {
       return {
         data: { user: null, session: null },
         error: result.error
       };
     }
-    
+
+    // An account without a role is created but not signed in.
+    if (result.data && result.data.role === null) {
+      return {
+        data: { user: null, session: null },
+        error: null,
+        awaitingRole: true
+      };
+    }
+
     return {
       data: {
         user: result.data,

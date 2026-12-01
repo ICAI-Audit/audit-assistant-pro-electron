@@ -1,5 +1,18 @@
 # Latest session handoff
 
+## T-113 Engagement and client access fix (1 December 2026, provisional; committed 2 December 2026 as PAF step 1.1)
+
+- Request/approval: "Yes, fix them" (BD-01, BD-02 of the uncommitted Permanent File specification package in the main checkout, `docs/project/paf/`). Workflows: security-review, session-continuity.
+- Branch `fix/engagement-client-access`, base `origin/main` `0ab9111`, worktree `../audit-assistant-pro-electron-access-fix` (`node_modules` is a junction to the main checkout; remove the junction before deleting the folder).
+- Changed, uncommitted: `electron/sqlite-authorization.cjs`, `electron/main.cjs`, `package.json` (new script), new `scripts/test-engagement-access.cjs`, and these records.
+- Checks: new `npm run test:engagement-access` 9/9 (before the fix 2 passed, 7 failed, one of them from the test starting before start-up finished, since corrected); `npm run test:t003-authorization` 28/28 including build; `npm run test:fsg` 438/438; Permanent File Node tests 33/33 and native smoke passed; ESLint on the changed Electron files and test reported nothing; `scripts/test-fsg-ui.cjs` 220/221, the failure being "T-091 narrow Closing Balance header abbreviates", recorded earlier as failing on a clean `origin/main` (its test correction is on `ui-redesign`).
+- Not run: other UI suites, a hand check of the refusal messages on screen, packaged build.
+- Follow-up, owner "Yes, close it": registration no longer grants a role; sign-in without a usable role is refused; `admin_set_role` added. Also changed: `src/contexts/AuthContext.tsx`, `src/pages/{Auth,Settings,AdminSettings,AdminDashboard}.tsx`, `src/hooks/useTeamMembers.ts`, `src/integrations/sqlite/client.ts`, `scripts/test-t003-authorization.cjs` and `scripts/test-tax-audit-ui.cjs` (they now create their extra users as Admin).
+- Checks after the follow-up: engagement access 10/10; T-003 28/28 with build; type check 49 diagnostics before and after, identical; a session-only screen check of register, refused sign-in, assign role and sign in on the built app (its one miss was the label's capitalisation; the screenshot shows it).
+- Final screen suites after the follow-up: `test-fsg-ui.cjs` first stopped at sign-up ("clients: Authentication required", the start-up race recorded earlier), then passed 220/221 on rerun (the known T-091 header check). `test-tax-audit-ui.cjs` stopped on "Page.captureScreenshot timed out" before its unassigned-staff scenario, with one typing-speed failure and one start-up label failure reported; **the edited scenario in that script has not run**. ESLint on `AuthContext.tsx` and `Auth.tsx` reports the same 3 errors and 2 warnings as `origin/main`.
+- Open: review of existing self-registered Staff accounts and of existing assignments (`engagement_assignments` rows with role `owner`); commit and pull request on the owner's word. T-113 is provisional: the first draft used T-112, which `origin/main` has since given to Create Client Tally access.
+- First executable next step: owner tries creating an engagement as Staff, Manager and Admin, then asks for the commit.
+
 ## T-112 Create Client: allow access to Tally (1 December 2026)
 
 - Requested outcome (owner): when creating a client for an engagement, allow it access to Tally and, on yes, fetch from Tally the details Create Client asks for. Features F-002 / F-003 / F-008, task T-112. Branch `feat/client-tally-prefill` from `caat_tools` at `d4c381d`; committed and pushed for a pull request into `main`.

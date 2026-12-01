@@ -17,6 +17,9 @@ const { initializeAutoUpdater } = require('./auto-updater.cjs');
 const {
   buildEngagementScope,
   canAccessTable,
+  columnNameError,
+  engagementClientChangeError,
+  engagementCreateError,
   evidencePathError,
   findCanonicalEvidenceFile,
   getAuthorizationContext,
@@ -896,7 +899,15 @@ function registerIpcHandlers() {
 
         const countRow = db.prepare('SELECT COUNT(*) as count FROM user_roles').get();
         const isFirstUser = !countRow || countRow.count === 0;
-        const role = isFirstUser ? 'admin' : 'staff';
+        // Only the first account (the firm's Admin) gets a role by registering. Later
+        // accounts wait for an Admin to give them one, and are not signed in.
+        if (!isFirstUser) {
+          return {
+            data: { id, user_id, email, full_name: name, role: null },
+            error: null,
+          };
+        }
+        const role = 'admin';
 
         const insertRole = db.prepare(`
           INSERT INTO user_roles (id, user_id, role)
@@ -959,6 +970,31 @@ function registerIpcHandlers() {
         };
       }
 
+      // An Admin gives another account exactly one role.
+      if (action === 'admin_set_role') {
+        const context = getAuthorizedSession(db, event);
+        if (!context.isAdmin) {
+          return { data: null, error: { message: 'Only an Admin can change roles.' } };
+        }
+        const targetId = payload.userId;
+        // 'viewer' is offered by the admin screens; it still gives no access to data.
+        if (!['admin', 'partner', 'manager', 'senior', 'staff', 'viewer'].includes(payload.role)) {
+          return { data: null, error: { message: 'A valid role is required.' } };
+        }
+        if (targetId === context.userId) {
+          return { data: null, error: { message: 'You cannot change your own role.' } };
+        }
+        if (!db.prepare('SELECT 1 FROM profiles WHERE user_id = ?').get(targetId)) {
+          return { data: null, error: { message: 'User account not found.' } };
+        }
+        db.transaction(() => {
+          db.prepare('DELETE FROM user_roles WHERE user_id = ?').run(targetId);
+          db.prepare('INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)')
+            .run(crypto.randomBytes(16).toString('hex'), targetId, payload.role);
+        })();
+        return { data: { user_id: targetId, role: payload.role }, error: null };
+      }
+
       if (action === 'login') {
         if (!email || !password) {
           return { data: null, error: { message: 'Email and password are required.' } };
@@ -972,6 +1008,13 @@ function registerIpcHandlers() {
         const ok = bcrypt.compareSync(password, row.password_hash);
         if (!ok) {
           return { data: null, error: { message: 'Invalid login credentials' } };
+        }
+
+        const hasRole = db.prepare(
+          "SELECT 1 FROM user_roles WHERE user_id = ? AND role IN ('admin', 'partner', 'manager', 'senior', 'staff')"
+        ).get(row.user_id);
+        if (!hasRole) {
+          return { data: null, error: { message: 'Your account is waiting for an Admin to assign a role.' } };
         }
 
         bindAuthenticatedUser(event, row.user_id);
@@ -1165,6 +1208,15 @@ function registerIpcHandlers() {
         return { data: rows, error: null };
       }
 
+      if (action === 'insert' || action === 'upsert' || action === 'update') {
+        const names = [data].flat().flatMap((row) => (row && typeof row === 'object' ? Object.keys(row) : []));
+        if (action === 'upsert' && typeof onConflict === 'string') {
+          names.push(...onConflict.split(',').map((column) => column.trim()));
+        }
+        const nameError = columnNameError(db, table, names);
+        if (nameError) return { data: null, error: { message: nameError } };
+      }
+
       if (action === 'insert') {
         if (!data || (Array.isArray(data) && data.length === 0)) {
           return { data: null, error: { message: 'No data to insert.' } };
@@ -1179,6 +1231,8 @@ function registerIpcHandlers() {
             if (row.created_by && row.created_by !== userId) {
               return { data: null, error: { message: 'An engagement must be created by the authenticated user.' } };
             }
+            const createError = engagementCreateError(db, context, row);
+            if (createError) return { data: null, error: { message: createError } };
           } else if (!rowIsAuthorized(db, context, table, row)) {
             return { data: null, error: { message: 'Cannot insert a row outside the authenticated user’s access.' } };
           }
@@ -1239,6 +1293,10 @@ function registerIpcHandlers() {
           const existingRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams) || null;
           if (existingRow) {
             delete cleanRow.created_by;
+            if (table === 'engagements') {
+              const moveError = engagementClientChangeError(db, context, cleanRow, [existingRow]);
+              if (moveError) return { data: null, error: { message: moveError } };
+            }
             const prospectiveRow = { ...existingRow, ...cleanRow };
             if (!canAccessTable(context, table, 'update')
               || !rowIsAuthorized(db, context, table, existingRow)
@@ -1250,6 +1308,10 @@ function registerIpcHandlers() {
             if (!canAccessTable(context, table, 'insert')
               || (table !== 'engagements' && !rowIsAuthorized(db, context, table, cleanRow))) {
               return { data: null, error: { message: 'Cannot upsert a row outside the authenticated user’s access.' } };
+            }
+            if (table === 'engagements') {
+              const createError = engagementCreateError(db, context, cleanRow);
+              if (createError) return { data: null, error: { message: createError } };
             }
             if (table === 'evidence_files') {
               const pathError = cleanRow.uploaded_by !== userId
@@ -1281,6 +1343,10 @@ function registerIpcHandlers() {
           return { data: null, error: { message: 'No data to update.' } };
         }
         const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
+        if (table === 'engagements') {
+          const moveError = engagementClientChangeError(db, context, data, targetRows);
+          if (moveError) return { data: null, error: { message: moveError } };
+        }
         if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row)
           || isProtectedUpdate(table, context, data, row)
           || !rowIsAuthorized(db, context, table, { ...row, ...data }))) {

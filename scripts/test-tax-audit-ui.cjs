@@ -1244,8 +1244,8 @@ async function form26Scenarios({ open, insert, password, adminEmail, signup, cli
   // ── Scenario 7: a user who is not on the engagement ───────────────────
   errorPhase = 'form26-access';
   const staffEmail = 'tax-audit-staff@example.invalid';
-  const staff = await evaluate(`globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'signup', email: staffEmail, password, fullName: 'Invented Staff Member' })})`);
-  check('a second invented user (staff, not assigned) signed up', !staff.error && staff.data.role === 'staff', staff);
+  const staff = await evaluate(`globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'admin_create_user', email: staffEmail, password, fullName: 'Invented Staff Member', role: 'staff' })})`);
+  check('a second invented user (staff, not assigned) was created', !staff.error && staff.data.role === 'staff', staff);
   await openAsUser(staffEmail, password, e26, '#/tax-audit').catch(() => false);
   const seen = new Set();
   for (let i = 0; i < 40; i += 1) {

@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
       getDb: () => db,
       getContext: (_db, event) => {
         if (!event.user) throw new Error('Authentication required.');
-        return { userId: event.user, isAdmin: false, isManagerOrAbove: true };
+        return { userId: event.user, isAdmin: false, isManagerOrAbove: true, roles: new Set(['manager']) };
       },
       backupDir: path.join(dir, 'backup'),
       storageDir: path.join(dir, 'files'),

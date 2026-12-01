@@ -1,5 +1,15 @@
 # Current status
 
+## T-113 Engagement and client access fix (1 December 2026, provisional)
+
+- Requested: "Yes, fix them", the two critical access defects found during Permanent File discovery. Features F-003 and F-031. Written on `fix/engagement-client-access` (uncommitted there) and committed in the PAF branch as step 1.1; **not owner-accepted, no UAT**.
+- Defects: a self-registered account could create an engagement for any client and so open, download and mark verified its Permanent File; an assigned user could move an engagement to another client. The same checks could be avoided by writing a column name in another case.
+- Rules now enforced in the main process: an engagement for a client can be created by an Admin or Partner, by a user already assigned to that client, or by a Manager when the client has no engagement yet (an engagement without a client is unchanged); only an Admin can change an engagement's client, and not when Permanent File documents are linked to it; column names in writes must match exactly.
+- Behaviour changes: Staff and Senior users can no longer create the first engagement of a client or one for an unassigned client; Managers and Partners can no longer reassign an engagement's client (Admin Settings data integrity tool).
+- Self-registration (owner: "Yes, close it"): only the first account becomes Admin. Later registrations create an account with no role, are not signed in, and cannot sign in until an Admin assigns a role (Admin Settings > Roles, Admin Dashboard or Settings, through the new admin-only `admin_set_role` action, one role per account). The screens show "Awaiting role" instead of assuming Staff.
+- Unchanged: anyone can still create a pending account; existing accounts keep their roles; a Partner or Manager can still assign people within their access. No schema or data change; assignments already created through the defect are not removed and should be reviewed.
+- Checks: see the [handoff](SESSION_HANDOFF.md).
+
 ## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
 
 - Requested (owner): when a client is created for an engagement, ask whether the app may access Tally; on yes, fetch from Tally the details the Create Client form asks for.
