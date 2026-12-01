@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 import { createPortal } from 'react-dom'
 import MastersModal from '../shared/MastersModal'
 import { fsrShellBridge } from '../../../../lib/fsrShellBridge'
@@ -54,7 +55,7 @@ export default function TopBar({ entity, engagement, activeTab, onOpenMaster, ma
     entity?.constitution_display ? `${entity.constitution_display}${entity.business_type ? ` · ${entity.business_type}` : ''}` : '',
   ].filter(Boolean).join(' · '), [engagement?.name, entity?.constitution_display, entity?.business_type])
   const periods = useMemo(() => (entityPeriods || []).map(p => ({
-    id: p.id, label: p.year_label, range: `(${p.date_from} to ${p.date_till})`, locked: !!p.locked,
+    id: p.id, label: p.year_label, range: `(${formatDisplayDate(p.date_from)} to ${formatDisplayDate(p.date_till)})`, locked: !!p.locked,
   })), [entityPeriods])
   useEffect(() => {
     fsrShellBridge.publish({ active: true, context, periods, selectedPeriodId: currentEntityPeriodId ?? null })

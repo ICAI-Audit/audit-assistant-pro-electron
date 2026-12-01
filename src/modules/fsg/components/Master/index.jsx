@@ -7,6 +7,7 @@ import SignatoryManageModal from './SignatoryManageModal'
 import UnlockConfirmModal from '../shared/UnlockConfirmModal'
 import BranchMaster from '../BranchMaster'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate as showDate } from '../../../../utils/displayDate.js'
 
 // T-088 (UI only): the Master page is one overview of the engagement's masters, as cards — Auditee (with its Financial
 // Periods and their locks), Auditors, Signing authorities, Mapping rules and Branch Master. Every action is the one the
@@ -18,13 +19,6 @@ import { fsgApi } from '../../api.js'
 const LEAF_MODAL_TYPE = {
   'Auditor': 'auditor-manage',
   'Signatory': 'signatory-manage',
-}
-
-// '2025-04-01' → '01 Apr 2025' for display only; anything else is shown as stored.
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const showDate = (iso) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '')
-  return m && MONTHS[+m[2] - 1] ? `${m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : (iso || '')
 }
 
 const btnSecondary = 'fsr-secondary inline-flex items-center gap-1.5 h-8 px-3 text-sm font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition disabled:opacity-40'
@@ -271,7 +265,7 @@ export default function Master({ entity, onEntityChange, onOpenMappingRules, act
       )}
       {unlockTarget && (
         <UnlockConfirmModal
-          periodLabel={`${unlockTarget.year_label} (${unlockTarget.date_from} To ${unlockTarget.date_till})`}
+          periodLabel={`${unlockTarget.year_label} (${showDate(unlockTarget.date_from)} to ${showDate(unlockTarget.date_till)})`}
           onConfirm={() => doUnlock(unlockTarget)}
           onClose={() => setUnlockTarget(null)}
         />

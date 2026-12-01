@@ -1,5 +1,36 @@
 # Feature register
 
+## F-001 Windows taskbar branding (T-105, 1 December 2026)
+
+Implemented locally from `7cb740b`, preserved as `6c22038`; owner acceptance pending. The initial 5/5 metadata checks did not establish the visible icon, and the owner reported Electron remained after restart. Computer Use reproduced ICAI in the title bar but Electron on the taskbar. Windows development now uses the distinct process/window identity `com.icai-vera.app.development`, plus ICAI relaunch icon/name/command; production keeps `com.icai-vera.app`. After restart, the actual taskbar was visually verified to show ICAI on an isolated real-main-process/built-login launch. UserData, icon assets and packaged behavior remain unchanged; no cache purge or Explorer restart. This is development running-window/taskbar branding, not a modified Electron binary or a verified installer. See [handoff](SESSION_HANDOFF.md#t-105-windows-taskbar-icai-branding-1-december-2026).
+
+Publication: combined work pushed to `origin/main` as `b1f22b3`, including PRs #135/#136 at `0e83cae`, Assignments T-105 (F-002/F-003) and pending-mapping statement rows T-106 (F-007/F-009). No application-source conflict; the visually tested icon source is unchanged. The two T-105 IDs are distinguished by title. Fresh merged checks and publication outcome: [handoff](SESSION_HANDOFF.md#t-105-branding-publication-and-main-synchronization-1-december-2026).
+
+## F-007 / F-009 compact Trial Balance and shared screen dates (T-091, 1 December 2026)
+
+Status: **Automated verified** on synthetic data, preserved in `4087bb0` on `main` from source `134c8c7`; publication approved, reconciliation with upstream `acdd12d` recorded in the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026). Owner UAT pending. The owner selected Ledger Name, OB, Dr, Cr and CB as the initial grid, with Show all / Show key fields switching the same grid's metadata columns. Period uses recorded row metadata, falling back to the selected TB header, with yearly/monthly/financial-quarter labels. Compact remark/delete icons and a grid-header add button retain the existing actions and confirmations.
+
+Structured read-only dates across the application use `DD-Mmm-YY`; time remains where applicable. Inputs, source values, ledger signs, storage, exports, free text and document previews are not rewritten. FSG export date helpers keep their full-date defaults; standalone CAAT keeps separate screen/export formatters. This is presentation work, not new import-period capture or a financial-rule change.
+
+Evidence: 47 focused tests (also passed in a negative UTC timezone), FSG 437/437, FSG UI 175/175, CAAT UI 41/41, and synthetic compact-grid/toolbar bounds at three desktop sizes. Existing type/lint failures and the materiality renderer error remain. See [status](CURRENT_STATUS.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026), [design contract](FINANCIAL_STATEMENT_REVIEW.md), and [handoff](SESSION_HANDOFF.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026).
+
+Publication reconciliation with PRs #129/#130: merged focused suite 68/68, FSG 438/438, FSG UI 205/205 and CAAT UI 41/41 passed; upstream Related Parties page/copy/prompt timestamps retain the screen-only date contract. See the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026).
+
+Published to `origin/main` as `b42ad48`, including the subsequent docs-only PR #131; owner UAT remains pending.
+
+Owner follow-up, T-091 (same day): Trial Balance amount headers now prefer their
+full names and abbreviate only when the measured label space is insufficient,
+including after manual column resizing and sort/filter changes. This refinement
+is preserved as `703e672` on `main` from `a046d13`; figures and grid actions are unchanged.
+Checks: [header-refinement handoff](SESSION_HANDOFF.md#t-091-responsive-trial-balance-amount-headers-1-december-2026).
+
+Latest reconciliation includes PRs #132/#134 (`2b65e75`), T-100 and T-101 through T-104.
+Fresh merge checks passed 12 financial-helper tests and 39 scoped synthetic UI/IPC checks,
+including responsive headers beside uploaded/revised closing totals and the new account-creation action.
+Published to `origin/main` as `e3d7340`; local/remote equality and a clean worktree verified.
+Full suites were not repeated; owner UAT remains pending. Publication:
+[current handoff](SESSION_HANDOFF.md#t-091-header-publication-and-main-synchronization-1-december-2026).
+
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
 Status: **Automated verified** on synthetic data only, on `feat/tax-audit-form-26` from `main` at `05e35db`, uncommitted (23 November 2026). Not owner-accepted. No UAT. The independent verification (build plan task 29) passed after fixes (two defects found and fixed, below). Still to come: the owner's hand check, and the commit on his word. Decisions: D-014 (what to build), D-015 (the build plan and the later rulings).
@@ -16,7 +47,7 @@ PDF Tools leftovers after phase 3 (feature F-030, task T-068; no new feature ID)
 
 ## F-001 startup label refresh (T-090, 1 December 2026)
 
-The shared login/header label identifies the synchronized `origin/main` snapshot at `4f8c536` (1 December 2026, PR #127) and the CAAT Tools T-089 documentation update. The build-details tooltip shows the exact commit used to build the app. This is static build metadata only; it does not poll GitHub or update already-installed builds. Desktop fit and owner UAT are not verified; see [T-090 status](CURRENT_STATUS.md#t-090-startup-label-identifies-latest-originmain-1-december-2026) and [handoff](SESSION_HANDOFF.md#t-090-startup-label-identifies-latest-originmain-1-december-2026).
+The shared login/header label identifies `origin/main` at `4f8c536` (PR #127) and the CAAT Tools T-089 documentation update. The build-details tooltip shows the exact commit used to build the app. This is static build metadata only; it does not poll GitHub or update already-installed builds. After PR #128, `main` is at `134c8c7`, so the sync line is behind the current source. Task ID T-090 is also used for F-009 Related Parties; the records remain distinct and the collision is not silently renumbered. Desktop fit and owner UAT are not verified; see [T-090 status](CURRENT_STATUS.md#t-090-startup-label-identifies-latest-originmain-1-december-2026) and [handoff](SESSION_HANDOFF.md#t-090-startup-label-identifies-latest-originmain-1-december-2026).
 
 ## F-001 startup label refresh (T-065, 22 November 2026)
 
@@ -63,11 +94,13 @@ PDF Tools phase 1 (F-030, task T-031) was committed on `feat/pdf-tools` (base `8
 
 After fast-forwarding local `main` to `origin/main` at `99324ea`, the shared login/header label identifies the pulled snapshot date and PR #109 CAAT Tools / PR #110 FSG and RSF updates. Published on `origin/main` in `bf0b5bf`. The tooltip retains the build-time branch, commit and tracked-local-change flag. This is static snapshot metadata only: it does not poll GitHub or prove that another installed build is current. Focused label regression tests pass; desktop visual fit and owner UAT are not established. See [T-030 status](CURRENT_STATUS.md#t-030-main-pull-status-on-login-13-november-2026).
 
-F-009, 1 December 2026 (T-092, uncommitted): **A/c Policy index**: the policy points are listed on the left as the Tax Audit clause list (lettered as printed), searchable by letter, position or text; choosing one brings it into view. Implemented and tested with synthetic data; owner UAT pending.
+Historical F-009 T-090: the original A/c Policy Related Parties working merged in PR #128 at `134c8c7`. The VERA Tools flow below supersedes its location and Ledger Analysis sharing.
 
-F-009 / VERA Tools, 1 December 2026 (T-101, branch `caat_tools`): Related Parties worksheet: each party has a **Related Party name** (the ledger name to start with, editable) and a **Name to show in the note** that copies it automatically until edited (↺ restores the copy), beside the Nature of relationship; Transactions and year-end balances show the Related Party, the note name and the relationship beside each party's rows. The related-party vouchers fetched from Tally are saved with the year's working (`data.vouchers`, up to 100,000 lines) and not fetched again: entering step 2 fetches only ledgers newly marked (merged in, a voucher fetched again replaces its lines), unmarking drops that ledger's vouchers, and **Get from Tally** always fetches every marked ledger again. Implemented and tested with synthetic data; live Tally and owner UAT pending.
+F-009, 1 December 2026 (T-092, merged in PR #129): **A/c Policy index**: the policy points are listed on the left as the Tax Audit clause list (lettered as printed), searchable by letter, position or text; choosing one brings it into view. Implemented and tested with synthetic data; owner UAT pending.
 
-F-009 / VERA Tools, 1 December 2026 (T-100, branch `caat_tools`): Related Parties fetches from Tally only the vouchers that post to the ledgers marked as related parties (TDL filter on party / ledger entries in Tally's voucher collection, checked again in VERA; the Day Book report fallback is filtered in VERA), not the whole day book; ledger names are matched to Tally's masters ignoring case, spacing, punctuation and &/and, and names not found in Tally are reported. Related Parties gains a 4th step **Reports** showing the Related Party point exactly as Post to Notes writes it into A/c Policy (same HTML and table look, point label and heading), with Post to Notes and Open A/c Policy. The A/c Policy index has ▲ / ▼ beside each entry (and Alt+Up / Alt+Down) to move that point up or down; the order is saved as with the arrows on the point. Implemented and tested with synthetic data; live Tally and owner UAT pending.
+F-009 / VERA Tools, 1 December 2026 (T-108, branch `caat_tools`): Related Parties worksheet: each party has a **Related Party name** (the ledger name to start with, editable) and a **Name to show in the note** that copies it automatically until edited (↺ restores the copy), beside the Nature of relationship; Transactions and year-end balances show the Related Party, the note name and the relationship beside each party's rows. The related-party vouchers fetched from Tally are saved with the year's working (`data.vouchers`, up to 100,000 lines) and not fetched again: entering step 2 fetches only ledgers newly marked (merged in, a voucher fetched again replaces its lines), unmarking drops that ledger's vouchers, and **Get from Tally** always fetches every marked ledger again. Implemented and tested with synthetic data; live Tally and owner UAT pending.
+
+F-009 / VERA Tools, 1 December 2026 (T-107, branch `caat_tools`): Related Parties fetches from Tally only the vouchers that post to the ledgers marked as related parties (TDL filter on party / ledger entries in Tally's voucher collection, checked again in VERA; the Day Book report fallback is filtered in VERA), not the whole day book; ledger names are matched to Tally's masters ignoring case, spacing, punctuation and &/and, and names not found in Tally are reported. Related Parties gains a 4th step **Reports** showing the Related Party point exactly as Post to Notes writes it into A/c Policy (same HTML and table look, point label and heading), with Post to Notes and Open A/c Policy. The A/c Policy index has ▲ / ▼ beside each entry (and Alt+Up / Alt+Down) to move that point up or down; the order is saved as with the arrows on the point. Implemented and tested with synthetic data; live Tally and owner UAT pending.
 
 F-009 / VERA Tools, 1 December 2026 (T-099, branch `caat_tools`): **VERA Tools > Related Parties** (2nd tab): Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type from **Get from Tally** (the Trial Balance year, automatic on entering the step), an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance, Show ticks) and Post to Notes into the Related Party point of A/c Policy, with on-screen confirmation. A/c Policy offers Copy from VERA Tools, and Financial Statement Review asks Yes / No / Maybe later when the prepared table is newer than A/c Policy. Implemented and tested with synthetic data; live Tally and owner UAT pending.
 
@@ -76,6 +109,18 @@ F-007/F-009 and shared shell, 27 November 2026 (T-088, branch `ui-redesign`, D-0
 F-009 updates, 23 November 2026, second list (on `FSG-AM`, pull request to main pending): T-075 Dr / Cr beside the amount in Rectification / Recategorisation. T-076 shareholding % on Excel upload over every Equity class, with promoters' % change. T-077 partners' share of profit divided by the share %. T-078 the P&L Deferred tax line points to the Balance Sheet Deferred tax note when it has a figure. T-079 Dep (Books) compares depreciation for the year with the P&L. Implemented; owner UAT pending.
 
 F-009 updates, 23 November 2026 (on `FSG-AM`, pull request to main pending): T-070 Tally Auto-Import reads the period chosen (dates and Financial Year compulsory; another year of the same company can be read; opening as at the From date). T-071 a year holds at most three Trial Balance versions per branch (_v1 to _v3). T-072 a new version can take the earlier version's manual work and, by choice, the Learned Ledger Rules. T-073 simple Excel format for Trial Balance and Groups. T-074 the manual ODBC-format upload is withdrawn. Implemented and integration-tested; live Tally and owner UAT pending.
+
+F-007 / F-009 update, 1 December 2026: T-103 Mapped TB Ledger Status and Trial Balance after-adjustments card; T-104 Previous Year only from a Previous Year TB or Manual PY (Cash Flow keeps the opening balances); built, committed (10492a1), owner check pending.
+
+F-009 update, 1 December 2026: T-101 PDF and Excel Annexures list the Uncategorised items; T-102 figures in '000; built, committed (10492a1), owner check pending.
+
+F-007 update, 1 December 2026: T-098 Tally Profit & Loss A/c opening imported; Stock tab entries posted through the Adjustment columns with opening stock once; built, committed on FSG-AM (97efb3c), owner check pending.
+
+F-008 update, 1 December 2026: T-097 Tally Opening Stock shown in the Stock form despite an empty "Opening Stock" ledger; Tally P&L stock lines read at import; fixed, committed on FSG-AM (97efb3c), owner check pending.
+
+F-007 update, 1 December 2026: T-096 Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first), Mapping 4-7 filterable; unsaved rows stay on screen until saved and ticked-row changes wait for Save / Save All Changes; built, committed on FSG-AM (97efb3c), owner check pending.
+
+F-009 update, 1 December 2026: T-093 Features > ICAI Guidance Note (NCE, LLP, Corporate Non Ind AS) shows the ICAI Guidance Note PDFs read-only; built, committed on FSG-AM (97efb3c), PDFs to be placed, owner check pending.
 
 F-009 updates, 16 November 2026: T-048 "Variance Analysis" on BS, PL and Notes shows Amount, Percentage and Reason of Change after the Previous Year (screen only; reasons saved per Trial Balance). T-049 Features > Ratio is a submenu: Form 26 (Old Name - 3CD), Company Additional Disclosure Ratio and Analytical Ratios. Integration 305/305, desktop 120/120; owner UAT pending. See [status](CURRENT_STATUS.md#t-048-and-t-049-variance-analysis-and-ratio-submenu-16-november-2026).
 
@@ -188,6 +233,10 @@ This is not owner UAT or proof of complete feature parity.
 ## Coverage limits
 
 F-007/F-009 update, 10 November 2026: [T-024](T024_LEVEL1_FALLBACKS.md) adds the five requested known-ALIE Level 1 fallback categories, master-linked low-confidence classification and canonical BS display/export labels, with an additive backup-backed upgrade. Integration 93/93, UI 54/54 and build passed, including actual PDF text/reopened Excel synthetic content checks. The unresolved non-corporate equity/profit-transfer case is recorded as GAP-18; no universal balancing or owner-acceptance claim.
+
+F-002/F-003 update, 1 December 2026 (branch `VP`): T-105 Assignments user experience: a new engagement is selectable without logging in again; the team (and, for an Admin, a new member) can be chosen in the Create Engagement form; the engagement name is suggested from type and FY; Edit Engagement changes name, type and FY after a warning; client Category (was Industry) is a multi-select; Private Limited Company and Unlisted Public Company constitutions; a possible duplicate client (same name, PAN or CIN / LLPIN) is warned, not blocked. Vitest and T-003 authorization passed; owner hand check pending. See the [handoff](SESSION_HANDOFF.md).
+
+F-002/F-024 update, 1 December 2026 (branch `VP`): T-100 Add Partner and Add Team Member now create accounts through an admin-only main-process action with one role, without switching the Admin's session; Add Partner on an existing user changes the role instead of adding a second role row. T-003 authorization 28/28; owner confirmed working in the app (1 December 2026). See the [handoff](SESSION_HANDOFF.md).
 
 F-002/F-009 update, 10 November 2026: [T-023](T023_FIRM_SIGNING_PLACE.md) adds the nullable Firm Place in VERA Settings/Admin Settings and uses it as the editable Financial Statement Review signing default. Existing finalised signing records remain authoritative. FSG integration and upgrade/recovery checks passed 60/60; UI results are recorded in [current status](CURRENT_STATUS.md). Owner UAT and exported-file inspection remain pending.
 

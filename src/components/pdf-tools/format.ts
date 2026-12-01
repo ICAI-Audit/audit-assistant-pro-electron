@@ -1,4 +1,5 @@
 import { PdfToolsError } from '@/lib/pdf-tools/types';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -65,15 +66,14 @@ export function nameEnds(name: string): { head: string; tail: string } {
   return { head: name.slice(0, start), tail: name.slice(start) };
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
- * The application's date: "13 Nov 2026" (dd MMM yyyy, as the Evidence Vault shows it; UX audit C9),
+ * The application's screen date: "13-Nov-26",
  * in local time, whatever the system's locale. An invalid date gives ''.
  */
 export function shortDate(date: Date): string {
   if (Number.isNaN(date.getTime())) return '';
-  return `${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  return formatDisplayDate(date);
 }
 
 /** A SQLite timestamp ("YYYY-MM-DD HH:MM:SS", written in UTC) as shortDate; '' when it cannot be read. */

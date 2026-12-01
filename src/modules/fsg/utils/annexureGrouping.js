@@ -244,3 +244,42 @@ export function getSubnoteGroups(note, levelFormat = []) {
   }
   return result
 }
+
+// ── T-101: Uncategorised items, for the Annexures of the generated statements ──
+// Ledgers still in an "Uncategorised …" bucket get no note (useFinancials.js skips them when numbering notes),
+// so the Annexures - on screen, PDF and Excel - never listed them, although the Balance Sheet / P&L face prints
+// their total (owner, 1 December 2026). This collects them: every Balance Sheet line whose caption is
+// "Uncategorised …" (or that sits in a whole "Uncategorised Assets / Equity and Liabilities" section) and every P&L section "Uncategorised …" (Income / Expenses), with its ledgers. `amount` is
+// the builders' rowAmt (displayAmt); the Previous Year per ledger follows the same rule as a note's annexure
+// (the separate PY Trial Balance by ledger code / name, else the row's own opening balance). The bucket totals
+// are the face figures (line / section total and prevTotal), so the annexure agrees with the face.
+const UNCAT_RX = /uncategori[sz]ed/i
+export function uncategorisedItems(data, { amount, hasSeparatePYTB = false } = {}) {
+  if (!data || typeof amount !== 'function') return []
+  const isZeroRow = r => Math.abs(amount(r, 'closing_balance')) < 0.005 && Math.abs(amount(r, 'opening_balance')) < 0.005
+  const ledgerRows = (rows) => (rows || []).filter(r => !isZeroRow(r)).map(r => {
+    const key = (r.ledger_code || r.ledger_name || r.name || '').trim().toLowerCase()
+    const py = hasSeparatePYTB ? (key ? data.prevRowsByLedger?.get(key) : undefined) : amount(r, 'opening_balance')
+    return { name: r.ledger_name || r.name || '', code: r.ledger_code || '', cy: amount(r, 'closing_balance'), py: py !== undefined ? py : null }
+  })
+  const out = []
+  const push = (statement, heading, rows, total, prevTotal) => {
+    const ledgers = ledgerRows(rows)
+    if (!ledgers.length && Math.abs(Number(total) || 0) < 0.005 && Math.abs(Number(prevTotal) || 0) < 0.005) return
+    out.push({ statement, heading, ledgers, total: Number(total) || 0, prevTotal: Number(prevTotal) || 0 })
+  }
+  for (const sec of [...(data.elSections || []), ...(data.assetSections || [])]) {
+    for (const line of sec.lines || []) {
+      // An "Uncategorised …" caption, or a line of a whole "Uncategorised Assets / Equity and Liabilities" section (no caption).
+      const lineUncat = UNCAT_RX.test(line.level2 || '')
+      if (!lineUncat && !UNCAT_RX.test(sec.level1 || '')) continue
+      const heading = !line.level2 ? sec.level1 : lineUncat && sec.level1 && !UNCAT_RX.test(sec.level1) ? `${sec.level1} - ${line.level2}` : line.level2
+      push('Balance Sheet', heading, line.rows, line.total, line.prevTotal)
+    }
+  }
+  for (const sec of [...(data.incomeSections || []), ...(data.expenseSections || [])]) {
+    if (!UNCAT_RX.test(sec.level1 || '')) continue
+    push('Statement of Profit and Loss', sec.level1, [...new Set((sec.lines || []).flatMap(l => l.rows || []))], sec.total, sec.prevTotal)
+  }
+  return out
+}

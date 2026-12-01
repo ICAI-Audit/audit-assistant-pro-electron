@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { GUIDANCE_NOTE_SEGMENTS } from './guidanceNoteSegments'
 
 // ── Schedule III Division A (Company) format reference PDFs ─────────────────
 // The source PDF has been physically split into per-section PDFs under
@@ -7,6 +8,7 @@ import React, { useState } from 'react'
 // ICAI VERA serves them from public/fsg/.
 const FULL_PDF_URL = './fsg/schedule3-division-a.pdf'
 const SEG = (slug) => `./fsg/schedule3/${slug}.pdf`
+const SCHEDULE3_HEADING = 'Schedule III — Division A Format Reference'
 
 // Statement-level sections
 export const SCHEDULE3_SECTIONS = {
@@ -47,27 +49,98 @@ const NOTE_SEGMENT_MAP = [
   { pattern: /other\s*expense/i,                         slug: 'other-expenses',            label: '5. Additional Information — Expenses' },
 ]
 
+// ── T-094: ICAI Guidance Note format references for NCE and LLP ─────────────
+// Cut from the Guidance Notes by scripts/fsg-split-guidance-notes.mjs into
+// public/fsg/guidance-notes/<set>/<slug>.pdf. GUIDANCE_NOTE_SEGMENTS lists the
+// pieces that exist, so a button appears only when its PDF is there.
+const GN_SETS = {
+  1: { key: 'nce', full: './fsg/guidance-notes/nce.pdf', heading: 'ICAI Guidance Note — Financial Statements of Non-Corporate Entities' },
+  2: { key: 'llp', full: './fsg/guidance-notes/llp.pdf', heading: 'ICAI Guidance Note — Financial Statements of LLPs' },
+}
+const GN_SEG = (set, slug) => `./fsg/guidance-notes/${set}/${slug}.pdf`
+
+// Note title → Guidance Note piece. First match wins. There is no share capital:
+// the owners' or partners' capital and current accounts open the Owners'/Partners' Funds section.
+const GN_NOTE_MAP = [
+  { pattern: /(owner|partner|proprietor)s?['’]?s?\s*(capital|current|fund)/i, slug: 'owners-funds' },
+  { pattern: /^\s*capital\s*(account)?\s*$/i,                 slug: 'owners-funds' },
+  { pattern: /reserves?\s*(and|&)\s*surplus/i,                slug: 'reserves-surplus' },
+  { pattern: /other\s*long[\s-]*term\s*liab/i,                slug: 'other-lt-liabilities' },
+  { pattern: /long[\s-]*term\s*borrow/i,                      slug: 'long-term-borrowings' },
+  { pattern: /long[\s-]*term\s*provision/i,                   slug: 'long-term-provisions' },
+  { pattern: /short[\s-]*term\s*borrow/i,                     slug: 'short-term-borrowings' },
+  { pattern: /trade\s*payab/i,                                slug: 'trade-payables' },
+  { pattern: /other\s*current\s*liab/i,                       slug: 'other-current-liabilities' },
+  { pattern: /short[\s-]*term\s*provision/i,                  slug: 'short-term-provisions' },
+  { pattern: /tangible\s*asset|property.*plant|fixed\s*asset/i, slug: 'tangible-assets' },
+  { pattern: /intangible/i,                                   slug: 'intangible-assets' },
+  { pattern: /non[\s-]*current\s*invest/i,                    slug: 'non-current-investments' },
+  { pattern: /long[\s-]*term\s*loans?\s*(and|&)\s*advance/i,  slug: 'lt-loans-advances' },
+  { pattern: /other\s*non[\s-]*current\s*asset/i,             slug: 'other-non-current-assets' },
+  { pattern: /current\s*invest/i,                             slug: 'current-investments' },
+  { pattern: /inventor/i,                                     slug: 'inventories' },
+  { pattern: /trade\s*receivab/i,                             slug: 'trade-receivables' },
+  { pattern: /cash\s*(and|&)\s*cash|cash\s*equivalent|cash\s*(and|&)\s*bank/i, slug: 'cash-equivalents' },
+  { pattern: /short[\s-]*term\s*loans?\s*(and|&)\s*advance/i, slug: 'st-loans-advances' },
+  { pattern: /other\s*current\s*asset/i,                      slug: 'other-current-assets' },
+  { pattern: /contingent/i,                                   slug: 'contingent-liabilities' },
+  { pattern: /revenue\s*from\s*operation/i,                   slug: 'revenue-operations' },
+  { pattern: /finance\s*cost/i,                               slug: 'finance-costs' },
+  { pattern: /other\s*income/i,                               slug: 'other-income' },
+  { pattern: /employee\s*benefit|depreciation|amortis|amortiz|other\s*expense/i, slug: 'additional-information' },
+]
+
+const constitutionOf = (entity) => parseInt(entity?.constitution)
+
+function gnPiece(entity, slug) {
+  const set = GN_SETS[constitutionOf(entity)]
+  const seg = set && GUIDANCE_NOTE_SEGMENTS[set.key]?.[slug]
+  return seg ? { url: GN_SEG(set.key, slug), label: seg.label, heading: set.heading } : null
+}
+
+// The format reference for the whole set ('FULL'), the Balance Sheet ('BS') or
+// the Statement of Profit and Loss ('PL') of the entity's constitution:
+// Schedule III for a company, the ICAI Guidance Note for NCE and LLP. Null when none.
+export function formatSection(entity, section) {
+  const c = constitutionOf(entity)
+  if (c === 3) return { ...SCHEDULE3_SECTIONS[section], heading: SCHEDULE3_HEADING }
+  const set = GN_SETS[c]
+  if (!set || !GUIDANCE_NOTE_SEGMENTS[set.key]) return null
+  if (section === 'FULL') return { url: set.full, label: 'Complete Guidance Note', heading: set.heading }
+  return gnPiece(entity, section === 'BS' ? 'bs-format' : 'pl-format')
+}
+
 // Look up the segment PDF for a note title. Returns null when no match.
-export function findNoteSegment(noteTitle) {
+// Without an entity the Company (Schedule III) map is used, as before T-094.
+export function findNoteSegment(noteTitle, entity) {
   if (!noteTitle) return null
+  if (entity && constitutionOf(entity) !== 3) {
+    const gn = GN_NOTE_MAP.find(m => m.pattern.test(noteTitle))
+    return gn ? gnPiece(entity, gn.slug) : null
+  }
   const hit = NOTE_SEGMENT_MAP.find(m => m.pattern.test(noteTitle))
-  return hit ? { url: SEG(hit.slug), label: hit.label } : null
+  return hit ? { url: SEG(hit.slug), label: hit.label, heading: SCHEDULE3_HEADING } : null
 }
 
 // True when this entity should see Schedule III format references (company only)
 export function isCompany(entity) {
-  return parseInt(entity?.constitution) === 3
+  return constitutionOf(entity) === 3
 }
 
 // ── Small icon button that opens a format reference PDF ─────────────────────
-export function FormatRefButton({ entity, url, label, title = 'Format' }) {
+// `section` ('FULL' | 'BS' | 'PL') picks the reference for the entity's
+// constitution (T-094). `piece` is a resolved { url, label, heading } (a note).
+// The older `url` + `label` form is Company-only, as before.
+export function FormatRefButton({ entity, url, label, title = 'Format', section, piece }) {
   const [open, setOpen] = useState(false)
-  if (!isCompany(entity)) return null
+  const ref = piece || (section ? formatSection(entity, section) : (isCompany(entity) ? { url, label, heading: SCHEDULE3_HEADING } : null))
+  if (!ref?.url) return null
+  const what = ref.heading === SCHEDULE3_HEADING ? 'Schedule III format' : 'the ICAI Guidance Note format'
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        title={`Compare with Schedule III format${label ? ` — ${label}` : ''}`}
+        title={`Compare with ${what}${ref.label ? ` — ${ref.label}` : ''}`}
         className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded border border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100 transition font-medium shrink-0"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3">
@@ -75,13 +148,13 @@ export function FormatRefButton({ entity, url, label, title = 'Format' }) {
         </svg>
         {title}
       </button>
-      {open && <PDFViewerModal url={url} label={label} onClose={() => setOpen(false)} />}
+      {open && <PDFViewerModal url={ref.url} label={ref.label} heading={ref.heading} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 // ── PDF viewer modal ─────────────────────────────────────────────────────────
-export function PDFViewerModal({ url, label, onClose }) {
+export function PDFViewerModal({ url, label, heading = SCHEDULE3_HEADING, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose}>
       <div
@@ -91,7 +164,7 @@ export function PDFViewerModal({ url, label, onClose }) {
       >
         <div className="flex items-center justify-between px-4 py-2.5 bg-blue-800 text-white shrink-0">
           <div>
-            <h3 className="font-bold text-sm">Schedule III — Division A Format Reference</h3>
+            <h3 className="font-bold text-sm">{heading}</h3>
             {label && <p className="text-xs text-blue-200">{label}</p>}
           </div>
           <button onClick={onClose}
@@ -101,7 +174,7 @@ export function PDFViewerModal({ url, label, onClose }) {
         </div>
         <iframe
           src={`${url}#zoom=110`}
-          title="Schedule III Format Reference"
+          title={heading}
           className="flex-1 w-full border-0"
         />
       </div>
@@ -109,9 +182,10 @@ export function PDFViewerModal({ url, label, onClose }) {
   )
 }
 
-// Convenience wrapper for a note: renders nothing when no match or not a company
+// Convenience wrapper for a note: renders nothing when there is no matching piece
+// for the entity's constitution (Company: Schedule III; NCE/LLP: Guidance Note, T-094).
 export function NoteFormatRefButton({ entity, noteTitle }) {
-  const hit = findNoteSegment(noteTitle)
+  const hit = entity ? findNoteSegment(noteTitle, entity) : null
   if (!hit) return null
-  return <FormatRefButton entity={entity} url={hit.url} label={hit.label} />
+  return <FormatRefButton entity={entity} piece={hit} />
 }

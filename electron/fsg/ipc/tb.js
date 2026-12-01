@@ -4,7 +4,8 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { query, runInTransaction } from '../db/client.js'
 import { parseTBExcel, generateTBTemplate } from '../services/excel.js'
-import { checkTallyRunning, getTallyCompanies, listTallyCompanies, getTallyTrialBalance, getTallyLedgerMasters, parseTallyTBXml, parseTallyMasterXml, tcpPing, getTallyDataViaOdbc, getTallyStockTotals, resolveStockFigures, getTallyCompanyBooks, getTallyLedgerBalancesAsOf, periodiseTallyRows, dayBefore } from '../services/tally-odbc.js'
+import { BOOKS_STOCK_LEDGERS_SQL } from '../shared/stockLedgers.js'
+import { checkTallyRunning, getTallyCompanies, listTallyCompanies, getTallyTrialBalance, getTallyLedgerMasters, parseTallyTBXml, parseTallyMasterXml, tcpPing, getTallyDataViaOdbc, getTallyStockTotals, resolveStockFigures, getTallyCompanyBooks, getTallyLedgerBalancesAsOf, periodiseTallyRows, dayBefore, isProfitAndLossLedger } from '../services/tally-odbc.js'
 
 // T-070: the period an import reads from Tally. Both dates are required (the
 // import screen asks for them); YYYY-MM-DD, From not after To.
@@ -254,6 +255,7 @@ export function registerTBHandlers() {
   // Both then flowed into Opening Stock (PL). Matching on the app's OWN tag as
   // well as the loose name keeps every site agreeing about the same rows.
   const OPENING_STOCK_RX = /opening\s*stock/i
+  const PL_LEDGER_NATURE = 'Profit & Loss A/c (Tally)'
   const isOpeningStockLedgerRow = (r) =>
     r?.upload_nature === 'Opening Stock (Tally)' ||
     r?.upload_nature === 'Opening Stock (Manual)' ||
@@ -282,13 +284,19 @@ export function registerTBHandlers() {
     // Insert tb_rows and remember which row IDs are Opening Stock so we can
     // auto-map them in a second pass.
     const openingStockRowIds = []
+    // T-098: Tally's "Profit & Loss A/c" now arrives with its opening balance (profit brought forward) and the
+    // period's own entries (tally-odbc.js). It is a Cr-natured balance-sheet ledger, never revenue; the mapping
+    // engine's existing rule sends it to Reserves and surplus > Opening Profit & Loss.
+    const isPLLedger = (name) => !plClosedToCapital && isProfitAndLossLedger(name)
     const CHUNK = 200
     for (let i = 0; i < tbRows.length; i += CHUNK) {
       const chunk = tbRows.slice(i, i + CHUNK)
       // Insert one-by-one to capture IDs for opening stock rows. The chunk is
       // small enough that round-trip cost is fine.
-      for (const r of chunk) {
-        const uploadNature = isOpeningStock(r.name) ? 'Opening Stock (Tally)' : null
+      for (const r0 of chunk) {
+        const plRow = isPLLedger(r0.name)
+        const r = plRow ? { ...r0, is_revenue: false, is_deemed_positive: false } : r0
+        const uploadNature = plRow ? PL_LEDGER_NATURE : isOpeningStock(r.name) ? 'Opening Stock (Tally)' : null
         const { rows: [inserted] } = await query(
           `INSERT INTO tb_rows
             (tb_id,period,branch,ledger_code,name,opening_balance,debit,credit,closing_balance,
@@ -460,42 +468,56 @@ export function registerTBHandlers() {
       [tbId]
     )
 
-    // Raw litmus, computed with the manual reconciling row already gone —
-    // this is the TRUE uploaded-TB imbalance, independent of any previous
-    // save's reconciliation attempt. Mirrors tb:getOpeningStockCheck's own
-    // exclusion rule (Stock Entry / Stock Entry PY are never in the TB by
-    // this point anyway, since they were just deleted above).
-    const { rows: rawRows } = await query(
-      `SELECT name, opening_balance FROM tb_rows
-       WHERE tb_id = $1 AND (upload_nature IS NULL OR upload_nature NOT IN ('Stock Entry', 'Stock Entry PY'))`,
-      [tbId]
-    )
-    const rawLitmus = rawRows.reduce((s, r) => s + (parseFloat(r.opening_balance) || 0), 0)
-
-    // Does the TB ALREADY carry an "Opening Stock" ledger of its own? Our own
-    // reconciling row has just been deleted above, so anything matching here
-    // is genuine — either a real ledger from the client's books, or the
-    // synthetic one UploadTB.jsx embeds at Tally-import time from the
-    // resolved stock figure.
+    // T-098 (owner, 1 December 2026): the stock entries go through the Adjustment columns - Adj Dr / Adj Cr and
+    // the Revised closing balance - instead of being written straight into the closing balance, and the opening
+    // column carries the opening stock once (it used to carry it twice: on the P&L "Opening Stock" row, which is a
+    // current-year expense, and on the Balance Sheet row).
     //
-    // This check has to be explicit. The reconciliation below used to rely on
-    // `!rawIsBalanced` alone as a proxy, reasoning that a TB which already has
-    // Opening Stock must balance and so would be skipped. That is false
-    // whenever the TB is out of balance for some OTHER reason — a genuinely
-    // missing entry, a rounding break, a partial upload — which is common.
-    // In that case a second "Opening Stock" row was inserted alongside the
-    // existing one and tb:getOpeningStockCheck, which sums every row named
-    // "Opening Stock", reported exactly twice the real figure: entering
-    // 42,75,620 made "Total as per Trial Balance" read 85,51,240.
-    const hasGenuineOpeningStockLedger = rawRows.some(
-      r => r.upload_nature !== 'Opening Stock (Manual)' && isOpeningStockLedgerRow(r)
-    )
-
+    //   Opening Stock - <type>        (P&L)  opening nil   Adj Dr  opening stock
+    //   Closing Stock - PL - <type>   (P&L)  opening nil   Adj Cr  closing stock
+    //   Closing Stock - BS - <type>   (BS)   books carry no stock ledger: opening = opening stock (imported the same),
+    //                                         Adj Dr closing stock, Adj Cr opening stock
+    //                                        books carry one: opening nil, Adj Dr closing stock
+    //
+    // "Books carry a stock ledger" (shared/stockLedgers.js): Tally's Stock-in-Hand ledger such as "Closing Finished
+    // Goods", or a ledger categorised as Inventories. It already holds the opening AND closing stock, so the
+    // Balance Sheet rows here only re-state its closing by category: the ledger's closing is moved out to them by
+    // an Adjustment on the ledger itself (Adj Cr), and its opening stays where it is - one opening figure, which
+    // the Previous Year column of the Inventories note reads from that ledger. The 'Opening Stock (Manual)'
+    // reconciling row is no longer added: with no stock ledger the Balance Sheet rows put the opening stock into
+    // the opening column themselves.
     const opening = stockData.opening || {}
     const closing = stockData.closing || {}
     const allTypes = new Set([...Object.keys(opening), ...Object.keys(closing)])
+    const num = (v) => parseFloat(v) || 0
+    const totOpeningStock = Object.values(opening).reduce((sum, v) => sum + num(v), 0)
+    const totClosingStock = Object.values(closing).reduce((sum, v) => sum + num(v), 0)
 
-    // [name, ob, cb, is_deemed_positive, alie, m1, m2, m3, category]
+    const { rows: stockLedgers } = await query(BOOKS_STOCK_LEDGERS_SQL, [tbId])
+    const booksCarryStock = stockLedgers.some(r => Math.abs(num(r.opening_balance)) >= 0.005 || Math.abs(num(r.imp)) >= 0.005)
+
+    // The books stock ledgers: their closing moved out to the Stock tab's rows when the Stock tab gives a closing
+    // figure, back to the imported figure otherwise. Each change goes into the adjustment log like a typed one.
+    for (const r of stockLedgers) {
+      const imp = num(r.imp)
+      const move = booksCarryStock && totClosingStock > 0 && Math.abs(imp) >= 0.005
+      const d = move && imp > 0 ? imp : null      // a Cr balance is moved out by a debit
+      const c = move && imp < 0 ? -imp : null     // a Dr balance (the usual) by a credit
+      if (num(r.adj_debit) === num(d) && num(r.adj_credit) === num(c) && (r.adj_debit == null) === (d == null) && (r.adj_credit == null) === (c == null)) continue
+      const after = imp + (c || 0) - (d || 0)
+      await query(
+        `UPDATE tb_rows SET imported_closing_balance = $2, adj_debit = $3, adj_credit = $4, closing_balance = $5 WHERE id = $1`,
+        [r.id, imp, d, c, after]
+      )
+      await query(
+        `INSERT INTO tb_adjustment_log
+           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [tbId, r.id, `${r.name} (Stock tab)`, r.ledger_code, r.adj_debit, r.adj_credit, d, c, r.closing_balance, after]
+      )
+    }
+
+    // [name, opening, imported closing, adj Dr, adj Cr, is_deemed_positive, alie, m1, m2, m3, category]
     // `category` (the exact Stock-form type — Raw Materials / Work in Progress /
     // Finished Goods / Stock-in-Trade / Stores & Spares / Loose Tools / Others /
     // Uncategorised Stock) is stored as mapped_tb.level5_value so
@@ -503,42 +525,45 @@ export function registerTBHandlers() {
     // treatment (Cost of Materials Consumed / Changes in Inventories / Other
     // Expenses / Inventories note) without relying on manual Categorisation.
     const rows = []
-    // Opening Stock — Expense (Debit nature, is_deemed_positive=true, stored negative)
+    // Opening Stock — Expense (Debit nature): Adj Dr.
     for (const [type, value] of Object.entries(opening)) {
-      const v = parseFloat(value)
-      if (!v || v === 0) continue
-      rows.push([`Opening Stock - ${type}`, v * -1, v * -1, true,
+      const v = num(value)
+      if (!v) continue
+      rows.push([`Opening Stock - ${type}`, 0, 0, v, null, true,
                  'Expenses', 'Opening Stock (PL)', 'Opening Stock', 'Opening Stock', type])
     }
-    // Closing Stock - PL: Income (Credit nature) — only when there's an
-    // actual closing value (this is the P&L income-side contra entry).
+    // Closing Stock - PL: Income (Credit nature) — Adj Cr, only when there's an actual closing value.
     for (const [type, value] of Object.entries(closing)) {
-      const v = parseFloat(value)
-      if (!v || v === 0) continue
-      rows.push([`Closing Stock - PL - ${type}`, 0, v, false,
+      const v = num(value)
+      if (!v) continue
+      rows.push([`Closing Stock - PL - ${type}`, 0, 0, null, v, false,
                  'Income', 'Closing Stock (PL)', 'Closing Stock', 'Closing Stock', type])
     }
-    // Closing Stock - BS: Asset (Debit nature, stored negative) — one row per
-    // category that has EITHER an opening or a closing value, so the BS
-    // Inventories note can show a category even when only one of the two
-    // years has a figure (never when both are zero). Opening balance carries
-    // the SAME category's Opening Stock value (this year's opening = last
-    // year's closing) so the note's Previous Year column reads correctly
-    // straight off this one row.
+    // Closing Stock - BS: Asset (Debit nature) — one row per category with a figure (never when both are zero).
+    // With no books stock ledger it carries the category's opening stock too (this year's opening = last year's
+    // closing), so the Inventories note's Previous Year column reads straight off this row.
     for (const type of allTypes) {
-      const openV  = parseFloat(opening[type]) || 0
-      const closeV = parseFloat(closing[type]) || 0
-      if (!openV && !closeV) continue
-      rows.push([`Closing Stock - BS - ${type}`, openV * -1, closeV * -1, true,
-                 'ASSETS', 'Current assets', 'Inventories', 'Closing Stock (BS)', type])
+      const openV  = num(opening[type])
+      const closeV = num(closing[type])
+      if (booksCarryStock) {
+        if (!closeV) continue
+        rows.push([`Closing Stock - BS - ${type}`, 0, 0, closeV, null, true,
+                   'ASSETS', 'Current assets', 'Inventories', 'Closing Stock (BS)', type])
+      } else {
+        if (!openV && !closeV) continue
+        rows.push([`Closing Stock - BS - ${type}`, -openV, -openV, closeV || null, openV || null, true,
+                   'ASSETS', 'Current assets', 'Inventories', 'Closing Stock (BS)', type])
+      }
     }
 
-    // Insert tb_rows and corresponding mapped_tb entries
-    for (const [name, ob, cb, deemed, alie, m1, m2, m3, category] of rows) {
+    // Insert tb_rows (closing = imported + Adj Cr - Adj Dr) and the corresponding mapped_tb entries
+    for (const [name, ob, imp, adjDr, adjCr, deemed, alie, m1, m2, m3, category] of rows) {
+      const cb = imp + (adjCr || 0) - (adjDr || 0)
       const { rows: [tbRow] } = await query(
-        `INSERT INTO tb_rows (tb_id, name, opening_balance, closing_balance, upload_nature, is_deemed_positive, stock_head)
-         VALUES ($1, $2, $3, $4, 'Stock Entry', $5, $6) RETURNING id`,
-        [tbId, name, ob, cb, deemed, headFor(category)]
+        `INSERT INTO tb_rows (tb_id, name, opening_balance, imported_closing_balance, adj_debit, adj_credit, closing_balance,
+                              upload_nature, is_deemed_positive, stock_head)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'Stock Entry', $8, $9) RETURNING id`,
+        [tbId, name, ob, imp, adjDr, adjCr, cb, deemed, headFor(category)]
       )
 
       // Find matching LevelFormat row
@@ -566,46 +591,18 @@ export function registerTBHandlers() {
       }
     }
 
-    // Opening Stock reconciliation (CA's point 3): if the raw uploaded TB
-    // doesn't balance (Dr ≠ Cr once the source ledgers are summed) and no
-    // genuine "Opening Stock" ledger already exists in it (e.g. from Tally's
-    // own books or a literal Excel upload — that case nets rawLitmus to ~0
-    // already and is left alone), the missing amount is almost certainly the
-    // omitted Opening Stock. Push the user's bifurcated total back into the
-    // TB as a single ledger row named "Opening Stock" so the TB's own
-    // opening balance reconciles going forward, same as it would if Tally
-    // had exported that ledger itself. If the entered total doesn't fully
-    // explain the gap, save anyway and report the residual — the caller
-    // shows a persistent warning banner rather than blocking the save.
-    const totOpeningStock = Object.values(opening).reduce((s, v) => s + (parseFloat(v) || 0), 0)
-    const rawIsBalanced = Math.abs(rawLitmus) < 1
-    let reconciliation = { attempted: false, insertedOpeningStock: false, residual: null }
-    if (!rawIsBalanced && totOpeningStock > 0 && !hasGenuineOpeningStockLedger) {
-      const ob = totOpeningStock * -1  // Dr/asset convention — stored negative
-      const { rows: [reconRow] } = await query(
-        `INSERT INTO tb_rows (tb_id, name, opening_balance, closing_balance, upload_nature, is_deemed_positive)
-         VALUES ($1, 'Opening Stock', $2, $2, 'Opening Stock (Manual)', true) RETURNING id`,
-        [tbId, ob]
-      )
-      if (rsId) {
-        const m1 = 'Opening Stock (PL)', m2 = 'Opening Stock', m3 = 'Opening Stock'
-        const { rows: [lfRow] } = await query(
-          `SELECT id FROM level_format WHERE rule_set_id = $1 AND level1 = $2 AND level2 = $3 AND level3 = $4 LIMIT 1`,
-          [rsId, m1, m2, m3]
-        )
-        await query(
-          `INSERT INTO mapped_tb
-             (tb_id, tb_row_id, rule_set_id, alie,
-              mapping1_resultant, mapping2_resultant, mapping3_resultant,
-              level_format_id, status, confidence, mapped_at, override_note)
-           VALUES ($1, $2, $3, 'Expenses', $4, $5, $6, $7,
-                   'user_approved', 'high', NOW(),
-                   'Auto-routed: Opening Stock manually reconciled from Stock form')
-           ON CONFLICT (tb_id, tb_row_id) DO NOTHING`,
-          [tbId, reconRow.id, rsId, m1, m2, m3, lfRow?.id || null]
-        )
-      }
-      reconciliation = { attempted: true, insertedOpeningStock: true, residual: rawLitmus - totOpeningStock }
+    // What is still unexplained in the opening column once the stock entries are in (the Stock form's banner
+    // reads the same figure from tb:getOpeningStockCheck).
+    const { rows: [lit] } = await query(
+      `SELECT COALESCE(SUM(opening_balance), 0) AS total FROM tb_rows
+        WHERE tb_id = $1 AND (upload_nature IS NULL OR upload_nature <> 'Stock Entry PY')`,
+      [tbId]
+    )
+    const reconciliation = {
+      attempted: !booksCarryStock && totOpeningStock > 0,
+      insertedOpeningStock: false,
+      booksCarryStock,
+      residual: num(lit?.total),
     }
 
     // Manually-typed Previous Year figures (only used when no separate PY TB
@@ -774,7 +771,16 @@ export function registerTBHandlers() {
        WHERE tb_id = $1 AND (upload_nature IS NULL OR upload_nature NOT IN ('Stock Entry', 'Stock Entry PY'))`,
       [tbId]
     )
-    const litmusTotal = rows.reduce((s, r) => s + (parseFloat(r.opening_balance) || 0), 0)
+    // T-098: the Stock tab's rows are part of the Trial Balance now (posted through Adjustments, the opening stock
+    // in the opening column once), so the opening litmus counts them; only the typed Previous Year rows stay out.
+    const { rows: [stockOpening] } = await query(
+      `SELECT COALESCE(SUM(opening_balance), 0) AS total,
+              COUNT(*) FILTER (WHERE name LIKE 'Closing Stock - BS - %' AND ABS(opening_balance) >= 0.005) AS bs_with_opening,
+              COALESCE(SUM(ABS(opening_balance)) FILTER (WHERE name LIKE 'Closing Stock - BS - %'), 0) AS bs_opening
+         FROM tb_rows WHERE tb_id = $1 AND upload_nature = 'Stock Entry'`,
+      [tbId]
+    )
+    const litmusTotal = rows.reduce((s, r) => s + (parseFloat(r.opening_balance) || 0), 0) + (parseFloat(stockOpening?.total) || 0)
     const displayVal = (r) => {
       const closeBal = parseFloat(r.closing_balance) || 0
       const openBal = parseFloat(r.opening_balance) || 0
@@ -813,10 +819,24 @@ export function registerTBHandlers() {
     )
     const tallyClosingStockTotal = tbRow?.tally_closing_stock_total
     const tallyOpeningStockTotal = tbRow?.tally_opening_stock_total
+    // A matching ledger counts only when it carries a figure. Tally keeps an "Opening Stock" ledger (Stock-in-Hand
+    // group, zero balance) in many companies, while the real value sits in another Stock-in-Hand ledger ("Closing
+    // Finished Goods") or the items. That empty ledger used to win over the figure resolved from Tally at import,
+    // so "Total as per Trial Balance" read 0.00 for Opening Stock (owner report, 1 December 2026; TB 4).
+    const hasFigure = (list) => list.some(r => Math.abs(displayVal(r)) >= 0.005)
+    const closingFromLedger = closingRows.length > 0 && (hasFigure(closingRows) || tallyClosingStockTotal == null)
+    // Next after the Tally figure (T-098): the books' own stock ledgers (Stock-in-Hand group / categorised as
+    // Inventories, shared/stockLedgers.js) - their opening, and their closing as imported (the Stock tab may have
+    // moved it out to its own rows by an adjustment). Mostly an Excel Trial Balance that keeps stock in a ledger.
+    const { rows: stockLedgers } = await query(BOOKS_STOCK_LEDGERS_SQL, [tbId])
+    const ledgerOpening = stockLedgers.reduce((s, r) => s + Math.abs(parseFloat(r.opening_balance) || 0), 0)
+    const ledgerClosing = stockLedgers.reduce((s, r) => s + Math.abs(parseFloat(r.imp) || 0), 0)
     const embeddedClosingFromLedger = closingRows.reduce((s, r) => s + displayVal(r), 0)
-    const embeddedClosing = closingRows.length > 0
+    const embeddedClosing = closingFromLedger
       ? embeddedClosingFromLedger
-      : (tallyClosingStockTotal != null ? parseFloat(tallyClosingStockTotal) : embeddedClosingFromLedger)
+      : tallyClosingStockTotal != null ? parseFloat(tallyClosingStockTotal)
+        : ledgerClosing >= 0.005 ? ledgerClosing
+          : embeddedClosingFromLedger
 
     // Opening Stock gets the same fallback as Closing above. A Tally TB that
     // already balances carries no Opening Stock ledger and no longer has one
@@ -824,21 +844,29 @@ export function registerTBHandlers() {
     // read 0.00 and show the CA's correctly-entered figure as a large red
     // difference. The figure resolved from Tally at import time is the right
     // reference to reconcile against, exactly as it is for Closing.
+    const openingFromLedger = openingRows.length > 0 && (hasFigure(openingRows) || tallyOpeningStockTotal == null)
     const embeddedOpeningFromLedger = openingRows.reduce((s, r) => s + displayVal(r), 0)
-    const embeddedOpening = openingRows.length > 0
+    // Last, with no stock ledger at all: the opening stock the Stock tab itself put into the opening column (its
+    // Balance Sheet rows) - the figure the reconciling 'Opening Stock (Manual)' row used to carry.
+    const embeddedOpening = openingFromLedger
       ? embeddedOpeningFromLedger
-      : (tallyOpeningStockTotal != null ? parseFloat(tallyOpeningStockTotal) : embeddedOpeningFromLedger)
+      : tallyOpeningStockTotal != null ? parseFloat(tallyOpeningStockTotal)
+        : ledgerOpening >= 0.005 ? ledgerOpening
+          : parseFloat(stockOpening?.bs_opening) >= 0.005 ? parseFloat(stockOpening.bs_opening)
+            : embeddedOpeningFromLedger
 
     return {
       litmusTotal,
       isBalanced: Math.abs(litmusTotal) < 1,
-      hasManualOpeningStock: !!manualRow,
+      // "Opening Stock was entered and pushed into the Trial Balance": the legacy reconciling row, or (T-098) the
+      // Stock tab's Balance Sheet rows carrying it in the opening column.
+      hasManualOpeningStock: !!manualRow || Number(stockOpening?.bs_with_opening) > 0,
       embeddedOpening,
       embeddedClosing,
-      embeddedClosingFromTally: closingRows.length === 0 && tallyClosingStockTotal != null,
-      embeddedOpeningFromTally: openingRows.length === 0 && tallyOpeningStockTotal != null,
-      embeddedOpeningRows: openingRows.map(r => ({ id: r.id, name: r.name })),
-      embeddedClosingRows: closingRows.map(r => ({ id: r.id, name: r.name })),
+      embeddedClosingFromTally: !closingFromLedger && tallyClosingStockTotal != null,
+      embeddedOpeningFromTally: !openingFromLedger && tallyOpeningStockTotal != null,
+      embeddedOpeningRows: openingFromLedger ? openingRows.map(r => ({ id: r.id, name: r.name })) : [],
+      embeddedClosingRows: closingFromLedger ? closingRows.map(r => ({ id: r.id, name: r.name })) : [],
     }
   })
 

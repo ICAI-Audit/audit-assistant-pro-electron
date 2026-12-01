@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Search, Filter, Download, Activity, FileCheck, Upload, CheckCircle, LogIn, UserPlus, Edit, Trash2, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useActivityLogs } from '@/hooks/useActivityLogs';
@@ -158,7 +158,7 @@ export default function AuditTrail() {
                         </div>
                       </TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">
-                        {format(new Date(log.created_at), 'dd MMM yyyy HH:mm')}
+                        {formatDisplayDate(log.created_at, { time: true })}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">

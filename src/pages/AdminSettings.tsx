@@ -457,44 +457,17 @@ export default function AdminSettings() {
       // Create profile with a default temporary password (user can change later)
       const defaultPassword = 'Welcome@123'; // Default password for new users
 
-      // Use the auth signup to create the user properly
-      const { auth } = await import('@/integrations/sqlite/client');
-      const { data: authData, error: authError } = await auth.signUp({
-        email: teamForm.email.toLowerCase().trim(),
-        password: defaultPassword,
-        options: {
-          data: {
-            full_name: teamForm.full_name.trim()
-          }
-        }
-      });
+      // Admin-only create with the chosen role; the Admin stays logged in
+      // (signup switched the session to the new user and dropped the role).
+      const { error: authError } = await db.adminCreateUser(
+        teamForm.email.toLowerCase().trim(),
+        defaultPassword,
+        teamForm.full_name.trim(),
+        teamForm.role,
+        teamForm.phone.trim()
+      );
 
       if (authError) throw authError;
-
-      // Add phone if provided
-      if (teamForm.phone && authData?.user) {
-        await db
-          .from('profiles')
-          .update({ phone: teamForm.phone.trim() })
-          .eq('user_id', authData.user.user_id)
-          .execute();
-      }
-
-      // Create user role
-      if (authData?.user) {
-        const { error: roleError } = await db
-          .from('user_roles')
-          .insert({
-            user_id: authData.user.user_id,
-            role: teamForm.role
-          })
-          .execute();
-
-        if (roleError) {
-          console.error('Role creation error:', roleError);
-          // Don't fail the whole operation if role creation fails
-        }
-      }
 
       toast.success(
         `Team member added successfully! Email: ${teamForm.email}\nTemporary Password: ${defaultPassword}\n\nPlease share these credentials with the new team member.`,
@@ -761,7 +734,7 @@ export default function AdminSettings() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Client Name</TableHead>
-                    <TableHead>Industry</TableHead>
+                    <TableHead>Category</TableHead>
                     <TableHead>Contact</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-24">Actions</TableHead>

@@ -1,4 +1,5 @@
 import { ConsolidationContext } from '../../utils/consolidationSelection'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useContext } from 'react'
 import * as XLSX from 'xlsx-js-style'
 import { useFinancials, useConsolidatedFinancials, fetchFinancialsData, fmtINR, DENOMINATIONS } from '../../hooks/useFinancials'
@@ -8,7 +9,7 @@ import { buildFinancialsHTML, buildColumnarHTML } from './buildHTML'
 import { buildFinancialsWorkbook, buildColumnarWorkbook } from './buildExcel'
 import BranchModeBar from '../shared/BranchModeBar'
 import PYModeSelect from '../shared/PYModeSelect'
-import { FormatRefButton, SCHEDULE3_SECTIONS } from '../shared/FormatReference'
+import { FormatRefButton } from '../shared/FormatReference'
 import { consolidatedPeriodOf } from '../../utils/consolidatedPeriod'
 import { resolveConsolidationSelection } from '../../utils/consolidationSelection'
 import { fsgApi } from '../../api.js'
@@ -370,8 +371,8 @@ export default function GenerateFinancials({
       <div>
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-bold" style={{ color: 'var(--color-primary-dark)' }}>Generate Financial Statements</h2>
-          <FormatRefButton entity={entity} url={SCHEDULE3_SECTIONS.FULL.url}
-            label={SCHEDULE3_SECTIONS.FULL.label} title="Schedule III Format" />
+          <FormatRefButton entity={entity} section="FULL"
+            title={parseInt(entity?.constitution) === 3 ? 'Schedule III Format' : 'Guidance Note Format'} />
         </div>
         <p className="text-sm text-gray-600 mt-1">
           Export Balance Sheet, Profit & Loss, Notes, and Annexures as a multi-sheet Excel workbook or a print-ready A4 PDF.
@@ -757,7 +758,7 @@ export default function GenerateFinancials({
               <div className="mb-4 rounded border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
                 <div className="font-semibold">🔒 Final</div>
                 Place and Date of Signing are locked and this Financial Year is locked
-                {finalInfo.at ? ` (marked Final on ${new Date(finalInfo.at).toLocaleDateString('en-GB')})` : ''}.
+                {finalInfo.at ? ` (marked Final on ${formatDisplayDate(finalInfo.at)})` : ''}.
                 To change them, unlock the Financial Year in Master → Auditee (Edit).
               </div>
             ) : (

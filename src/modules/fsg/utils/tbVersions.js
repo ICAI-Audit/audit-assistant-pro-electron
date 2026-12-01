@@ -5,6 +5,7 @@
 // enforces this in tb.js claimTbVersion; this file only explains it first).
 // The upload date and time are not part of a Trial Balance's name.
 import { fsgApi } from '../api.js'
+import { formatDisplayDateRange } from '../../../utils/displayDate.js'
 
 /** "_v2", or '' for a Trial Balance without a version (no financial year). */
 export function tbVersionSuffix(tb) {
@@ -32,7 +33,7 @@ export const latestPerBranch = (tbs) => groupBranchVersions(tbs).map(g => g.late
 /** The name a Trial Balance is shown by: "2024-25_v2 [Head Office]". */
 export function tbDisplayName(tb) {
   if (!tb) return ''
-  const base = tb.period || tb.filename || `Trial Balance #${tb.id}`
+  const base = tb.period ? formatDisplayDateRange(tb.period) : tb.filename || `Trial Balance #${tb.id}`
   return `${base}${tbVersionSuffix(tb)}${tb.branch_name ? ` [${tb.branch_name}]` : ''}`
 }
 

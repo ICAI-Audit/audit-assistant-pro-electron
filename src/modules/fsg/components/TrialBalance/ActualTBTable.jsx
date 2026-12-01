@@ -4,16 +4,18 @@ import 'ag-grid-community/styles/ag-grid.css'
 import 'ag-grid-community/styles/ag-theme-alpine.css'
 import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import { fsgApi } from '../../api.js'
+import { Plus, Trash2 } from 'lucide-react'
+import { tbPeriodLabel } from '../../utils/tbPeriod.js'
 
 const TB_COLUMNS = [
   { field: 'period',            headerName: 'Period',          pinned: 'left', width: 90 },
   { field: 'branch',            headerName: 'Branch',          width: 110 },
   { field: 'ledger_code',       headerName: 'Ledger Code',     width: 120 },
-  { field: 'name',              headerName: 'Name',            pinned: 'left', width: 240, tooltipField: 'name' },
-  { field: 'opening_balance',   headerName: 'Opening Bal.',    width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'debit',             headerName: 'Debit',           width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'credit',            headerName: 'Credit',          width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'closing_balance',   headerName: 'Closing Bal.',    width: 130, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'name',              headerName: 'Ledger Name',     pinned: 'left', width: 240, tooltipField: 'name' },
+  { field: 'opening_balance',   headerName: 'Opening Balance', headerTooltip: 'Opening Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'debit',             headerName: 'Debit', headerTooltip: 'Debit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'credit',            headerName: 'Credit', headerTooltip: 'Credit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'closing_balance',   headerName: 'Closing Balance', headerTooltip: 'Closing Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
   { field: 'is_revenue',        headerName: 'Is Revenue',      width: 100 },
   { field: 'is_deemed_positive',headerName: 'Deemed +ve',      width: 100 },
   { field: 'trail_balance',     headerName: 'Trail Balance',   width: 130, type: 'numericColumn', valueFormatter: numFmt },
@@ -36,12 +38,15 @@ function numFmt(p) {
 }
 
 const NUM_FIELDS = ['opening_balance','debit','credit','closing_balance','trail_balance']
+const KEY_FIELDS = ['name', 'opening_balance', 'debit', 'credit', 'closing_balance']
+const SHORT_HEADERS = { opening_balance: 'OB', debit: 'Dr', credit: 'Cr', closing_balance: 'CB' }
 
 // `embedded` (T-088): drawn inside Upload Trial Balance, which supplies the padding.
 export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const [rows, setRows]             = useState([])
   const [loading, setLoading]       = useState(false)
   const [quickFilter, setQuickFilter] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const [error, setError]           = useState('')
   const [showAddRow, setShowAddRow] = useState(false)
   const [addRowData, setAddRowData] = useState({ name: '', ledger_code: '', opening_balance: '', debit: '', credit: '', closing_balance: '' })
@@ -50,14 +55,57 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const { get: getRemark, set: setRemark } = useRemarks(activeTB?.id)
   const onRemarkSaved = (scope, key, value) => setRemark(scope, key, value)
   const gridRef = useRef()
+  const gridContainerRef = useRef(null)
+  const headerMeasureRef = useRef(null)
+  const headerFrameRef = useRef(null)
+  const headerNamesRef = useRef({})
+
+  useEffect(() => () => cancelAnimationFrame(headerFrameRef.current), [])
+
+  const refreshAmountHeaders = ({ api, finished }) => {
+    if (finished === false) return
+    cancelAnimationFrame(headerFrameRef.current)
+    headerFrameRef.current = requestAnimationFrame(() => {
+      if (api.isDestroyed()) return
+      let changed = false
+      for (const { field, headerName } of TB_COLUMNS.filter(c => SHORT_HEADERS[c.field])) {
+        const label = gridContainerRef.current?.querySelector(`.ag-header-cell[col-id="${field}"] .ag-header-cell-label`)
+        const text = label?.querySelector('.ag-header-cell-text')
+        if (!text) continue
+        if (!headerMeasureRef.current) headerMeasureRef.current = document.createElement('canvas').getContext('2d')
+        const measure = headerMeasureRef.current
+        const style = getComputedStyle(text)
+        measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        // Measure before refreshHeader replaces the native header DOM.
+        const indicators = [...label.children].filter(child => child !== text).reduce((sum, child) => {
+          const css = getComputedStyle(child)
+          if (css.display === 'none') return sum
+          return sum + child.getBoundingClientRect().width + (parseFloat(css.marginLeft) || 0) + (parseFloat(css.marginRight) || 0)
+        }, 0)
+        const width = measure.measureText(headerName).width + (parseFloat(style.letterSpacing) || 0) * headerName.length
+        const name = Math.ceil(width) <= label.clientWidth - indicators ? headerName : SHORT_HEADERS[field]
+        headerNamesRef.current[field] = name
+        if (text.textContent !== name) changed = true
+      }
+      if (changed) api.refreshHeader()
+    })
+  }
+
+  const amountHeader = ({ colDef, location }) => (
+    (location === 'header' && headerNamesRef.current[colDef.field]) || colDef.headerName
+  )
 
   const totals = React.useMemo(() => {
     const sum = (field) => rows.reduce((acc, r) => acc + (parseFloat(r[field]) || 0), 0)
+    // T-103: the closing balance after the Adjustments - typed on the Mapped TB and posted by the Stock tab - is what
+    // the statements use. The typed Previous Year stock rows and the legacy reconciling row are not part of it.
+    const inRevised = rows.filter(r => r.upload_nature !== 'Stock Entry PY' && r.upload_nature !== 'Opening Stock (Manual)')
     return {
       opening_balance: sum('opening_balance'),
       debit:           sum('debit'),
       credit:          sum('credit'),
       closing_balance: sum('closing_balance'),
+      revised_closing: inRevised.reduce((acc, r) => acc + (parseFloat(r.revised_closing_balance ?? r.closing_balance) || 0), 0),
     }
   }, [rows])
 
@@ -107,42 +155,50 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const colDefs = [
     ...TB_COLUMNS.map(c => ({
       ...c,
+      hide: !showAll && !KEY_FIELDS.includes(c.field),
+      pinned: showAll ? c.pinned : null,
+      flex: !showAll ? (c.field === 'name' ? 2 : 1) : 0,
+      minWidth: c.field === 'name' ? 180 : 120,
+      ...(SHORT_HEADERS[c.field] ? { headerValueGetter: amountHeader } : {}),
+      ...(c.field === 'period' ? {
+        valueGetter: p => tbPeriodLabel(String(p.data?.period || '').trim() || activeTB?.period) || 'Not recorded',
+        getQuickFilterText: p => `${p.value || ''} ${p.data?.period || ''} ${activeTB?.period || ''}`,
+      } : {}),
+      ...(c.field === 'branch' ? { valueGetter: p => p.data?.branch || activeTB?.branch_name || '' } : {}),
       filter: NUM_FIELDS.includes(c.field) ? 'agNumberColumnFilter' : 'agTextColumnFilter',
       floatingFilter: true,
       resizable: true,
       sortable: true,
     })),
     {
-      headerName: 'Remark', width: 180, pinned: 'right',
+      colId: 'actions', headerName: '', width: 84, minWidth: 84, maxWidth: 84, pinned: 'right',
+      headerComponent: () => (
+        <button type="button" onClick={() => setShowAddRow(true)} aria-label="Add Trial Balance row" title="Add a row"
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">
+          <Plus size={14} aria-hidden="true" />
+        </button>
+      ),
       cellRenderer: (p) => {
         if (!p.data || !activeTB?.id) return ''
-        // Fall back to ledger name when ledger_code is missing
         const code = p.data.ledger_code || p.data.name
-        if (!code) return <span className="text-gray-300 text-xs">—</span>
         return (
-          <RemarkCell
-            tbId={activeTB.id} scope="tb" scopeKey={code}
-            initialValue={getRemark('tb', code)}
-            onSaved={onRemarkSaved}
-            label={p.data.name || code}
-          />
-        )
-      },
-      sortable: false, filter: false, resizable: true,
-    },
-    {
-      headerName: '', width: 64, pinned: 'right',
-      cellRenderer: (p) => {
-        if (!p.data) return ''
-        return (
-          <button
-            onClick={() => setRowToDelete(p.data)}
-            title="Delete this row"
-            aria-label={`Delete ${p.data.name || 'row'}`}
-            className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
-          >
-            🗑
-          </button>
+          <div className="flex h-full items-center justify-center gap-2">
+            {code && <RemarkCell
+              tbId={activeTB.id} scope="tb" scopeKey={code}
+              initialValue={getRemark('tb', code)}
+              onSaved={onRemarkSaved}
+              label={p.data.name || code}
+              compact
+            />}
+            <button
+              onClick={() => setRowToDelete(p.data)}
+              title="Delete this row"
+              aria-label={`Delete ${p.data.name || 'row'}`}
+              className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+            </button>
+          </div>
         )
       },
       sortable: false, filter: false, resizable: false,
@@ -153,6 +209,21 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   // The Trial Balance as uploaded is shown here. Adjustments typed on the Mapped TB revise the
   // closing balance everywhere else (statements, notes, ratios, checks).
   const adjustedCount = rows.filter(r => r.adj_debit != null || r.adj_credit != null).length
+  // T-103: which of them the Stock tab posted (its own rows and the stock ledger it moves out) - from the database's
+  // own rule (shared/stockLedgers.js), via the Adjustment summary.
+  const [adjSummary, setAdjSummary] = useState(null)
+  useEffect(() => {
+    let live = true
+    setAdjSummary(null)
+    if (activeTB?.id && adjustedCount > 0) {
+      Promise.resolve(fsgApi?.getAdjustmentSummary(activeTB.id)).then(s => { if (live) setAdjSummary(s || null) }).catch(() => {})
+    }
+    return () => { live = false }
+  }, [activeTB?.id, adjustedCount])
+  const stockCount = adjSummary?.stock_rows_adjusted ?? 0
+  const typedCount = adjSummary ? adjSummary.rows_adjusted : adjustedCount
+  const hasAdjustments = adjustedCount > 0
+  const movement = totals.closing_balance - totals.revised_closing
 
   return (
     <div className={`flex flex-col h-full gap-3 ${embedded ? '' : 'p-4'}`}>
@@ -160,11 +231,12 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       <div className="flex items-center gap-3 flex-wrap shrink-0">
         {activeTB && (
           <button
-            onClick={() => setShowAddRow(true)}
+            onClick={() => setShowAll(value => !value)}
+            aria-pressed={showAll}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50 transition font-medium"
-            title="Manually insert a new row"
+            title={showAll ? 'Show the key Trial Balance fields' : 'Show every imported field, including Period and Branch'}
           >
-            + Add Row
+            {showAll ? 'Show key fields' : 'Show all'}
           </button>
         )}
 
@@ -192,10 +264,12 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
 
       {error && <div className="text-red-500 text-sm bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>}
 
-      {adjustedCount > 0 && (
+      {hasAdjustments && (
         <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded px-3 py-2 shrink-0">
-          This is the Trial Balance <strong>as uploaded</strong>. {adjustedCount} ledger{adjustedCount === 1 ? ' carries' : 's carry'} adjustments
-          typed on the Mapped TB — the Balance Sheet, P&amp;L, notes and ratios use the revised closing balances (Mapped TB → Revised Clos Bal).
+          This is the Trial Balance <strong>as uploaded</strong>.
+          {stockCount > 0 && <> {stockCount} ledger{stockCount === 1 ? ' carries' : 's carry'} Stock tab entries (the stock movement Tally works out internally).</>}
+          {' '}{typedCount} ledger{typedCount === 1 ? ' carries' : 's carry'} adjustments typed on the Mapped TB.
+          {' '}The Balance Sheet, P&amp;L, notes and ratios use the revised closing balances (Mapped TB → Revised Clos Bal, Ledger Status "Updated").
         </div>
       )}
 
@@ -206,9 +280,14 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             { label: 'Opening Balance', value: totals.opening_balance },
             { label: 'Total Debit',     value: totals.debit },
             { label: 'Total Credit',    value: totals.credit },
-            { label: 'Closing Balance', value: totals.closing_balance },
-          ].map(({ label, value }) => (
-            <div key={label} className="summary-card flex-1 min-w-0 !border-slate-200 !rounded-xl !text-left">
+            { label: hasAdjustments ? 'Closing Balance (as uploaded)' : 'Closing Balance', value: totals.closing_balance,
+              hint: hasAdjustments && stockCount > 0 && Math.abs(movement) >= 0.005
+                ? `The difference as uploaded includes ${fmt(Math.abs(movement))} taken in by the Adjustments - with Stock tab entries, the change in inventories Tally works out internally.`
+                : '' },
+            ...(hasAdjustments ? [{ label: 'Closing Balance (after adjustments)', value: totals.revised_closing,
+              hint: 'Revised closing balance: as uploaded, plus the Adjustments typed on the Mapped TB and the Stock tab entries - the figures the statements use.' }] : []),
+          ].map(({ label, value, hint }) => (
+            <div key={label} title={hint || undefined} className="summary-card flex-1 min-w-0 !border-slate-200 !rounded-xl !text-left">
               <div className="text-xs text-gray-500">{label}</div>
               <div className={`text-sm font-semibold tabular-nums mt-0.5 ${value < 0 ? 'text-red-600' : 'text-slate-900'}`}>
                 {fmt(value)}
@@ -223,10 +302,10 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       )}
 
       {/* Grid */}
-      <div className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200">
+      <div ref={gridContainerRef} className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200" data-testid="actual-tb-grid">
         {loading ? (
           <div className="flex items-center justify-center h-full text-gray-400">Loading…</div>
-        ) : rows.length === 0 ? (
+        ) : !activeTB ? (
           <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
             <svg className="w-12 h-12 text-blue-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -238,7 +317,13 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             ref={gridRef}
             rowData={rows}
             columnDefs={colDefs}
+            onFirstDataRendered={refreshAmountHeaders}
+            onColumnResized={refreshAmountHeaders}
+            onDisplayedColumnsChanged={refreshAmountHeaders}
+            onSortChanged={refreshAmountHeaders}
+            onFilterChanged={refreshAmountHeaders}
             quickFilterText={quickFilter}
+            includeHiddenColumnsInQuickFilter={true}
             pagination={true}
             paginationPageSize={100}
             suppressMovableColumns={false}

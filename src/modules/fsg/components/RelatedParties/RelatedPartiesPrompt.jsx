@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import {
   preparedTable, shouldPromptCopy, withRelatedPartyTable, isCompanyEntity, friendlyError, fmtAmt,
@@ -16,7 +17,7 @@ import {
 // "Maybe later" answers for this VERA session (entityPeriodId|editedAt).
 const SNOOZED = new Set()
 
-const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+const fmtWhen = (iso) => formatDisplayDate(iso, { time: true })
 const btn = 'px-3 py-1.5 border border-gray-300 text-gray-700 rounded bg-white hover:bg-gray-50 text-xs font-medium disabled:opacity-40'
 const primary = 'fsr-primary px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 text-xs font-medium disabled:opacity-40'
 

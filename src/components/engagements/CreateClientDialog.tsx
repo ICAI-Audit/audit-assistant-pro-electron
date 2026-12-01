@@ -26,6 +26,15 @@ import { toast } from 'sonner';
 import { INDIAN_STATES } from '@/data/indianStates';
 import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  emptyCategorySelection,
+  formatClientCategory,
+  validateClientCategory,
+  type ClientCategorySelection,
+} from '@/data/clientCategories';
+import { ClientCategoryPicker } from '@/components/clients/ClientCategoryPicker';
+import { DuplicateClientWarning } from '@/components/clients/DuplicateClientWarning';
+import { findPossibleDuplicateClients, type PossibleDuplicate } from '@/lib/clientDuplicates';
 
 interface CreateClientDialogProps {
   open: boolean;
@@ -40,9 +49,10 @@ export function CreateClientDialog({
 }: CreateClientDialogProps) {
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
+  const [category, setCategory] = useState<ClientCategorySelection>(emptyCategorySelection);
+  const [duplicates, setDuplicates] = useState<PossibleDuplicate[]>([]);
   const [form, setForm] = useState({
     name: '',
-    industry: '',
     constitution: 'company',
     contact_person: '',
     contact_email: '',
@@ -59,18 +69,41 @@ export function CreateClientDialog({
       toast.error('Client name is required');
       return;
     }
-    if (!form.industry.trim()) {
-      toast.error('Industry is required');
+    const categoryError = validateClientCategory(category, true);
+    if (categoryError) {
+      toast.error(categoryError);
       return;
     }
 
+    // Warn (do not block) when the client may already exist.
+    setSaving(true);
+    try {
+      const { data: existing } = await db.from('clients').select('id, name, pan, cin').execute();
+      const matches = findPossibleDuplicateClients(
+        { name: form.name, pan: form.pan, cin: form.cin },
+        existing || []
+      );
+      if (matches.length > 0) {
+        setDuplicates(matches);
+        setSaving(false);
+        return;
+      }
+    } catch (error) {
+      // The check only warns; a failed lookup must not stop the user.
+      console.warn('Duplicate client check failed', error);
+    }
+    await createClient();
+  };
+
+  const createClient = async () => {
+    setDuplicates([]);
     setSaving(true);
     try {
       const { data: inserted, error } = await db
         .from('clients')
         .insert({
           name: form.name,
-          industry: form.industry,
+          industry: formatClientCategory(category),
           constitution: form.constitution || 'company',
           contact_person: form.contact_person || null,
           contact_email: form.contact_email || null,
@@ -93,7 +126,8 @@ export function CreateClientDialog({
 
       toast.success('Client created');
       onClientCreated(newClient.name, newClient.id);
-      setForm({ name: '', industry: '', constitution: 'company', contact_person: '', contact_email: '', contact_phone: '', address: '', pan: '', cin: '', state: '', pin: '' });
+      setForm({ name: '', constitution: 'company', contact_person: '', contact_email: '', contact_phone: '', address: '', pan: '', cin: '', state: '', pin: '' });
+      setCategory(emptyCategorySelection);
       onOpenChange(false);
     } catch (error: any) {
       toast.error(error.message || 'Failed to create client');
@@ -119,14 +153,7 @@ export function CreateClientDialog({
                 placeholder="ABC Corporation Ltd"
               />
             </div>
-            <div className="space-y-2">
-              <Label>Industry *</Label>
-              <Input
-                value={form.industry}
-                onChange={(e) => setForm((f) => ({ ...f, industry: e.target.value }))}
-                placeholder="Manufacturing"
-              />
-            </div>
+            <ClientCategoryPicker value={category} onChange={setCategory} required />
             <div className="space-y-2">
               <Label>Constitution *</Label>
               <Select
@@ -189,7 +216,7 @@ export function CreateClientDialog({
                 />
               </div>
               <div className="space-y-2">
-                <Label>CIN</Label>
+                <Label>CIN / LLPIN</Label>
                 <Input
                   value={form.cin}
                   onChange={(e) => setForm((f) => ({ ...f, cin: e.target.value.toUpperCase() }))}
@@ -239,6 +266,11 @@ export function CreateClientDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <DuplicateClientWarning
+        matches={duplicates}
+        onCancel={() => setDuplicates([])}
+        onConfirm={createClient}
+      />
     </Dialog>
   );
 }

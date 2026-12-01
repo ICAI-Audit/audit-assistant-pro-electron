@@ -47,7 +47,7 @@ function setNumFormatKey(k) { _numFormatKey = k }
 // The Mapped TB opens with the ledger, the closing balance as imported, the Adjustments, the revised
 // closing balance and Status / Actions (plus the tick box). Every other column is one click away in
 // "Columns"; what is picked there is remembered, and "Default view" brings this one back.
-const DEFAULT_VISIBLE_COLS = ['name', 'clos_bal_debit', 'clos_bal_credit', 'adj_debit', 'adj_credit', 'rev_clos_debit', 'rev_clos_credit', 'status']
+const DEFAULT_VISIBLE_COLS = ['name', 'clos_bal_debit', 'clos_bal_credit', 'adj_debit', 'adj_credit', 'rev_clos_debit', 'rev_clos_credit', 'ledger_status', 'status']
 const COLS_STORAGE_KEY = 'fsg-mappedtb-columns'
 // Columns holding amounts: each is sized to its own figures (the ledger name takes the width that is left).
 const AMOUNT_COL_IDS = ['opening_balance', 'debit', 'credit', 'closing_balance', 'py_closing_balance', 'opn_bal_debit', 'opn_bal_credit',
@@ -55,7 +55,14 @@ const AMOUNT_COL_IDS = ['opening_balance', 'debit', 'credit', 'closing_balance',
 function loadVisibleCols() {
   try {
     const saved = JSON.parse(localStorage.getItem(COLS_STORAGE_KEY) || 'null')
-    if (Array.isArray(saved) && saved.length) return new Set(saved)
+    if (Array.isArray(saved) && saved.length) {
+      // T-103: a column picked before Ledger Status existed gets it once; hiding it afterwards is remembered.
+      if (!saved.includes('ledger_status') && !localStorage.getItem(COLS_STORAGE_KEY + ':ledger_status')) {
+        saved.push('ledger_status')
+        localStorage.setItem(COLS_STORAGE_KEY + ':ledger_status', '1')
+      }
+      return new Set(saved)
+    }
   } catch { /* storage not available - open with the default view */ }
   return new Set(DEFAULT_VISIBLE_COLS)
 }
@@ -74,6 +81,17 @@ const importedOf = (r) => parseFloat(r.imported_closing_balance ?? r.closing_bal
 const revisedOf = (r) => parseFloat(r.closing_balance ?? 0) || 0
 // Rows the Stock tab owns - never adjusted here.
 const STOCK_TAB_ROWS = ['Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)']
+// T-103 (owner, 1 December 2026): Ledger Status - "Trial Balance" for a ledger as originally pulled, "Updated" for one
+// changed after the import: an Adjustment (typed here, or posted by the Stock tab - its own rows and the stock ledger
+// whose closing it moves out), or a ledger added after the import. Separate from Status, which is the mapping status.
+const ADDED_AFTER_IMPORT = ['Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)', 'Manual Ledger', 'Journal Passed Manually']
+function ledgerStatusOf(r) {
+  if (!r || r._isTotal) return ''
+  if (STOCK_TAB_ROWS.includes(r.upload_nature)) return { status: 'Updated', why: 'Posted by the Opening & Closing Stock tab' }
+  if (ADDED_AFTER_IMPORT.includes(r.upload_nature)) return { status: 'Updated', why: 'Added after the import (' + r.upload_nature + ')' }
+  if (adjAmt(r.adj_debit) !== 0 || adjAmt(r.adj_credit) !== 0) return { status: 'Updated', why: 'Carries an Adjustment (Revised Clos Bal differs from the Trial Balance)' }
+  return { status: 'Trial Balance', why: 'As pulled from the Trial Balance' }
+}
 const inr = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 function numFmt(p) {
@@ -824,6 +842,16 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     adjCol('credit', 'Adjustments (Credit)'),
     revCol('debit',  'Revised Clos Bal (Debit)'),
     revCol('credit', 'Revised Clos Bal (Credit)'),
+    {
+      colId: 'ledger_status', headerName: 'Ledger Status', width: 120,
+      headerTooltip: '"Trial Balance" = as originally pulled; "Updated" = changed after the import (an Adjustment, a Stock tab entry, or a ledger added later)',
+      valueGetter: (p) => ledgerStatusOf(p.data)?.status || '',
+      tooltipValueGetter: (p) => ledgerStatusOf(p.data)?.why || '',
+      filter: 'agTextColumnFilter', sortable: true,
+      cellStyle: (p) => p.value === 'Updated'
+        ? { color: '#92400e', fontWeight: 600, fontSize: 'var(--fsr-text-xs)' }
+        : { color: '#475569', fontSize: 'var(--fsr-text-xs)' },
+    },
     { colId: 'group_parent', field: 'group_parent', headerName: 'Tally Group', width: 160 },
     // ALIE column before Mapping columns
     { colId: 'alie', field: 'alie', headerName: 'ALIE', width: 180,
@@ -1272,11 +1300,16 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       </div>
 
       {/* ── Trial Balance adjustments: what they do to the statements ── */}
-      {adjSummary?.rows_adjusted > 0 && (
+      {(adjSummary?.rows_adjusted > 0 || adjSummary?.stock_rows_adjusted > 0) && (
         <div className={`flex items-center gap-x-4 gap-y-1 flex-wrap shrink-0 px-3 py-1.5 rounded border text-xs ${adjSummary.revised_balanced ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-300 text-red-900'}`}>
           <span className="font-semibold">Adjustments are applied to the Balance Sheet, P&amp;L, notes and ratios</span>
           <span>{adjSummary.rows_adjusted} ledger{adjSummary.rows_adjusted === 1 ? '' : 's'}</span>
           <span>Adjustments: Dr {inr(adjSummary.total_debit)} · Cr {inr(adjSummary.total_credit)}</span>
+          {adjSummary.stock_rows_adjusted > 0 && (
+            <span title="Posted by the Opening & Closing Stock tab: its own rows, and the books' stock ledger whose closing it re-states by category. Change them on that tab.">
+              Stock tab entries: Dr {inr(adjSummary.stock_debit)} · Cr {inr(adjSummary.stock_credit)}
+            </span>
+          )}
           <span>Revised Trial Balance: Dr {inr(adjSummary.revised_dr)} · Cr {inr(adjSummary.revised_cr)}</span>
           {!adjSummary.revised_balanced && (
             <span className="font-semibold">⚠ Out of balance by {inr(Math.abs(adjSummary.revised_sum))} — the Balance Sheet will not tally until Debit equals Credit.</span>

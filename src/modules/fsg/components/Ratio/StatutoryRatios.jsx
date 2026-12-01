@@ -12,7 +12,7 @@ import { statementColumnLabels } from '../../utils/statementDates'
 export default function StatutoryRatios({ entity, activeTB, prevTB, activeRsId }) {
   const { data, loading, error } = useFinancials(activeTB, prevTB, entity, activeRsId)
   const isCompany = parseInt(entity?.constitution) === 3
-  const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB)
+  const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB, 'bs', { short: true })
   const rows = data ? computeRatios(data) : null
 
   if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance first.</div>

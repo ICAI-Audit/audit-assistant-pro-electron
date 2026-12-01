@@ -21,6 +21,7 @@
 import XLSX from 'xlsx'
 import { ipcMain, getRegisteredHandlers } from '../ipc-registry.js'
 import { query, runInTransaction } from '../db/client.js'
+import { STOCK_TAB_ADJUSTED } from '../shared/stockLedgers.js'
 
 export const WORKING_AREAS = [
   { key: 'notes', label: 'Notes - Fill Details' },
@@ -109,10 +110,13 @@ export async function collectWorkings(tbId) {
     manualPy: { enabled: !!tb.manual_py, entries: await rows('SELECT note_num, note_title, particular_label, py_amount, is_custom FROM manual_py_entries WHERE tb_id = $1 ORDER BY note_num, id') },
     faceLines: await rows('SELECT section, label, cy_amount, py_amount, sort_order FROM manual_face_lines WHERE tb_id = $1 ORDER BY section, sort_order, id'),
     settings: settingsSet ? settingsRow : null,
-    adjustments: await rows(`SELECT name, ledger_code, branch, adj_debit, adj_credit FROM tb_rows
-                              WHERE tb_id = $1 AND (COALESCE(adj_debit, 0) <> 0 OR COALESCE(adj_credit, 0) <> 0)
-                                AND (upload_nature IS NULL OR upload_nature NOT IN ('Manual Ledger', 'Journal Passed Manually', 'Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)'))
-                              ORDER BY id`),
+    // T-098: a stock ledger's adjustment made by the Stock tab is rebuilt by the Stock save, not carried as the CA's own.
+    adjustments: await rows(`SELECT tr.name, tr.ledger_code, tr.branch, tr.adj_debit, tr.adj_credit
+                               FROM tb_rows tr LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id
+                              WHERE tr.tb_id = $1 AND (COALESCE(tr.adj_debit, 0) <> 0 OR COALESCE(tr.adj_credit, 0) <> 0)
+                                AND (tr.upload_nature IS NULL OR tr.upload_nature NOT IN ('Manual Ledger', 'Journal Passed Manually', 'Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)'))
+                                AND NOT ${STOCK_TAB_ADJUSTED}
+                              ORDER BY tr.id`),
     manualLedgers,
     learnedRulesCount: Number(learned?.c || 0),
   }

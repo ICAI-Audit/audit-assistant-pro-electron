@@ -10,6 +10,57 @@ Official references: [Node.js release status](https://nodejs.org/en/about/previo
 
 Electron native modules must match Electron's ABI. `postinstall` runs `electron-rebuild -f -w better-sqlite3,bcrypt`. When a native module must be compiled from source on Windows, node-gyp requires Python and Visual C++ build tools; successful rebuild/load must be verified, not inferred from a Node.js import.
 
+## Windows development taskbar icon
+
+The running VERA window uses the existing ICAI crest in `build/icon.ico`.
+For development launches, `electron/main.cjs` sets both its window icon and Windows `setAppDetails`
+(AppUserModelID, relaunch icon/name/command). The Windows development process and
+window both use `com.icai-vera.app.development`, separate from the installed
+app's `com.icai-vera.app`, so an installed/cached taskbar group cannot supply
+the development icon. The quoted development relaunch command includes both
+Electron and the application path. Production and other-platform identity is unchanged.
+This does not change `app.name` or the database/userData location.
+
+After changing main-process branding, stop/restart your development app; Vite's
+renderer refresh does not reload Electron's main process. If Windows retains an
+old Electron taskbar pin, unpin it, start VERA again, and pin the running VERA
+window. Do not edit the installed `node_modules/electron` executable or clear
+application data to change an icon. Verify the visible taskbar, not only
+`setAppDetails` arguments or shell-property values: the first T-105 attempt
+passed those metadata checks while still showing Electron on the taskbar.
+
+Taskbar/window branding is separate from the executable's Explorer/Task Manager
+icon and installed shortcuts. Windows packaging currently sets
+`signAndEditExecutable: false`; executable resource branding and an installer
+round trip were not changed or validated by T-105.
+
+## Screen date presentation
+
+T-091 (owner clarification, 1 December 2026) standardises structured read-only
+date fields as **DD-Mmm-YY**, for example `01-Apr-25`. Use
+`src/utils/displayDate.js` (`formatDisplayDate`; `{ time: true }` retains local
+24-hour time, and `formatDisplayDateRange` formats a stored `from To till`
+range). Date-only ISO values are parsed as local calendar dates, avoiding UTC
+day shifts. SQLite `YYYY-MM-DD HH:MM:SS` timestamps are interpreted as UTC;
+explicit ISO timezone offsets are respected. Missing values remain empty;
+unsupported/invalid strings remain visible as supplied, not invented dates.
+
+This is a renderer-only convention, not a storage migration or export rule.
+Do not pass it into date inputs, filenames, parsers, financial calculations,
+saved disclosure text or document builders. Report/document previews retain
+their output format. FSR's `statementDates.js` keeps its full export headings
+by default and uses `{ short: true }` only at screen call sites.
+
+The standalone CAAT iframe cannot import the bundled renderer helper: its local
+`screenDmy`/`screenStamp` functions follow the same presentation. Its `dmy`,
+`xval`, source-data preview, saved sampling descriptions and Excel/export
+formats remain unchanged. The CAAT application check asserts the different
+screen and export outputs. Focused formatter checks:
+
+```powershell
+npx vitest run src\utils\displayDate.test.ts src\modules\permanent-file\format.test.ts src\components\pdf-tools\format.test.ts src\lib\buildInfoLabel.test.ts
+```
+
 ## Commands and observed status
 
 | Purpose | Command | Baseline evidence |

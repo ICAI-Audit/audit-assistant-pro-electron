@@ -49,6 +49,7 @@ export default function RemarkCell({
             ? 'bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200'
             : 'text-blue-600 bg-blue-50 border border-blue-200 hover:bg-blue-100'}`}
         title={hasValue ? value : 'Click to add a remark'}
+        aria-label={`${hasValue ? 'Edit' : 'Add'} remark${label ? ` for ${label}` : ''}`}
       >
         {hasValue ? (
           <>

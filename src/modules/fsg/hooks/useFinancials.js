@@ -4,6 +4,7 @@ import { resolveConsolidationSelection } from '../utils/consolidationSelection'
 import { fsgApi } from '../api.js'
 import { attachInvestmentDetails } from '../utils/investmentStore.js'
 import { attachMissingAlie } from '../utils/missingAlieStore.js'
+import { rowsWithoutOpeningAsPreviousYear, typedStockPY, attachCashFlowOpenings } from '../utils/previousYearSource.js'
 // Schedule III presentation order for company (constitution=3) note numbering,
 // so a note's number matches where its line appears on the face of the BS.
 // bsStructure.js has no imports of its own — no circular dependency.
@@ -69,6 +70,8 @@ export const DENOMINATIONS = {
   'as_is':    { label: 'As Is (with decimals)', divisor: 1,        decimals: 2, unit: '' },
   'no_dec':   { label: 'No Decimals',           divisor: 1,        decimals: 0, unit: '' },
   'hundreds': { label: 'In Hundreds',           divisor: 100,      decimals: 2, unit: '(Amount in ` Hundreds)' },
+  // T-102 (owner, 1 December 2026): figures in thousands, shown without decimals as '000 statements usually are.
+  'thousands': { label: "In '000 (Thousands)",  divisor: 1000,     decimals: 0, unit: "(Amount in ` '000)" },
   'lakhs':    { label: 'In Lakhs',              divisor: 100000,   decimals: 2, unit: '(Amount in ` Lakhs)' },
   'crores':   { label: 'In Crores',             divisor: 10000000, decimals: 2, unit: '(Amount in ` Crores)' },
 }
@@ -770,9 +773,13 @@ export function processRows(rows, prevMap, constitution = null, noteDetailsList 
   const stockEntryKeysCY = new Set(
     (rows || []).filter(r => r.upload_nature === 'Stock Entry').map(stockKeyOf)
   )
+  // T-098: a raw stock ledger whose closing the Stock tab has moved out to its own rows (an adjustment on the
+  // ledger, Revised closing nil) stays: it adds nothing this year and its opening is the Previous Year figure,
+  // which the Stock tab's Balance Sheet rows no longer repeat. Only a raw row still carrying a closing is dropped.
   if (stockEntryKeysCY.size) {
     rows = (rows || []).filter(r =>
-      r.upload_nature === 'Stock Entry' || !stockEntryKeysCY.has(stockKeyOf(r))
+      r.upload_nature === 'Stock Entry' || !stockEntryKeysCY.has(stockKeyOf(r)) ||
+      (Math.abs(parseFloat(r.closing_balance) || 0) < 0.005 && Math.abs(parseFloat(r.opening_balance) || 0) >= 0.005)
     )
   }
 
@@ -3204,7 +3211,8 @@ async function readPYMode(tb) {
 }
 // With Previous Year off nothing from last year may reach a statement: not a Previous Year TB, not Manual PY, and not
 // this TB's own opening balances either (that is where the Previous Year comes from when no PY TB is picked).
-const withoutPreviousYear = (rows) => (rows || []).map(r => ({ ...r, opening_balance: '0' }))
+// T-104: this year's opening balances stay on the rows as _cyOpening for the Cash Flow Statement only.
+const withoutPreviousYear = (rows) => (rows || []).map(r => ({ ...r, _cyOpening: r.opening_balance, opening_balance: '0' }))
 
 // ── One-shot financials fetch (no React state) ───────────────────────────────
 // Extracted from useFinancials() so callers that need a GUARANTEED fresh
@@ -3271,6 +3279,9 @@ export async function fetchFinancialsData(activeTB, prevTB, entity = null, activ
     ;({ depITData, depCompData } = consolidatedDepFromNoteDetails(ndList))
     const pyOff = pyMode !== 'required'
     if (pyOff) { cyRows = withoutPreviousYear(cyRows); manualPyEnabled = false; manualPyEntries = [] }
+    // T-104: with no previous year's Trial Balances to consolidate, the Previous Year is Manual PY only - not the
+    // opening balances of this year's ledgers (utils/previousYearSource.js).
+    else if (!sel.pyIds.length) cyRows = rowsWithoutOpeningAsPreviousYear(cyRows)
     const cyGuard = ignoreForeignLevel2(cyRows, lfRows)
     const bt = eliminateNilBranchTrading(cyGuard.rows)
     const ib = eliminateInterBranch(bt.rows)
@@ -3285,6 +3296,7 @@ export async function fetchFinancialsData(activeTB, prevTB, entity = null, activ
     }
     const prevMap = pyRows.length > 0 ? buildPrevMap(pyRows) : null
     const processed = processRows(ib.rows, prevMap, entity?.constitution, ndList || [], entity?.business_type, plClosedToCapital, plClosedToCapital, generalNotesModeC, lfRows || [], ((!prevMap && manualPyEnabled) ? new Set((manualPyEntries || []).map(e => (e.note_title || '').trim().toLowerCase()).filter(Boolean)) : null))
+    attachCashFlowOpenings(processed, displayAmt)
     processed.levelFormat = lfRows || []
     processed.pyMode = pyMode
     processed.cfsSaved = cfsSavedC || { cy: {}, py: {}, include: false }
@@ -3351,7 +3363,12 @@ export async function fetchFinancialsData(activeTB, prevTB, entity = null, activ
   // Cash Flow Statement (CFS tab): the Previous Year figures typed by the CA, and whether it goes into the PDF / Excel
   const cfsSaved = (entityLevelHere && entity?.id && activeTB.entity_period_id) ? await Promise.resolve(fsgApi?.getCfs?.(entity.id, activeTB.entity_period_id)).catch(() => null) : null
   // A Level 2 from the other statement is left out — both years alike (see ignoreForeignLevel2).
-  const cyGuard = ignoreForeignLevel2(pyOff ? withoutPreviousYear(cyRowsRaw) : (cyRowsRaw || []), lfRows)
+  // T-104: with no Previous Year TB the Previous Year is Manual PY (and, for stock, the Stock tab's Previous Year
+  // columns) - never this TB's own opening balances (utils/previousYearSource.js).
+  const noPYTB = !pyOff && !(pyRowsRaw || []).length
+  const stockPYRows = noPYTB ? await Promise.resolve(fsgApi?.getStockRows?.(activeTB.id)).catch(() => []) : null
+  const cyGuard = ignoreForeignLevel2(pyOff ? withoutPreviousYear(cyRowsRaw)
+    : noPYTB ? rowsWithoutOpeningAsPreviousYear(cyRowsRaw, typedStockPY(stockPYRows)) : (cyRowsRaw || []), lfRows)
   const pyGuard = ignoreForeignLevel2(pyOff ? [] : (pyRowsRaw || []), lfRows)
   const cyRows = cyGuard.rows
   const pyRows = pyGuard.rows
@@ -3370,6 +3387,7 @@ export async function fetchFinancialsData(activeTB, prevTB, entity = null, activ
   // General Notes tab. See GeneralNotes/index.jsx.
   const generalNotesMode = generalNotes?.points?.length ? (generalNotes.position === 'last' ? 'last' : 'first') : null
   const processed = processRows(cyRows, prevMap, entity?.constitution, ndList || [], entity?.business_type, plClosedCY, skipPY, generalNotesMode, lfRows || [], ((!prevMap && manualPyEnabled) ? new Set((manualPyEntries || []).map(e => (e.note_title || '').trim().toLowerCase()).filter(Boolean)) : null))
+  attachCashFlowOpenings(processed, displayAmt)
   processed.levelFormat = lfRows || []
   processed.pyMode = pyMode
   processed.cfsSaved = cfsSaved || { cy: {}, py: {}, include: false }
@@ -3468,7 +3486,8 @@ export function useConsolidatedFinancials(entity, activeRsId, entityPeriodId = n
     Promise.all([fetchCY, fetchLF, fetchND, fetchDep, fetchDepIT, fetchDepComp, fetchManualPyEnabled, fetchManualPyEntries, fetchPlClosedToCapital, fetchEps, fetchGN, fetchCfsC])
       .then(async ([cyBoth, lfRows, ndList, depData, depITData, depCompData, manualPyEnabled, manualPyEntries, plClosedToCapital, epsOverrides, generalNotesRaw, cfsSavedC]) => {
         ;({ depITData, depCompData } = consolidatedDepFromNoteDetails(ndList))   // entity-level schedules
-        const cyRows = cyBoth.cur
+        // T-104: with no previous year to consolidate, the Previous Year is Manual PY only (utils/previousYearSource.js).
+        const cyRows = cyBoth.prev.length ? cyBoth.cur : rowsWithoutOpeningAsPreviousYear(cyBoth.cur)
         const cyGuard = ignoreForeignLevel2(cyRows, lfRows)
         const bt = eliminateNilBranchTrading(cyGuard.rows)
         const ib = eliminateInterBranch(bt.rows)
@@ -3477,6 +3496,7 @@ export function useConsolidatedFinancials(entity, activeRsId, entityPeriodId = n
         const prevMap = pyRows.length > 0 ? buildPrevMap(pyRows) : null
         const generalNotesModeC = generalNotesRaw?.points?.length ? (generalNotesRaw.position === 'last' ? 'last' : 'first') : null
         const processed = processRows(ib.rows, prevMap, entity?.constitution, ndList || [], entity?.business_type, plClosedToCapital, plClosedToCapital, generalNotesModeC, lfRows || [], ((!prevMap && manualPyEnabled) ? new Set((manualPyEntries || []).map(e => (e.note_title || '').trim().toLowerCase()).filter(Boolean)) : null))
+        attachCashFlowOpenings(processed, displayAmt)
         processed.levelFormat = lfRows || []
         processed.cfsSaved = cfsSavedC || { cy: {}, py: {}, include: false }
         processed.generalNotes = withoutRatioIntro(generalNotesRaw) || { title: '', points: [] }

@@ -28,6 +28,16 @@ import { toast } from 'sonner';
 import { INDIAN_STATES } from '@/data/indianStates';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
+import {
+  emptyCategorySelection,
+  formatClientCategory,
+  parseClientCategory,
+  validateClientCategory,
+  type ClientCategorySelection,
+} from '@/data/clientCategories';
+import { ClientCategoryPicker } from './ClientCategoryPicker';
+import { DuplicateClientWarning } from './DuplicateClientWarning';
+import { findPossibleDuplicateClients, type PossibleDuplicate } from '@/lib/clientDuplicates';
 
 export interface ClientFormData {
   id?: string;
@@ -76,11 +86,15 @@ export function ClientFormDialog({
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<ClientFormData>(emptyForm);
+  const [category, setCategory] = useState<ClientCategorySelection>(emptyCategorySelection);
+  const [duplicates, setDuplicates] = useState<PossibleDuplicate[]>([]);
 
   const isEditing = !!client?.id;
 
   useEffect(() => {
     if (open) {
+      setCategory(parseClientCategory(client?.industry));
+      setDuplicates([]);
       if (client) {
         setForm({
           id: client.id,
@@ -108,6 +122,11 @@ export function ClientFormDialog({
       toast.error('Client name is required');
       return false;
     }
+    const categoryError = validateClientCategory(category, false);
+    if (categoryError) {
+      toast.error(categoryError);
+      return false;
+    }
     // Optional PAN validation (basic format: 5 letters, 4 digits, 1 letter)
     if (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan)) {
       toast.error('PAN format should be like ABCDE1234F');
@@ -129,11 +148,33 @@ export function ClientFormDialog({
   const handleSave = async () => {
     if (!validateForm()) return;
 
+    // Warn (do not block) when the client may already exist.
+    setSaving(true);
+    try {
+      const { data: existing } = await db.from('clients').select('id, name, pan, cin').execute();
+      const matches = findPossibleDuplicateClients(
+        { id: form.id, name: form.name, pan: form.pan, cin: form.cin },
+        existing || []
+      );
+      if (matches.length > 0) {
+        setDuplicates(matches);
+        setSaving(false);
+        return;
+      }
+    } catch (error) {
+      // The check only warns; a failed lookup must not stop the user.
+      console.warn('Duplicate client check failed', error);
+    }
+    await saveClient();
+  };
+
+  const saveClient = async () => {
+    setDuplicates([]);
     setSaving(true);
     try {
       const clientData = {
         name: form.name.trim(),
-        industry: form.industry.trim() || null,
+        industry: formatClientCategory(category) || null,
         constitution: form.constitution || 'company',
         contact_person: form.contact_person.trim() || null,
         contact_email: form.contact_email.trim() || null,
@@ -205,14 +246,7 @@ export function ClientFormDialog({
                 placeholder="ABC Corporation Ltd"
               />
             </div>
-            <div className="space-y-2">
-              <Label>Industry</Label>
-              <Input
-                value={form.industry}
-                onChange={(e) => setForm((f) => ({ ...f, industry: e.target.value }))}
-                placeholder="Manufacturing"
-              />
-            </div>
+            <ClientCategoryPicker value={category} onChange={setCategory} />
             <div className="space-y-2">
               <Label>Constitution *</Label>
               <Select
@@ -276,7 +310,7 @@ export function ClientFormDialog({
                 />
               </div>
               <div className="space-y-2">
-                <Label>CIN</Label>
+                <Label>CIN / LLPIN</Label>
                 <Input
                   value={form.cin}
                   onChange={(e) => setForm((f) => ({ ...f, cin: e.target.value.toUpperCase() }))}
@@ -335,6 +369,12 @@ export function ClientFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <DuplicateClientWarning
+        matches={duplicates}
+        onCancel={() => setDuplicates([])}
+        onConfirm={saveClient}
+        confirmLabel={isEditing ? 'Save anyway' : 'Create anyway'}
+      />
     </Dialog>
   );
 }

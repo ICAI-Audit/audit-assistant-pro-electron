@@ -72,7 +72,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface UserWithRole {
   user_id: string;
@@ -700,7 +700,7 @@ export default function AdminDashboard() {
                           <TableCell className="font-medium">{file.name}</TableCell>
                           <TableCell>{file.file_type}</TableCell>
                           <TableCell>{(file.file_size / 1024).toFixed(1)} KB</TableCell>
-                          <TableCell>{format(new Date(file.created_at), 'dd MMM yyyy')}</TableCell>
+                          <TableCell>{formatDisplayDate(file.created_at)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -726,7 +726,7 @@ export default function AdminDashboard() {
                             </Badge>
                           </TableCell>
                           <TableCell><Badge variant="outline">{note.status}</Badge></TableCell>
-                          <TableCell>{format(new Date(note.created_at), 'dd MMM yyyy')}</TableCell>
+                          <TableCell>{formatDisplayDate(note.created_at)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -886,7 +886,7 @@ export default function AdminDashboard() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {format(new Date(user.created_at), 'dd MMM yyyy')}
+                        {formatDisplayDate(user.created_at)}
                       </TableCell>
                       <TableCell>
                         {user.user_id === currentUser?.id ? (
@@ -996,7 +996,7 @@ export default function AdminDashboard() {
                   )}
                 >
                   <CalendarIcon className="mr-2 h-4 w-4" />
-                  {dateFrom ? format(dateFrom, "dd MMM yy") : "From"}
+                  {dateFrom ? formatDisplayDate(dateFrom) : "From"}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
@@ -1019,7 +1019,7 @@ export default function AdminDashboard() {
                   )}
                 >
                   <CalendarIcon className="mr-2 h-4 w-4" />
-                  {dateTo ? format(dateTo, "dd MMM yy") : "To"}
+                  {dateTo ? formatDisplayDate(dateTo) : "To"}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
@@ -1069,7 +1069,7 @@ export default function AdminDashboard() {
                       <span className="text-xs text-muted-foreground">by {log.user_name}</span>
                       <span className="text-xs text-muted-foreground">•</span>
                       <span className="text-xs text-muted-foreground">
-                        {format(new Date(log.created_at), 'dd MMM yyyy, HH:mm')}
+                        {formatDisplayDate(log.created_at, { time: true })}
                       </span>
                     </div>
                   </div>

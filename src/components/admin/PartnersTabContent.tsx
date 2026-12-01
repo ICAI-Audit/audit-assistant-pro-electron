@@ -44,7 +44,7 @@ import {
   Send
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface PartnerUser {
   user_id: string;
@@ -366,44 +366,55 @@ export function PartnersTabContent() {
         .execute();
 
       let userId: string;
-      
+      let tempPassword: string | null = null;
+
       if (existingUser) {
         userId = existingUser.user_id;
-        toast.info('User already exists, adding partner role...');
-      } else {
-        // Create new user account
-        const tempPassword = Math.random().toString(36).slice(-12);
-        const { data: authData, error: signupError } = await db.signup(
-          partnerForm.email.toLowerCase().trim(),
-          tempPassword,
-          partnerForm.full_name.trim()
-        );
+        // One role per account: the screens read a single role, so a second
+        // row (e.g. admin + partner) left the user with no role at all.
+        const { data: existingRoles, error: rolesError } = await db
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', userId)
+          .execute();
+        if (rolesError) throw rolesError;
+        const roles = (existingRoles || []).map((r: { role: string }) => r.role);
 
-        if (signupError) throw signupError;
-        if (!authData?.user) throw new Error('Failed to create user');
-        
-        userId = authData.user.id;
-
-        // Update phone if provided
-        if (partnerForm.phone) {
-          await db
-            .from('profiles')
-            .update({ phone: partnerForm.phone.trim() })
+        if (roles.includes('admin')) {
+          toast.info('This user is an Admin, who already has every partner right; role left as Admin.');
+        } else if (roles.includes('partner')) {
+          toast.info('This user is already a partner.');
+        } else if (roles.length > 0) {
+          const { error: updateError } = await db
+            .from('user_roles')
+            .update({ role: 'partner' })
             .eq('user_id', userId)
             .execute();
+          if (updateError) throw updateError;
+          toast.info('Existing user changed to Partner.');
+        } else {
+          const { error: insertError } = await db
+            .from('user_roles')
+            .insert({ user_id: userId, role: 'partner' })
+            .execute();
+          if (insertError) throw insertError;
         }
+      } else {
+        // Create the account with the partner role; the Admin stays logged in.
+        tempPassword = Math.random().toString(36).slice(-12);
+        const { data: created, error: createError } = await db.adminCreateUser(
+          partnerForm.email.toLowerCase().trim(),
+          tempPassword,
+          partnerForm.full_name.trim(),
+          'partner',
+          partnerForm.phone.trim()
+        );
+
+        if (createError) throw createError;
+        if (!created?.user_id) throw new Error('Failed to create user');
+
+        userId = created.user_id;
       }
-
-      // Add partner role
-      const { error: roleError } = await db
-        .from('user_roles')
-        .insert({
-          user_id: userId,
-          role: 'partner'
-        })
-        .execute();
-
-      if (roleError) throw roleError;
 
       // Add compliance record if provided
       if (partnerForm.membership_number || partnerForm.date_of_joining) {
@@ -425,7 +436,14 @@ export function PartnersTabContent() {
         }
       }
 
-      toast.success('Partner added successfully');
+      if (tempPassword) {
+        toast.success(
+          `Partner added successfully!\nEmail: ${partnerForm.email.toLowerCase().trim()}\nPassword: ${tempPassword}\n\nShare these credentials with the partner.`,
+          { duration: 15000 }
+        );
+      } else {
+        toast.success('Partner added successfully');
+      }
       setAddPartnerDialogOpen(false);
       setPartnerForm({
         full_name: '',
@@ -592,7 +610,7 @@ export function PartnersTabContent() {
                     </TableCell>
                     <TableCell>
                       {cr?.date_of_joining
-                        ? format(new Date(cr.date_of_joining), 'dd MMM yyyy')
+                        ? formatDisplayDate(cr.date_of_joining)
                         : <span className="text-muted-foreground text-sm">Not set</span>
                       }
                     </TableCell>
@@ -700,7 +718,7 @@ export function PartnersTabContent() {
                           <TableCell>{record.membership_number}</TableCell>
                           <TableCell>
                             {record.date_of_joining
-                              ? format(new Date(record.date_of_joining), 'dd MMM yyyy')
+                              ? formatDisplayDate(record.date_of_joining)
                               : '—'
                             }
                           </TableCell>
