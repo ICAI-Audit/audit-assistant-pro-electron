@@ -942,7 +942,7 @@ export default function AuditExecution() {
         { width: 28 },
       ];
 
-      const addMergedRow = (rowIndex: number, text: string, font?: ExcelJS.Font) => {
+      const addMergedRow = (rowIndex: number, text: string, font?: Partial<ExcelJS.Font>) => {
         worksheet.mergeCells(rowIndex, 1, rowIndex, totalColumns);
         const cell = worksheet.getCell(rowIndex, 1);
         cell.value = text;

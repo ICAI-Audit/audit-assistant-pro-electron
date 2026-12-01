@@ -16,7 +16,8 @@ export const arrayBufferToBase64 = (buffer: ArrayBuffer): Promise<string> => {
 };
 
 export const uint8ArrayToBase64 = (data: Uint8Array): Promise<string> => {
-  return arrayBufferToBase64(data.buffer);
+  // A copy of exactly these bytes: a view may cover only part of its buffer.
+  return arrayBufferToBase64(new Uint8Array(data).buffer);
 };
 
 export const base64ToUint8Array = (base64: string): Uint8Array => {

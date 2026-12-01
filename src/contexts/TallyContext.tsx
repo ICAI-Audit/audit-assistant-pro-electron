@@ -67,8 +67,10 @@ export interface TallyMonthWiseLine {
 
 export interface TallyMonthWiseResponse {
   success: boolean;
-  plLines: TallyMonthWiseLine[];
-  bsLines: TallyMonthWiseLine[];
+  /** The ODBC route answers with the two statements apart; the XML routes answer with one list. */
+  plLines?: TallyMonthWiseLine[];
+  bsLines?: TallyMonthWiseLine[];
+  lines?: TallyMonthWiseLine[];
   months: string[];
   fyStartYear: number;
   targetMonth: string;

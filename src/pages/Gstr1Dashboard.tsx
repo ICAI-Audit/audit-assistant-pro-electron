@@ -147,7 +147,7 @@ export default function Gstr1Dashboard() {
 
         // 2. Network Fetch
         console.log(`[Network Fetch] Section: ${secId}`);
-        const result = await gstzenApi.fetchGstr1SectionData(gstin.gstin, month, secId);
+        const result = await gstzenApi.fetchGstr1SectionData(gstin.gstin, month, secId as Gstr1ReportType);
         const data = result || [];
         const timestamp = new Date();
 

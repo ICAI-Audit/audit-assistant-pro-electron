@@ -201,7 +201,8 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
     try {
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
       await doc.html(container, {
-        html2canvas,
+        // jsPDF types this as options; the function is passed as before and jsPDF loads html2canvas itself.
+        html2canvas: html2canvas as unknown as Record<string, never>,
         margin: [40, 40, 40, 40],
         autoPaging: 'text',
         width: 515,
