@@ -2455,10 +2455,14 @@ function createWindow() {
   safeLog('[Icon] Platform:', process.platform);
   safeLog('[Icon] isDev:', isDev);
   safeLog('[Icon] Icon path:', iconPath);
-  safeLog('[Icon] File exists:', fs.existsSync(iconPath));
+  const iconExists = fs.existsSync(iconPath);
+  safeLog('[Icon] File exists:', iconExists);
+  if (!iconExists) {
+    console.warn('[Icon] Icon file missing; skipping window icon and Windows relaunch branding:', iconPath);
+  }
   
   // Only set icon if file exists
-  const iconConfig = fs.existsSync(iconPath) ? { icon: iconPath } : {};
+  const iconConfig = iconExists ? { icon: iconPath } : {};
 
   const mainWindow = new BrowserWindow({
     width: 1400,
@@ -2476,7 +2480,7 @@ function createWindow() {
     show: false,
   });
 
-  if (process.platform === 'win32' && isDev) {
+  if (process.platform === 'win32' && isDev && iconExists) {
     mainWindow.setAppDetails({
       appId: appUserModelId,
       appIconPath: iconPath,

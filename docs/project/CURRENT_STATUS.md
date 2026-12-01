@@ -24,6 +24,13 @@
 - `npm run test:fsg` 435/435; `npm run test:fsg-ui` 149/149; type check 49 diagnostics. A synthetic click-through passed 42/44 (the two others are explained in the [handoff](SESSION_HANDOFF.md)). No page scroll on the 31 captured screens at 1280x720, 1366x768, 1536x864, 1920x1080 and 2560x1440.
 - Existing defects seen, not fixed: the CARO clause list cannot load on a fresh schema (`useCAROClauseLibrary` reads columns `is_active` and `sort_order` that `caro_clause_library` does not declare), and several report/letter document loads log errors.
 
+## T-105 branding asset distribution follow-up (1 December 2026)
+
+- Owner reported another machine showing a blank taskbar icon after `6c22038`. Confirmed both `build/icon.ico` and `build/icon.png` were ignored/untracked; the earlier same-machine visual check did not validate distribution. Continued T-105 branding (F-001) on `main` from `8561beb`; no financial, data-path, identity or installer-setting change.
+- Added narrow Git ignore exceptions and staged the existing ICAI assets, retaining all runtime/package paths. The ICO already has 16/32/64/128/256px frames; the PNG is 512px. Missing icons now warn and prevent `setAppDetails`, as well as being omitted from window options.
+- Fresh scoped checks: 6/6 Node tests locally and 6/6 from a staged/versioned-files-only temporary checkout with spaces in its path and no ignored files/dependencies; all five ICO frames independently decoded; main-process syntax and ignore rules passed. Inventory is 241 test files. These are asset/logic checks, not a new visible taskbar or packaged-install test.
+- Published the follow-up as `a053539` with owner-approved normal push to `main`. HEAD/tracking/actual remote matched, divergence `0 0`, worktree clean before this documentation-only closeout. GitHub accepted the push while reporting its bypassed PR-only rule; no force push. Exact evidence is in the [handoff](SESSION_HANDOFF.md#t-105-branding-asset-distribution-follow-up-1-december-2026). Other-machine UAT remains pending; pull the fix and fully restart Electron, then replace an old blank pin if necessary. Do not clear application data.
+
 ## T-105 branding publication and main synchronization (1 December 2026)
 
 - Owner approved fetching/merging latest Git changes and pushing the final local work. Branch `main` started at `7cb740b`; preserved the six icon paths in `6c22038`, then merged fetched `origin/main` at `0e83cae` (four incoming commits, PRs #135/#136). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No application-source conflicts.

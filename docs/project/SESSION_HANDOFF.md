@@ -21,6 +21,7 @@
 - Second merge of `origin/main` (`2fac910`, same day; main had moved on while the first merge was checked): conflicts in the three records and one import line of `src/pages/Engagements.tsx` (main's T-105 engagement form kept, with this branch's card layout); main had taken T-101 to T-105, so this branch's tasks became T-106, T-107 and T-108.
 - Closing Balance header test (same day): "T-091 narrow Closing Balance header abbreviates" in `scripts/test-fsg-ui.cjs` failed here and on a clean `origin/main` `2fac910`. The application was right: the column's width is fractional (262.8 px), the test moved the mouse by the rounded width and asked for 119.8 px, below the 120 px minimum, which the grid refuses outright. The test now waits for the grid's layout, moves by the smallest whole number of pixels that does not undershoot, and accepts the target within 1 px. `test:fsg-ui` 211/211 twice; `test:fsg` 438/438.
 - Third merge of `origin/main` (`8561beb`, same day; main had added the T-106 Balance Sheet fix and the T-105 taskbar branding): conflicts only in the three records; both sides' sections kept, and this branch's tasks are now T-107, T-108 and T-109.
+- Fourth merge of `origin/main` (`3898d3d`, same day; main had added the T-105 icon-asset follow-up: tracked `build/icon.ico`/`icon.png`, a missing-icon guard in `electron/main.cjs` and `electron/taskbar-branding.test.cjs`): conflicts only in the three records; both sides kept, no renumbering.
 - First executable next step: owner check of the exports and the CARO/IFC screens, then commit on the owner's word.
 
 ## T-108 Tax Audit UI redesign (1 December 2026)
@@ -42,6 +43,30 @@
 - Screenshots: `docs/ui-refresh/audit-report-dashboard/{before,after}/<size>/` (31 screens, five sizes, synthetic data) with `metrics.json`. Renderer console errors are the same 35 before and after.
 - Not done: owner UAT; accessibility and performance passes; comparison of exported files; Windows scaling matrix; the unlinked route `/appointment/engagement-letter` was not restyled.
 - First executable next step: owner review of the after screenshots and the running app; then commit on the owner's word. Separately, decide whether to fix the CARO clause library loading.
+
+## T-105 branding asset distribution follow-up (1 December 2026)
+
+- Request/approval: owner relayed another user's blank Windows taskbar icon after `6c22038`, requesting tracked multi-size ICAI assets and an existence guard for `setAppDetails`. Owner explicitly approved pushing the verified follow-up to `main` through the confirmation form. Selected T-105 branding (F-001), not the independently numbered Assignments task. Read AGENTS, project index/product context/status/tasks/handoff, TESTING and session-continuity, feature-change and desktop-validation workflows; inspected active main/launcher, package and release configuration.
+- Branch/base: clean `main` at `8561beb`. Reproduced: `git ls-files --error-unmatch build\icon.ico build\icon.png` failed, and `git check-ignore -v` identified the blanket `build` rule. The earlier real taskbar check exercised local ignored assets, not a fresh checkout. A new negative test also failed before the guard fix (5/6 passed, missing icon still registered).
+- Changes: `.gitignore` allows only the two required build icons while retaining generated-output exclusions; existing `build/icon.ico` and `build/icon.png` are added unchanged. The ICO already contains 16/32/64/128/256px frames, the PNG is 512px; no replacement artwork or favicon fallback. `electron/main.cjs` reuses one existence result for window/shell options and warns with the missing path. Development/production identity, userData, runtime/packaging asset paths and installer settings stay unchanged.
+- Changed paths: `.gitignore`, `build/icon.ico`, `build/icon.png`, `electron/main.cjs`, new `electron/taskbar-branding.test.cjs`, and project DEVELOPMENT_GUIDE, CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS, SESSION_HANDOFF and inventory.json. No dependency, renderer, financial, schema or client-data changes; no user processes stopped.
+
+| Exact check | Fresh outcome |
+| --- | --- |
+| `node --test electron\taskbar-branding.test.cjs` | Passed 6/6 after the fix; covers asset/config paths and ICO payload bounds/sizes, existing Windows dev icon/quoted command, missing-icon warning/no registration, production fallback and both non-Windows scopes |
+| Versioned-only export using Node `execFileSync('git', ['checkout-index', '--prefix=' + root + path.sep, '--', ...files])`, then `node --test <root>\electron\taskbar-branding.test.cjs` | Passed 6/6 in a new spaced-name temporary directory; six exported files only: .gitignore, package.json, both icons, main and the new test. No ignored assets or node_modules available. Temporary checkout removed afterward |
+| Installed `icojs` `decodeIco` on `build\icon.ico` | All five frames independently decoded to nonempty PNGs at 16/32/64/128/256px |
+| `node --check electron\main.cjs` | Passed |
+| `git check-ignore --no-index build\icon.ico build\icon.png` | Exit 1 as expected: neither required asset ignored |
+| `git check-ignore --no-index build\ignore-probe.tmp build\cache\ignore-probe.tmp` | Exit 0: other generated build paths still ignored; no probe files created |
+| `npm run docs:inventory` | Refreshed/reviewed: 33 routes, 11 schema files, 241 test files; only the new branding test added |
+| `npm run docs:check`; `git -c core.whitespace=cr-at-eol diff --check`; `git -c core.whitespace=cr-at-eol diff --cached --check` | Passed: 31 required documents, local links/adapters/inventory; no whitespace errors |
+
+- Test-fixture recovery: initial PowerShell `checkout-index` invocation returned without the expected test file, so the clean-check command failed before executing tests. Retried with Node's exact argument array; export and all six tests passed. Both temporary directories were removed. The source fix did not change in response to that harness issue.
+- Limits/skips: `createWindow` logic is evaluated from the actual main source in a VM with a stubbed BrowserWindow, not claimed as a new Electron/native or visible taskbar test. Earlier visible ICAI evidence is same-machine only. No renderer build, native rebuild, full application/FSG/UI/type/lint suite, new installer/release/update or other-machine visual run. Existing type/lint and executable-resource-branding gaps remain open. No dependencies installed or application/cache data deleted.
+- Publication: `a053539` committed all 11 paths, including both binary assets, and pushed normally with owner approval. Verified HEAD, `origin/main` and actual remote all equal `a0535398b96a346a7554e0fc0763e92f7d5a57eb`; divergence `0 0`, worktree clean. GitHub accepted the push while reporting its bypassed PR-only rule; no force push. No outstanding source/check failures; earlier red regression and fixture failure were resolved as recorded above.
+- Closeout: documentation-only edits in CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS and this handoff record verified publication; docs/whitespace checks only, no unchanged code tests repeated. No application-source work remains uncommitted.
+- First executable next step: affected user pulls `main`, confirms both build icons exist, fully exits/restarts `npm run electron:dev`, and visually checks the taskbar. If an old pinned shortcut remains blank, unpin it and pin the newly running VERA window. Do not clear userData or the Windows icon cache. Owner UAT remains pending.
 
 ## T-105 branding publication and main synchronization (1 December 2026)
 
