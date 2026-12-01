@@ -3,8 +3,9 @@ import { fsgApi } from '../../api.js'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { getLedgerAnalysisDataset } from '../../../ledger-analysis/sharedDataset'
 import {
-  RELATIONSHIPS, normName, tbLedgers, fmtDrCr, fmtAmt, summariseByVoucherType, totalsByVoucherType,
+  RELATIONSHIPS, normName, tbLedgers, fmtDrCr, fmtAmt, totalsByVoucherType,
   buildWorksheet, finalAmount, inNote, buildRelatedPartyNoteHtml, newRpId,
+  captureSummary, summaryNeedsPull, worksheetNeedsBuild,
 } from '../../utils/relatedParties'
 
 // General Notes > Related Parties.
@@ -14,6 +15,9 @@ import {
 //   3. Worksheet  editable: name and relationship of each party, nature of
 //                 each transaction, increase / decrease with its basis. "Send
 //                 to Notes" writes the final table into the Related Party point.
+// Moving to step 2 pulls the summary by itself when it is missing or out of
+// date; moving to step 3 builds or refreshes the worksheet (edits kept).
+// Posting to Notes asks on screen first and then shows what was posted.
 // Everything is saved per financial year (relatedParties:get / save).
 
 const EMPTY = { rpLedgers: [], summary: null, worksheet: null, sentAt: null }
@@ -86,7 +90,7 @@ function LedgerTable({ rows, selected, onToggle, onToggleAll, onOpen, full, empt
   )
 }
 
-export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClose, onSendToNote }) {
+export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClose, onSendToNote, getNoteTarget }) {
   const entityPeriodId = activeTB?.entity_period_id
   const [data, setData] = useState(null)
   const [ledgers, setLedgers] = useState([])
@@ -95,6 +99,11 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
   const [search, setSearch] = useState('')
   const [selLeft, setSelLeft] = useState(() => new Set())
   const [selRight, setSelRight] = useState(() => new Set())
+  const [notice, setNotice] = useState('')          // what happened by itself on entering a step
+  const [dialog, setDialog] = useState(null)        // { kind: 'confirm' | 'done' | 'failed', ... }
+  const [posting, setPosting] = useState(false)
+  const dialogRef = useRef(null)
+  dialogRef.current = dialog
   const saveTimer = useRef(null)
   const pending = useRef(null)
 
@@ -126,7 +135,12 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
     return Promise.resolve(true)
   }, [flush])
 
-  const close = useCallback(() => { flush(); onClose() }, [flush, onClose])
+  // Escape / backdrop: an open confirmation closes first, then the working.
+  const close = useCallback(() => {
+    if (dialogRef.current) { setDialog(null); return }
+    flush(); onClose()
+  }, [flush, onClose])
+  const closeAll = () => { setDialog(null); flush(); onClose() }
   const boxRef = useModalKeys({ onClose: close })
 
   useEffect(() => {
@@ -176,10 +190,11 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
   // ── Stage 2 ──
   const la = getLedgerAnalysisDataset()
   const laDs = la.dataset
+  const hasLines = !!laDs?.lines?.length
   const pullSummary = () => {
-    if (!laDs || !laDs.lines?.length) return
-    const { rows } = summariseByVoucherType(laDs.lines, data.rpLedgers)
-    update((d) => ({ ...d, summary: { capturedAt: new Date().toISOString(), source: { company: laDs.company || '', from: laDs.from || '', to: laDs.to || '' }, rows } }))
+    if (!hasLines) return
+    update((d) => ({ ...d, summary: captureSummary(laDs, la.loadedAt, d.rpLedgers) }))
+    setNotice('Summary pulled again from Ledger Analysis.')
   }
   const summaryRows = data?.summary?.rows || []
   const summarised = new Set(summaryRows.map((r) => normName(r.ledger)))
@@ -194,9 +209,30 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
 
   // ── Stage 3 ──
   const ws = data?.worksheet
+  const rebuild = (d) => ({ ...d, worksheet: buildWorksheet({ rpLedgers: d.rpLedgers, summaryRows: d.summary?.rows || [], ledgers, previous: d.worksheet }) })
   const build = () => {
-    if (ws && !window.confirm('Refresh the worksheet from the current summary and Trial Balance?\n\nExtracted amounts are updated. Your party names, relationships, natures, increases / decreases, bases and added rows are kept.')) return
-    update((d) => ({ ...d, worksheet: buildWorksheet({ rpLedgers: d.rpLedgers, summaryRows: d.summary?.rows || [], ledgers, previous: d.worksheet }) }))
+    update(rebuild)
+    setNotice('Worksheet refreshed from the summary and Trial Balance; your edits were kept.')
+  }
+
+  // Moving to a step does the work that step needs, so no extra click is
+  // required: step 2 pulls the summary when it is missing or out of date
+  // (not when Ledger Analysis holds another year: that needs a deliberate
+  // pull), step 3 builds or refreshes the worksheet, keeping every edit.
+  const goTo = (target) => {
+    const msgs = []
+    if (target !== 'ledgers' && !fyMismatch && dataRef.current && summaryNeedsPull(dataRef.current, { hasLines, loadedAt: la.loadedAt })) {
+      const had = !!dataRef.current.summary
+      update((d) => ({ ...d, summary: captureSummary(laDs, la.loadedAt, d.rpLedgers) }))
+      msgs.push(had ? 'Summary refreshed from Ledger Analysis.' : 'Summary pulled from Ledger Analysis.')
+    }
+    if (target === 'worksheet' && dataRef.current && worksheetNeedsBuild(dataRef.current)) {
+      const had = !!dataRef.current.worksheet
+      update(rebuild)
+      msgs.push(had ? 'Worksheet updated from the latest summary; your edits were kept.' : 'Worksheet built from the summary and Trial Balance.')
+    }
+    setNotice(msgs.join(' '))
+    setStep(target)
   }
   const setParty = (id, patch) => update((d) => ({ ...d, worksheet: { ...d.worksheet, parties: d.worksheet.parties.map((p) => (p.id === id ? { ...p, ...patch } : p)) } }))
   const setRow = (id, patch) => update((d) => ({ ...d, worksheet: { ...d.worksheet, rows: d.worksheet.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) } }))
@@ -214,15 +250,25 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
   const setPartyShown = (partyId, shown) => update((d) => ({ ...d, worksheet: { ...d.worksheet, rows: d.worksheet.rows.map((r) => (r.partyId === partyId ? { ...r, hidden: !shown } : r)) } }))
   const unmarkedParties = (ws?.parties || []).filter((p) => !rpSet.has(normName(p.ledger)))
 
-  const send = async () => {
-    const warn = []
-    if (noRelation.length) warn.push(`${noRelation.length} part${noRelation.length === 1 ? 'y has' : 'ies have'} no relationship.`)
-    if (missingBasis.length) warn.push(`${missingBasis.length} changed or added row${missingBasis.length === 1 ? ' has' : 's have'} no basis recorded.`)
-    if (warn.length && !window.confirm(`${warn.join('\n')}\n\nSend to Notes anyway?`)) return
-    const html = buildRelatedPartyNoteHtml(ws, { isCompany })
-    const sent = onSendToNote(html)
-    if (!sent) return
-    await update((d) => ({ ...d, sentAt: new Date().toISOString() }), { now: true, doneStatus: 'Sent to Notes' })
+  // What goes into the note, for the confirmation and the result.
+  const noteRows = (ws?.rows || []).filter(inNote)
+  const noteParties = (ws?.parties || []).filter((p) => noteRows.some((r) => r.partyId === p.id))
+  const noteTotal = noteRows.reduce((t, r) => t + finalAmount(r), 0)
+  const leftOut = (ws?.rows || []).length - noteRows.length
+  const warnings = []
+  if (noRelation.length) warnings.push(`${noRelation.length} part${noRelation.length === 1 ? 'y has' : 'ies have'} no relationship.`)
+  if (missingBasis.length) warnings.push(`${missingBasis.length} changed or added row${missingBasis.length === 1 ? ' has' : 's have'} no basis recorded.`)
+
+  const send = () => setDialog({ kind: 'confirm', target: getNoteTarget?.() || null })
+  const post = async () => {
+    setPosting(true)
+    try {
+      const res = await onSendToNote(buildRelatedPartyNoteHtml(ws, { isCompany }))
+      if (!res?.ok) { setDialog({ kind: 'failed', error: res?.error || 'General Notes could not be saved.' }); return }
+      const at = new Date().toISOString()
+      await update((d) => ({ ...d, sentAt: at }), { now: true, doneStatus: 'Sent to Notes' })
+      setDialog({ kind: 'done', target: res, at, parties: noteParties.length, rows: noteRows.length, total: noteTotal })
+    } finally { setPosting(false) }
   }
 
   if (!data) {
@@ -237,7 +283,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
     <div className="modal-backdrop" onClick={close}>
       <div
         ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="rp-title"
-        className="modal-box fsg-rp-modal flex flex-col"
+        className="modal-box fsg-rp-modal relative flex flex-col"
         style={{ maxWidth: 'calc(100% - 2rem)', width: 'calc(100% - 2rem)', height: 'calc(var(--fsr-viewport-h) - 4rem)', padding: 0 }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -254,7 +300,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
 
         <div className="flex items-center gap-1 px-5 pt-2 border-b border-gray-200" role="tablist">
           {STEPS.map((s) => (
-            <button key={s.key} role="tab" aria-selected={step === s.key} onClick={() => setStep(s.key)}
+            <button key={s.key} role="tab" aria-selected={step === s.key} onClick={() => goTo(s.key)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-t border-b-2 -mb-px ${step === s.key ? 'border-blue-600 text-blue-700 bg-blue-50' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
               {s.label}
             </button>
@@ -262,6 +308,12 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-3 overflow-hidden">
+          {notice && (
+            <div className="fsg-rp-notice flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-3 py-1.5" role="status">
+              <span aria-hidden="true">&#10003;</span><span className="flex-1">{notice}</span>
+              <button onClick={() => setNotice('')} aria-label="Dismiss" className="text-emerald-700 hover:text-emerald-900">&times;</button>
+            </div>
+          )}
           {step === 'ledgers' && (
             <>
               <p className="text-xs text-gray-500">All ledgers of the current Trial Balance. Select ledgers and move them to Related Parties (or double-click a row). Figures are as extracted from the Trial Balance.</p>
@@ -281,7 +333,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                     <span className="text-xs font-semibold text-gray-700">Related Parties ({right.length})</span>
                     <span className="flex-1" />
                     <button className={btn} disabled={!selRight.size} onClick={() => removeFromRp([...selRight])}>&larr; Remove from RP</button>
-                    <button className={btn} disabled={!right.length} onClick={() => setStep('summary')}>Next: Summary &rarr;</button>
+                    <button className={btn} disabled={!right.length} onClick={() => goTo('summary')}>Next: Summary &rarr;</button>
                   </div>
                   <LedgerTable full rows={right} selected={selRight} onToggle={toggle(setSelRight)} onToggleAll={toggleAll(setSelRight, right)} onOpen={(r) => removeFromRp([r.name])}
                     emptyText="No ledgers marked yet. Select ledgers on the left and choose Move to RP." />
@@ -295,13 +347,13 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
               <div className="flex flex-wrap items-center gap-3 rounded border border-gray-200 bg-gray-50 px-3 py-2">
                 <div className="text-xs text-gray-600 flex-1 min-w-[16rem]">
                   {laDs
-                    ? <>Ledger Analysis has <strong>{laDs.company || 'a company'}</strong> loaded, {fmtDate(laDs.from)} to {fmtDate(laDs.to)}, {laDs.lines?.length || 0} day-book lines.{fyMismatch && <span className="text-amber-700"> Its period may not match this Trial Balance ({activeTB.period}).</span>}</>
-                    : <>Nothing is loaded in Ledger Analysis. Open <strong>VERA Tools &gt; Ledger Analysis</strong>, load this year's day book (Tally or file), then come back and pull.</>}
+                    ? <>Ledger Analysis has <strong>{laDs.company || 'a company'}</strong> loaded, {fmtDate(laDs.from)} to {fmtDate(laDs.to)}, {laDs.lines?.length || 0} day-book lines.{fyMismatch && <span className="text-amber-700"> Its period may not match this Trial Balance ({activeTB.period}), so it was not pulled by itself: check the year, then use Pull.</span>}</>
+                    : <>Nothing is loaded in Ledger Analysis. Open <strong>VERA Tools &gt; Ledger Analysis</strong>, load this year's day book (Tally or file), then come back to this step: it pulls by itself.</>}
                   {data.summary && <div className="mt-0.5 text-gray-500">Figures below were captured {fmtStamp(data.summary.capturedAt)} from {data.summary.source?.company || 'Ledger Analysis'} ({fmtDate(data.summary.source?.from)} to {fmtDate(data.summary.source?.to)}).</div>}
                 </div>
                 <button className={btnPrimary} disabled={!laDs?.lines?.length || !data.rpLedgers.length} onClick={pullSummary}
                   title="Count vouchers and add their value by voucher type for the RP ledgers, from the day book in Ledger Analysis">
-                  {data.summary ? '↻ Pull again from Ledger Analysis' : 'Pull from Ledger Analysis'}
+                  {data.summary ? '↻ Pull again' : 'Pull from Ledger Analysis'}
                 </button>
               </div>
 
@@ -360,7 +412,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                 </div>
               </div>
               <div className="flex justify-end">
-                <button className={btn} onClick={() => setStep('worksheet')}>Next: Worksheet &rarr;</button>
+                <button className={btn} onClick={() => goTo('worksheet')}>Next: Worksheet &rarr;</button>
               </div>
             </>
           )}
@@ -371,10 +423,10 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                 <span className="text-xs text-gray-500 flex-1 min-w-[16rem]">
                   Working copy of the summary, with each party's year-end balance from the Trial Balance. Set each party's relationship, describe the nature, and enter any increase or decrease with its basis. Extracted amounts stay as captured.
                 </span>
-                <button className={btn} disabled={!data.rpLedgers.length} onClick={build}>{ws ? '↻ Refresh from summary (keeps your edits)' : 'Build worksheet from summary'}</button>
-                <button className={btnPrimary} disabled={!ws?.rows?.length} onClick={send} title="Write the final table into the Related Party point of General Notes">Send to Notes &rarr;</button>
+                <button className={btn} disabled={!data.rpLedgers.length} onClick={build} title="Rebuild from the summary and Trial Balance; your names, relationships, natures, changes, bases, ticks and added rows are kept">↻ Refresh from summary</button>
+                <button className={btnPrimary} disabled={!ws?.rows?.length} onClick={send} title="Write the final table into the Related Party point of General Notes">Post to Notes &rarr;</button>
               </div>
-              {!data.summary && !ws && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">No voucher summary yet: the worksheet will hold only year-end balances. Pull the summary in step 2 first to include transactions.</div>}
+              {!data.summary && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">No voucher summary yet, so the worksheet holds only year-end balances. Load the day book in VERA Tools &gt; Ledger Analysis and open step 2 to add the transactions.</div>}
               {unmarkedParties.length > 0 && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">{unmarkedParties.length} part{unmarkedParties.length === 1 ? 'y is' : 'ies are'} no longer marked as RP: {unmarkedParties.map((p) => p.ledger).join(', ')}. Refresh to drop {unmarkedParties.length === 1 ? 'it' : 'them'}.</div>}
 
               {ws && (
@@ -458,6 +510,58 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
             </>
           )}
         </div>
+
+        {dialog && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/30 rounded-xl" onClick={() => { if (!posting) setDialog(null) }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="rp-dlg-title" className="fsg-rp-dialog w-full max-w-lg mx-4 bg-white rounded-lg shadow-2xl border border-gray-200 p-5" onClick={(e) => e.stopPropagation()}>
+              {dialog.kind === 'confirm' && (
+                <>
+                  <h3 id="rp-dlg-title" className="text-sm font-bold text-gray-900">Post to Notes?</h3>
+                  <p className="mt-2 text-xs text-gray-600">
+                    {dialog.target?.exists
+                      ? <>This replaces the content of point <strong>{dialog.target.label} &ldquo;{dialog.target.header}&rdquo;</strong> in A/c Policy. Its heading and position stay; anything typed in that point is replaced.</>
+                      : <>There is no Related Party point yet, so a new point <strong>&ldquo;{dialog.target?.header || 'Related Party Disclosure'}&rdquo;</strong> is added at the end of A/c Policy.</>}
+                  </p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                    <dt className="text-gray-500">Related parties</dt><dd className="text-right font-semibold tabular-nums">{noteParties.length}</dd>
+                    <dt className="text-gray-500">Rows</dt><dd className="text-right font-semibold tabular-nums">{noteRows.length}{leftOut ? ` (${leftOut} left out)` : ''}</dd>
+                    <dt className="text-gray-500">Total of final amounts</dt><dd className="text-right font-semibold tabular-nums">&#8377; {fmtAmt(noteTotal)}</dd>
+                  </dl>
+                  {warnings.length > 0 && (
+                    <ul className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2 list-disc list-inside">
+                      {warnings.map((w) => <li key={w}>{w}</li>)}
+                    </ul>
+                  )}
+                  <div className="mt-4 flex justify-end gap-2">
+                    <button className={btn} disabled={posting} onClick={() => setDialog(null)}>Cancel</button>
+                    <button className={btnPrimary} disabled={posting} onClick={post}>{posting ? 'Posting...' : warnings.length ? 'Post anyway' : 'Post to Notes'}</button>
+                  </div>
+                </>
+              )}
+              {dialog.kind === 'done' && (
+                <>
+                  <h3 id="rp-dlg-title" className="text-sm font-bold text-emerald-700">&#10003; Posted to Notes</h3>
+                  <p className="mt-2 text-xs text-gray-700">
+                    Point <strong>{dialog.target.label} &ldquo;{dialog.target.header}&rdquo;</strong> in A/c Policy now shows {dialog.parties} related part{dialog.parties === 1 ? 'y' : 'ies'} and {dialog.rows} row{dialog.rows === 1 ? '' : 's'}, total &#8377; {fmtAmt(dialog.total)}.
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">Saved {fmtStamp(dialog.at)}. This working is saved too; post again after any change.</p>
+                  <div className="mt-4 flex justify-end gap-2">
+                    <button className={btn} onClick={() => setDialog(null)}>Back to worksheet</button>
+                    <button className={btnPrimary} onClick={closeAll}>Close and view Notes</button>
+                  </div>
+                </>
+              )}
+              {dialog.kind === 'failed' && (
+                <>
+                  <h3 id="rp-dlg-title" className="text-sm font-bold text-red-700">Not posted</h3>
+                  <p className="mt-2 text-xs text-gray-700">{dialog.error}</p>
+                  <p className="mt-1 text-xs text-gray-500">The note was not changed. A locked or final year has to be unlocked first.</p>
+                  <div className="mt-4 flex justify-end"><button className={btn} onClick={() => setDialog(null)}>Close</button></div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

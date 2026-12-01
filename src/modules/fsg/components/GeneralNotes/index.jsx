@@ -607,21 +607,36 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
 
   // General Notes > Related Parties: the worked-out table replaces the body of
   // the Related Party point (its heading and position stay); with no such
-  // point, one is added at the end. Asks before replacing.
-  const sendRelatedPartiesToNote = (html) => {
-    if (!note) return false
-    const idx = findRelatedPartyPoint(note.points)
-    if (idx === -1) {
-      const header = entityNouns(entity).isCompany ? 'Related Party Disclosure' : 'Related Party Transaction'
-      if (!window.confirm(`There is no Related Party point in this note. Add "${header}" at the end with the worked-out table?`)) return false
-      persist({ ...note, points: [...note.points, { id: newPointId(), header, contentHtml: html }] })
-      return true
+  // point, one is added at the end. The Related Parties screen asks on screen
+  // first (relatedPartyTarget says what will change); the save happens at
+  // once so the screen can say whether it worked.
+  const relatedPartyTarget = () => {
+    const idx = note ? findRelatedPartyPoint(note.points) : -1
+    if (idx >= 0) return { exists: true, label: pointLabel(idx), header: note.points[idx].header }
+    return {
+      exists: false,
+      label: pointLabel(note?.points?.length || 0),
+      header: entityNouns(entity).isCompany ? 'Related Party Disclosure' : 'Related Party Transaction',
     }
-    if (!window.confirm(`Replace the content of point ${pointLabel(idx)} "${note.points[idx].header}" with the worked-out Related Parties table?
-
-Anything typed in that point is replaced. Its heading and position stay.`)) return false
-    persist({ ...note, points: note.points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) })
-    return true
+  }
+  const sendRelatedPartiesToNote = async (html) => {
+    if (!note || !entity?.id || !entityPeriodId) return { ok: false, error: 'General Notes are not loaded for this year.' }
+    const target = relatedPartyTarget()
+    const idx = findRelatedPartyPoint(note.points)
+    const next = idx === -1
+      ? { ...note, points: [...note.points, { id: newPointId(), header: target.header, contentHtml: html }] }
+      : { ...note, points: note.points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) }
+    // `next` already carries any edit still waiting in the debounce.
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
+    try {
+      await fsgApi.saveGeneralNotes(entity.id, entityPeriodId, next)
+      setNote(next)
+      setSaveStatus('Saved')
+      return { ok: true, ...target }
+    } catch (err) {
+      console.error('Failed to post Related Parties to General Notes:', err)
+      return { ok: false, error: err?.message || 'General Notes could not be saved.' }
+    }
   }
 
   if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
@@ -770,6 +785,7 @@ Anything typed in that point is replaced. Its heading and position stay.`)) retu
           isCompany={entityNouns(entity).isCompany}
           onClose={() => setShowRp(false)}
           onSendToNote={sendRelatedPartiesToNote}
+          getNoteTarget={relatedPartyTarget}
         />
       )}
     </div>

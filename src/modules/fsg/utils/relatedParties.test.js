@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   tbLedgers, summariseByVoucherType, totalsByVoucherType, buildWorksheet, finalAmount,
   buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
+  captureSummary, summaryNeedsPull, worksheetNeedsBuild,
 } from './relatedParties'
 
 // Synthetic data only.
@@ -107,5 +108,34 @@ describe('related parties', () => {
     expect(findRelatedPartyPoint([{ header: 'Revenue' }])).toBe(-1)
     expect(defaultNature('Journal', 'Dr')).toBe('Journal entry (debited to party)')
     expect(defaultNature('Credit Note', 'Cr')).toBe('Sales return / credit note')
+  })
+})
+
+describe('moving between steps', () => {
+  const ds = { company: 'Synthetic Co', from: '2025-04-01', to: '2026-03-31', lines }
+  const two = rp.slice(0, 2)
+
+  it('pulls the summary only when it is missing or out of date', () => {
+    const opts = { hasLines: true, loadedAt: 'L1' }
+    expect(summaryNeedsPull({ rpLedgers: two, summary: null }, opts)).toBe(true)
+    expect(summaryNeedsPull({ rpLedgers: two, summary: null }, { hasLines: false, loadedAt: 'L1' })).toBe(false)
+    expect(summaryNeedsPull({ rpLedgers: [], summary: null }, opts)).toBe(false)
+    const summary = captureSummary(ds, 'L1', two)
+    expect(summary).toMatchObject({ ledgers: ['Director A Loan', 'Sister Concern Pvt Ltd'], datasetLoadedAt: 'L1', source: { company: 'Synthetic Co' } })
+    expect(summary.rows).toHaveLength(4)
+    expect(summaryNeedsPull({ rpLedgers: two, summary }, opts)).toBe(false)
+    expect(summaryNeedsPull({ rpLedgers: [...two].reverse(), summary }, opts)).toBe(false) // order does not matter
+    expect(summaryNeedsPull({ rpLedgers: rp, summary }, opts)).toBe(true) // a ledger marked since
+    expect(summaryNeedsPull({ rpLedgers: two, summary }, { hasLines: true, loadedAt: 'L2' })).toBe(true) // Ledger Analysis loaded again
+  })
+
+  it('builds or refreshes the worksheet only when needed', () => {
+    const summary = { ...captureSummary(ds, 'L1', two), capturedAt: '2026-12-01T10:00:00.000Z' }
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet: null })).toBe(true)
+    const worksheet = { ...buildWorksheet({ rpLedgers: two, summaryRows: summary.rows, ledgers: tbLedgers(tbRows) }), builtAt: '2026-12-01T10:05:00.000Z' }
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet })).toBe(false)
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary: { ...summary, capturedAt: '2026-12-01T11:00:00.000Z' }, worksheet })).toBe(true)
+    expect(worksheetNeedsBuild({ rpLedgers: rp.slice(0, 1), summary, worksheet })).toBe(true)
+    expect(worksheetNeedsBuild({ rpLedgers: [], summary, worksheet })).toBe(false)
   })
 })

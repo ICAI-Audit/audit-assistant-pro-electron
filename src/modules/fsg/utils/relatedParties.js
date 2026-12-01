@@ -128,6 +128,48 @@ export function totalsByVoucherType(rows) {
   return [...m.values()].sort((a, b) => a.voucherType.localeCompare(b.voucherType))
 }
 
+// ── Moving between stages without extra clicks ─────────────────────────────
+
+const ledgerKey = (names) => (names || []).map(normName).sort().join('\u0001')
+
+/** The summary as captured now from a Ledger Analysis dataset. */
+export function captureSummary(dataset, loadedAt, rpLedgers) {
+  const { rows } = summariseByVoucherType(dataset?.lines || [], rpLedgers)
+  return {
+    capturedAt: new Date().toISOString(),
+    source: { company: dataset?.company || '', from: dataset?.from || '', to: dataset?.to || '' },
+    ledgers: (rpLedgers || []).map((l) => l.name),
+    datasetLoadedAt: loadedAt || null,
+    rows,
+  }
+}
+
+/**
+ * True when the summary should be pulled again on entering step 2: Ledger
+ * Analysis has day-book lines, and either nothing was pulled yet, the RP
+ * ledgers changed since, or Ledger Analysis was loaded again since.
+ */
+export function summaryNeedsPull(data, { hasLines, loadedAt }) {
+  if (!hasLines || !data?.rpLedgers?.length) return false
+  const s = data.summary
+  if (!s) return true
+  if (ledgerKey(s.ledgers) !== ledgerKey(data.rpLedgers.map((l) => l.name))) return true
+  return (s.datasetLoadedAt || null) !== (loadedAt || null)
+}
+
+/**
+ * True when the worksheet should be built or refreshed on entering step 3:
+ * none yet, its parties differ from the RP ledgers, or the summary is newer.
+ */
+export function worksheetNeedsBuild(data) {
+  if (!data?.rpLedgers?.length) return false
+  const w = data.worksheet
+  if (!w) return true
+  if (ledgerKey((w.parties || []).map((p) => p.ledger)) !== ledgerKey(data.rpLedgers.map((l) => l.name))) return true
+  const cap = data.summary?.capturedAt
+  return !!cap && (!w.builtAt || cap > w.builtAt)
+}
+
 // ── Stage 3: worksheet ─────────────────────────────────────────────────────
 
 /** A starting description for a voucher type and the side the RP ledger was posted. */

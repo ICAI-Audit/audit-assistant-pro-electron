@@ -48,6 +48,10 @@ export function cleanRelatedParties(data) {
         from: str(s.source?.from, 20),
         to: str(s.source?.to, 20),
       },
+      // The RP ledgers the summary was pulled for, and which Ledger Analysis
+      // load it came from: the screen re-pulls when either has changed.
+      ledgers: arr(s.ledgers).map((n) => str(n)).filter(Boolean),
+      datasetLoadedAt: isoOrNull(s.datasetLoadedAt),
       rows: arr(s.rows).map((r) => ({
         ledger: str(r?.ledger),
         voucherType: str(r?.voucherType, 120),

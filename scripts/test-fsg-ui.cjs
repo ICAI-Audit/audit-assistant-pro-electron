@@ -184,8 +184,11 @@ async function waitFor(expression, timeoutMs = 20000, label = expression) {
   }
   return false;
 }
+// A screenshot of the hidden test window can wait for a frame that never comes (the page stopped repainting); it is
+// evidence, not a check, so after 15 s it is skipped and noted instead of hanging the whole run.
 async function screenshot(name) {
-  const r = await cdp('Page.captureScreenshot', { format: 'png' });
+  const r = await Promise.race([cdp('Page.captureScreenshot', { format: 'png' }), sleep(15000).then(() => null)]);
+  if (!r?.data) { console.log(`note screenshot ${name} skipped: no frame within 15 s`); return; }
   fs.writeFileSync(path.join(shotsPath, `${name}.png`), Buffer.from(r.data, 'base64'));
 }
 async function closeApp() {
@@ -504,7 +507,8 @@ async function main() {
     const rpClick = (text) => evaluate(`(() => { const b = [...${rpBox}.querySelectorAll('button')].find(x => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(text)})); if (b && !b.disabled) { b.click(); return true } return false })()`);
     const rpSet = (selector, value) => evaluate(`(() => { const el = ${rpBox}.querySelector(${JSON.stringify(selector)}); if (!el) return false;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
-    await evaluate(`(window.__rpConfirm = window.confirm, window.confirm = () => true, true)`);
+    // The flow must not need a browser confirm() any more: count any that appear.
+    await evaluate(`(window.__rpConfirm = window.confirm, window.__rpConfirmCalls = 0, window.confirm = () => { window.__rpConfirmCalls++; return true }, true)`);
     check('RP the Policy toolbar opens the Related Parties working', await evaluate(`(document.querySelector('.fsg-root .fsg-policy-toolbar .fsg-rp-open')?.click(), true)`) && await waitFor(`!!${rpBox}`, 10000));
     check('RP step 1 lists every Trial Balance ledger', await waitFor(`${rpBox}.innerText.includes('ABC Traders') && ${rpBox}.innerText.includes('Office Rent')`, 10000));
     await rpSet('input[aria-label="Search ledgers"]', 'ABC');
@@ -514,9 +518,9 @@ async function main() {
     await screenshot('rp-ledgers');
     await rpClick('Next: Summary');
     check('RP the summary says when Ledger Analysis has nothing loaded', await waitFor(`${rpBox}.innerText.includes('Nothing is loaded in Ledger Analysis')`, 5000));
-    check('RP Next goes to the worksheet', await rpClick('Next: Worksheet') && await waitFor(`${rpBox}.innerText.includes('Build worksheet from summary')`, 5000));
-    check('RP the worksheet is built with the TB year-end balance', await rpClick('Build worksheet from summary')
-      && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 5000),
+    check('RP Next builds the worksheet by itself, with the TB year-end balance', await rpClick('Next: Worksheet')
+      && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 5000)
+      && await waitFor(`${rpBox}.querySelector('.fsg-rp-notice')?.innerText.includes('Worksheet built')`, 3000),
       await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
     await rpSet('input[aria-label="Relationship of ABC Traders"]', 'Associate');
     await rpSet('input[aria-label="Name for ABC Traders"]', 'ABC Traders (Associate concern)');
@@ -531,16 +535,23 @@ async function main() {
     await screenshot('rp-worksheet-hidden');
     await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
     check('RP ticking it again brings it back', await waitFor(`!${rpBox}.innerText.includes('row hidden')`, 5000));
-    check('RP Send to Notes', await rpClick('Send to Notes') && await waitFor(`${rpBox}.innerText.includes('Sent to Notes')`, 5000));
-    await sleep(800);
+    const rpDlg = `${rpBox}.querySelector('.fsg-rp-dialog')`;
+    check('RP Post to Notes asks on screen with what will be posted', await rpClick('Post to Notes')
+      && await waitFor(`${rpDlg}?.innerText.includes('Post to Notes?') && ${rpDlg}.innerText.includes('1,50,000.00')`, 5000),
+      await evaluate(`${rpDlg}?.innerText`));
+    await screenshot('rp-post-confirm');
+    await evaluate(`([...${rpDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Post to Notes').click(), true)`);
+    check('RP an on-screen box confirms the posting', await waitFor(`${rpDlg}?.innerText.includes('Posted to Notes') && ${rpBox}.innerText.includes('Sent to Notes')`, 8000),
+      await evaluate(`${rpDlg}?.innerText`));
+    await screenshot('rp-post-done');
+    check('RP no browser confirm() was needed', await evaluate('window.__rpConfirmCalls') === 0, await evaluate('window.__rpConfirmCalls'));
     const saved = await fsg('relatedParties:get', entityId, periodId);
     const ws = saved?.result?.worksheet;
     check('RP the working is saved with the extracted figure, the decrease and its basis',
       saved?.ok && saved.result.rpLedgers.length === 1 && ws?.parties[0]?.relation === 'Associate'
         && ws.rows[0].extracted === 160000 && ws.rows[0].adjustment === -10000 && /advance adjusted/.test(ws.rows[0].basis) && !!saved.result.sentAt, saved);
-    await evaluate(`(${rpBox}.querySelector('button[aria-label="Close"]').click(), true)`);
-    await waitFor(`!${rpBox}`, 5000);
-    await sleep(900);
+    await evaluate(`([...${rpDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Close and view Notes').click(), true)`);
+    check('RP Close and view Notes closes the working', await waitFor(`!${rpBox}`, 5000));
     const gn = await fsg('generalNotes:get', entityId, periodId);
     const rpPoint = (gn?.result?.points || []).find((p) => /related part/i.test(p.header || ''));
     check('RP the Related Party point carries the final table', !!rpPoint && rpPoint.contentHtml.includes('ABC Traders (Associate concern)')
