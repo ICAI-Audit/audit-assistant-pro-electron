@@ -1,29 +1,30 @@
 import * as XLSX from 'xlsx';
 import { INDIAN_STATES } from '@/data/indianStates';
+import { formatClientCategory, parseClientCategory } from '@/data/clientCategories';
 
 export const downloadClientTemplate = () => {
   const templateData = [
     {
       'Client Name': 'ABC Corporation Ltd',
-      'Industry': 'Manufacturing',
+      'Category': 'Manufacturer',
       'Contact Person': 'John Doe',
       'Contact Email': 'john@abc.com',
       'Phone Number': '+91 98765 43210',
       'Address': '123 Business Park, Mumbai',
       'PAN': 'ABCDE1234F',
-      'CIN': 'U12345MH2020PLC123456',
+      'CIN / LLPIN': 'U12345MH2020PLC123456',
       'State': 'Maharashtra',
       'PIN': '400001',
     },
     {
       'Client Name': 'XYZ Industries',
-      'Industry': 'Technology',
+      'Category': 'Trader, Service Provider',
       'Contact Person': 'Jane Smith',
       'Contact Email': 'jane@xyz.com',
       'Phone Number': '+91 87654 32109',
       'Address': '456 Tech Hub, Bangalore',
       'PAN': 'XYZAB5678C',
-      'CIN': 'L67890KA2019PLC654321',
+      'CIN / LLPIN': 'L67890KA2019PLC654321',
       'State': 'Karnataka',
       'PIN': '560001',
     },
@@ -35,7 +36,8 @@ export const downloadClientTemplate = () => {
   
   // Add notes about mandatory fields and valid states
   const notesData = [
-    { 'Notes': 'Mandatory Fields: Client Name, Industry' },
+    { 'Notes': 'Mandatory Fields: Client Name, Category' },
+    { 'Notes': 'Category: one or more of Manufacturer, Trader, Service Provider, separated by commas; anything else is saved as Others' },
     { 'Notes': 'All other fields are optional' },
     { 'Notes': '' },
     { 'Notes': 'Valid States (use exact name from this list):' },
@@ -49,7 +51,7 @@ export const downloadClientTemplate = () => {
   // Set column widths
   ws['!cols'] = [
     { wch: 25 }, // Client Name
-    { wch: 20 }, // Industry
+    { wch: 20 }, // Category
     { wch: 20 }, // Contact Person
     { wch: 25 }, // Contact Email
     { wch: 18 }, // Phone Number
@@ -135,13 +137,13 @@ export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
 
         const clients: ParsedClient[] = jsonData.map((row: any) => ({
           name: row['Client Name']?.toString().trim() || '',
-          industry: row['Industry']?.toString().trim() || '',
+          industry: formatClientCategory(parseClientCategory((row['Category'] ?? row['Industry'])?.toString())),
           contact_person: row['Contact Person']?.toString().trim() || null,
           contact_email: row['Contact Email']?.toString().trim() || null,
           contact_phone: row['Phone Number']?.toString().trim() || null,
           address: row['Address']?.toString().trim() || null,
           pan: row['PAN']?.toString().trim()?.toUpperCase() || null,
-          cin: row['CIN']?.toString().trim()?.toUpperCase() || null,
+          cin: (row['CIN / LLPIN'] ?? row['CIN'])?.toString().trim()?.toUpperCase() || null,
           state: row['State']?.toString().trim() || null,
           pin: row['PIN']?.toString().trim() || null,
         })).filter(c => c.name && c.industry);
