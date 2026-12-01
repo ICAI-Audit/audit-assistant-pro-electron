@@ -812,15 +812,25 @@ async function main() {
   check('T-091 wide TB headers use full amount names',
     await waitFor(`JSON.stringify([...${tbGrid}.querySelectorAll('.ag-header-cell-text')].map(e => e.textContent.trim())) === JSON.stringify(['Ledger Name','Opening Balance','Debit','Credit','Closing Balance'])`));
   const resizeTBHeader = async (field, width) => {
+    // Let the grid finish spreading its flexible columns over the new window size first: a drag that starts
+    // mid-layout is lost.
+    await waitFor(`(() => { const g = ${tbGrid}; const v = g?.querySelector('.ag-center-cols-viewport'), c = g?.querySelector('.ag-center-cols-container');
+      return v && c && Math.abs(v.clientWidth - c.clientWidth) <= 2; })()`, 5000);
+    await sleep(300);
+    // The grid adds the mouse movement to the column's exact width, which can be fractional (the last flexible
+    // column takes the remainder, e.g. 262.8 px), while the mouse moves in whole pixels. A drag that lands even a
+    // fraction below the column's 120 px minimum is refused outright, so move by the smallest whole number of
+    // pixels that does not go below the target; the column then ends within 1 px of it.
     const r = await evaluate(`(() => {
       const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]');
       const handle = h.querySelector('.ag-header-cell-resize').getBoundingClientRect();
-      return { x: handle.x + 2, y: handle.y + handle.height / 2, width: h.getBoundingClientRect().width };
+      return { x: Math.round(handle.x + handle.width / 2), y: Math.round(handle.y + handle.height / 2), width: h.getBoundingClientRect().width };
     })()`);
+    const move = Math.ceil(width - r.width);
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1 });
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + width - r.width, y: r.y, button: 'left', buttons: 1 });
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x + width - r.width, y: r.y, button: 'left', buttons: 0, clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + move, y: r.y, button: 'left', buttons: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x + move, y: r.y, button: 'left', buttons: 0, clickCount: 1 });
   };
   await evaluate(`${tbGrid}.querySelector('.ag-header-cell[col-id="opening_balance"] .ag-header-cell-label').click()`);
   for (const [field, short, full] of [['opening_balance', 'OB', 'Opening Balance'], ['closing_balance', 'CB', 'Closing Balance']]) {
@@ -828,7 +838,7 @@ async function main() {
     check(`T-091 narrow ${full} header abbreviates without clipping or losing sorting`,
       await waitFor(`(() => {
         const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]'), t = h?.querySelector('.ag-header-cell-text');
-        return h?.clientWidth === 120 && t?.textContent === '${short}' && t.scrollWidth <= t.clientWidth
+        return Math.abs(h?.clientWidth - 120) <= 1 && t?.textContent === '${short}' && t.scrollWidth <= t.clientWidth
           && ${tbGrid}.querySelector('.ag-header-cell[col-id="opening_balance"]').getAttribute('aria-sort') === 'ascending';
       })()`), await evaluate(`(() => {
         const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]'), t = h?.querySelector('.ag-header-cell-text');
@@ -839,7 +849,7 @@ async function main() {
     check(`T-091 widening ${full} restores its full header`,
       await waitFor(`(() => {
         const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]'), t = h?.querySelector('.ag-header-cell-text');
-        return h?.clientWidth === 240 && t?.textContent === '${full}' && t.scrollWidth <= t.clientWidth;
+        return Math.abs(h?.clientWidth - 240) <= 1 && t?.textContent === '${full}' && t.scrollWidth <= t.clientWidth;
       })()`));
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
