@@ -1,12 +1,11 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { 
@@ -26,6 +25,7 @@ import { useCAROClauseResponses, CAROClauseResponse } from '@/hooks/useCAROClaus
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { cn } from '@/lib/utils';
+import { Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { toast } from 'sonner';
 import { useAuditReportDocument } from '@/hooks/useAuditReportDocument';
 import { REPORT_PREVIEW_STYLES } from '@/utils/auditReportPreviewStyles';
@@ -248,9 +248,9 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
       case 'final':
       case 'ready_for_review':
       case 'in_progress':
-        return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+        return <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />;
       default:
-        return <Circle className="h-4 w-4 text-red-500" />;
+        return <Circle className="h-4 w-4 shrink-0 text-destructive" />;
     }
   };
 
@@ -259,9 +259,9 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
       case 'final':
       case 'ready_for_review':
       case 'in_progress':
-        return 'border-l-4 border-l-green-500 bg-green-50';
+        return 'border-l-success bg-success-soft/60';
       default:
-        return 'border-l-4 border-l-red-500 bg-red-50';
+        return 'border-l-destructive bg-danger-soft/60';
     }
   };
 
@@ -305,57 +305,55 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
   // Preview Mode
   if (previewMode) {
     return (
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle>CARO 2020 Report Preview</CardTitle>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setPreviewMode(false)}>
+      <Panel className="min-h-0 flex-1 overflow-hidden">
+        <PanelHeader
+          title="CARO 2020 Report Preview"
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={() => setPreviewMode(false)}>
                 Back to Editor
               </Button>
-              <Button variant="outline" onClick={resetPreview}>
+              <Button variant="outline" size="sm" onClick={resetPreview}>
                 Reset to Template
               </Button>
-              <Button onClick={savePreview} disabled={previewSaving}>
+              <Button size="sm" onClick={savePreview} disabled={previewSaving}>
                 {previewSaving ? 'Saving...' : 'Save Preview'}
               </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
+            </>
+          }
+        />
+        <PanelBody>
           <style>{REPORT_PREVIEW_STYLES}</style>
           <RichTextEditor value={previewHtml} onChange={setPreviewHtml} className="report-preview" />
           <p className="mt-2 text-xs text-muted-foreground">
             Edits in this preview are used for exports.
           </p>
-        </CardContent>
-      </Card>
+        </PanelBody>
+      </Panel>
     );
   }
 
   return (
-    <div className="grid grid-cols-12 gap-4 h-[calc(100vh-200px)] min-h-[500px]">
+    <Panel className="min-h-0 flex-1 overflow-hidden">
+      <div className="grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
       {/* Left Panel - Clause List */}
-      <Card className="col-span-4 flex flex-col overflow-hidden">
-        <CardHeader className="pb-3 flex-shrink-0">
-          <CardTitle className="text-lg">CARO 2020 Clauses</CardTitle>
-          <CardDescription>
-            {caroApplicableStatus === 'cfs_only_xxi' 
-              ? 'Only Clause 3(xxi) applies to CFS' 
-              : `${completedResponses.length}/${applicableClauses.length} completed`}
-          </CardDescription>
-          <Button 
-            size="sm" 
-            onClick={() => setPreviewMode(true)} 
-            className="gap-2 w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white"
-          >
+      <div className="flex min-h-0 flex-col border-r bg-muted/40">
+        <div className="shrink-0 space-y-2 border-b px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold">CARO 2020 Clauses</p>
+            <p className="text-[13px] text-muted-foreground">
+              {caroApplicableStatus === 'cfs_only_xxi'
+                ? 'Only Clause 3(xxi) applies to CFS'
+                : `${completedResponses.length}/${applicableClauses.length} completed`}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setPreviewMode(true)} className="w-full gap-2">
             <Eye className="h-4 w-4" />
             Preview
           </Button>
-        </CardHeader>
-        <div className="flex-1 overflow-hidden px-4 pb-4">
-          <ScrollArea className="h-full">
-            <div className="space-y-1 pr-4">
+        </div>
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin p-3">
+            <div className="space-y-1">
               {applicableClauses.map((clause) => {
                 const status = getClauseStatus(clause.clause_id);
                 const isSelected = selectedClauseId === clause.clause_id;
@@ -365,9 +363,9 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
                     key={clause.id}
                     onClick={() => handleSelectClause(clause.clause_id)}
                     className={cn(
-                      'w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 transition-colors',
-                      isSelected 
-                        ? 'bg-primary text-primary-foreground' 
+                      'w-full text-left px-3 py-2 rounded-md border-l-[3px] flex items-center gap-3 transition-colors',
+                      isSelected
+                        ? 'border-l-primary bg-primary/10'
                         : getStatusColor(status),
                       !isSelected && 'hover:opacity-80'
                     )}
@@ -376,50 +374,49 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
                     <div className="flex-1 min-w-0">
                       <p className={cn(
                         'font-medium text-sm truncate',
-                        isSelected && 'text-primary-foreground'
+                        isSelected && 'text-primary'
                       )}>
                         {clause.clause_id}
                       </p>
                       <p className={cn(
                         'text-xs truncate',
-                        isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground'
+                        'text-muted-foreground'
                       )}>
                         {clause.clause_title}
                       </p>
                     </div>
                     <ChevronRight className={cn(
                       'h-4 w-4 shrink-0',
-                      isSelected ? 'text-primary-foreground' : 'text-muted-foreground'
+                      isSelected ? 'text-primary' : 'text-muted-foreground'
                     )} />
                   </button>
                 );
               })}
             </div>
-          </ScrollArea>
-        </div>
-      </Card>
+          </div>
+      </div>
 
       {/* Right Panel - Questionnaire */}
-      <Card className="col-span-8">
+      <div className="flex min-h-0 min-w-0 flex-col">
         {selectedClause ? (
           <>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    Clause {selectedClause.clause_id}
-                    {getStatusBadge(getClauseStatus(selectedClause.clause_id))}
-                  </CardTitle>
-                  <CardDescription>{selectedClause.clause_title}</CardDescription>
-                </div>
-                <Button onClick={handleSave} disabled={saving} className="gap-2">
+            <PanelHeader
+              title={
+                <span className="flex flex-wrap items-center gap-2">
+                  Clause {selectedClause.clause_id}
+                  {getStatusBadge(getClauseStatus(selectedClause.clause_id))}
+                </span>
+              }
+              subtitle={selectedClause.clause_title}
+              actions={
+                <Button size="sm" onClick={handleSave} disabled={saving} className="gap-2">
                   <Save className="h-4 w-4" />
                   {saving ? 'Saving...' : 'Save'}
                 </Button>
-              </div>
-            </CardHeader>
-            <ScrollArea className="h-[calc(100%-80px)]">
-              <CardContent className="space-y-6">
+              }
+            />
+            <PanelBody>
+              <div className="space-y-4">
                 {/* Applicability */}
                 <div className="space-y-3">
                   <Label>Is this clause applicable?</Label>
@@ -455,7 +452,7 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
                     <div className="space-y-4">
                       <Label className="text-base font-semibold">Questionnaire</Label>
                       {Array.isArray(selectedClause.questions) && selectedClause.questions.map((question: any, idx: number) => (
-                        <div key={question.id || idx} className="space-y-2 p-4 bg-muted rounded-lg">
+                        <div key={question.id || idx} className="space-y-2 rounded-[10px] border bg-muted/30 px-4 py-3">
                           <Label className="font-medium">{question.text}</Label>
                           {question.type === 'yes_no_na' && (
                             <RadioGroup
@@ -584,18 +581,19 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
                     </div>
                   </>
                 )}
-              </CardContent>
-            </ScrollArea>
+              </div>
+            </PanelBody>
           </>
         ) : (
-          <CardContent className="h-full flex items-center justify-center">
+          <div className="flex flex-1 items-center justify-center p-6">
             <div className="text-center text-muted-foreground">
               <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p>Select a clause from the list to begin</p>
             </div>
-          </CardContent>
+          </div>
         )}
-      </Card>
-    </div>
+      </div>
+      </div>
+    </Panel>
   );
 }

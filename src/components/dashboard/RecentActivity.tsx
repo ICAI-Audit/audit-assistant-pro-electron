@@ -2,6 +2,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { Activity, FileCheck, CheckCircle, Upload, LogIn, UserPlus, Edit, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Panel, PanelHeader } from '@/components/vera/layout';
 
 interface ActivityLog {
   id: string;
@@ -42,9 +43,9 @@ const getEventColor = (action: string) => {
 export function RecentActivity({ events, loading }: RecentActivityProps) {
   if (loading) {
     return (
-      <div className="audit-card">
-        <h3 className="font-semibold text-foreground mb-4">Recent Activity</h3>
-        <div className="space-y-4">
+      <Panel className="shrink-0">
+        <PanelHeader icon={Activity} tone="violet" title="Recent Activity" className="py-2.5" />
+        <div className="space-y-4 px-5 py-3">
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="flex items-start gap-3">
               <Skeleton className="h-7 w-7 rounded-lg" />
@@ -55,20 +56,21 @@ export function RecentActivity({ events, loading }: RecentActivityProps) {
             </div>
           ))}
         </div>
-      </div>
+      </Panel>
     );
   }
 
   return (
-    <div className="audit-card">
-      <h3 className="font-semibold text-foreground mb-4">Recent Activity</h3>
+    <Panel className="shrink-0">
+      <PanelHeader icon={Activity} tone="violet" title="Recent Activity" className="py-2.5" />
+      <div className="px-5 py-3">
       {events.length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground">
-          <Activity className="h-10 w-10 mx-auto mb-2 opacity-50" />
+        <div className="text-center py-3 text-muted-foreground">
+          <Activity className="h-6 w-6 mx-auto mb-1 opacity-50" />
           <p className="text-sm">No activity yet</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {events.slice(0, 6).map((event) => {
             const Icon = getEventIcon(event.action);
             const colorClass = getEventColor(event.action);
@@ -100,6 +102,7 @@ export function RecentActivity({ events, loading }: RecentActivityProps) {
           })}
         </div>
       )}
-    </div>
+      </div>
+    </Panel>
   );
 }

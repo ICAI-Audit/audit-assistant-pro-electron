@@ -314,6 +314,81 @@
   }
 }
 
+/* Redesigned workflow pages (src/components/vera): crimson primary and 36px controls. The second
+   selector carries the same tokens into dialogs and menus, which are drawn outside the page. */
+.vera-page,
+body:has(.vera-page) > :not(#root) {
+  --primary: 343 80% 35%;
+  --ring: 343 80% 35%;
+}
+
+.vera-page input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.vera-page button[role='combobox'],
+.vera-page button.h-10 {
+  height: 2.25rem;
+}
+
+/* White fields and secondary buttons with a visible edge, as in the mockups. */
+.vera-page,
+body:has(.vera-page) > :not(#root) {
+  --input: 214 20% 84%;
+}
+
+.vera-page input,
+.vera-page textarea,
+.vera-page button[role='combobox'],
+.vera-page button.border.bg-background {
+  background-color: hsl(var(--card));
+}
+
+.vera-page button.border.bg-background:hover:not(:disabled) {
+  background-color: hsl(var(--muted));
+}
+
+/* Buttons already space their icon. */
+.vera-page button > svg.mr-2 {
+  margin-right: 0;
+}
+
+/* Word-style editor that fills its panel; the sheet scrolls inside it. */
+.vera-page .vera-editor.vera-editor {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.vera-page .vera-editor.vera-editor > div:last-child {
+  min-height: 280px;
+  flex: 1;
+  overflow: auto;
+  background: hsl(var(--muted));
+  padding: 16px;
+}
+
+.vera-page .vera-editor.vera-editor [contenteditable] {
+  height: auto;
+  max-height: none;
+  min-height: 100%;
+  overflow: visible;
+  box-shadow: var(--shadow-md);
+}
+
+/* Tables on these pages read as forms, not as the application's dense data grids. */
+.vera-page table.vera-table th {
+  font-size: 12px !important;
+  padding: 8px 12px !important;
+  white-space: normal;
+}
+
+.vera-page table.vera-table td {
+  font-size: 13px !important;
+  padding: 6px 12px !important;
+  white-space: normal;
+  max-width: none;
+  line-height: 1.4;
+}
+
 @layer utilities {
   .text-gradient {
     @apply bg-clip-text text-transparent;

@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { EmptyUploads, HeaderActions, Panel, PanelFooter, PanelHeader } from '@/components/vera/layout';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
-import { Check, ClipboardCheck, Eye, FileDown, Pencil, Trash2, UploadCloud, X } from 'lucide-react';
+import { Building2, Check, ChevronDown, ClipboardCheck, Eye, FileDown, Pencil, Plus, Save, Shield, Trash2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -236,7 +236,7 @@ export function EngagementAcceptanceChecklist() {
 
   const renderFileList = (items: EvidenceFile[]) => {
     if (items.length === 0) {
-      return <p className="text-xs text-muted-foreground">No uploads yet.</p>;
+      return <EmptyUploads formats="Supported formats: PDF, JPG/JPEG, PNG" />;
     }
 
     return (
@@ -244,10 +244,10 @@ export function EngagementAcceptanceChecklist() {
         {items.map((item) => (
           <div
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
           >
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">{item.name}</p>
+              <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
               <p className="text-xs text-muted-foreground">
                 {new Date(item.created_at).toLocaleDateString()}
               </p>
@@ -664,19 +664,8 @@ export function EngagementAcceptanceChecklist() {
   );
 
   return (
-    <Card>
-      <CardHeader className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-2">
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardCheck className="h-5 w-5" />
-              Engagement Acceptance Decision / Continuation Decision Checklist
-            </CardTitle>
-            <CardDescription>
-              Capture acceptance or continuation decision checklist details.
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap gap-2">
+    <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[minmax(0,1fr)_340px]">
+      <HeaderActions>
             <input
               ref={signedChecklistInputRef}
               type="file"
@@ -685,13 +674,13 @@ export function EngagementAcceptanceChecklist() {
               onChange={handleSignedChecklistUpload}
               className="hidden"
             />
-            <Button size="sm" onClick={() => signedChecklistInputRef.current?.click()}>
-              <UploadCloud className="h-4 w-4 mr-2" />
-              Upload signed declaration
-            </Button>
+        <Button variant="outline" size="sm" onClick={() => signedChecklistInputRef.current?.click()}>
+          <UploadCloud className="h-4 w-4 mr-2" />
+          Upload signed declaration
+        </Button>
             <Dialog open={showPreview} onOpenChange={setShowPreview}>
               <DialogTrigger asChild>
-                <Button size="sm">
+                <Button variant="outline" size="sm">
                   <Eye className="h-4 w-4 mr-2" />
                   Preview
                 </Button>
@@ -705,89 +694,60 @@ export function EngagementAcceptanceChecklist() {
                 </div>
               </DialogContent>
             </Dialog>
-            <Button size="sm" onClick={handleExportWord}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm">
+              <FileDown className="h-4 w-4" />
+              Export
+              <ChevronDown className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => { handleExportWord(); }}>
               <FileDown className="h-4 w-4 mr-2" />
               Export Word
-            </Button>
-            <Button size="sm" onClick={handleExportPdf}>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { handleExportPdf(); }}>
               <FileDown className="h-4 w-4 mr-2" />
               Export PDF
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div>
-          <Label className="text-sm font-semibold">Signed declaration uploads</Label>
-          <p className="text-xs text-muted-foreground mt-1">
-            Supported formats: PDF (.pdf), JPG/JPEG (.jpg, .jpeg), PNG (.png)
-          </p>
-          <div className="mt-2">
-            {renderFileList(signedChecklistFiles)}
-          </div>
-        </div>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </HeaderActions>
 
-        <Separator />
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label>Client Name</Label>
-            <Input
-              value={formState.clientName}
-              onChange={(e) => setFormState((prev) => ({ ...prev, clientName: e.target.value }))}
-              disabled={!isEditing}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Engagement Type</Label>
-            <Input
-              value={formState.engagementType}
-              onChange={(e) => setFormState((prev) => ({ ...prev, engagementType: e.target.value }))}
-              disabled={!isEditing}
-            />
-          </div>
-          <div className="space-y-2 md:col-span-2">
-            <Label>Engagement Period</Label>
-            <Input
-              value={formState.engagementPeriod}
-              onChange={(e) => setFormState((prev) => ({ ...prev, engagementPeriod: e.target.value }))}
-              disabled={!isEditing}
-            />
-          </div>
-        </div>
-
-        <Separator />
-
-        <div className="space-y-3">
-          <p className="text-sm font-semibold">
-            Select Yes/No/NA as applicable and decide on the apparent prima facie risk of the engagement to decide whether to accept/continue the engagement or not.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm table-auto">
-              <thead>
-                <tr className="bg-muted/40">
-                  <th className="border px-3 py-2 text-left align-top whitespace-normal break-words">
-                    Does the Firm/ engagement team have reasons to have concerns about
-                  </th>
-                  <th className="border px-3 py-2 text-left w-28">Response</th>
-                  <th className="border px-3 py-2 text-left w-64">Remarks</th>
-                  <th className="border px-3 py-2 text-left w-20">Actions</th>
+      <Panel className="min-h-[420px] overflow-hidden lg:min-h-0">
+        <PanelHeader
+          icon={ClipboardCheck}
+          tone="success"
+          title="Engagement Acceptance Decision / Continuation Decision Checklist"
+          subtitle="Select Yes/No/NA as applicable and decide on the apparent prima facie risk of the engagement to decide whether to accept/continue the engagement or not."
+        />
+        <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
+            <table className="vera-table w-full border-collapse">
+              <thead className="sticky top-0 z-10 bg-muted">
+                <tr className="text-left uppercase tracking-wide text-muted-foreground">
+                  <th className="w-10">#</th>
+                  <th>Does the Firm/ engagement team have reasons to have concerns about</th>
+                  <th className="w-28">Response</th>
+                  <th className="w-40 xl:w-56">Remarks</th>
+                  <th className="w-24"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y">
                 {formState.items.map((item, idx) => (
-                  <tr key={item.id}>
-                    <td className="border px-3 py-2 align-top whitespace-normal break-words">
+                  <tr key={item.id} className={idx % 2 === 1 ? 'bg-muted/40' : undefined}>
+                    <td className="w-10 text-muted-foreground">{idx + 1}</td>
+                    <td className="break-words">
                       {editingId === item.id && item.isCustom && isEditing ? (
                         <Input
                           value={editingValue}
                           onChange={(e) => setEditingValue(e.target.value)}
                         />
                       ) : (
-                        `${idx + 1}. ${item.criteria}`
+                        item.criteria
                       )}
                     </td>
-                    <td className="border px-3 py-2">
+                    <td>
                       <Select
                         value={item.response || ''}
                         onValueChange={(value) => updateResponse(idx, value)}
@@ -805,7 +765,7 @@ export function EngagementAcceptanceChecklist() {
                         </SelectContent>
                       </Select>
                     </td>
-                    <td className="border px-3 py-2">
+                    <td>
                       <Input
                         value={item.remarks}
                         onChange={(e) => updateRemarks(idx, e.target.value)}
@@ -813,8 +773,8 @@ export function EngagementAcceptanceChecklist() {
                         disabled={!isEditing}
                       />
                     </td>
-                    <td className="border px-3 py-2">
-                      <div className="flex items-center gap-2">
+                    <td>
+                      <div className="flex items-center justify-end">
                         {!item.isCustom ? (
                           <>
                             <Button
@@ -892,7 +852,7 @@ export function EngagementAcceptanceChecklist() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 text-destructive"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
                               onClick={() => deleteCriteria(item.id)}
                               title="Delete"
                             >
@@ -906,26 +866,59 @@ export function EngagementAcceptanceChecklist() {
                 ))}
               </tbody>
             </table>
-          </div>
-          <div className="flex flex-wrap gap-2 items-center">
+        </div>
+        <PanelFooter>
             <Input
               value={newCriteria}
               onChange={(e) => setNewCriteria(e.target.value)}
               placeholder="Add new checklist item"
-              className="max-w-md"
+              className="min-w-[200px] flex-1"
               disabled={!isEditing}
             />
-            <Button size="sm" onClick={handleAddCriteria} disabled={!isEditing}>
+            <Button variant="outline" size="sm" onClick={handleAddCriteria} disabled={!isEditing}>
+              <Plus className="h-4 w-4" />
               Add line item
             </Button>
+        </PanelFooter>
+      </Panel>
+
+      <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
+        <Panel className="shrink-0">
+          <PanelHeader icon={Building2} title="Engagement" className="py-2.5" />
+          <div className="px-5 py-3">
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label>Client Name</Label>
+            <Input
+              value={formState.clientName}
+              onChange={(e) => setFormState((prev) => ({ ...prev, clientName: e.target.value }))}
+              disabled={!isEditing}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Engagement Type</Label>
+            <Input
+              value={formState.engagementType}
+              onChange={(e) => setFormState((prev) => ({ ...prev, engagementType: e.target.value }))}
+              disabled={!isEditing}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Engagement Period</Label>
+            <Input
+              value={formState.engagementPeriod}
+              onChange={(e) => setFormState((prev) => ({ ...prev, engagementPeriod: e.target.value }))}
+              disabled={!isEditing}
+            />
           </div>
         </div>
 
-        <Separator />
+          </div>
+        </Panel>
 
-        <div className="space-y-3">
-          <div className="space-y-2">
-            <Label>Decision</Label>
+        <Panel className="shrink-0">
+          <PanelHeader icon={Shield} tone="primary" title="Decision" className="py-2.5" />
+          <div className="space-y-3 px-5 py-3">
             <RadioGroup
               value={formState.decision}
               onValueChange={(value) =>
@@ -946,9 +939,8 @@ export function EngagementAcceptanceChecklist() {
                 </Label>
               </div>
             </RadioGroup>
-          </div>
           {formState.decision === 'accept' && (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Remarks for accepting</Label>
               <Textarea
                 rows={3}
@@ -960,7 +952,7 @@ export function EngagementAcceptanceChecklist() {
             </div>
           )}
           {formState.decision === 'reject' && (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Remarks for not accepting</Label>
               <Textarea
                 rows={3}
@@ -971,13 +963,7 @@ export function EngagementAcceptanceChecklist() {
               />
             </div>
           )}
-        </div>
-
-        <Separator />
-
-        <div className="space-y-3">
-          <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Prepared by</Label>
               <Select
                 value={formState.preparedBy}
@@ -1001,7 +987,7 @@ export function EngagementAcceptanceChecklist() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Reviewed by</Label>
               <Select
                 value={formState.reviewedBy}
@@ -1025,25 +1011,31 @@ export function EngagementAcceptanceChecklist() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex flex-wrap gap-2 md:justify-end">
-              {isEditing ? (
-                <>
-                  <Button size="sm" variant="outline" onClick={handleSaveChecklist}>
-                    Save
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={handleResetChecklist}>
-                    Reset
-                  </Button>
-                </>
-              ) : (
-                <Button size="sm" variant="outline" onClick={handleEditChecklist}>
-                  Edit
-                </Button>
-              )}
-            </div>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+          <PanelFooter className="justify-end">
+            {isEditing ? (
+              <>
+                <Button size="sm" variant="outline" onClick={handleResetChecklist}>
+                  Reset
+                </Button>
+                <Button size="sm" onClick={handleSaveChecklist}>
+                  <Save className="h-4 w-4" />
+                  Save
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={handleEditChecklist}>
+                Edit
+              </Button>
+            )}
+          </PanelFooter>
+        </Panel>
+
+        <Panel className="shrink-0">
+          <PanelHeader icon={UploadCloud} tone="warning" title="Signed declaration uploads" className="py-2.5" />
+          <div className="px-5 py-3">{renderFileList(signedChecklistFiles)}</div>
+        </Panel>
+      </div>
+    </div>
   );
 }

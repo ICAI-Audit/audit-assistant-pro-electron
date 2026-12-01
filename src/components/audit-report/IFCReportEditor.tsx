@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
@@ -23,6 +22,11 @@ import {
   IFC_REPORT_PREVIEW_SECTION,
   IFC_REPORT_PREVIEW_TITLE,
 } from '@/data/auditReportPreviewSections';
+import {
+  Panel, PanelBody, PanelHeader, railCaption, railColumn, railLayout, railList, railTrigger,
+} from '@/components/vera/layout';
+
+const paneContent = 'mt-0 min-h-0 min-w-0 flex-col data-[state=active]:flex';
 
 interface IFCReportEditorProps {
   engagementId: string;
@@ -206,72 +210,72 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
 
   if (previewMode) {
     return (
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle>IFC Report Preview</CardTitle>
-              <CardDescription>Preview of Internal Financial Control Report</CardDescription>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setPreviewMode(false)}>
+      <Panel className="min-h-0 flex-1 overflow-hidden">
+        <PanelHeader
+          title="IFC Report Preview"
+          subtitle="Preview of Internal Financial Control Report"
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={() => setPreviewMode(false)}>
                 Back to Edit
               </Button>
-              <Button variant="outline" onClick={resetPreview}>
+              <Button variant="outline" size="sm" onClick={resetPreview}>
                 Reset to Template
               </Button>
-              <Button onClick={savePreview} disabled={previewSaving}>
+              <Button size="sm" onClick={savePreview} disabled={previewSaving}>
                 {previewSaving ? 'Saving...' : 'Save Preview'}
               </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
+            </>
+          }
+        />
+        <PanelBody>
           <style>{REPORT_PREVIEW_STYLES}</style>
           <RichTextEditor value={previewHtml} onChange={setPreviewHtml} className="report-preview" />
           <p className="mt-2 text-xs text-muted-foreground">
             Edits in this preview are used for exports.
           </p>
-        </CardContent>
-      </Card>
+        </PanelBody>
+      </Panel>
     );
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <CardTitle>IFC Report Editor</CardTitle>
-            <CardDescription>
-              Internal Financial Control Report for {clientName} - {financialYear}
-            </CardDescription>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setPreviewMode(true)} className="gap-2">
-              <Eye className="h-4 w-4" />
-              Preview
-            </Button>
-            <Button onClick={handleSave} disabled={saving} className="gap-2">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Save
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <Tabs defaultValue="opinion" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-5">
-            <TabsTrigger value="opinion">Opinion</TabsTrigger>
-            <TabsTrigger value="responsibilities">Responsibilities</TabsTrigger>
-            <TabsTrigger value="meaning">IFC Meaning</TabsTrigger>
-            <TabsTrigger value="weaknesses">Material Weaknesses</TabsTrigger>
-            <TabsTrigger value="deficiencies">Deficiencies</TabsTrigger>
-          </TabsList>
+  const paneHeader = (title: string, subtitle: string) => (
+    <PanelHeader
+      title={title}
+      subtitle={subtitle}
+      actions={
+        <>
+          <Button variant="outline" size="sm" onClick={() => setPreviewMode(true)} className="gap-2">
+            <Eye className="h-4 w-4" />
+            Preview
+          </Button>
+          <Button size="sm" onClick={handleSave} disabled={saving} className="gap-2">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save
+          </Button>
+        </>
+      }
+    />
+  );
 
-          <TabsContent value="opinion" className="space-y-4">
-            <ScrollArea className="h-[600px] pr-4">
-              <div className="space-y-6">
+  return (
+    <Panel className="min-h-0 flex-1 overflow-hidden">
+        <Tabs defaultValue="opinion" orientation="vertical" className={railLayout}>
+          <div className={railColumn}>
+            <p className={railCaption}>IFC Report</p>
+            <TabsList className={railList}>
+              <TabsTrigger value="opinion" className={railTrigger}>Opinion</TabsTrigger>
+              <TabsTrigger value="responsibilities" className={railTrigger}>Responsibilities</TabsTrigger>
+              <TabsTrigger value="meaning" className={railTrigger}>IFC Meaning</TabsTrigger>
+              <TabsTrigger value="weaknesses" className={railTrigger}>Material Weaknesses</TabsTrigger>
+              <TabsTrigger value="deficiencies" className={railTrigger}>Deficiencies</TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent value="opinion" className={paneContent}>
+            {paneHeader('Opinion', "Opinion type and opinion paragraph")}
+            <PanelBody>
+              <div className="space-y-4">
                 <div className="space-y-3">
                   <Label className="text-base font-semibold">Opinion Type</Label>
                   <RadioGroup value={opinionType} onValueChange={setOpinionType}>
@@ -299,20 +303,14 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
                     rows={8}
                   />
                 </div>
-
-                <div className="flex justify-end">
-                  <Button onClick={handleSave} disabled={saving} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    {saving ? 'Saving...' : 'Save Changes'}
-                  </Button>
-                </div>
               </div>
-            </ScrollArea>
+            </PanelBody>
           </TabsContent>
 
-          <TabsContent value="responsibilities" className="space-y-4">
-            <ScrollArea className="h-[600px] pr-4">
-              <div className="space-y-6">
+          <TabsContent value="responsibilities" className={paneContent}>
+            {paneHeader('Responsibilities', "Management's and auditor's responsibility")}
+            <PanelBody>
+              <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="management-responsibility">
                     Management's Responsibility for Internal Financial Control with Reference to Financial Statements
@@ -336,20 +334,14 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
                     rows={10}
                   />
                 </div>
-
-                <div className="flex justify-end">
-                  <Button onClick={handleSave} disabled={saving} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    {saving ? 'Saving...' : 'Save Changes'}
-                  </Button>
-                </div>
               </div>
-            </ScrollArea>
+            </PanelBody>
           </TabsContent>
 
-          <TabsContent value="meaning" className="space-y-4">
-            <ScrollArea className="h-[600px] pr-4">
-              <div className="space-y-6">
+          <TabsContent value="meaning" className={paneContent}>
+            {paneHeader('IFC Meaning', "Meaning and inherent limitations")}
+            <PanelBody>
+              <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="ifc-meaning">Meaning of Internal Financial Control with Reference to Financial Statements</Label>
                   <Textarea
@@ -369,34 +361,20 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
                     rows={8}
                   />
                 </div>
-
-                <div className="flex justify-end">
-                  <Button onClick={handleSave} disabled={saving} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    {saving ? 'Saving...' : 'Save Changes'}
-                  </Button>
-                </div>
               </div>
-            </ScrollArea>
+            </PanelBody>
           </TabsContent>
 
-          <TabsContent value="weaknesses" className="space-y-4">
-            <ScrollArea className="h-[600px] pr-4">
-              <div className="space-y-6">
-                <Alert className="border-warning bg-warning/10 rounded-none">
+          <TabsContent value="weaknesses" className={paneContent}>
+            {paneHeader('Material Weaknesses', "Document material weaknesses in internal financial control with reference to standalone financial statements")}
+            <PanelBody>
+              <div className="space-y-4">
+                <Alert className="rounded-[10px] border-warning bg-warning/10">
                   <AlertTriangle className="h-4 w-4 text-warning" />
                   <AlertDescription className="uppercase text-xs tracking-wider font-semibold text-warning-foreground leading-relaxed">
                     {opinionInstruction}
                   </AlertDescription>
                 </Alert>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold">Material Weaknesses</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Document material weaknesses in internal financial control with reference to standalone financial statements
-                    </p>
-                  </div>
-                </div>
 
                 {/* Existing Material Weaknesses */}
                 {content?.material_weaknesses && content.material_weaknesses.length > 0 && (
@@ -496,26 +474,19 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
                   </CardContent>
                 </Card>
               </div>
-            </ScrollArea>
+            </PanelBody>
           </TabsContent>
 
-          <TabsContent value="deficiencies" className="space-y-4">
-            <ScrollArea className="h-[600px] pr-4">
-              <div className="space-y-6">
-                <Alert className="border-warning bg-warning/10 rounded-none">
+          <TabsContent value="deficiencies" className={paneContent}>
+            {paneHeader('Significant Deficiencies', "Document significant deficiencies that are less severe than material weaknesses")}
+            <PanelBody>
+              <div className="space-y-4">
+                <Alert className="rounded-[10px] border-warning bg-warning/10">
                   <AlertTriangle className="h-4 w-4 text-warning" />
                   <AlertDescription className="uppercase text-xs tracking-wider font-semibold text-warning-foreground leading-relaxed">
                     {opinionInstruction}
                   </AlertDescription>
                 </Alert>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold">Significant Deficiencies</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Document significant deficiencies that are less severe than material weaknesses
-                    </p>
-                  </div>
-                </div>
 
                 {/* Existing Significant Deficiencies */}
                 {content?.significant_deficiencies && content.significant_deficiencies.length > 0 && (
@@ -615,11 +586,10 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
                   </CardContent>
                 </Card>
               </div>
-            </ScrollArea>
+            </PanelBody>
           </TabsContent>
         </Tabs>
-      </CardContent>
-    </Card>
+    </Panel>
   );
 }
 

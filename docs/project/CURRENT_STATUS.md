@@ -1,5 +1,11 @@
 # Current status
 
+## T-089 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
+
+- Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-089 is provisional.
+- `npm run test:fsg` 435/435; `npm run test:fsg-ui` 149/149; type check 49 diagnostics. A synthetic click-through passed 42/44 (the two others are explained in the [handoff](SESSION_HANDOFF.md)). No page scroll on the 31 captured screens at 1280x720, 1366x768, 1536x864, 1920x1080 and 2560x1440.
+- Existing defects seen, not fixed: the CARO clause list cannot load on a fresh schema (`useCAROClauseLibrary` reads columns `is_active` and `sort_order` that `caro_clause_library` does not declare), and several report/letter document loads log errors.
+
 ## T-088 Financial Statement Review UI refresh (26 November 2026)
 
 - 27 November 2026, continued (D-016, branch `ui-redesign`): Master tab removed (Auditee button opens the page), full tab names, Auditee identity edits saved to the VERA client, Upload Trial Balance shows the existing TB, Compliance Applicability and Risk Assessment fit one screen. `test:fsg` 435/435, `test:fsg-ui` 149/149. See the [handoff](SESSION_HANDOFF.md).

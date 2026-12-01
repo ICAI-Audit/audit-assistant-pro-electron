@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Panel, PanelBody, EmptyUploads } from '@/components/vera/layout';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -144,7 +144,7 @@ export function IndependenceDeclaration() {
 
   const renderFileList = (items: EvidenceFile[]) => {
     if (items.length === 0) {
-      return <p className="text-xs text-muted-foreground">No uploads yet.</p>;
+      return <EmptyUploads />;
     }
 
     return (
@@ -152,10 +152,10 @@ export function IndependenceDeclaration() {
         {items.map((item) => (
           <div
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
           >
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">{item.name}</p>
+              <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
               <p className="text-xs text-muted-foreground">
                 {new Date(item.created_at).toLocaleDateString()}
               </p>
@@ -382,15 +382,15 @@ export function IndependenceDeclaration() {
   );
 
   return (
-    <Card>
-      <CardHeader className="space-y-3">
+    <Panel className="min-h-[360px] md:min-h-0">
+      <header className="shrink-0 border-b px-5 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2">
-            <CardTitle className="flex items-center gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
               <ShieldCheck className="h-5 w-5" />
               Independence Declaration
-            </CardTitle>
-            <CardDescription>Generate engagement-wise independence declarations for team members.</CardDescription>
+            </h2>
+            <p className="text-[13px] text-muted-foreground">Generate engagement-wise independence declarations for team members.</p>
           </div>
           <div className="flex flex-wrap gap-2">
               <input
@@ -407,7 +407,7 @@ export function IndependenceDeclaration() {
             </Button>
             <Dialog open={showPreview} onOpenChange={setShowPreview}>
               <DialogTrigger asChild>
-                <Button size="sm">
+                <Button variant="outline" size="sm">
                   <Eye className="h-4 w-4 mr-2" />
                   Preview
                 </Button>
@@ -421,18 +421,18 @@ export function IndependenceDeclaration() {
                 </div>
               </DialogContent>
             </Dialog>
-            <Button size="sm" onClick={handleExportWord}>
+            <Button variant="outline" size="sm" onClick={handleExportWord}>
               <FileDown className="h-4 w-4 mr-2" />
               Export Word
             </Button>
-            <Button size="sm" onClick={handleExportPdf}>
+            <Button variant="outline" size="sm" onClick={handleExportPdf}>
               <FileDown className="h-4 w-4 mr-2" />
               Export PDF
             </Button>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-6">
+      </header>
+      <PanelBody className="space-y-4">
         <div>
           <Label className="text-sm font-semibold">Signed independence declaration uploads</Label>
           <p className="text-xs text-muted-foreground mt-1">
@@ -536,7 +536,7 @@ export function IndependenceDeclaration() {
             />
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </PanelBody>
+    </Panel>
   );
 }

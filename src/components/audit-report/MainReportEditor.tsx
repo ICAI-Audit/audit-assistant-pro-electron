@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,14 +9,16 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
-import { Save, Eye, FileText, Loader2 } from 'lucide-react';
+import { Save, Loader2, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { KeyAuditMattersEditor } from './KeyAuditMattersEditor';
+import {
+  Box, Callout, Panel, PanelBody, PanelHeader, dangerOutline,
+  railCaption, railColumn, railLayout, railList, railTrigger,
+} from '@/components/vera/layout';
 import { useKeyAuditMatters } from '@/hooks/useKeyAuditMatters';
 import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
@@ -349,60 +351,48 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
 
   if (previewMode) {
     return (
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle>Report Preview</CardTitle>
-              <CardDescription>Generated from current configuration and saved content</CardDescription>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setPreviewMode(false)}>
+      <Panel className="min-h-0 flex-1 overflow-hidden">
+        <PanelHeader
+          title="Report Preview"
+          subtitle="Generated from current configuration and saved content"
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={() => setPreviewMode(false)}>
                 Back to Edit
               </Button>
-              <Button variant="outline" onClick={resetPreview}>
+              <Button variant="outline" size="sm" onClick={resetPreview}>
                 Reset to Template
               </Button>
-              <Button onClick={savePreview} disabled={previewSaving}>
+              <Button size="sm" onClick={savePreview} disabled={previewSaving}>
                 {previewSaving ? 'Saving...' : 'Save Preview'}
               </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
+            </>
+          }
+        />
+        <PanelBody>
           <style>{REPORT_PREVIEW_STYLES}</style>
           <RichTextEditor value={previewHtml} onChange={setPreviewHtml} className="report-preview" />
           <p className="mt-2 text-xs text-muted-foreground">
             Edits in this preview are used for exports.
           </p>
-        </CardContent>
-      </Card>
+        </PanelBody>
+      </Panel>
     );
   }
 
+  const sections: { value: string; label: string; subtitle: string }[] = [
+    { value: 'configuration', label: 'Config', subtitle: 'Choose the cases that apply to this entity' },
+    { value: 'opinion', label: 'Opinion', subtitle: 'Type of opinion and going concern paragraph' },
+    { value: 'optional', label: optionalTabLabel, subtitle: KAM_ENABLED ? 'SA 701 and SA 706 paragraphs' : 'SA 706 paragraphs' },
+    { value: 'sa720', label: 'Other Info – SA 720', subtitle: "Board's report and other information" },
+    { value: 's143', label: '143(3) – Co Act', subtitle: 'Companies Act, 2013 reporting matters' },
+    { value: 'rule11', label: 'Rule 11 – Co Audit Rule', subtitle: 'Companies (Audit and Auditors) Rules, 2014 reporting matters' },
+    { value: 'preview', label: 'Preview', subtitle: 'Live preview of the report' },
+  ];
+  const activeSection = sections.find((s) => s.value === activeTab) ?? sections[0];
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Main Audit Report
-            </CardTitle>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={openPreview} className="gap-2" disabled={!hasProfitOrLoss}>
-              <Eye className="h-4 w-4" />
-              Preview
-            </Button>
-            <Button onClick={saveDraft} className="gap-2" disabled={saving}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Save
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
+    <Panel className="min-h-0 flex-1 overflow-hidden">
         <Tabs
           value={activeTab}
           onValueChange={(value) => {
@@ -412,39 +402,56 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
             }
             setActiveTab(value);
           }}
-          className="space-y-4"
+          orientation="vertical"
+          className={railLayout}
         >
-          <TabsList className="grid w-full grid-cols-4 lg:grid-cols-7">
-            <TabsTrigger value="configuration">Config</TabsTrigger>
-            <TabsTrigger value="opinion">Opinion</TabsTrigger>
-            <TabsTrigger value="optional" className="text-[11px] px-1">{optionalTabLabel}</TabsTrigger>
-            <TabsTrigger value="sa720" className="text-[11px] px-1">Other Info-SA 720</TabsTrigger>
-            <TabsTrigger value="s143" className="text-[11px] px-1">143(3)-Co Act</TabsTrigger>
-            <TabsTrigger value="rule11" className="text-[11px] px-1">Rule 11-Co Audit Rule</TabsTrigger>
-            <TabsTrigger value="preview">Preview</TabsTrigger>
-          </TabsList>
+          <div className={railColumn}>
+            <p className={railCaption}>Main Audit Report</p>
+            <TabsList className={railList}>
+              {sections.map((s) => (
+                <TabsTrigger key={s.value} value={s.value} className={railTrigger}>
+                  {s.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-col">
+            <PanelHeader
+              title={activeSection.label}
+              subtitle={activeSection.subtitle}
+              actions={
+                <>
+                  {activeTab === 'preview' && (
+                    <Button variant="outline" size="sm" onClick={openPreview} className="gap-2">
+                      <ExternalLink className="h-4 w-4" />
+                      Open full preview
+                    </Button>
+                  )}
+                  <Button size="sm" onClick={saveDraft} className="gap-2" disabled={saving}>
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    Save
+                  </Button>
+                </>
+              }
+            />
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin px-5 py-4">
 
           {/* 1) Configuration */}
-          <TabsContent value="configuration" className="space-y-6">
+          <TabsContent value="configuration" className="mt-0">
             {!setup ? (
               <p className="text-sm text-muted-foreground">Setup not found. Complete the Setup step first.</p>
             ) : (
-              <div className="space-y-6">
-                <div className="bg-muted/50 p-3 rounded-md border">
-                  <p className="text-sm font-medium">
+              <div className="space-y-3">
+                <Callout>
+                  <p>
                     <span className="font-semibold">Instruction:</span> Select all cases that are applicable to the entity for the relevant financial year.
                   </p>
-                </div>
-                {!hasProfitOrLoss && (
-                  <Alert>
-                    <AlertDescription>
-                      Select Profit or Loss to enable the rest of the configuration.
-                    </AlertDescription>
-                  </Alert>
-                )}
+                  {!hasProfitOrLoss && <p>Select Profit or Loss to enable the rest of the configuration.</p>}
+                </Callout>
 
-                <div className="space-y-2">
-                  <Label className="text-sm font-semibold">Company Result for the Year</Label>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <Box title="Company Result for the Year">
                   <ToggleGroup
                     type="single"
                     value={setup.company_profit_or_loss || ''}
@@ -452,64 +459,18 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                       if (!value) return;
                       saveSetupPatch({ company_profit_or_loss: value });
                     }}
-                    className="justify-start"
+                    className="inline-flex justify-start gap-1 rounded-lg bg-muted p-1"
                   >
-                    <ToggleGroupItem value="profit" aria-label="Profit">
+                    <ToggleGroupItem value="profit" aria-label="Profit" className="h-8 px-6 data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-primary data-[state=on]:shadow-sm">
                       Profit
                     </ToggleGroupItem>
-                    <ToggleGroupItem value="loss" aria-label="Loss">
+                    <ToggleGroupItem value="loss" aria-label="Loss" className="h-8 px-6 data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-primary data-[state=on]:shadow-sm">
                       Loss
                     </ToggleGroupItem>
                   </ToggleGroup>
-                </div>
+                  </Box>
 
-                <Separator />
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="space-y-3">
-                    <p className="text-sm font-semibold">Company Classification</p>
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          checked={Boolean(setup.is_public_company)}
-                          disabled={!isPublicCompanyType || configDisabled}
-                          onCheckedChange={(v) => updateIfcCriteria({ is_public_company: !!v })}
-                        />
-                        <Label
-                          className={`font-normal ${
-                            !isPublicCompanyType || configDisabled ? 'text-muted-foreground' : ''
-                          }`}
-                        >
-                          Public Company
-                        </Label>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          checked={Boolean(setup.is_private_exceeding_threshold)}
-                          disabled={isPublicCompanyType || configDisabled}
-                          onCheckedChange={(v) => updateIfcCriteria({ is_private_exceeding_threshold: !!v })}
-                        />
-                        <Label className={`font-normal ${isPublicCompanyType || configDisabled ? 'text-muted-foreground' : ''}`}>
-                          Private limited company with Previous year turnover is Rs 50 Crores or more
-                        </Label>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          checked={Boolean(setup.is_private_non_exceeding_threshold)}
-                          disabled={isPublicCompanyType || configDisabled}
-                          onCheckedChange={(v) => updateIfcCriteria({ is_private_non_exceeding_threshold: !!v })}
-                        />
-                        <Label className={`font-normal ${isPublicCompanyType || configDisabled ? 'text-muted-foreground' : ''}`}>
-                          Private limited company with Current year during at any point of time exceeding Rs 25 Crores
-                        </Label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <p className="text-sm font-semibold">Reporting Applicability</p>
+                  <Box title="Reporting Applicability">
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
                         <Checkbox
@@ -541,12 +502,51 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                         )}
                       </div>
                     </div>
-                  </div>
-                </div>
+                  </Box>
 
-                <div className="space-y-3">
-                  <p className="text-sm font-semibold">Other Attributes (as applicable)</p>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-3 md:grid-flow-col">
+                  <Box title="Company Classification">
+                    <div className="space-y-2">
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          checked={Boolean(setup.is_public_company)}
+                          disabled={!isPublicCompanyType || configDisabled}
+                          onCheckedChange={(v) => updateIfcCriteria({ is_public_company: !!v })}
+                        />
+                        <Label
+                          className={`font-normal ${
+                            !isPublicCompanyType || configDisabled ? 'text-muted-foreground' : ''
+                          }`}
+                        >
+                          Public Company
+                        </Label>
+                      </div>
+
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          checked={Boolean(setup.is_private_exceeding_threshold)}
+                          disabled={isPublicCompanyType || configDisabled}
+                          onCheckedChange={(v) => updateIfcCriteria({ is_private_exceeding_threshold: !!v })}
+                        />
+                        <Label className={`font-normal ${isPublicCompanyType || configDisabled ? 'text-muted-foreground' : ''}`}>
+                          Private limited company with Previous year turnover is Rs 50 Crores or more
+                        </Label>
+                      </div>
+
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          checked={Boolean(setup.is_private_non_exceeding_threshold)}
+                          disabled={isPublicCompanyType || configDisabled}
+                          onCheckedChange={(v) => updateIfcCriteria({ is_private_non_exceeding_threshold: !!v })}
+                        />
+                        <Label className={`font-normal ${isPublicCompanyType || configDisabled ? 'text-muted-foreground' : ''}`}>
+                          Private limited company with Current year during at any point of time exceeding Rs 25 Crores
+                        </Label>
+                      </div>
+                    </div>
+                  </Box>
+
+                  <Box title="Other Attributes (as applicable)">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:grid-rows-3 sm:grid-flow-col">
                     <div className="flex items-center gap-2">
                       <Checkbox
                         checked={Boolean(setup.is_holding_company)}
@@ -592,10 +592,8 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                       <Label className={`font-normal ${configDisabled ? 'text-muted-foreground' : ''}`}>Branch auditors involved</Label>
                     </div>
                   </div>
-                </div>
-
                 {setup.has_predecessor_auditor && (
-                  <div className="ml-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Predecessor auditor name</Label>
                       <Input
@@ -617,7 +615,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 )}
 
                 {setup.has_branch_auditors && (
-                  <div className="ml-6 space-y-2">
+                  <div className="space-y-2">
                     <Label>Branch locations</Label>
                     <Textarea
                       value={setup.branch_locations || ''}
@@ -629,16 +627,20 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  </Box>
+                </div>
+
+                <Box title="Annexure numbers">
+                <div className="flex flex-wrap gap-6">
                   <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-1">
+                    <div className="space-y-1.5">
                       <Label>CARO Report Annexure Number</Label>
                       <Input
                         value={setup.caro_annexure_letter || ''}
                         disabled={configDisabled || setup.caro_applicable_status === 'not_applicable'}
                         onChange={(e) => saveSetupPatch({ caro_annexure_letter: e.target.value })}
                         placeholder="A"
-                        className="w-24 text-center"
+                        className="w-48"
                       />
                     </div>
                     {setup.caro_applicable_status === 'not_applicable' && (
@@ -646,14 +648,14 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                     )}
                   </div>
                   <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-1">
+                    <div className="space-y-1.5">
                       <Label>IFC Report Annexure Number</Label>
                       <Input
                         value={setup.ifc_annexure_letter || ''}
                         disabled={configDisabled || !setup.ifc_applicable}
                         onChange={(e) => saveSetupPatch({ ifc_annexure_letter: e.target.value })}
                         placeholder="B"
-                        className="w-24 text-center"
+                        className="w-48"
                       />
                     </div>
                     {!setup.ifc_applicable && (
@@ -661,14 +663,15 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                     )}
                   </div>
                 </div>
+                </Box>
               </div>
             )}
           </TabsContent>
 
           {/* 2) Opinion */}
-          <TabsContent value="opinion" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
+          <TabsContent value="opinion" className="mt-0 max-w-4xl space-y-4">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+              <div className="w-64 space-y-1.5">
                 <Label>Opinion type</Label>
                 <Select
                   value={draft.opinion_type}
@@ -686,7 +689,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 </Select>
               </div>
 
-              <div className="flex items-center gap-2 pt-7">
+              <div className="flex h-9 items-center gap-2">
                 <Checkbox
                   checked={Boolean(draft.has_going_concern_uncertainty)}
                   onCheckedChange={(v) => updateDraft({ has_going_concern_uncertainty: !!v })}
@@ -736,12 +739,12 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
           </TabsContent>
 
           {/* 3) Optional paragraphs */}
-          <TabsContent value="optional" className="space-y-6">
-            <div className="bg-muted/50 p-3 rounded-md border">
-              <p className="text-sm font-medium">
+          <TabsContent value="optional" className="mt-0 space-y-3">
+            <Callout>
+              <p>
                 <span className="font-semibold">Standards Reference:</span> {standardsReference}
               </p>
-            </div>
+            </Callout>
             
             {KAM_ENABLED && (
               <>
@@ -766,17 +769,17 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
 
             <div className="flex items-center justify-between">
               <div>
-                <Label>Emphasis of Matter</Label>
+                <Label className="text-sm font-semibold">Emphasis of Matter</Label>
                 <p className="text-sm text-muted-foreground">Add one or more emphasis paragraphs</p>
               </div>
-              <Button variant="outline" onClick={addEomItem}>
+              <Button variant="outline" size="sm" onClick={addEomItem}>
+                <Plus className="h-4 w-4" />
                 Add item
               </Button>
             </div>
 
             {(draft.emphasis_of_matter_items || []).map((item, idx) => (
-              <Card key={idx}>
-                <CardContent className="pt-6 space-y-3">
+              <div key={idx} className="space-y-3 rounded-[10px] border bg-muted/30 px-4 py-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Title</Label>
@@ -816,6 +819,8 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                   <div className="flex justify-end">
                     <Button
                       variant="outline"
+                      size="sm"
+                      className={dangerOutline}
                       onClick={() => {
                         const next = (draft.emphasis_of_matter_items || []).filter((_, i) => i !== idx);
                         updateDraft({
@@ -824,28 +829,28 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                         });
                       }}
                     >
+                      <Trash2 className="h-4 w-4" />
                       Remove
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
+              </div>
             ))}
 
             <Separator />
 
             <div className="flex items-center justify-between">
               <div>
-                <Label>Other Matter</Label>
+                <Label className="text-sm font-semibold">Other Matter</Label>
                 <p className="text-sm text-muted-foreground">Add one or more other matter paragraphs</p>
               </div>
-              <Button variant="outline" onClick={addOtherMatterItem}>
+              <Button variant="outline" size="sm" onClick={addOtherMatterItem}>
+                <Plus className="h-4 w-4" />
                 Add item
               </Button>
             </div>
 
             {(draft.other_matter_items || []).map((item, idx) => (
-              <Card key={idx}>
-                <CardContent className="pt-6 space-y-3">
+              <div key={idx} className="space-y-3 rounded-[10px] border bg-muted/30 px-4 py-3">
                   <div className="space-y-2">
                     <Label>Title</Label>
                     <Input
@@ -872,6 +877,8 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                   <div className="flex justify-end">
                     <Button
                       variant="outline"
+                      size="sm"
+                      className={dangerOutline}
                       onClick={() => {
                         const next = (draft.other_matter_items || []).filter((_, i) => i !== idx);
                         updateDraft({
@@ -880,17 +887,17 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                         });
                       }}
                     >
+                      <Trash2 className="h-4 w-4" />
                       Remove
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
+              </div>
             ))}
           </TabsContent>
 
           {/* 4) SA 720 */}
-          <TabsContent value="sa720" className="space-y-6">
-            <div className="space-y-2">
+          <TabsContent value="sa720" className="mt-0 max-w-4xl space-y-4">
+            <div className="max-w-md space-y-1.5">
               <Label>Board report / other information status</Label>
               <Select
                 value={draft.board_report_status || 'received_no_misstatement'}
@@ -920,12 +927,12 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
           </TabsContent>
 
           {/* 5) Section 143(3) */}
-          <TabsContent value="s143" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="md:col-span-2">
+          <TabsContent value="s143" className="mt-0">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 [&_textarea]:max-h-[108px] [&_textarea]:min-h-[64px] [&_textarea]:resize-y">
+              <div className="col-span-full rounded-[10px] border bg-card px-4 py-3">
                 <Label className="text-foreground font-semibold">143(3)(a) Details sought and obtained</Label>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>143(3)(b) Proper books of account</Label>
                 <StatusSelect
                   value={draft.clause_143_3_a_status}
@@ -939,7 +946,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>143(3)(c) Branch returns</Label>
                 <Textarea
                   rows={3}
@@ -949,7 +956,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
               </div>
 
               {draft.has_going_concern_uncertainty && (
-                <div className="space-y-2">
+                <div className="space-y-2 rounded-[10px] border bg-card px-4 py-3">
                   <Label>143(3)(e) Going concern - SA 570 reporting</Label>
                   <p className="text-sm text-muted-foreground">
                     This field appears because you have marked "Material Uncertainty - Going Concern" in the Opinion section.
@@ -964,7 +971,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 </div>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>143(3)(f) Internal Financial Controls (IFC)</Label>
                 <Textarea
                   rows={3}
@@ -974,7 +981,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>143(3)(g) Directors disqualified (Section 164(2))</Label>
                 <div className="flex items-center gap-2">
                   <Checkbox
@@ -991,7 +998,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>197(16) - Managerial Remuneration</Label>
                 <StatusSelect
                   value={draft.clause_143_3_h_remuneration_status}
@@ -1008,9 +1015,9 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
           </TabsContent>
 
           {/* 6) Rule 11 */}
-          <TabsContent value="rule11" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
+          <TabsContent value="rule11" className="mt-0">
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3 [&_button[role=combobox]>span]:truncate [&_textarea]:min-h-[64px]">
+              <div className="min-w-0 space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>Rule 11(a) Pending litigations</Label>
                 <Select
                   value={draft.rule_11_a_pending_litigations || ''}
@@ -1036,7 +1043,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>Rule 11(b) Long-term contracts / derivatives</Label>
                 <Select
                   value={draft.rule_11_b_long_term_contracts || ''}
@@ -1062,7 +1069,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>Rule 11(c) IEPF transfers</Label>
                 <StatusSelect
                   value={draft.rule_11_c_iepf_status}
@@ -1086,7 +1093,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>Rule 11(e) Funds routing via intermediaries</Label>
                 <div className="text-sm text-muted-foreground mb-2">
                   Covers both: (a) funds advanced via intermediaries and (b) funds received via intermediaries
@@ -1117,7 +1124,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>Rule 11(f) Dividend (Section 123 compliance)</Label>
                 <Select
                   value={draft.rule_11_e_dividend_status || 'na'}
@@ -1191,7 +1198,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2 rounded-[10px] border bg-card px-4 py-3">
                 <Label>Rule 11(g) Audit trail (Rule 3(1))</Label>
                 <Select
                   value={draft.rule_11_f_audit_trail_status || ''}
@@ -1221,28 +1228,32 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
           </TabsContent>
 
           {/* 7) Preview */}
-          <TabsContent value="preview" className="space-y-4">
-            <Button variant="outline" className="w-full" onClick={openPreview}>
-              Open full preview
-            </Button>
-            <div className="rounded-md border">
-              <ScrollArea className="h-[45vh]">
-                <div className="p-4 space-y-3">
-                  {previewBlocks
-                    .filter((b) => b.kind !== 'signature')
-                    .slice(0, 18)
-                    .map((b, idx) => (
-                      <p key={idx} className="text-sm whitespace-pre-wrap">
-                        {'text' in b ? (b as any).text : ''}
-                      </p>
-                    ))}
-                  <p className="text-xs text-muted-foreground">(Preview truncated; open full preview.)</p>
-                </div>
-              </ScrollArea>
+          <TabsContent value="preview" className="mt-0 min-h-0 flex-1 flex-col data-[state=active]:flex">
+            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin rounded-[10px] bg-muted p-6">
+              <div className="mx-auto min-h-full max-w-3xl space-y-3 bg-card px-12 py-10 font-serif shadow-md">
+                {previewBlocks
+                  .filter((b) => b.kind !== 'signature')
+                  .slice(0, 18)
+                  .map((b, idx) => (
+                    <p
+                      key={idx}
+                      className={
+                        b.kind === 'title' || b.kind === 'subtitle' || b.kind === 'heading' || b.kind === 'subheading'
+                          ? 'text-sm font-bold whitespace-pre-wrap'
+                          : 'text-sm leading-6 whitespace-pre-wrap'
+                      }
+                    >
+                      {'text' in b ? (b as any).text : ''}
+                    </p>
+                  ))}
+                <p className="text-xs text-muted-foreground">(Preview truncated; open full preview.)</p>
+              </div>
             </div>
           </TabsContent>
+
+            </div>
+          </div>
         </Tabs>
-      </CardContent>
-    </Card>
+    </Panel>
   );
 }

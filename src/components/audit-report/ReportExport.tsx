@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { 
   Download, 
@@ -995,32 +994,29 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
       {/* Completion Status */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileCheck className="h-5 w-5" />
-            Report Completion Status
-          </CardTitle>
-          <CardDescription>
-            Review the completion status before generating the final report
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid grid-cols-3 gap-4">
-            <div className="p-4 bg-muted rounded-lg text-center">
-              <p className="text-3xl font-bold">{completionPercentage}%</p>
-              <p className="text-sm text-muted-foreground">CARO Completion</p>
-            </div>
-            <div className="p-4 bg-muted rounded-lg text-center">
-              <p className="text-3xl font-bold">{completedResponses.length}</p>
-              <p className="text-sm text-muted-foreground">Clauses Completed</p>
-            </div>
-            <div className="p-4 bg-muted rounded-lg text-center">
-              <p className="text-3xl font-bold">{applicableClauses.length - completedResponses.length}</p>
-              <p className="text-sm text-muted-foreground">Clauses Pending</p>
-            </div>
+      <Panel className="lg:min-h-0">
+        <PanelHeader
+          icon={FileCheck}
+          tone="success"
+          title="Report Completion Status"
+          subtitle="Review the completion status before generating the final report"
+        />
+        <PanelBody className="space-y-3">
+          <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-[10px] border bg-muted/40 px-2 py-3 text-center">
+                <p className="text-2xl font-bold">{completionPercentage}%</p>
+                <p className="text-[13px] text-muted-foreground">CARO Completion</p>
+              </div>
+              <div className="rounded-[10px] border bg-muted/40 px-2 py-3 text-center">
+                <p className="text-2xl font-bold">{completedResponses.length}</p>
+                <p className="text-[13px] text-muted-foreground">Clauses Completed</p>
+              </div>
+              <div className="rounded-[10px] border bg-muted/40 px-2 py-3 text-center">
+                <p className="text-2xl font-bold">{applicableClauses.length - completedResponses.length}</p>
+                <p className="text-[13px] text-muted-foreground">Clauses Pending</p>
+              </div>
           </div>
 
           {completionPercentage < 100 && setup.caro_applicable_status !== 'not_applicable' && (
@@ -1058,125 +1054,14 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
               </AlertDescription>
             </Alert>
           )}
-        </CardContent>
-      </Card>
-
-      {/* Export Options */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Download className="h-5 w-5" />
-            Export Report Pack
-          </CardTitle>
-          <CardDescription>
-            Generate and download the complete audit report package
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <Card className="border-2 border-primary">
-              <CardContent className="pt-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <PdfIcon className="h-8 w-8" />
-                  <div>
-                    <h3 className="font-semibold">Full Report Pack (PDF)</h3>
-                    <p className="text-sm text-muted-foreground">Main + IFC + CARO (as applicable)</p>
-                  </div>
-                </div>
-                <Button 
-                  className="w-full gap-2" 
-                  onClick={generateFullAuditReportPDF}
-                  disabled={generating}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download PDF'}
-                </Button>
-                <p className="text-xs text-muted-foreground mt-2 text-center">
-                  Standard PDF format
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-2 border-primary">
-              <CardContent className="pt-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <WordIcon className="h-8 w-8" />
-                  <div>
-                    <h3 className="font-semibold">Full Report Pack (Word)</h3>
-                    <p className="text-sm text-muted-foreground">Main + IFC + CARO with Letterhead</p>
-                  </div>
-                </div>
-                <Button 
-                  className="w-full gap-2" 
-                  onClick={generateFullAuditReportWord}
-                  disabled={generating}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download Word'}
-                </Button>
-                <p className="text-xs text-muted-foreground mt-2 text-center">
-                  Editable with Firm Letterhead
-                </p>
-              </CardContent>
-            </Card>
+        </PanelBody>
+        <PanelFooter className="justify-between">
+          <div>
+            <h4 className="text-sm font-medium">Report Status</h4>
+            <p className="text-[13px] text-muted-foreground">
+              {setup.locked ? 'Report is locked and finalized' : 'Report is in draft mode'}
+            </p>
           </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <Card className="border-2">
-              <CardContent className="pt-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <PdfIcon className="h-8 w-8" />
-                  <div>
-                    <h3 className="font-semibold">CARO Only (PDF)</h3>
-                    <p className="text-sm text-muted-foreground">Annexure B - CARO Report</p>
-                  </div>
-                </div>
-                <Button 
-                  className="w-full gap-2" 
-                  variant="outline"
-                  onClick={generateCAROPDF}
-                  disabled={generating || !includeCaro}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download CARO PDF'}
-                </Button>
-                {!includeCaro && (
-                  <p className="text-xs text-muted-foreground mt-2 text-center">Not applicable for this engagement.</p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="border-2">
-              <CardContent className="pt-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <FileText className="h-8 w-8 text-muted-foreground" />
-                  <div>
-                    <h3 className="font-semibold">Main Report Only</h3>
-                    <p className="text-sm text-muted-foreground">Independent Auditor's Report</p>
-                  </div>
-                </div>
-                <Button
-                  className="w-full gap-2"
-                  variant="outline"
-                  onClick={generateMainReportPDF}
-                  disabled={generating}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download Main Report PDF'}
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Separator />
-
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium">Report Status</h4>
-              <p className="text-sm text-muted-foreground">
-                {setup.locked ? 'Report is locked and finalized' : 'Report is in draft mode'}
-              </p>
-            </div>
             {setup.locked ? (
               <Badge variant="destructive" className="gap-1">
                 <Lock className="h-3 w-3" />
@@ -1188,9 +1073,97 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
                 Draft
               </Badge>
             )}
+        </PanelFooter>
+      </Panel>
+
+      {/* Export Options */}
+      <Panel className="lg:min-h-0">
+        <PanelHeader
+          icon={Download}
+          tone="primary"
+          title="Export Report Pack"
+          subtitle="Generate and download the complete audit report package"
+        />
+        <PanelBody>
+          <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-3 rounded-[10px] border border-primary/40 bg-card p-4">
+                <div className="flex items-center gap-3">
+                  <PdfIcon className="h-8 w-8" />
+                  <div>
+                    <h3 className="text-sm font-semibold">Full Report Pack (PDF)</h3>
+                    <p className="text-[13px] text-muted-foreground">Main + IFC + CARO (as applicable)</p>
+                  </div>
+                </div>
+                <Button size="sm"
+                  className="w-full gap-2" 
+                  onClick={generateFullAuditReportPDF}
+                  disabled={generating}
+                >
+                  <Download className="h-4 w-4" />
+                  {generating ? 'Generating...' : 'Download PDF'}
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">Standard PDF format</p>
+              </div>
+              <div className="flex flex-col gap-3 rounded-[10px] border border-primary/40 bg-card p-4">
+                <div className="flex items-center gap-3">
+                  <WordIcon className="h-8 w-8" />
+                  <div>
+                    <h3 className="text-sm font-semibold">Full Report Pack (Word)</h3>
+                    <p className="text-[13px] text-muted-foreground">Main + IFC + CARO with Letterhead</p>
+                  </div>
+                </div>
+                <Button size="sm"
+                  className="w-full gap-2" 
+                  onClick={generateFullAuditReportWord}
+                  disabled={generating}
+                >
+                  <Download className="h-4 w-4" />
+                  {generating ? 'Generating...' : 'Download Word'}
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">Editable with Firm Letterhead</p>
+              </div>
+              <div className="flex flex-col gap-3 rounded-[10px] border bg-card p-4">
+                <div className="flex items-center gap-3">
+                  <PdfIcon className="h-8 w-8" />
+                  <div>
+                    <h3 className="text-sm font-semibold">CARO Only (PDF)</h3>
+                    <p className="text-[13px] text-muted-foreground">Annexure B - CARO Report</p>
+                  </div>
+                </div>
+                <Button size="sm"
+                  className="w-full gap-2" 
+                  variant="outline"
+                  onClick={generateCAROPDF}
+                  disabled={generating || !includeCaro}
+                >
+                  <Download className="h-4 w-4" />
+                  {generating ? 'Generating...' : 'Download CARO PDF'}
+                </Button>
+                {!includeCaro && (
+                  <p className="text-center text-xs text-muted-foreground">Not applicable for this engagement.</p>
+                )}
+              </div>
+              <div className="flex flex-col gap-3 rounded-[10px] border bg-card p-4">
+                <div className="flex items-center gap-3">
+                  <FileText className="h-8 w-8 text-muted-foreground" />
+                  <div>
+                    <h3 className="text-sm font-semibold">Main Report Only</h3>
+                    <p className="text-[13px] text-muted-foreground">Independent Auditor's Report</p>
+                  </div>
+                </div>
+                <Button size="sm"
+                  className="w-full gap-2"
+                  variant="outline"
+                  onClick={generateMainReportPDF}
+                  disabled={generating}
+                >
+                  <Download className="h-4 w-4" />
+                  {generating ? 'Generating...' : 'Download Main Report PDF'}
+                </Button>
+              </div>
           </div>
-        </CardContent>
-      </Card>
+        </PanelBody>
+      </Panel>
     </div>
   );
 }

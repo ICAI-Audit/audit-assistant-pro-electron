@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,13 +9,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Building2, CheckCircle2, AlertTriangle, Info, ArrowRight, User, Calendar, MapPin, FileSignature } from 'lucide-react';
+import { Building2, CheckCircle2, AlertTriangle, Info, ArrowRight, FileSignature, PenLine } from 'lucide-react';
 import type { AuditReportSetup as SetupType } from '@/hooks/useAuditReportSetup';
 import { getFsgEngagementSummary, type FsgEngagementSummary } from '@/lib/fsgEngagementSummary';
 import { usePartners } from '@/hooks/usePartners';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { cn } from '@/lib/utils';
+import { Chip, Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
 
 interface AuditReportSetupProps {
   engagementId: string;
@@ -303,13 +304,13 @@ export function AuditReportSetup({
   }
 
   return (
-    <div className="space-y-6">
+    <Panel className="min-h-0 flex-1 overflow-hidden">
       {/* Progress Steps */}
-      <div className="flex items-center justify-center gap-4">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-muted/40 px-5 py-2.5">
         {[1, 2, 3].map((step) => (
           <div key={step} className="flex items-center gap-2">
             <div className={cn(
-              'h-8 w-8 rounded-full flex items-center justify-center text-sm font-medium',
+              'h-6 w-6 rounded-full flex items-center justify-center text-xs font-semibold',
               currentStep >= step 
                 ? 'bg-primary text-primary-foreground' 
                 : 'bg-muted text-muted-foreground'
@@ -317,7 +318,7 @@ export function AuditReportSetup({
               {step}
             </div>
             <span className={cn(
-              'text-sm',
+              'text-sm font-medium',
               currentStep >= step ? 'text-foreground' : 'text-muted-foreground'
             )}>
               {step === 1 && 'Client Profile'}
@@ -329,20 +330,17 @@ export function AuditReportSetup({
         ))}
       </div>
 
+      <div className="flex min-h-0 flex-1 flex-col bg-muted/20 p-4">
       {/* Step 1: Client Profile */}
       {currentStep === 1 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              Step 1: Client Profile
-            </CardTitle>
-          <CardDescription>
-              Enter the basic company information for the audit report
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
+        <Panel className="min-h-0 flex-1">
+          <PanelHeader
+            icon={Building2}
+            title="Step 1: Client Profile"
+            subtitle="Enter the basic company information for the audit report"
+          />
+          <PanelBody className="space-y-5">
+            <div className="max-w-xl space-y-2">
               <Label htmlFor="company_type">Company Type</Label>
               <Select 
                 value={formData.company_type} 
@@ -393,30 +391,25 @@ export function AuditReportSetup({
                 </RadioGroup>
               </div>
             </div>
-
-            <div className="flex justify-end">
-              <Button onClick={handleNextStep} className="gap-2">
-                Next Step
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+          </PanelBody>
+          <PanelFooter className="justify-end">
+            <Button size="sm" onClick={handleNextStep} className="gap-2">
+              Next Step
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </PanelFooter>
+        </Panel>
       )}
 
       {/* Step 2: CARO Applicability */}
       {currentStep === 2 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5" />
-              Step 2: CARO Applicability Test
-            </CardTitle>
-            <CardDescription>
-              Determine whether CARO 2020 applies to this engagement
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
+        <Panel className="min-h-0 flex-1">
+          <PanelHeader
+            icon={CheckCircle2}
+            title="Step 2: CARO Applicability Test"
+            subtitle="Determine whether CARO 2020 applies to this engagement"
+          />
+          <PanelBody className="space-y-4">
             <Alert>
               <Info className="h-4 w-4" />
               <AlertDescription>
@@ -526,77 +519,72 @@ export function AuditReportSetup({
               </Alert>
             )}
 
-            <Separator />
-
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">CARO Applicability Result:</p>
-                <div className="mt-2">{getApplicabilityBadge()}</div>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setCurrentStep(1)}>
-                  Back
-                </Button>
-                <Button onClick={handleNextStep} className="gap-2">
-                  Complete Setup
-                  <CheckCircle2 className="h-4 w-4" />
-                </Button>
-              </div>
+          </PanelBody>
+          <PanelFooter className="justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm font-medium">CARO Applicability Result:</p>
+              {getApplicabilityBadge()}
             </div>
-          </CardContent>
-        </Card>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setCurrentStep(1)}>
+                Back
+              </Button>
+              <Button size="sm" onClick={handleNextStep} className="gap-2">
+                Complete Setup
+                <CheckCircle2 className="h-4 w-4" />
+              </Button>
+            </div>
+          </PanelFooter>
+        </Panel>
       )}
 
       {/* Step 3: Complete & Report Details */}
       {currentStep === 3 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-success">
-              <CheckCircle2 className="h-5 w-5" />
-              Audit Report- Setup- Initial
-            </CardTitle>
-            <CardDescription>
-              Configure signing partner and report details for PDF generation
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-muted rounded-lg">
-                <p className="text-sm font-medium text-muted-foreground">Company Type</p>
+        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+          <Panel className="lg:min-h-0">
+            <PanelHeader icon={Building2} title="Setup summary" actions={<Chip tone="success">● Initial</Chip>} />
+            <PanelBody className="grid grid-cols-2 content-start gap-3">
+              <div className="rounded-[10px] border bg-muted/40 px-4 py-3">
+                <p className="text-[13px] text-muted-foreground">Company Type</p>
                 <p className="text-lg font-semibold capitalize">{formData.company_type?.replace('_', ' ') || 'Not specified'}</p>
               </div>
-              <div className="p-4 bg-muted rounded-lg">
-                <p className="text-sm font-medium text-muted-foreground">Financial Statements</p>
+              <div className="rounded-[10px] border bg-muted/40 px-4 py-3">
+                <p className="text-[13px] text-muted-foreground">Financial Statements</p>
                 <p className="text-lg font-semibold">{formData.is_standalone ? 'Standalone' : 'Consolidated'}</p>
               </div>
-              <div className="p-4 bg-muted rounded-lg">
-                <p className="text-sm font-medium text-muted-foreground">Accounting Framework</p>
+              <div className="rounded-[10px] border bg-muted/40 px-4 py-3">
+                <p className="text-[13px] text-muted-foreground">Accounting Framework</p>
                 <p className="text-lg font-semibold">{formData.accounting_framework}</p>
               </div>
-              <div className="p-4 bg-muted rounded-lg">
-                <p className="text-sm font-medium text-muted-foreground">CARO Status</p>
+              <div className="rounded-[10px] border bg-muted/40 px-4 py-3">
+                <p className="text-[13px] text-muted-foreground">CARO Status</p>
                 <div className="mt-1">{getApplicabilityBadge()}</div>
               </div>
-            </div>
+            </PanelBody>
+            <PanelFooter>
+              <Button variant="outline" size="sm" onClick={() => startEditing(1)}>
+                <PenLine className="h-4 w-4" />
+                Edit Client Profile
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => startEditing(2)}>
+                <PenLine className="h-4 w-4" />
+                Edit CARO Applicability
+              </Button>
+            </PanelFooter>
+          </Panel>
 
-            <Separator />
-
-            {/* Report Signing Details */}
-            <div className="space-y-4">
-              <h3 className="font-semibold flex items-center gap-2">
-                <FileSignature className="h-4 w-4" />
-                Report Signing Details
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                These details will appear on the audit report signature block
-              </p>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="signing_partner" className="flex items-center gap-2">
-                    <User className="h-4 w-4" />
-                    Signing Partner
-                  </Label>
+          {/* Report Signing Details */}
+          <Panel className="lg:min-h-0">
+            <PanelHeader
+              icon={FileSignature}
+              tone="primary"
+              title="Report Signing Details"
+              subtitle="These details will appear on the audit report signature block"
+            />
+            <PanelBody>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="signing_partner">Signing Partner</Label>
                   <Select 
                     value={formData.signing_partner_id} 
                     onValueChange={(v) => updateField('signing_partner_id', v)}
@@ -619,12 +607,8 @@ export function AuditReportSetup({
                     </SelectContent>
                   </Select>
                 </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="report_date" className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4" />
-                    Report Date
-                  </Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="report_date">Report Date</Label>
                   <Input
                     id="report_date"
                     type="date"
@@ -632,64 +616,50 @@ export function AuditReportSetup({
                     onChange={(e) => updateField('report_date', e.target.value)}
                   />
                 </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="report_city" className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4" />
-                    Place of Signing
-                  </Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="report_city">Place of Signing</Label>
                   <Input
                     id="report_city"
+                    placeholder="E.g., Mumbai, Delhi, Bengaluru"
                     value={formData.report_city}
                     onChange={(e) => updateField('report_city', e.target.value)}
-                    placeholder="E.g., Mumbai, Delhi, Bengaluru"
                   />
                 </div>
-
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <Label htmlFor="udin">UDIN (Unique Document Identification Number)</Label>
                   <Input
                     id="udin"
+                    placeholder="E.g., 25012345BMOCIU1234"
                     value={formData.udin}
                     onChange={(e) => updateField('udin', e.target.value)}
-                    placeholder="E.g., 25012345BMOCIU1234"
                   />
                 </div>
               </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 justify-between">
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => startEditing(1)}>
-                  Edit Client Profile
-                </Button>
-                <Button variant="outline" onClick={() => startEditing(2)}>
-                  Edit CARO Applicability
-                </Button>
-              </div>
-              <div className="flex gap-2">
-                <Button 
-                  variant="outline"
-                  onClick={async () => {
-                    await saveSetup({
-                      signing_partner_id: formData.signing_partner_id || null,
-                      report_date: formData.report_date || null,
-                      report_city: formData.report_city || null,
-                      udin: formData.udin || null,
-                    } as any);
-                  }}
-                >
-                  Save Details
-                </Button>
-                <Button onClick={onSetupComplete} className="gap-2">
-                  Proceed
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </PanelBody>
+            <PanelFooter className="justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  await saveSetup({
+                    signing_partner_id: formData.signing_partner_id || null,
+                    report_date: formData.report_date || null,
+                    report_city: formData.report_city || null,
+                    udin: formData.udin || null,
+                  } as any);
+                }}
+              >
+                Save Details
+              </Button>
+              <Button size="sm" onClick={onSetupComplete} className="gap-2">
+                Proceed
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </PanelFooter>
+          </Panel>
+        </div>
       )}
-    </div>
+      </div>
+    </Panel>
   );
 }
