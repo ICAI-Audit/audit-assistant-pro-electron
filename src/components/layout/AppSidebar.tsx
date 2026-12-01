@@ -151,7 +151,7 @@ export function AppSidebar() {
         >
           <item.icon className="h-5 w-5 shrink-0 text-muted-foreground" />
           {!collapsed ? (
-            <span className="truncate text-muted-foreground">
+            <span className="min-w-0 break-words leading-tight text-muted-foreground">
               {renderName(item.name)}
             </span>
           ) : (
@@ -194,7 +194,7 @@ export function AppSidebar() {
         )} />
         {!collapsed ? (
           <span className={cn(
-            'truncate transition-colors',
+            'min-w-0 break-words leading-tight transition-colors',
             isActive ? 'font-semibold text-white' : ''
           )}>
             {renderName(item.name)}
@@ -225,7 +225,7 @@ export function AppSidebar() {
                 className={cn('nav-link cursor-not-allowed opacity-50 py-1.5 text-xs')}
               >
                 <child.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="truncate text-muted-foreground">
+                <span className="min-w-0 break-words leading-tight text-muted-foreground">
                   {renderName(child.name)}
                 </span>
               </div>
@@ -242,7 +242,7 @@ export function AppSidebar() {
                 'h-4 w-4 shrink-0 transition-colors',
                 isChildActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
               )} />
-              <span className={cn('truncate transition-colors', isChildActive && 'text-primary font-medium')}>
+              <span className={cn('min-w-0 break-words leading-tight transition-colors', isChildActive && 'text-primary font-medium')}>
                 {renderName(child.name)}
               </span>
             </NavLink>
@@ -296,7 +296,7 @@ export function AppSidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-1">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin p-2 space-y-1">
         <div className="space-y-1">
           {!collapsed && (
             <p className="px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">

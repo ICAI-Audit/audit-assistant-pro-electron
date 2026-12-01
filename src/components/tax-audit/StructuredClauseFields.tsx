@@ -1884,8 +1884,8 @@ export function StructuredClauseFields({ clause, schema, activeTableKey, disable
                     <div className="grid gap-2 md:grid-cols-3">
                       {summaryColumns.map((column) => (
                         <div key={column.key} className="min-w-0">
-                          <p className="truncate text-[11px] text-muted-foreground">{column.label}</p>
-                          <p className="truncate text-sm" title={getColumnDisplayValue(column, row)}>
+                          <p className="break-words text-[11px] text-muted-foreground">{column.label}</p>
+                          <p className="break-words text-sm" title={getColumnDisplayValue(column, row)}>
                             {getColumnDisplayValue(column, row)}
                           </p>
                         </div>

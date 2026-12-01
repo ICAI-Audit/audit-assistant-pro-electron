@@ -122,6 +122,7 @@ import {
   renderTaxAuditForm3CDHtml,
   TaxAuditForm3CDExport,
 } from '@/lib/taxAuditForm3CDExport';
+import { statusNameHint } from '@/lib/taxAuditStatusHint';
 import { getTaxAuditStatutoryVersionWarning, TAX_AUDIT_STATUTORY_SCOPE_LABEL } from '@/lib/taxAuditStatutoryVersion';
 import { resolveTaxAuditReportFormState } from '@/lib/taxAuditReportFormSelection';
 import { TaxAuditFormChooser } from '@/components/tax-audit/form26/TaxAuditFormChooser';
@@ -889,8 +890,8 @@ function SetupPanel({
             <PanelHeader icon={Building2} tone="info" title="Assessee Profile" className="py-2" />
             <div className="grid grid-cols-2 gap-3 px-4 py-3 xl:grid-cols-4">
               <div className="space-y-1">
-                <Label>Assessee</Label>
-                <Input value={draft.assessee_name || ''} onChange={(e) => updateDraft({ assessee_name: e.target.value })} />
+                <Label htmlFor="ta-setup-assessee">Assessee</Label>
+                <Input id="ta-setup-assessee" value={draft.assessee_name || ''} onChange={(e) => updateDraft({ assessee_name: e.target.value })} />
               </div>
               <div className="space-y-1">
                 <Label>PAN</Label>
@@ -907,8 +908,11 @@ function SetupPanel({
                 <Input value={draft.assessment_year || ''} disabled />
               </div>
               <div className="space-y-1">
-                <Label>Status</Label>
-                <Input value={draft.status || ''} onChange={(e) => updateDraft({ status: e.target.value })} />
+                <Label htmlFor="ta-setup-status">Status</Label>
+                <Input id="ta-setup-status" value={draft.status || ''} onChange={(e) => updateDraft({ status: e.target.value })} />
+                {statusNameHint(draft.status, draft.assessee_name) && (
+                  <p role="status" className="text-xs text-warning-ink" data-testid="status-name-hint">{statusNameHint(draft.status, draft.assessee_name)}</p>
+                )}
               </div>
               <div className="space-y-1 xl:col-span-3">
                 <Label>Address</Label>
@@ -921,8 +925,8 @@ function SetupPanel({
                 <p className="text-xs text-muted-foreground">From Client Master</p>
               </div>
               <div className="space-y-1">
-                <Label>Nature</Label>
-                <Input value={draft.nature_of_business || ''} onChange={(e) => updateDraft({ nature_of_business: e.target.value })} />
+                <Label htmlFor="ta-setup-nature">Nature</Label>
+                <Input id="ta-setup-nature" value={draft.nature_of_business || ''} onChange={(e) => updateDraft({ nature_of_business: e.target.value })} />
               </div>
             </div>
           </Panel>
@@ -956,8 +960,9 @@ function SetupPanel({
                 </div>
                 {hasBusinessActivity && (
                   <div className="space-y-1">
-                    <Label>Business Turnover</Label>
+                    <Label htmlFor="ta-setup-turnover">Business Turnover</Label>
                     <Input
+                      id="ta-setup-turnover"
                       type="number"
                       value={businessTurnover}
                       onChange={(e) => {
@@ -970,8 +975,9 @@ function SetupPanel({
                 )}
                 {hasProfessionalActivity && (
                   <div className="space-y-1">
-                    <Label>Professional Gross Receipts</Label>
+                    <Label htmlFor="ta-setup-receipts">Professional Gross Receipts</Label>
                     <Input
+                      id="ta-setup-receipts"
                       type="number"
                       value={professionalGrossReceipts}
                       onChange={(e) => {
@@ -983,12 +989,12 @@ function SetupPanel({
                   </div>
                 )}
                 <div className="space-y-1">
-                  <Label>Cash Receipts %</Label>
-                  <Input type="number" value={draft.cash_receipts_percent ?? 0} onChange={(e) => updateDraft({ cash_receipts_percent: Number(e.target.value) })} />
+                  <Label htmlFor="ta-setup-cash-receipts">Cash Receipts %</Label>
+                  <Input id="ta-setup-cash-receipts" type="number" value={draft.cash_receipts_percent ?? 0} onChange={(e) => updateDraft({ cash_receipts_percent: Number(e.target.value) })} />
                 </div>
                 <div className="space-y-1">
-                  <Label>Cash Payments %</Label>
-                  <Input type="number" value={draft.cash_payments_percent ?? 0} onChange={(e) => updateDraft({ cash_payments_percent: Number(e.target.value) })} />
+                  <Label htmlFor="ta-setup-cash-payments">Cash Payments %</Label>
+                  <Input id="ta-setup-cash-payments" type="number" value={draft.cash_payments_percent ?? 0} onChange={(e) => updateDraft({ cash_payments_percent: Number(e.target.value) })} />
                 </div>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
@@ -1321,7 +1327,7 @@ function ClauseNavigator({
                 title={isCollapsed ? `Expand ${group}` : `Collapse ${group}`}
               >
                 {isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                <span className="min-w-0 flex-1 truncate">{group}</span>
+                <span className="min-w-0 flex-1 break-words">{group}</span>
                 <span className="shrink-0 font-medium normal-case">
                   {allGroupClauses.length} clauses{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
                 </span>
@@ -1365,7 +1371,7 @@ function ClauseNavigator({
                           title={statusText}
                           aria-label={statusText}
                         />
-                        <span className={cn('min-w-0 flex-1 truncate text-xs leading-6', selected && 'font-medium')}>
+                        <span className={cn('min-w-0 flex-1 break-words text-xs leading-6', selected && 'font-medium')}>
                           {definition.title}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
@@ -1405,7 +1411,7 @@ function ClauseNavigator({
                                 <span className={cn('w-10 shrink-0 font-mono text-[10px] text-muted-foreground', subClauseSelected && 'font-semibold text-primary')}>
                                   {table.shortLabel || definition.clauseNo}
                                 </span>
-                                <span className={cn('min-w-0 flex-1 truncate text-[11px]', subClauseSelected && 'font-medium')}>
+                                <span className={cn('min-w-0 flex-1 break-words text-[11px]', subClauseSelected && 'font-medium')}>
                                   {table.label.replace(`${table.shortLabel || ''} `, '')}
                                 </span>
                                 <span className="shrink-0 text-[10px] text-muted-foreground">
@@ -1498,13 +1504,13 @@ function ClauseEditor({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <h2 className="truncate text-base font-semibold leading-snug">
+              <h2 className="break-words text-base font-semibold leading-snug">
                 Clause {headerClauseNo} <span className="font-normal text-muted-foreground">·</span> {headerTitle}
               </h2>
               {locked && <Lock className="h-4 w-4 shrink-0 text-muted-foreground" />}
             </div>
             {activeStructuredTable?.description && (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{activeStructuredTable.description}</p>
+              <p className="mt-0.5 break-words text-xs text-muted-foreground">{activeStructuredTable.description}</p>
             )}
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span
@@ -1591,7 +1597,7 @@ function ClauseEditor({
                     <span className="rounded-sm border bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">Contains text</span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate pl-6 text-xs text-muted-foreground">
+                <p className="mt-0.5 break-words pl-6 text-xs text-muted-foreground">
                   Optional report-facing narrative when structured fields are not sufficient.
                 </p>
               </div>
@@ -1623,7 +1629,7 @@ function ClauseEditor({
                     <span className="rounded-sm border bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">Has remarks</span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate pl-6 text-xs text-muted-foreground">
+                <p className="mt-0.5 break-words pl-6 text-xs text-muted-foreground">
                   Optional auditor review notes and working paper observations.
                 </p>
               </div>
@@ -2338,7 +2344,7 @@ function CollapsedCard({ icon, title, hint, children }: { icon: LucideIcon; titl
           <button type="button" className="group flex w-full items-center gap-3 px-5 py-2 text-left">
             <IconTile icon={icon} tone="neutral" />
             <span className="shrink-0 text-base font-semibold">{title}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{hint}</span>
+            <span className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{hint}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
           </button>
         </CollapsibleTrigger>
@@ -2583,15 +2589,15 @@ function ReportReadinessPanel({
                 onClick={() => item.action && onOpenAction(item.action)}
                 disabled={!item.action}
               >
-                <span className="truncate">{item.area}</span>
-                <span className="truncate">{item.item}</span>
+                <span className="break-words">{item.area}</span>
+                <span className="break-words">{item.item}</span>
                 <span>
                   <Badge variant="outline" className={readinessSeverityClass(item.severity)}>
                     {readinessSeverityLabel[item.severity]}
                   </Badge>
                 </span>
-                <span className="truncate text-xs text-muted-foreground">{item.status}</span>
-                <span className="truncate text-xs">{item.suggestedAction}</span>
+                <span className="break-words text-xs text-muted-foreground">{item.status}</span>
+                <span className="break-words text-xs">{item.suggestedAction}</span>
                 <span className="flex items-center justify-between text-xs text-muted-foreground">
                   {item.action ? 'Open' : '-'}
                   {item.action && <ArrowRight className="h-4 w-4" />}
@@ -3235,7 +3241,7 @@ function ReviewSummaryPanel({
                 className="grid min-w-[1040px] w-full grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted/40"
               >
                 <span className="font-mono text-xs">{row.clauseNo}</span>
-                <span className="truncate">{row.clauseTitle}</span>
+                <span className="break-words">{row.clauseTitle}</span>
                 <span>
                   <Badge variant="outline" className={dataStatusBadgeClass(row.dataStatus)}>
                     {dataStatusLabel[row.dataStatus]}

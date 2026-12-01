@@ -6,7 +6,7 @@
 // keeps its place whatever it says, so nothing moves.
 import { AlertCircle, ArrowRight, RefreshCw } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { Chip } from '@/components/vera/layout';
 import { Button } from '@/components/ui/button';
 import type { Form26HeaderModel } from '@/lib/taxAuditForm26Workspace';
 import { cn } from '@/lib/utils';
@@ -34,7 +34,7 @@ export function Form26Header({ model, onNext, onRetry, actions, views }: Form26H
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="text-xl font-semibold text-foreground">{model.title}</h1>
+            <h1 className="text-2xl font-bold leading-9 text-foreground">{model.title}</h1>
             {views}
           </div>
           {/* One line where the width allows: client and year, then why this form applies. */}
@@ -45,10 +45,10 @@ export function Form26Header({ model, onNext, onRetry, actions, views }: Form26H
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Badge>{form}</Badge>
-            <Badge variant="outline">{act}</Badge>
-            <Badge variant="outline">{rule}</Badge>
-            <Badge variant="neutral">{category}</Badge>
+            <Chip tone="info">{form}</Chip>
+            <Chip>{act}</Chip>
+            <Chip>{rule}</Chip>
+            <Chip>{category}</Chip>
           </div>
           <div className="flex min-h-8 flex-wrap items-center justify-end gap-2">
             {model.message && <span className="text-xs font-medium text-subtle">{model.message}</span>}
@@ -65,7 +65,7 @@ export function Form26Header({ model, onNext, onRetry, actions, views }: Form26H
               </Button>
             )}
             {actions}
-            <Button type="button" size="sm" className="h-8 px-3 text-xs" onClick={onNext} aria-keyshortcuts={model.next.keys} aria-describedby="f26-next-count">
+            <Button type="button" size="sm" onClick={onNext} aria-keyshortcuts={model.next.keys} aria-describedby="f26-next-count">
               {model.next.label}
               {/* The tool's "go to" arrow (as the Form 3CD lists' "Open"), after the words. */}
               <ArrowRight aria-hidden="true" />

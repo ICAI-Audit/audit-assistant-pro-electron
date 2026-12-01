@@ -51,7 +51,7 @@ function Field({ label, tag, children }: { label: string; tag?: string; children
   return (
     <div className="min-w-0 space-y-1.5">
       <Label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-        <span className="truncate">{label}</span>
+        <span className="break-words">{label}</span>
         {tag && <span className="shrink-0 rounded-full bg-violet-50 px-1.5 py-px text-[10px] font-semibold text-violet-700">{tag}</span>}
       </Label>
       {children}
