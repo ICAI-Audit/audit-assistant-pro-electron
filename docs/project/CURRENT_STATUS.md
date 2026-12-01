@@ -1,5 +1,11 @@
 # Current status
 
+## T-105 Assignments user experience (1 December 2026)
+
+- Branch `VP` from `main` at `7cb740b`. F-002 / F-003. Owner's list `Interface_1.docx` (User Experience > Assignments), items agreed with the owner on 1 December 2026; item 7 (designation master) not required.
+- Built: new engagement selectable at once (the selector's list is refreshed after create); team members chosen in the Create Engagement form, with **New member** for an Admin; engagement name suggested from type and FY until the user types one; **Edit Engagement** (name, type, FY; client read-only) with a confirmation warning; client **Category** (was Industry) as tick boxes Manufacturer / Trader / Service Provider / Others (Specify), stored in `clients.industry`; Constitution adds Private Limited Company and Unlisted Public Company; a warning, not a block, when a new or edited client has the same name, PAN or CIN / LLPIN as another (CIN label now "CIN / LLPIN").
+- Checks: new Vitest 20 passed (plus Permanent File format 4); `npm run test:t003-authorization` 28/28 incl. build; typecheck 49 before and after; ESLint unchanged in edited files, new files clean. Owner hand check in the app not recorded.
+- Left unchanged on the owner's instruction: Tax Audit clause 5 shows the client constitution as stored, so the new options read `private_limited_company` / `unlisted_public_company` there.
 ## T-091 header publication and main synchronization (1 December 2026)
 
 - Owner approved fetching/merging the latest Git changes and pushing all local work. Preserved the seven-path responsive-header follow-up as `703e672` on `main` from `a046d13`; merged fetched `origin/main` at `2b65e75` (eight incoming commits, PRs #132/#134). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No client data was touched.
