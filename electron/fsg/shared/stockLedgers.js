@@ -34,3 +34,8 @@ export const BOOKS_STOCK_LEDGERS_SQL = `
     LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id
    WHERE tr.tb_id = $1 AND ${IS_BOOKS_STOCK_LEDGER}
    ORDER BY tr.id`
+
+// A row whose adjustment the Stock tab makes: its own rows, and a books stock ledger of a Trial Balance the
+// Stock tab has posted to. SQL condition on tb_rows `tr` LEFT JOINed to mapped_tb `mt`.
+export const STOCK_TAB_ADJUSTED = `(tr.upload_nature = 'Stock Entry' OR (${IS_BOOKS_STOCK_LEDGER}
+  AND EXISTS (SELECT 1 FROM tb_rows se WHERE se.tb_id = tr.tb_id AND se.upload_nature = 'Stock Entry')))`

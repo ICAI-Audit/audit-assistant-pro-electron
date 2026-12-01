@@ -3,7 +3,7 @@ import { ipcMain } from '../ipc-registry.js'
 import { writeFileSync } from 'fs'
 import * as XLSX from 'xlsx'
 import { query, runInTransaction } from '../db/client.js'
-import { IS_BOOKS_STOCK_LEDGER } from '../shared/stockLedgers.js'
+import { STOCK_TAB_ADJUSTED } from '../shared/stockLedgers.js'
 import { runMappingEngine, persistMappingResults } from '../services/mapping-engine.js'
 
 // Strip "(specify nature)" for fuzzy LevelFormat matching (SQLite-compatible)
@@ -13,10 +13,7 @@ const SPEC_NATURE_SQL = (col) =>
 // Rows the Stock tab writes (and deletes + re-creates on every save): never adjusted
 // from the Mapped TB - see mappedTB:setAdjustment.
 const STOCK_ENTRY_NATURES = ['Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)']
-// T-098: a row whose adjustment the Stock tab makes - its own rows, and a books stock ledger (Stock-in-Hand /
-// Inventories, shared/stockLedgers.js) of a Trial Balance the Stock tab has posted to. On tb_rows `tr` LEFT JOIN mapped_tb `mt`.
-const STOCK_TAB_ADJUSTED = `(tr.upload_nature = 'Stock Entry' OR (${IS_BOOKS_STOCK_LEDGER}
-  AND EXISTS (SELECT 1 FROM tb_rows se WHERE se.tb_id = tr.tb_id AND se.upload_nature = 'Stock Entry')))`
+// T-098: STOCK_TAB_ADJUSTED (shared/stockLedgers.js): the rows whose adjustment the Stock tab makes.
 
 // ── Financial Period locking guards ──────────────────────────────────────────
 // A locked entity_period (Auditee ↔ FY) freezes all categorisation/mapping

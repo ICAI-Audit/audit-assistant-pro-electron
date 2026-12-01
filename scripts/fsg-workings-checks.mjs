@@ -70,7 +70,9 @@ export async function checkWorkings({ db, check, staff, partner, entityId, perio
     one('SELECT manual_py FROM trial_balances WHERE id = ?')?.manual_py === 1 && one('SELECT py_amount FROM manual_py_entries WHERE tb_id = ?')?.py_amount === 900
     && one('SELECT label FROM manual_face_lines WHERE tb_id = ?')?.label === 'Zw face line'
     && one('SELECT pl_closed_to_capital FROM trial_balances WHERE id = ?')?.pl_closed_to_capital === 1 && one('SELECT eps_basic_cy FROM trial_balances WHERE id = ?')?.eps_basic_cy === 2.5)
-  check('T-044 unticked adjustments and journal entries are not carried', !one(`SELECT 1 AS x FROM tb_rows WHERE tb_id = ? AND (COALESCE(adj_debit,0) <> 0 OR upload_nature = 'Journal Passed Manually')`))
+  // T-098: the Stock tab's own rows are posted through the Adjustment columns, so they are not "carried adjustments".
+  check('T-044 unticked adjustments and journal entries are not carried', !one(`SELECT 1 AS x FROM tb_rows WHERE tb_id = ? AND ((COALESCE(adj_debit,0) <> 0 AND COALESCE(upload_nature, '') <> 'Stock Entry') OR upload_nature = 'Journal Passed Manually')`))
+  check('T-098 the rebuilt Stock rows carry their figures in the Adjustment columns', stock.length > 0 && db.prepare(`SELECT COUNT(*) AS c FROM tb_rows WHERE tb_id = ? AND upload_nature = 'Stock Entry' AND (adj_debit IS NOT NULL OR adj_credit IS NOT NULL)`).get(newTb).c === stock.length)
   check('T-044 the new Trial Balance keeps its own ledger balances', db.prepare("SELECT closing_balance FROM tb_rows WHERE tb_id = ? AND name = 'Zw Capital'").get(newTb)?.closing_balance === 52000)
 
   r = await staff('workings:carryOver', { fromTbId: oldTb, toTbId: newTb, include: ['adjustments', 'manualLedgers'] })
