@@ -1,5 +1,13 @@
 # Current status
 
+## T-090 Tax Audit UI redesign (1 December 2026)
+
+- Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-090 is provisional. Form No. 26 was not changed.
+- `test:fsg` 435/435; protected files unchanged from HEAD; type check 49 diagnostics; synthetic click-through 34/35.
+- `test:fsg-ui` stopped four times at its sign-up step ("clients: Authentication required", recorded as intermittent on 26 November); a scratch copy with only a longer start-up wait passed 149/149.
+- `test-tax-audit-ui.cjs --short` 19/26 (25/26 before): six checks compare the old page text.
+- Existing defect found: Form 3CA and 3CB Word export write no file. See the [parity record](../ui-refresh/tax-audit/feature-parity.md).
+
 ## T-089 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
 
 - Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-089 is provisional.

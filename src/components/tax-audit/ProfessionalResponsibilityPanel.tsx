@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Scale, ShieldAlert } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { CheckCircle2, ChevronDown, Scale } from 'lucide-react';
+import { Chip, Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -81,68 +81,65 @@ export function ProfessionalResponsibilityPanel({
   };
 
   return (
-    <div className="rounded-md border bg-background p-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Scale className="h-4 w-4 text-muted-foreground" />
-            <p className="text-sm font-semibold">Professional Responsibility and Disclaimer</p>
-            <Badge
-              variant="outline"
-              className={
-                acknowledgement.accepted
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                  : 'border-amber-300 bg-amber-50 text-amber-700'
-              }
-            >
-              {acknowledgement.accepted ? 'Acknowledged' : 'Acknowledgement Pending'}
-            </Badge>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
+    <Panel className="min-h-0">
+      <PanelHeader
+        icon={Scale}
+        tone="primary"
+        title="Professional Responsibility and Disclaimer"
+        subtitle={
+          <span className="line-clamp-1" title="Assistance Tool notice for Professional Judgment, Auditor Responsibility and Verification Required before report preparation.">
             Assistance Tool notice for Professional Judgment, Auditor Responsibility and Verification Required before report preparation.
-          </p>
-        </div>
+          </span>
+        }
+        actions={<Chip tone={acknowledgement.accepted ? 'success' : 'warning'}>{acknowledgement.accepted ? 'Acknowledged' : 'Acknowledgement Pending'}</Chip>}
+        className="py-2.5"
+      />
+
+      <PanelBody className="px-4 py-2">
         {acknowledgement.accepted && (
-          <div className="rounded-md border bg-emerald-50/60 px-3 py-2 text-xs text-emerald-800">
-            <div className="flex items-center gap-2 font-medium">
-              <CheckCircle2 className="h-4 w-4" />
-              Acknowledged
-            </div>
-            <p className="mt-1">
+          <p className="mb-2 flex items-center gap-2 rounded-md bg-success-soft px-3 py-1.5 text-xs text-success-ink">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span className="font-medium">Acknowledged</span>
+            <span>
               {acknowledgement.accepted_by || 'Auditor'}{acknowledgement.accepted_at ? ` on ${formatAcceptedAt(acknowledgement.accepted_at)}` : ''}
-            </p>
-          </div>
+            </span>
+          </p>
         )}
-      </div>
+        <div className="grid items-start gap-1.5 md:grid-cols-2">
+          {TAX_AUDIT_DISCLAIMER_SECTIONS.map((section) => {
+            const match = /^([A-Z])\.\s+(.*)$/.exec(section.title);
+            return (
+              <Collapsible key={section.id}>
+                <div className="rounded-md border bg-muted/30">
+                  <CollapsibleTrigger asChild>
+                    <button type="button" className="group flex min-h-8 w-full items-center gap-2 px-2 py-0.5 text-left">
+                      {match && (
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted text-xs font-bold text-muted-foreground">{match[1]}</span>
+                      )}
+                      <span className="min-w-0 flex-1 text-[13px] font-medium">{match ? match[2] : section.title}</span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <p className="border-t px-3 py-2 text-[13px] text-muted-foreground">{section.statement}</p>
+                  </CollapsibleContent>
+                </div>
+              </Collapsible>
+            );
+          })}
+        </div>
+      </PanelBody>
 
-      <div className="mt-4 space-y-2">
-        {TAX_AUDIT_DISCLAIMER_SECTIONS.map((section) => (
-          <Collapsible key={section.id}>
-            <div className="rounded-md border">
-              <CollapsibleTrigger asChild>
-                <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left">
-                  <span className="text-sm font-medium">{section.title}</span>
-                  <ShieldAlert className="h-4 w-4 text-muted-foreground" />
-                </button>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <p className="border-t px-3 py-2 text-sm text-muted-foreground">{section.statement}</p>
-              </CollapsibleContent>
-            </div>
-          </Collapsible>
-        ))}
-      </div>
-
-      <div className="mt-4 space-y-3 rounded-md border bg-muted/20 p-3">
-        <label className="flex items-start gap-3 text-sm">
-          <Checkbox checked={accepted} onCheckedChange={(checked) => setAccepted(checked === true)} />
+      <PanelFooter className="block space-y-1.5 px-4 py-2">
+        <label className="flex items-start gap-2.5 text-[13px]">
+          <Checkbox className="mt-0.5" checked={accepted} onCheckedChange={(checked) => setAccepted(checked === true)} />
           <span>
             I acknowledge that this tool is an assistance tool and does not replace my professional judgment or responsibility as tax auditor.
           </span>
         </label>
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <div className="space-y-1">
-            <Label>Acknowledged by</Label>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+          <div className="flex items-center gap-3">
+            <Label className="shrink-0">Acknowledged by</Label>
             <Input
               value={acceptedBy}
               onChange={(event) => setAcceptedBy(event.target.value)}
@@ -150,11 +147,11 @@ export function ProfessionalResponsibilityPanel({
               disabled={!accepted}
             />
           </div>
-          <Button type="button" onClick={saveAcknowledgement} disabled={saving}>
+          <Button type="button" size="sm" onClick={saveAcknowledgement} disabled={saving}>
             {saving ? 'Saving...' : 'Save Acknowledgement'}
           </Button>
         </div>
-      </div>
-    </div>
+      </PanelFooter>
+    </Panel>
   );
 }

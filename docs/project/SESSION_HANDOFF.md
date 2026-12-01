@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## T-090 Tax Audit UI redesign (1 December 2026)
+
+- Requested: the Tax Audit redesign pack (mockups 34 to 40), UI only, no commits, backup first, gates `test:fsg-ui`, `test:fsg`, protected files, `docs:check`. Workflows: session-continuity, feature-change. Features F-032 (chooser unchanged) and the Form 3CD and audit-execution screens.
+- Backup taken before edits: `../backup-before-tax-audit-ui-20261201` (patch against HEAD and file copies, outside the repository). It includes the uncommitted T-089 work.
+- Changed: `src/pages/TaxAudit.tsx`; `src/components/tax-audit/{AuditProgrammePanel,ProfessionalResponsibilityPanel}.tsx`; new `SectionButton.tsx`; `src/components/appointment/{Form3CA,Form3CB}.tsx` (layout only); the create dialog in `src/pages/AuditExecution.tsx`; `src/index.css` (sidebar colour, Tax Audit text floor); `docs/ui-refresh/tax-audit/`; these records and `inventory.json`. `electron/main.cjs` was not touched.
+- Checks: `npm run test:fsg` 435/435. `npm run test:fsg-ui` built, then failed at sign-up in every unmodified run (one with build, three without); a scratch copy that waits 8 s instead of 1.5 s before sign-up passed 149/149. Protected SHA-256 155/157, the same two committed differences as under T-089; `git status` shows no change in `electron`, `sqlite`, services, hooks, lib, data, types, scripts or package files. `tsc` 49 diagnostics. Playwright (session-only, in a scratch folder; not added to the project) captured every tab and the dialog: after screenshots at five sizes show no page scroll, clipped text or text under 11.45px. Click-through 34/35, the failure being the existing 3CA export defect. `test-tax-audit-ui.cjs --short` 19/26 against 25/26 before. The full Tax Audit application test was not run.
+- Open: owner review; whether to fix the 3CA/3CB export (changes export code) and to re-record the Form 3CD snapshot; accessibility pass; Windows scaling matrix.
+- First executable next step: owner review of `docs/ui-refresh/tax-audit/after/` and the running app, then decide the two open points.
+
 ## T-089 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
 
 - Requested: two pasted UI-only briefs with mockups 19 to 33: Audit Report (all module tabs), Dashboard, Assignments, Appointment & Engagement; no page scroll at 1536x864; repair the garbled arrow text; gates `test:fsg-ui`, `test:fsg`, protected files; before/after screenshots; no commits. Workflows: session-continuity, feature-change. Features F-003, F-004, F-005, F-018.

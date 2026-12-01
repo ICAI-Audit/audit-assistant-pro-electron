@@ -74,7 +74,7 @@
     --status-review: 280 68% 55%;
 
     /* Sidebar - professional navy/slate */
-    --sidebar-background: 222 47% 14%;
+    --sidebar-background: 220 61% 15%; /* #0F1E3D */
     --sidebar-foreground: 210 20% 90%;
     --sidebar-primary: 215 70% 55%;
     --sidebar-primary-foreground: 0 0% 100%;
@@ -86,7 +86,7 @@
     /* Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(215 70% 45%) 0%, hsl(215 70% 35%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 20% 98%) 100%);
-    --gradient-sidebar: linear-gradient(180deg, hsl(222 47% 14%) 0%, hsl(222 47% 11%) 100%);
+    --gradient-sidebar: linear-gradient(180deg, hsl(220 61% 15%) 0%, hsl(220 61% 15%) 100%);
 
     /* Shadows */
     --shadow-sm: 0 1px 2px 0 hsl(222 47% 11% / 0.05);
@@ -326,6 +326,29 @@ body:has(.vera-page) > :not(#root) {
 .vera-page button[role='combobox'],
 .vera-page button.h-10 {
   height: 2.25rem;
+}
+
+/* Tax Audit: equal-width figures and a text floor of 11.5px, also inside its dialogs and the shared
+   clause fields (which carry smaller utility sizes and sit in the application's 11px tables). */
+.tax-audit-ui {
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-audit-ui [class*='text-[10px]'],
+.tax-audit-ui [class*='text-[11px]'],
+body:has(.tax-audit-ui) > :not(#root) [class*='text-[10px]'],
+body:has(.tax-audit-ui) > :not(#root) [class*='text-[11px]'] {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.tax-audit-ui table th,
+.tax-audit-ui table td,
+.tax-audit-ui .table-dense th,
+.tax-audit-ui .table-dense td,
+body:has(.tax-audit-ui) > :not(#root) table th,
+body:has(.tax-audit-ui) > :not(#root) table td {
+  font-size: 11.5px !important;
 }
 
 /* White fields and secondary buttons with a visible edge, as in the mockups. */

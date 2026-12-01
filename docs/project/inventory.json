@@ -1002,6 +1002,7 @@
     "src/components/pdf-tools/whyLine.ts",
     "src/components/tax-audit/AuditProgrammePanel.tsx",
     "src/components/tax-audit/ProfessionalResponsibilityPanel.tsx",
+    "src/components/tax-audit/SectionButton.tsx",
     "src/components/tax-audit/SourceLinkChip.tsx",
     "src/components/tax-audit/StructuredClauseFields.tsx",
     "src/components/tax-audit/form26/Form26ClauseEditor.test.ts",

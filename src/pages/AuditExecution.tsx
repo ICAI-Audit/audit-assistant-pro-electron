@@ -2141,37 +2141,35 @@ export default function AuditExecution() {
       </div>
       {/* Create Program Dialog */}
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="max-w-xl">
+        <DialogContent className="vera-page flex max-h-[92vh] max-w-2xl flex-col gap-3">
           <DialogHeader>
             <DialogTitle>Create New Audit Execution</DialogTitle>
             <DialogDescription>
               Create a comprehensive working paper execution for your engagement
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="min-h-0 space-y-3 overflow-y-auto scrollbar-thin px-0.5">
             {/* Show Engagement Info */}
-            <div className="bg-muted/50 p-4 rounded-lg space-y-2">
-              <h4 className="font-medium text-sm">Engagement Details</h4>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <span className="text-muted-foreground">Client:</span>
-                  <p className="font-medium">{selectedClient?.name || 'N/A'}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Financial Year:</span>
-                  <p className="font-medium">{financialYearDisplay}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Engagement:</span>
-                  <p className="font-medium">{currentEngagement?.name || 'N/A'}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Area:</span>
-                  <p className="font-medium">{currentEngagement?.engagement_type || 'N/A'}</p>
-                </div>
+            <div aria-label="Engagement Details" className="grid grid-cols-2 gap-3 rounded-[10px] border bg-muted/40 px-4 py-2.5 text-sm md:grid-cols-[1.4fr_1fr_1.4fr_0.8fr]">
+              <div className="min-w-0">
+                <span className="block text-[13px] text-muted-foreground">Client</span>
+                <p className="break-words font-semibold">{selectedClient?.name || 'N/A'}</p>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[13px] text-muted-foreground">Financial Year</span>
+                <p className="break-words font-semibold">{financialYearDisplay}</p>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[13px] text-muted-foreground">Engagement</span>
+                <p className="break-words font-semibold">{currentEngagement?.name || 'N/A'}</p>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[13px] text-muted-foreground">Area</span>
+                <p className="break-words font-semibold">{currentEngagement?.engagement_type || 'N/A'}</p>
               </div>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label>Execution Name *</Label>
               <Input
@@ -2188,18 +2186,17 @@ export default function AuditExecution() {
                 placeholder="e.g., WP-001, AP-2024-01"
               />
             </div>
+            </div>
 
             {/* Assign Team Members */}
             <div>
               <Label>Assign Team Members</Label>
-              <p className="text-xs text-muted-foreground mb-2">
-                Select team members who will work on this audit program
-              </p>
-              <div className="max-h-[200px] overflow-y-auto space-y-2 border rounded-lg p-3">
+              <span className="text-[13px] text-muted-foreground"> · Select team members who will work on this audit program</span>
+              <div className="mt-1 max-h-[160px] divide-y overflow-y-auto scrollbar-thin rounded-[10px] border">
                 {teamMembersLoading ? (
-                  <div className="text-xs text-muted-foreground">Loading team members...</div>
+                  <div className="p-3 text-xs text-muted-foreground">Loading team members...</div>
                 ) : teamMembers.length === 0 ? (
-                  <div className="text-xs text-muted-foreground">
+                  <div className="p-3 text-xs text-muted-foreground">
                     No team members assigned to this engagement yet.
                   </div>
                 ) : (
@@ -2209,7 +2206,7 @@ export default function AuditExecution() {
                     return (
                       <div
                         key={member.user_id}
-                        className="flex items-center justify-between p-2 hover:bg-muted/50 rounded cursor-pointer"
+                        className="flex cursor-pointer items-center justify-between px-3 py-1.5 hover:bg-muted/50"
                         onClick={() => {
                           setSelectedMemberIds(prev =>
                             isSelected
@@ -2219,8 +2216,8 @@ export default function AuditExecution() {
                         }}
                       >
                         <div className="flex items-center gap-2">
-                          <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center">
-                            <User className="h-3 w-3" />
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-info-soft text-info-ink">
+                            <User className="h-4 w-4" />
                           </div>
                           <div>
                             <p className="text-sm font-medium">{member.full_name}</p>
@@ -2231,7 +2228,7 @@ export default function AuditExecution() {
                           type="checkbox"
                           checked={isSelected}
                           readOnly
-                          className="h-4 w-4"
+                          className="h-4 w-4 accent-primary"
                         />
                       </div>
                     );
@@ -2245,15 +2242,15 @@ export default function AuditExecution() {
                 value={newProgramDescription}
                 onChange={(e) => setNewProgramDescription(e.target.value)}
                 placeholder="Optional description"
-                rows={3}
+                rows={2}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+            <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleCreateProgram}>
+            <Button size="sm" onClick={handleCreateProgram}>
               Create Program
             </Button>
           </DialogFooter>

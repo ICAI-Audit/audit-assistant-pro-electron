@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Document, Packer } from 'docx';
 import { toast } from 'sonner';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Plus, Trash2, FileText, PenLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Chip, Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -592,7 +591,7 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
     section: 'para3' | 'para5',
     observations: ObservationRow[]
   ) => (
-    <div className="space-y-3 rounded-md border bg-muted/20 p-4">
+    <div className="space-y-3 rounded-[10px] border bg-muted/30 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-foreground">{title}</p>
@@ -663,48 +662,49 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
 
   if (!currentEngagement) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5" />
-            Form 3CB
-          </CardTitle>
-          <CardDescription>Select an engagement to edit Form 3CB.</CardDescription>
-        </CardHeader>
-      </Card>
+      <Panel className="self-start">
+        <PanelHeader icon={FileText} tone="primary" title="Form 3CB" subtitle="Select an engagement to edit Form 3CB." />
+      </Panel>
+    );
+  }
+
+  if (!showEditor) {
+    return (
+      <Panel className="self-start">
+        <PanelHeader icon={FileText} tone="primary" title="Form 3CB" subtitle="Generate Form 3CB using engagement, client master and firm master data." />
+        <div className="space-y-3 px-5 py-4">
+          <p className="text-sm text-muted-foreground">Generate Form 3CB for the selected engagement and save the draft.</p>
+          <Button size="sm" onClick={handleOpenPreview}>Generate Form 3CB</Button>
+        </div>
+      </Panel>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className={showEditor ? 'gap-3 sm:flex-row sm:items-start sm:justify-between' : undefined}>
-        <div className="space-y-1.5">
-          <CardTitle>Form 3CB</CardTitle>
-          <CardDescription>Generate Form 3CB using engagement, client master and firm master data.</CardDescription>
-        </div>
-        {showEditor && (
-          <Button variant="outline" size="sm" onClick={() => setShowEditor(false)}>
-            Back
-          </Button>
-        )}
-      </CardHeader>
-      {!showEditor ? (
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">Generate Form 3CB for the selected engagement and save the draft.</p>
-          <Button onClick={handleOpenPreview}>Generate Form 3CB</Button>
-        </CardContent>
-      ) : (
-        <CardContent className="space-y-6">
-          {loading && <p className="text-xs text-muted-foreground">Loading saved draft...</p>}
-          <Collapsible open={prefillOpen} onOpenChange={setPrefillOpen}>
+    <div
+      className={`grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scrollbar-thin lg:grid-rows-[minmax(0,1fr)] lg:content-stretch lg:overflow-hidden ${
+        prefillOpen ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
+      }`}
+    >
+      <Collapsible open={prefillOpen} onOpenChange={setPrefillOpen} asChild>
+        <Panel className="lg:min-h-0">
+          <PanelHeader
+            icon={FileText}
+            tone="primary"
+            title="Form 3CB"
+            subtitle="Generate Form 3CB using engagement, client master and firm master data."
+            className="py-2.5"
+          />
+          <PanelBody className="space-y-3 py-3">
+            {loading && <p className="text-xs text-muted-foreground">Loading saved draft...</p>}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-foreground">Prefill details</p>
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="sm">{prefillOpen ? 'Collapse' : 'Expand'}</Button>
               </CollapsibleTrigger>
             </div>
-            <CollapsibleContent className="mt-3">
-              <div className="grid gap-2 lg:grid-cols-3">
+            <CollapsibleContent>
+              <div className="grid items-end gap-3 sm:grid-cols-2 [&_label]:mb-1 [&_label]:block">
                 <div>
                   <Label>Client name</Label>
                   <Input value={assesseeName} onChange={(event) => setAssesseeName(event.target.value)} />
@@ -756,12 +756,12 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
                   <Label>Number/details of branches</Label>
                   <Input value={branchDetails} onChange={(event) => setBranchDetails(event.target.value)} />
                 </div>
-                <div className="lg:col-span-3 rounded-md border bg-muted/20 p-3">
+                <div className="rounded-[10px] border bg-muted/30 p-3 sm:col-span-2">
                   <div className="mb-2 space-y-0.5">
                     <p className="text-sm font-semibold text-foreground">Report Signing Details</p>
                     <p className="text-xs text-muted-foreground">These details will appear on the audit report signature block.</p>
                   </div>
-                  <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+                  <div className="grid items-end gap-3 sm:grid-cols-2">
                     <div>
                       <Label>Signing Partner</Label>
                       <Select value={signingPartnerId} onValueChange={setSigningPartnerId} disabled={partners.length === 0}>
@@ -799,22 +799,31 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
                 </div>
               </div>
             </CollapsibleContent>
-          </Collapsible>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">Apply the current prefill data to the editor preview.</p>
             <Button variant="secondary" size="sm" onClick={handleApplyPrefill}>
               Apply prefill
             </Button>
           </div>
 
-          <Separator />
 
-          <div className="space-y-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-semibold text-foreground">Editable preview</p>
-              <span className="text-xs text-muted-foreground">Word layout</span>
-            </div>
+
+            {renderObservationSection('Para 3 observations / comments / discrepancies / inconsistencies', 'para3', para3Observations)}
+            {renderObservationSection('Para 5 observations / qualifications', 'para5', para5Observations)}
+          </PanelBody>
+          <PanelFooter className="justify-end">
+            <Button variant="outline" size="sm" className="mr-auto" onClick={() => setShowEditor(false)}>
+              Back
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleSaveDraft} disabled={saving}>Save draft</Button>
+            <Button size="sm" onClick={handleExportWord}>Export Word</Button>
+          </PanelFooter>
+        </Panel>
+      </Collapsible>
+
+      <Panel className="min-h-[360px] overflow-hidden lg:min-h-0">
+        <PanelHeader icon={PenLine} title="Editable preview" actions={<Chip>Word layout</Chip>} className="py-2.5" />
             <style>{editorStyles}</style>
             <RichTextEditor
               value={editorHtml}
@@ -824,19 +833,9 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
               }}
               normalizeDom={normalizeMissingHighlights}
               placeholder="Edit the Form 3CB here. All fields are editable."
-              className={prefillOpen ? 'form-3cb-editor' : 'form-3cb-editor prefill-collapsed'}
+              className={prefillOpen ? 'form-3cb-editor vera-editor rounded-none border-0' : 'form-3cb-editor prefill-collapsed vera-editor rounded-none border-0'}
             />
-
-            {renderObservationSection('Para 3 observations / comments / discrepancies / inconsistencies', 'para3', para3Observations)}
-            {renderObservationSection('Para 5 observations / qualifications', 'para5', para5Observations)}
-
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={handleSaveDraft} disabled={saving}>Save draft</Button>
-              <Button onClick={handleExportWord}>Export Word</Button>
-            </div>
-          </div>
-        </CardContent>
-      )}
-    </Card>
+      </Panel>
+    </div>
   );
 }

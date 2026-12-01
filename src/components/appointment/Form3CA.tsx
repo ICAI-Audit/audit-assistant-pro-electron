@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Chip, Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { toast } from 'sonner';
-import { Eye, Plus, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { Eye, Plus, Trash2, UploadCloud, FileText, PenLine } from 'lucide-react';
 import { AlignmentType, BorderStyle, Document, Paragraph, Packer, Table, TableCell, TableRow, TextRun, UnderlineType, WidthType } from 'docx';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
@@ -984,9 +983,9 @@ export function Form3CA({
     return (
       <div className="space-y-2">
         {certificateFiles.map((file) => (
-          <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2">
+          <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">{file.name}</p>
+              <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
               <p className="text-xs text-muted-foreground">{new Date(file.created_at).toLocaleDateString()}</p>
             </div>
             <div className="flex items-center gap-2">
@@ -1007,37 +1006,21 @@ export function Form3CA({
 
   if (!currentEngagement) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5" />
-            Form 3CA
-          </CardTitle>
-          <CardDescription>Select an engagement to edit Form 3CA.</CardDescription>
-        </CardHeader>
-      </Card>
+      <Panel className="self-start">
+        <PanelHeader icon={FileText} tone="primary" title="Form 3CA" subtitle="Select an engagement to edit Form 3CA." />
+      </Panel>
     );
   }
 
-  return (
-    <Card>
-      <CardHeader className={showEditor ? 'gap-3 sm:flex-row sm:items-start sm:justify-between' : undefined}>
-        <div className="space-y-1.5">
-          <CardTitle>Form 3CA</CardTitle>
-          <CardDescription>Generate Form 3CA using engagement and client master data.</CardDescription>
-        </div>
-        {showEditor && (
-          <Button variant="outline" size="sm" onClick={() => setShowEditor(false)}>
-            Back
-          </Button>
-        )}
-      </CardHeader>
-      {!showEditor ? (
-        <CardContent className="space-y-4">
+  if (!showEditor) {
+    return (
+      <Panel className="self-start">
+        <PanelHeader icon={FileText} tone="primary" title="Form 3CA" subtitle="Generate Form 3CA using engagement and client master data." />
+        <div className="space-y-3 px-5 py-4">
           <p className="text-sm text-muted-foreground">Generate Form 3CA for the selected engagement and save the draft.</p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleOpenPreview}>Generate Form 3CA</Button>
-            <Button variant="outline" onClick={() => certificateInputRef.current?.click()}>
+            <Button size="sm" onClick={handleOpenPreview}>Generate Form 3CA</Button>
+            <Button variant="outline" size="sm" onClick={() => certificateInputRef.current?.click()}>
               <UploadCloud className="h-4 w-4 mr-2" />
               Upload 3CA File
             </Button>
@@ -1052,19 +1035,36 @@ export function Form3CA({
           />
           <p className="text-xs text-muted-foreground">Supported formats: PDF, JPG/JPEG, PNG</p>
           {renderCertificateFiles()}
-        </CardContent>
-      ) : (
-        <CardContent className="space-y-6">
-          {loading && <p className="text-xs text-muted-foreground">Loading saved draft...</p>}
-          <Collapsible open={prefillOpen} onOpenChange={setPrefillOpen}>
+        </div>
+      </Panel>
+    );
+  }
+
+  return (
+    <div
+      className={`grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scrollbar-thin lg:grid-rows-[minmax(0,1fr)] lg:content-stretch lg:overflow-hidden ${
+        prefillOpen ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
+      }`}
+    >
+      <Collapsible open={prefillOpen} onOpenChange={setPrefillOpen} asChild>
+        <Panel className="lg:min-h-0">
+          <PanelHeader
+            icon={FileText}
+            tone="primary"
+            title="Form 3CA"
+            subtitle="Generate Form 3CA using engagement and client master data."
+            className="py-2.5"
+          />
+          <PanelBody className="space-y-3 py-3">
+            {loading && <p className="text-xs text-muted-foreground">Loading saved draft...</p>}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-foreground">Prefill details</p>
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="sm">{prefillOpen ? 'Collapse' : 'Expand'}</Button>
               </CollapsibleTrigger>
             </div>
-            <CollapsibleContent className="mt-3">
-              <div className="grid gap-2 lg:grid-cols-3">
+            <CollapsibleContent>
+              <div className="grid items-end gap-3 sm:grid-cols-2 [&_label]:mb-1 [&_label]:block">
                 <div>
                   <Label>Client name</Label>
                   <Input
@@ -1097,10 +1097,10 @@ export function Form3CA({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="lg:col-span-3 rounded-md border bg-muted/20 p-3">
+                <div className="rounded-[10px] border bg-muted/30 p-3 sm:col-span-2">
                   <p className="mb-2 text-sm font-semibold text-foreground">Audit under other law/act</p>
-                  <div className="grid items-end gap-2 md:grid-cols-2 xl:grid-cols-12">
-                    <div className="xl:col-span-3">
+                  <div className="grid items-end gap-3 sm:grid-cols-2">
+                    <div>
                       <Label>Is tax auditor and other law auditor same?</Label>
                       <Select
                         value={sameOtherLawAuditor}
@@ -1115,7 +1115,7 @@ export function Form3CA({
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="xl:col-span-3">
+                    <div>
                       <Label>Name of other law/act under which audited</Label>
                       <Input
                         placeholder="Income-tax"
@@ -1123,7 +1123,7 @@ export function Form3CA({
                         onChange={(event) => setGoverningActName(event.target.value)}
                       />
                     </div>
-                    <div className="xl:col-span-4">
+                    <div>
                       <Label>Name of Audit Firm Who Conducted Audit under Other Act/Law</Label>
                       <Input
                         placeholder="Auditor / firm name"
@@ -1134,7 +1134,7 @@ export function Form3CA({
                         onChange={(event) => setOtherLawAuditorName(event.target.value)}
                       />
                     </div>
-                    <div className="xl:col-span-2">
+                    <div>
                       <Label>Other law audit report date</Label>
                       <Input
                         type="date"
@@ -1144,12 +1144,12 @@ export function Form3CA({
                     </div>
                   </div>
                 </div>
-                <div className="lg:col-span-3 rounded-md border bg-muted/20 p-3">
+                <div className="rounded-[10px] border bg-muted/30 p-3 sm:col-span-2">
                   <div className="mb-2 space-y-0.5">
                     <p className="text-sm font-semibold text-foreground">Report Signing Details</p>
                     <p className="text-xs text-muted-foreground">These details will appear on the audit report signature block.</p>
                   </div>
-                  <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+                  <div className="grid items-end gap-3 sm:grid-cols-2">
                     <div>
                       <Label>Signing Partner</Label>
                       <Select value={signingPartnerId} onValueChange={setSigningPartnerId} disabled={partners.length === 0}>
@@ -1191,32 +1191,17 @@ export function Form3CA({
                 </div>
               </div>
             </CollapsibleContent>
-          </Collapsible>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">Apply the current prefill data to the editor preview.</p>
             <Button variant="secondary" size="sm" onClick={handleApplyPrefill}>
               Apply prefill
             </Button>
           </div>
 
-          <Separator />
 
-          <div className="space-y-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-semibold text-foreground">Editable preview</p>
-              <span className="text-xs text-muted-foreground">Word layout</span>
-            </div>
-            <style>{editorStyles}</style>
-            <RichTextEditor
-              value={editorHtml}
-              onChange={handleEditorChange}
-              normalizeDom={normalizeMissingHighlights}
-              placeholder="Edit the Form 3CA here. All fields are editable."
-              className={prefillOpen ? 'form-3ca-editor' : 'form-3ca-editor prefill-collapsed'}
-            />
 
-            <div className="space-y-3 rounded-md border bg-muted/20 p-4">
+            <div className="space-y-3 rounded-[10px] border bg-muted/30 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold text-foreground">Observations / qualifications / comments</p>
@@ -1287,14 +1272,28 @@ export function Form3CA({
                 </div>
               )}
             </div>
+          </PanelBody>
+          <PanelFooter className="justify-end">
+            <Button variant="outline" size="sm" className="mr-auto" onClick={() => setShowEditor(false)}>
+              Back
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleSaveDraft} disabled={saving}>Save draft</Button>
+            <Button size="sm" onClick={handleExportWord}>Export Word</Button>
+          </PanelFooter>
+        </Panel>
+      </Collapsible>
 
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={handleSaveDraft} disabled={saving}>Save draft</Button>
-              <Button onClick={handleExportWord}>Export Word</Button>
-            </div>
-          </div>
-        </CardContent>
-      )}
-    </Card>
+      <Panel className="min-h-[360px] overflow-hidden lg:min-h-0">
+        <PanelHeader icon={PenLine} title="Editable preview" actions={<Chip>Word layout</Chip>} className="py-2.5" />
+            <style>{editorStyles}</style>
+            <RichTextEditor
+              value={editorHtml}
+              onChange={handleEditorChange}
+              normalizeDom={normalizeMissingHighlights}
+              placeholder="Edit the Form 3CA here. All fields are editable."
+              className={prefillOpen ? 'form-3ca-editor vera-editor rounded-none border-0' : 'form-3ca-editor prefill-collapsed vera-editor rounded-none border-0'}
+            />
+      </Panel>
+    </div>
   );
 }
