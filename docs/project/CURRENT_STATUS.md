@@ -1,5 +1,12 @@
 # Current status
 
+## T-091 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
+
+- Requested: fix the Form 3CA/3CB Word export and the short Tax Audit test, and fix all errors without asking. On `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-091 is provisional.
+- Fixed: Word export for 3CA/3CB; CARO clause loading and question display; IFC report loading and saving; saved preview documents being dropped from memory after saving; console errors for documents not yet saved; 49 type errors (now 0); the sign-up race in the FSG UI test; the Tax Audit test.
+- Not included (protected files kept unchanged on the owner's instruction for the pull request): the start-up upgrade adding six missing columns. Until it is applied, CARO answers and the Main Report "holding company", "subsidiary" and "has associates" boxes still fail to save, as before. It is kept for review in `docs/proposals/t091-audit-report-columns-upgrade.patch`.
+- Not fixed: the CARO clause library has no content on a new installation (legal content, GAP for the domain owner); the repository's older ESLint findings were not addressed.
+
 ## T-090 Tax Audit UI redesign (1 December 2026)
 
 - Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-090 is provisional. Form No. 26 was not changed.

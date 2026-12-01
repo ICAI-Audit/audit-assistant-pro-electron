@@ -263,7 +263,9 @@ async function main() {
 
   // ── First launch: upgrade an existing database ──────────────────────────
   await launch();
-  await sleep(1500);
+  // The application signs out while it starts (AuthContext) and shows the login form when that is done.
+  // Signing up before then lost the session to that sign-out ("Authentication required").
+  check('login screen shown after start-up', await waitFor(`Boolean(document.querySelector('#login-email'))`, 45000));
   check('start-up applied the schema without errors', !/Error in 10_fsg_tables\.sql|Database Initialization Error/.test(stdout), stdout.split('\n').filter((l) => /Error|❌/.test(l)).join(' | '))
   check('Financial Statement Review module started', /\[FSG\] Financial Statement Review ready: \d+ channels/.test(stdout), stdout.slice(-2000));
   check('empty legacy tables were removed after a backup', /Legacy trial balance tables removed/.test(stdout));
