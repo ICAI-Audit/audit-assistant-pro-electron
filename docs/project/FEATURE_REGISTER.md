@@ -10,6 +10,8 @@ Evidence: 47 focused tests (also passed in a negative UTC timezone), FSG 437/437
 
 Publication reconciliation with PRs #129/#130: merged focused suite 68/68, FSG 438/438, FSG UI 205/205 and CAAT UI 41/41 passed; upstream Related Parties page/copy/prompt timestamps retain the screen-only date contract. See the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026).
 
+Published to `origin/main` as `b42ad48`, including the subsequent docs-only PR #131; owner UAT remains pending.
+
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
 Status: **Automated verified** on synthetic data only, on `feat/tax-audit-form-26` from `main` at `05e35db`, uncommitted (23 November 2026). Not owner-accepted. No UAT. The independent verification (build plan task 29) passed after fixes (two defects found and fixed, below). Still to come: the owner's hand check, and the commit on his word. Decisions: D-014 (what to build), D-015 (the build plan and the later rulings).
