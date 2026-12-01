@@ -1,5 +1,16 @@
 # Current status
 
+## T-108 Related Party names; related-party vouchers kept, not fetched again (1 December 2026)
+
+- Related Parties worksheet: each party has a **Related Party name** (the ledger name to start with, editable) and a **Name to show in the note** that copies it automatically until edited (↺ restores the copy), beside the Nature of relationship; Transactions and year-end balances show the Related Party, the note name and the relationship beside each party's rows. The related-party vouchers fetched from Tally are saved with the year's working (`data.vouchers`, up to 100,000 lines) and not fetched again: entering step 2 fetches only ledgers newly marked (merged in, a voucher fetched again replaces its lines), unmarking drops that ledger's vouchers, and **Get from Tally** always fetches every marked ledger again.
+- Changed: `utils/relatedParties.js` (`buildWorksheet` rpName / nameLinked with old workings read as one name; `storedVouchers`, `ledgersToFetch`, `mergeVouchers`, `pruneVouchers`, `vouchersDataset`), `electron/fsg/ipc/related-parties.js` (saves rpName, nameLinked and vouchers), `RelatedPartiesWorking.jsx` (the in-memory day book map is gone). Not verified: a live Tally run; owner UAT.
+
+## T-107 Related Parties: selected vouchers only, Reports tab; A/c Policy index move up / down (1 December 2026)
+
+- Requested (owner): fetch from Tally only the vouchers of the ledgers classified as related parties; a 4th Related Parties tab **Reports** showing what is posted to A/c Policy in the same manner; move up / down beside the A/c Policy index entries.
+- Implemented on `caat_tools`: `electron/ledger-analysis/tally-xml.cjs` (`fetchAll` option `onlyLedgers`: matched to Tally ledger masters, TDL filter `VeraLAOnlyLedgers` on the voucher collection, `keepVouchersOf` on every parsed month; a month with no such voucher no longer falls back to the full Day Book report; result `selection`), `tallyClient.ts` (passes `onlyLedgers`), `RelatedPartiesWorking.jsx` (passes the marked ledgers; in-memory cache keyed by the marked set; step 4 Reports), `GeneralNotes/PolicyIndex.jsx` + `index.jsx` (▲ / ▼ and Alt+Up / Alt+Down per entry). Ledger Analysis' own fetch is unchanged (no `onlyLedgers`).
+- Not verified: a live Tally run of the TDL filter (`$$FilterCount:AllLedgerEntries:...`); if Tally rejects it the existing fallback fetches the Day Book report and VERA filters it. Owner UAT pending.
+
 ## T-105 branding asset distribution follow-up (1 December 2026)
 
 - Owner reported another machine showing a blank taskbar icon after `6c22038`. Confirmed both `build/icon.ico` and `build/icon.png` were ignored/untracked; the earlier same-machine visual check did not validate distribution. Continued T-105 branding (F-001) on `main` from `8561beb`; no financial, data-path, identity or installer-setting change.

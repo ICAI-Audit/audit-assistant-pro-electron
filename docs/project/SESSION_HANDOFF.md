@@ -1,5 +1,28 @@
 # Latest session handoff
 
+## Merge of `origin/main` into `caat_tools` for the pull request (1 December 2026)
+
+- Owner approved resolving the conflicts and opening a pull request. Merged `origin/main` at `8561beb` into `caat_tools` (`8a8646d`), then again at `3898d3d` (ICAI icon assets) when `main` moved while the pull request was opened. Program code merged without conflict; the conflicts were the new top sections of `CURRENT_STATUS`, `NEXT_TASKS` and this handoff (both kept, `caat_tools` first) and the generated `fsr-scale.css` (regenerated with `npm run gen:fsr-scale`).
+- Renumbered this branch's tasks, because `main` already uses T-100 (VP) and T-101 (FSG-AM): Related Parties selected vouchers / Reports / index move is **T-107** (commit `bad3199` says T-100); Related Party names / kept vouchers is **T-108** (commit `8a8646d` says T-101).
+- Checks after the merge: see the merge commit message.
+
+## T-108 Related Party names; vouchers kept, not fetched again (1 December 2026)
+
+- Requested outcome (owner): Related Party name, name to show in the note (copied automatically, editable), with Nature of relationship and in Transactions and year-end balances; keep the fetched voucher-level data so Tally is not asked again, fetch automatically for newly added RP ledgers, and fetch when Get from Tally is clicked. Feature F-009, task T-108. Branch `caat_tools` from `bad3199`.
+- Changed: `src/modules/fsg/utils/relatedParties.js` + `.test.js` (7 new tests), `electron/fsg/ipc/related-parties.js`, `src/modules/fsg/components/RelatedParties/RelatedPartiesWorking.jsx`, `scripts/test-fsg-ui.cjs` (5 new RP checks; the section now ends in Financial Statement Review), regenerated `fsr-scale.css`, docs `CURRENT_STATUS`, `NEXT_TASKS`, `FEATURE_REGISTER`, this handoff.
+- Checks: vitest relatedParties + ledgerAnalysis + policyIndex 53/53; `npm run test:fsg` 437/437; `npm run test:fsg-ui` 202/202 (one run stopped after 6 checks with no failure and one had a timing failure in the new saved-summary check, fixed by waiting for the autosave; final run 202/202); screenshots `rp-worksheet.png`, `rp-kept-vouchers.png` inspected; `npm run lint:fsr-ui`, `npm run docs:check`, `npm run build` passed.
+- Not verified: a live Tally run; owner UAT. Large voucher sets (over 100,000 lines) are not kept and are fetched again.
+- First executable next step: owner marks two parties with Tally open, opens step 2 (fetched), returns later (not fetched), marks a third (only it fetched), clicks Get from Tally (all fetched).
+
+## T-107 Related Parties selected vouchers, Reports tab; A/c Policy index move up / down (1 December 2026)
+
+- Requested outcome (owner): (1) fetch from Tally only the vouchers of the ledgers selected as related parties, not all vouchers; (2) a 4th Related Parties tab **Reports** showing the report posted to A/c Policy in the same manner; (3) move up / down beside the A/c Policy index entries; commit, push and deploy on `caat_tools`. Feature F-009, task T-107. Workflow: feature change.
+- Branch `caat_tools` from `e6ad2f9` (clean checkout).
+- Changed: `electron/ledger-analysis/tally-xml.cjs`, `src/modules/ledger-analysis/tallyClient.ts`, `src/modules/ledger-analysis/ledgerAnalysis.test.ts` (1 new test), `src/modules/fsg/components/RelatedParties/RelatedPartiesWorking.jsx`, `src/modules/fsg/components/GeneralNotes/PolicyIndex.jsx`, `GeneralNotes/index.jsx`, regenerated `src/modules/fsg/fsr-scale.css`, `scripts/test-fsg-ui.cjs` (4 PI move checks, 2 RP Reports checks), docs `CURRENT_STATUS`, `NEXT_TASKS`, `FEATURE_REGISTER`, this handoff.
+- Checks: `npx vitest run` ledgerAnalysis + relatedParties + policyIndex 46/46; `npm run test:fsg-ui` (build + run) 197/197 incl. the 6 new checks; screenshots `rp-reports.png` and `policy-index.png` inspected; `npm run gen:fsr-scale`, `npm run lint:fsr-ui` passed; `npm run docs:check` passed; `npm run build` (deploy build of `dist`) passed. `npm run test:fsg` not run (no FSG main-process change).
+- Not verified: a live Tally run of the voucher filter (the UI test points at a closed port); owner UAT.
+- First executable next step: owner marks related parties, opens step 2 with Tally running and confirms only those parties' vouchers are fetched; then checks step 4 Reports and the index ▲ / ▼.
+
 ## T-105 branding asset distribution follow-up (1 December 2026)
 
 - Request/approval: owner relayed another user's blank Windows taskbar icon after `6c22038`, requesting tracked multi-size ICAI assets and an existence guard for `setAppDetails`. Owner explicitly approved pushing the verified follow-up to `main` through the confirmation form. Selected T-105 branding (F-001), not the independently numbered Assignments task. Read AGENTS, project index/product context/status/tasks/handoff, TESTING and session-continuity, feature-change and desktop-validation workflows; inspected active main/launcher, package and release configuration.

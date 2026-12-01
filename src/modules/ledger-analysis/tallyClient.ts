@@ -18,6 +18,7 @@ interface RawTally {
     bills?: { name: string; type: string; creditPeriod: string; amount: number }[];
   }[];
   warnings: string[];
+  selection?: { asked: number; found: number; notFound: string[] } | null;
 }
 
 type Api = {
@@ -35,9 +36,10 @@ function api(): Api {
 export const tallyAvailable = () => Boolean((window as unknown as { electronAPI?: { ledgerAnalysis?: Api } }).electronAPI?.ledgerAnalysis);
 
 export async function fetchFromTally(
-  opts: { host: string; port: string; company: string; from: string; to: string; includeDayBook: boolean; method?: "auto" | "report" | "collection" },
+  // onlyLedgers: fetch only the vouchers that post to these ledgers (Related Parties).
+  opts: { host: string; port: string; company: string; from: string; to: string; includeDayBook: boolean; method?: "auto" | "report" | "collection"; onlyLedgers?: string[] },
   onProgress?: (p: TallyFetchProgress) => void,
-): Promise<BuildInput> {
+): Promise<BuildInput & { selection?: RawTally["selection"] }> {
   const a = api();
   const off = onProgress ? a.onProgress(onProgress) : () => undefined;
   try {
@@ -60,6 +62,7 @@ export async function fetchFromTally(
       company: d.company, from: d.from, to: d.to, ledgers, groups: d.groups, lines,
       sources: [`Tally (live) ${opts.host}:${opts.port}`], warnings: d.warnings,
       taxFields: { gstin: true, pan: true },
+      selection: d.selection ?? null,
     };
   } finally {
     off();
