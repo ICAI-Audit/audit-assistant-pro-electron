@@ -46,6 +46,7 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
+- T-106 built on `FSG-AM`, committed and pushed for a pull request: ledgers in Conflict / Discrepancy / Unmapped / Needs review with a known ALIE now appear as Uncategorised Assets / Equity and Liabilities / Income / Expenses instead of being left out, so the Balance Sheet tallies (TB 8: -0.03, was 2,32,50,199.76). Owner check pending.
 - T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
 - T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.
 - T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).
