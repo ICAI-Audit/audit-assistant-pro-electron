@@ -4,7 +4,7 @@ import { fetchFromTally } from '../../../ledger-analysis/tallyClient'
 import {
   RELATIONSHIPS, normName, tbLedgers, fmtDrCr, fmtAmt, totalsByVoucherType,
   buildWorksheet, finalAmount, inNote, buildRelatedPartyNoteHtml, newRpId,
-  captureSummary, summaryNeedsPull, worksheetNeedsBuild, periodDates, friendlyError,
+  captureSummary, summaryNeedsPull, storedVouchers, ledgersToFetch, mergeVouchers, pruneVouchers, vouchersDataset, worksheetNeedsBuild, periodDates, friendlyError,
 } from '../../utils/relatedParties'
 
 // VERA Tools > Related Parties (the working screen; RelatedPartiesTool.jsx
@@ -17,17 +17,16 @@ import {
 //                 each transaction, increase / decrease with its basis. "Post
 //                 to Notes" writes the final table into the Related Party point
 //                 of Financial Statement Review > A/c Policy.
-// Moving to step 2 fetches the RP ledgers' vouchers from Tally by itself (once
-// per year, connection and set of marked ledgers while VERA is open) and summarises the marked ledgers;
+// Moving to step 2 fetches from Tally by itself the vouchers of RP ledgers not
+// fetched before for this year and summarises the marked ledgers;
 // moving to step 3 builds or refreshes the worksheet (edits kept). Posting
 // asks on screen first and then shows what was posted.
 // Everything is saved per financial year (relatedParties:get / save).
 
-// Vouchers fetched from Tally while VERA is open, by year, connection and the
-// set of marked ledgers (only the vouchers that post to the marked Related
-// Party ledgers are fetched, not the whole day book): memory only, like
-// Ledger Analysis, so switching tabs does not fetch again.
-const DAYBOOKS = new Map()
+// The related-party vouchers fetched from Tally are saved with the year's
+// working (data.vouchers), so they are not fetched again: a newly marked
+// ledger is fetched on its own and merged in, and Get from Tally fetches all
+// marked ledgers again.
 const TALLY_PREF = 'vera-rp-tally'
 function readTallyPref() {
   try { const v = JSON.parse(localStorage.getItem(TALLY_PREF) || 'null'); if (v && typeof v === 'object') return { host: String(v.host || 'localhost'), port: String(v.port || '9000'), company: String(v.company || '') } } catch { /* not remembered */ }
@@ -211,7 +210,10 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
   const removeFromRp = (names) => {
     if (!names.length) return
     const drop = new Set(names.map(normName))
-    update((d) => ({ ...d, rpLedgers: d.rpLedgers.filter((l) => !drop.has(normName(l.name))) }))
+    update((d) => {
+      const rpLedgers = d.rpLedgers.filter((l) => !drop.has(normName(l.name)))
+      return { ...d, rpLedgers, vouchers: d.vouchers ? pruneVouchers(d.vouchers, rpLedgers) : d.vouchers }
+    })
     setSelRight(new Set())
   }
   const toggle = (setter) => (name) => setter((s) => { const n = new Set(s); n.has(name) ? n.delete(name) : n.add(name); return n })
@@ -225,27 +227,23 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
   const [fetching, setFetching] = useState('')       // progress text while Tally is read
   const [tallyError, setTallyError] = useState('')
   const fetchingRef = useRef(false)
-  const dayBookKeyFor = (names) => `${entity?.id}|${entityPeriodId}|${period.from}|${period.to}|${tally.host}|${tally.port}|${tally.company}|${(names || []).map(normName).sort().join('')}`
   const setTallyField = (k, v) => setTally((t) => { const n = { ...t, [k]: v }; writeTallyPref(n); return n })
 
-  // Fetches the year's vouchers of the marked ledgers from Tally (Ledger Analysis' fetch). Returns
-  // { ds, fetchedAt } or null; a failure is shown in plain words.
-  const getFromTally = async () => {
+  // Fetches from Tally (Ledger Analysis' fetch) the year's vouchers of the
+  // given ledgers only. Returns the dataset or null; a failure is shown in
+  // plain words.
+  const getFromTally = async (onlyLedgers) => {
     if (fetchingRef.current) return null
     if (!period.from || !period.to) { setTallyError('The financial year of this Trial Balance is not known, so the vouchers cannot be fetched.'); return null }
-    const onlyLedgers = (dataRef.current?.rpLedgers || []).map((l) => l.name)
-    if (!onlyLedgers.length) return null
+    if (!onlyLedgers?.length) return null
     fetchingRef.current = true
     setTallyError('')
     setFetching('Connecting to Tally...')
     try {
-      const ds = await fetchFromTally(
+      return await fetchFromTally(
         { host: tally.host.trim() || 'localhost', port: tally.port.trim() || '9000', company: tally.company.trim(), from: period.from, to: period.to, includeDayBook: true, method: 'auto', onlyLedgers },
         (p) => setFetching(p?.label ? `${p.label}${p.total ? ` (${p.done}/${p.total})` : ''}` : 'Reading the related-party vouchers from Tally...'),
       )
-      const entry = { ds, fetchedAt: new Date().toISOString(), onlyLedgers }
-      DAYBOOKS.set(dayBookKeyFor(onlyLedgers), entry)
-      return entry
     } catch (err) {
       setTallyError(friendlyError(err, { tally: true }))
       return null
@@ -254,16 +252,27 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
       setFetching('')
     }
   }
-  const fetchedNotice = (entry) => {
-    const vouchers = new Set(entry.ds.lines.map((l) => l.voucherId)).size
-    const n = entry.onlyLedgers?.length || 0
-    return `${vouchers.toLocaleString('en-IN')} voucher${vouchers === 1 ? '' : 's'} of the ${n} related-party ledger${n === 1 ? '' : 's'} fetched from Tally and summarised (other ledgers' vouchers are not fetched).`
+  // The vouchers already fetched for this year (saved with the working), less
+  // the ledgers no longer marked.
+  const keptVouchers = (d) => pruneVouchers(storedVouchers(d, period), d.rpLedgers)
+  const withSummary = (d, vouchers) => ({ ...d, vouchers, summary: captureSummary(vouchersDataset(vouchers), vouchers?.fetchedAt, d.rpLedgers) })
+  // Fetches `names` and keeps them with the working: merged into what was
+  // fetched before, or (replace) in place of it. Then summarises.
+  const fetchAndKeep = async (names, { replace = false } = {}) => {
+    const ds = await getFromTally(names)
+    if (!ds) return null
+    await update((d) => withSummary(d, mergeVouchers(replace ? null : keptVouchers(d), ds, names, { replace })))
+    return { vouchers: new Set(ds.lines.map((l) => l.voucherId)).size, ledgers: names.length }
   }
-  const summariseFrom = (entry) => update((d) => ({ ...d, summary: captureSummary(entry.ds, entry.fetchedAt, d.rpLedgers) }))
+  const fetchedNotice = (got, { added } = {}) =>
+    `${got.vouchers.toLocaleString('en-IN')} voucher${got.vouchers === 1 ? '' : 's'} of ${added ? 'the newly marked' : 'the'} ${got.ledgers} related-party ledger${got.ledgers === 1 ? '' : 's'} fetched from Tally and summarised${added ? '; the vouchers fetched earlier were kept, not fetched again' : ''}.`
+  // "Get from Tally" always fetches every marked ledger again.
   const getAgain = async () => {
-    const entry = await getFromTally()
-    if (entry) { summariseFrom(entry); setNotice(fetchedNotice(entry)) }
+    const names = (dataRef.current?.rpLedgers || []).map((l) => l.name)
+    const got = await fetchAndKeep(names, { replace: true })
+    if (got) setNotice(fetchedNotice(got))
   }
+  const kept = storedVouchers(data, period)
   const summaryRows = data?.summary?.rows || []
   const summarised = new Set(summaryRows.map((r) => normName(r.ledger)))
   // RP ledgers with no voucher in the period: shown as information (they keep their year-end balance).
@@ -287,8 +296,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
 
   // Moving to a step does the work that step needs, so no extra click is
   // required: step 2 summarises the marked ledgers when that is missing or the
-  // marks changed, fetching those ledgers' vouchers from Tally first if it is not yet in
-  // memory; step 3 builds or refreshes the worksheet, keeping every edit.
+  // marks changed, fetching from Tally first only the ledgers never fetched for this year; step 3 builds or refreshes the worksheet, keeping every edit.
   const goTo = async (target) => {
     setStep(target)
     setNotice('')
@@ -297,13 +305,17 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
       getNoteTarget?.().then((t) => setReportTarget(t || null)).catch(() => setReportTarget(null))
     }
     const msgs = []
+    // Only ledgers never fetched for this year are asked of Tally; the rest
+    // come from the vouchers kept with the working.
     if (dataRef.current && summaryNeedsPull(dataRef.current)) {
-      let entry = DAYBOOKS.get(dayBookKeyFor(dataRef.current.rpLedgers.map((l) => l.name)))
-      const fresh = !entry
-      if (!entry) entry = await getFromTally()
-      if (entry) {
-        summariseFrom(entry)
-        msgs.push(fresh ? fetchedNotice(entry) : 'Summary updated for the ledgers now marked.')
+      const missing = ledgersToFetch(dataRef.current.rpLedgers, keptVouchers(dataRef.current))
+      if (missing.length) {
+        const added = !!keptVouchers(dataRef.current)?.ledgers.length
+        const got = await fetchAndKeep(missing)
+        if (got) msgs.push(fetchedNotice(got, { added }))
+      } else {
+        update((d) => withSummary(d, keptVouchers(d)))
+        msgs.push('Summary updated for the ledgers now marked, from the vouchers already fetched (Tally not asked again).')
       }
     }
     if ((target === 'worksheet' || target === 'reports') && dataRef.current && worksheetNeedsBuild(dataRef.current)) {
@@ -314,6 +326,8 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
     setNotice(msgs.join(' '))
   }
   const setParty = (id, patch) => update((d) => ({ ...d, worksheet: { ...d.worksheet, parties: d.worksheet.parties.map((p) => (p.id === id ? { ...p, ...patch } : p)) } }))
+  // The note name copies the Related Party name until it is changed by hand.
+  const setRpName = (p, rpName) => setParty(p.id, p.nameLinked !== false ? { rpName, name: rpName } : { rpName })
   const setRow = (id, patch) => update((d) => ({ ...d, worksheet: { ...d.worksheet, rows: d.worksheet.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) } }))
   const addRow = (partyId) => update((d) => ({ ...d, worksheet: { ...d.worksheet, rows: [...d.worksheet.rows, { id: newRpId('r'), partyId, kind: 'txn', voucherType: '', side: '', nature: '', extracted: 0, adjustment: 0, basis: '', manual: true }] } }))
   const delRow = (r) => {
@@ -431,6 +445,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                 <div className="text-xs text-gray-600 flex-1 min-w-[16rem] self-center">
                   Vouchers of the {data.rpLedgers.length} related-party ledger{data.rpLedgers.length === 1 ? '' : 's'} only, for {period.from ? <strong>{fmtDate(period.from)} to {fmtDate(period.to)}</strong> : 'this financial year'} (the Trial Balance year).
                   {data.summary && <div className="mt-0.5 text-gray-500">Figures below were taken {fmtStamp(data.summary.capturedAt)} from {data.summary.source?.company || 'Tally'}{data.summary.source?.from ? ` (${fmtDate(data.summary.source.from)} to ${fmtDate(data.summary.source.to)})` : ''}.</div>}
+                  {kept?.ledgers?.length > 0 && <div className="fsg-rp-kept mt-0.5 text-gray-500">Vouchers kept from Tally (last fetched {fmtStamp(kept.fetchedAt)}): {((n) => `${n.toLocaleString('en-IN')} voucher${n === 1 ? '' : 's'}`)(new Set(kept.lines.map((l) => l.voucherId)).size)} of {kept.ledgers.length} ledger{kept.ledgers.length === 1 ? '' : 's'}. They are not fetched again; a newly marked ledger is fetched by itself. Use Get from Tally again to refresh all.</div>}
                 </div>
                 <button className={btnPrimary} disabled={!!fetching || !data.rpLedgers.length} onClick={getAgain}
                   title="Fetch from Tally only the vouchers of the RP ledgers for this financial year and count vouchers and their value by voucher type for the RP ledgers">
@@ -559,7 +574,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                   <section>
                     <h3 className="text-xs font-bold text-gray-700 mb-1">A. Related parties and relationship</h3>
                     <table className="w-full border-collapse border border-gray-200">
-                      <thead><tr><th className={`${thCls} w-14`} title="Untick to leave the party and all its rows out of the note">Show</th><th className={thCls}>Ledger (Trial Balance)</th><th className={thCls}>Name to show in the note</th><th className={thCls}>Nature of relationship</th></tr></thead>
+                      <thead><tr><th className={`${thCls} w-14`} title="Untick to leave the party and all its rows out of the note">Show</th><th className={thCls}>Ledger (Trial Balance)</th><th className={thCls}>Related Party name</th><th className={thCls} title="Copies the Related Party name until you change it">Name to show in the note</th><th className={thCls}>Nature of relationship</th></tr></thead>
                       <tbody>
                         {ws.parties.map((p) => {
                           const prs = ws.rows.filter((r) => r.partyId === p.id)
@@ -572,7 +587,18 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                                 disabled={!prs.length} onChange={(e) => setPartyShown(p.id, e.target.checked)} />
                             </td>
                             <td className={`${tdCls} text-gray-500`}>{p.ledger}</td>
-                            <td className={tdCls}><input value={p.name} onChange={(e) => setParty(p.id, { name: e.target.value })} aria-label={`Name for ${p.ledger}`} className="w-full px-1.5 py-0.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400" /></td>
+                            <td className={tdCls}><input value={p.rpName ?? p.name} onChange={(e) => setRpName(p, e.target.value)} aria-label={`Related Party name for ${p.ledger}`} className="w-full px-1.5 py-0.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400" /></td>
+                            <td className={tdCls}>
+                              <div className="flex items-center gap-1">
+                                <input value={p.name} onChange={(e) => setParty(p.id, { name: e.target.value, nameLinked: e.target.value === (p.rpName ?? p.name) })} aria-label={`Name for ${p.ledger}`}
+                                  title={p.nameLinked !== false ? 'Same as the Related Party name (follows it until you change it here)' : 'Changed for the note'}
+                                  className={`w-full px-1.5 py-0.5 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-400 ${p.nameLinked !== false ? 'border-gray-300' : 'border-violet-300 text-violet-800'}`} />
+                                {p.nameLinked === false && (
+                                  <button onClick={() => setParty(p.id, { name: p.rpName ?? p.name, nameLinked: true })} title="Use the Related Party name again" aria-label={`Use the Related Party name for ${p.ledger}`}
+                                    className="shrink-0 text-xs text-gray-400 hover:text-blue-700">&#8634;</button>
+                                )}
+                              </div>
+                            </td>
                             <td className={tdCls}>
                               <input list="rp-relationships" value={p.relation} onChange={(e) => setParty(p.id, { relation: e.target.value })} aria-label={`Relationship of ${p.ledger}`} placeholder="Choose or type"
                                 className={`w-full px-1.5 py-0.5 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-400 ${p.relation ? 'border-gray-300' : 'border-amber-400 bg-amber-50'}`} />
@@ -589,7 +615,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                     <h3 className="text-xs font-bold text-gray-700 mb-1">B. Transactions and year-end balances</h3>
                     <table className="w-full border-collapse border border-gray-200">
                       <thead><tr>
-                        <th className={`${thCls} w-14`} title="Untick to leave the row out of the note">Show</th><th className={thCls}>Party</th><th className={thCls}>Source</th><th className={thCls}>Nature of transaction</th>
+                        <th className={`${thCls} w-14`} title="Untick to leave the row out of the note">Show</th><th className={thCls}>Related Party (name in note) and relationship</th><th className={thCls}>Source</th><th className={thCls}>Nature of transaction</th>
                         <th className={`${thCls} ${num}`}>Extracted</th><th className={`${thCls} ${num}`}>Increase / (Decrease)</th><th className={`${thCls} ${num}`}>Final amount</th>
                         <th className={thCls}>Basis for change</th><th className={`${thCls} w-16`} />
                       </tr></thead>
@@ -603,7 +629,13 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                                 return (
                                   <tr key={r.id} className={r.hidden ? 'opacity-50 bg-gray-50' : finalAmount(r) === 0 ? 'text-gray-400' : ''}>
                                     <td className={tdCls}><input type="checkbox" aria-label="Show in the note" checked={!r.hidden} onChange={(e) => setRow(r.id, { hidden: !e.target.checked })} /></td>
-                                    <td className={`${tdCls} font-medium text-gray-800`}>{i === 0 ? (p.name || p.ledger) : ''}</td>
+                                    <td className={`${tdCls} align-top`}>{i === 0 && (
+                                      <div className="fsg-rp-party leading-tight">
+                                        <div className="font-medium text-gray-800">{p.rpName || p.name || p.ledger}</div>
+                                        {p.name && p.name !== (p.rpName || p.name) && <div className="text-[11px] text-violet-700">In note: {p.name}</div>}
+                                        <div className={`text-[11px] ${p.relation ? 'text-gray-500' : 'text-amber-700'}`}>{p.relation || 'Relationship not set'}</div>
+                                      </div>
+                                    )}</td>
                                     <td className={`${tdCls} text-gray-500 whitespace-nowrap`}>{r.manual ? 'Added' : r.kind === 'balance' ? `TB closing (${r.side})` : `${r.voucherType} (${r.side})`}</td>
                                     <td className={tdCls}><input value={r.nature} onChange={(e) => setRow(r.id, { nature: e.target.value })} aria-label="Nature of transaction" className="w-full min-w-[12rem] px-1.5 py-0.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400" /></td>
                                     <td className={`${tdCls} ${num}`}>{r.manual ? '-' : fmtAmt(r.extracted)}</td>
@@ -615,7 +647,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                                   </tr>
                                 )
                               })}
-                              <tr><td className="px-2 pb-2" colSpan={9}><button className="text-xs text-blue-700 hover:underline" onClick={() => addRow(p.id)}>+ Add row for {p.name || p.ledger}</button></td></tr>
+                              <tr><td className="px-2 pb-2" colSpan={9}><button className="text-xs text-blue-700 hover:underline" onClick={() => addRow(p.id)}>+ Add row for {p.rpName || p.name || p.ledger}</button></td></tr>
                             </React.Fragment>
                           )
                         })}

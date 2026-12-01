@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## T-101 Related Party names; vouchers kept, not fetched again (1 December 2026)
+
+- Requested outcome (owner): Related Party name, name to show in the note (copied automatically, editable), with Nature of relationship and in Transactions and year-end balances; keep the fetched voucher-level data so Tally is not asked again, fetch automatically for newly added RP ledgers, and fetch when Get from Tally is clicked. Feature F-009, task T-101. Branch `caat_tools` from `bad3199`.
+- Changed: `src/modules/fsg/utils/relatedParties.js` + `.test.js` (7 new tests), `electron/fsg/ipc/related-parties.js`, `src/modules/fsg/components/RelatedParties/RelatedPartiesWorking.jsx`, `scripts/test-fsg-ui.cjs` (5 new RP checks; the section now ends in Financial Statement Review), regenerated `fsr-scale.css`, docs `CURRENT_STATUS`, `NEXT_TASKS`, `FEATURE_REGISTER`, this handoff.
+- Checks: vitest relatedParties + ledgerAnalysis + policyIndex 53/53; `npm run test:fsg` 437/437; `npm run test:fsg-ui` 202/202 (one run stopped after 6 checks with no failure and one had a timing failure in the new saved-summary check, fixed by waiting for the autosave; final run 202/202); screenshots `rp-worksheet.png`, `rp-kept-vouchers.png` inspected; `npm run lint:fsr-ui`, `npm run docs:check`, `npm run build` passed.
+- Not verified: a live Tally run; owner UAT. Large voucher sets (over 100,000 lines) are not kept and are fetched again.
+- First executable next step: owner marks two parties with Tally open, opens step 2 (fetched), returns later (not fetched), marks a third (only it fetched), clicks Get from Tally (all fetched).
+
 ## T-100 Related Parties selected vouchers, Reports tab; A/c Policy index move up / down (1 December 2026)
 
 - Requested outcome (owner): (1) fetch from Tally only the vouchers of the ledgers selected as related parties, not all vouchers; (2) a 4th Related Parties tab **Reports** showing the report posted to A/c Policy in the same manner; (3) move up / down beside the A/c Policy index entries; commit, push and deploy on `caat_tools`. Feature F-009, task T-100. Workflow: feature change.

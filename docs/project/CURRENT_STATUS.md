@@ -1,5 +1,10 @@
 # Current status
 
+## T-101 Related Party names; related-party vouchers kept, not fetched again (1 December 2026)
+
+- Related Parties worksheet: each party has a **Related Party name** (the ledger name to start with, editable) and a **Name to show in the note** that copies it automatically until edited (↺ restores the copy), beside the Nature of relationship; Transactions and year-end balances show the Related Party, the note name and the relationship beside each party's rows. The related-party vouchers fetched from Tally are saved with the year's working (`data.vouchers`, up to 100,000 lines) and not fetched again: entering step 2 fetches only ledgers newly marked (merged in, a voucher fetched again replaces its lines), unmarking drops that ledger's vouchers, and **Get from Tally** always fetches every marked ledger again.
+- Changed: `utils/relatedParties.js` (`buildWorksheet` rpName / nameLinked with old workings read as one name; `storedVouchers`, `ledgersToFetch`, `mergeVouchers`, `pruneVouchers`, `vouchersDataset`), `electron/fsg/ipc/related-parties.js` (saves rpName, nameLinked and vouchers), `RelatedPartiesWorking.jsx` (the in-memory day book map is gone). Not verified: a live Tally run; owner UAT.
+
 ## T-100 Related Parties: selected vouchers only, Reports tab; A/c Policy index move up / down (1 December 2026)
 
 - Requested (owner): fetch from Tally only the vouchers of the ledgers classified as related parties; a 4th Related Parties tab **Reports** showing what is posted to A/c Policy in the same manner; move up / down beside the A/c Policy index entries.

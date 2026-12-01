@@ -584,8 +584,19 @@ async function main() {
       && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 20000)
       && await waitFor(`${rpBox}.querySelector('.fsg-rp-notice')?.innerText.includes('Worksheet built')`, 3000),
       await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+    // Related Party name: the note name copies it until it is changed by hand.
+    const val = (label) => evaluate(`${rpBox}.querySelector('input[aria-label=${JSON.stringify(label)}]')?.value`);
+    await rpSet('input[aria-label="Related Party name for ABC Traders"]', 'ABC Traders LLP');
+    check('RP the note name copies the Related Party name', await waitFor(`${rpBox}.querySelector('input[aria-label="Name for ABC Traders"]')?.value === 'ABC Traders LLP'`, 3000),
+      await val('Name for ABC Traders'));
     await rpSet('input[aria-label="Relationship of ABC Traders"]', 'Associate');
     await rpSet('input[aria-label="Name for ABC Traders"]', 'ABC Traders (Associate concern)');
+    await rpSet('input[aria-label="Related Party name for ABC Traders"]', 'ABC Traders Limited Liability Partnership');
+    check('RP a note name changed by hand stays when the Related Party name changes', await waitFor(`${rpBox}.querySelector('input[aria-label="Name for ABC Traders"]')?.value === 'ABC Traders (Associate concern)'`, 3000),
+      await val('Name for ABC Traders'));
+    check('RP Transactions and year-end balances show the Related Party, the note name and the relationship',
+      await waitFor(`(() => { const t = ${rpBox}.querySelector('.fsg-rp-party')?.innerText || ''; return t.includes('ABC Traders Limited Liability Partnership') && t.includes('In note: ABC Traders (Associate concern)') && t.includes('Associate') })()`, 3000),
+      await evaluate(`${rpBox}.querySelector('.fsg-rp-party')?.innerText`));
     await evaluate(`(() => { const el = ${rpBox}.querySelector('input[aria-label="Increase or decrease"]'); el.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '-10000'); el.dispatchEvent(new Event('input', { bubbles: true })); el.blur(); return true })()`);
     await sleep(300);
@@ -690,6 +701,29 @@ async function main() {
     await openFsr();
     check('RP once copied it is not asked again', (await sleep(2500), await evaluate(`!${prompt}`)));
     check('RP no browser confirm() in the copy flows', await evaluate('window.__rpConfirmCalls') === 0, await evaluate('window.__rpConfirmCalls'));
+    // Vouchers kept with the working: step 2 uses them without asking Tally (still pointed at a closed port here).
+    {
+      const cur = (await fsg('relatedParties:get', entityId, periodId))?.result || {};
+      const line = (voucherId, ledger, amount) => ({ voucherId, date: '2024-06-10', voucherType: 'Sales', voucherNo: '7', party: 'ABC Traders', ledger, amount, narration: 'Synthetic' });
+      await fsg('relatedParties:save', entityId, periodId, { ...cur, summary: null, vouchers: {
+        source: { company: 'Synthetic', from: '2024-04-01', to: '2025-03-31' }, fetchedAt: new Date().toISOString(),
+        ledgers: [{ key: 'abctraders', name: 'ABC Traders', fetchedAt: new Date().toISOString() }],
+        lines: [line('TV1', 'ABC Traders', 25000), line('TV1', 'Sales Account', -25000)] } });
+      await goto('#/audit-tools?tab=ledger');
+      await goto('#/audit-tools?tab=related-parties');
+      await waitFor(`!!${rpBox}?.querySelector('[role="tab"]')`, 15000);
+      await evaluate(`([...${rpBox}.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes('Summary'))?.click(), true)`);
+      check('RP kept vouchers are summarised without asking Tally again',
+        await waitFor(`${rpBox}.querySelector('.fsg-rp-notice')?.innerText.includes('Tally not asked again') && ${rpBox}.innerText.includes('25,000.00') && !!${rpBox}.querySelector('.fsg-rp-kept')`, 10000)
+          && await evaluate(`!${rpBox}.querySelector('.fsg-rp-tally-error')`),
+        await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+      await screenshot('rp-kept-vouchers');
+      // the summary is saved half a second after it changes
+      let after = null;
+      for (let i = 0; i < 20 && !after?.summary?.rows?.length; i++) { await sleep(250); after = (await fsg('relatedParties:get', entityId, periodId))?.result; }
+      check('RP the kept vouchers stay saved with the working', after?.vouchers?.lines?.length === 2 && after?.summary?.rows?.some((r) => r.voucherType === 'Sales'), after?.vouchers);
+    }
+    await openFsr();   // the next section starts in Financial Statement Review
     await evaluate(`(window.confirm = window.__rpConfirm, localStorage.removeItem('vera-rp-tally'), true)`);
   }
 

@@ -172,6 +172,70 @@ export function summaryNeedsPull(data) {
   return ledgerKey(s.ledgers) !== ledgerKey(data.rpLedgers.map((l) => l.name))
 }
 
+// ── Vouchers fetched from Tally, kept with the year's working ──────────────
+//
+// data.vouchers = { source: { company, from, to }, fetchedAt,
+//                   ledgers: [{ key, name, fetchedAt }]   ledgers already asked of Tally
+//                   lines: [...] }                        every line of the vouchers of those ledgers
+// Only the related-party vouchers are fetched (fetchAll onlyLedgers), so the
+// store stays small. A newly marked ledger is fetched on its own and merged in;
+// "Get from Tally" fetches all marked ledgers again and replaces the store.
+
+const MAX_NARRATION = 200
+const compactLine = (l) => ({
+  voucherId: String(l.voucherId || ''), date: String(l.date || ''), voucherType: String(l.voucherType || ''),
+  voucherNo: String(l.voucherNo || ''), party: String(l.party || ''), ledger: String(l.ledger || ''),
+  amount: round2(toNum(l.amount)), narration: String(l.narration || '').slice(0, MAX_NARRATION),
+})
+
+/** The stored vouchers when they belong to this financial year, else null. */
+export function storedVouchers(data, period) {
+  const v = data?.vouchers
+  if (!v || !Array.isArray(v.lines) || !Array.isArray(v.ledgers)) return null
+  if (period?.from && (v.source?.from !== period.from || v.source?.to !== period.to)) return null
+  return v
+}
+
+/** Marked ledgers that were never asked of Tally (for this year). */
+export function ledgersToFetch(rpLedgers, vouchers) {
+  const have = new Set((vouchers?.ledgers || []).map((l) => l.key))
+  return (rpLedgers || []).filter((l) => l?.name && !have.has(matchKey(l.name))).map((l) => l.name)
+}
+
+/**
+ * Merges a fetch into the store. `names` are the ledgers that were asked of
+ * Tally (found or not, so a ledger Tally does not have is not asked again).
+ * A voucher fetched again replaces its earlier lines. replace: start afresh.
+ */
+export function mergeVouchers(prev, fetched, names, { replace = false, fetchedAt = new Date().toISOString() } = {}) {
+  const base = replace || !prev ? { ledgers: [], lines: [] } : prev
+  const fresh = (fetched?.lines || []).map(compactLine)
+  const ids = new Set(fresh.map((l) => l.voucherId))
+  const keys = new Set((names || []).map(matchKey))
+  return {
+    source: { company: fetched?.company || prev?.source?.company || '', from: fetched?.from || '', to: fetched?.to || '' },
+    fetchedAt,
+    ledgers: [
+      ...base.ledgers.filter((l) => !keys.has(l.key)),
+      ...(names || []).map((name) => ({ key: matchKey(name), name, fetchedAt })),
+    ],
+    lines: [...base.lines.filter((l) => !ids.has(l.voucherId)), ...fresh],
+  }
+}
+
+/** Drops ledgers no longer marked and the vouchers that touch none of the rest. */
+export function pruneVouchers(vouchers, rpLedgers) {
+  if (!vouchers) return vouchers
+  const keep = new Set((rpLedgers || []).map((l) => matchKey(l.name)))
+  const ledgers = vouchers.ledgers.filter((l) => keep.has(l.key))
+  if (ledgers.length === vouchers.ledgers.length) return vouchers
+  const hit = new Set(vouchers.lines.filter((l) => keep.has(matchKey(l.ledger))).map((l) => l.voucherId))
+  return { ...vouchers, ledgers, lines: vouchers.lines.filter((l) => hit.has(l.voucherId)) }
+}
+
+/** The store as a dataset for captureSummary. */
+export const vouchersDataset = (v) => ({ lines: v?.lines || [], company: v?.source?.company || '', from: v?.source?.from || '', to: v?.source?.to || '' })
+
 /** From / To (yyyy-mm-dd) of the financial year: the FSG period, else the TB period text "2026-04-01 To 2027-03-31". */
 export function periodDates(financialPeriod, tbPeriodText) {
   if (financialPeriod?.date_from && financialPeriod?.date_till) return { from: financialPeriod.date_from.slice(0, 10), to: financialPeriod.date_till.slice(0, 10) }
@@ -255,7 +319,12 @@ export function buildWorksheet({ rpLedgers, summaryRows, ledgers, previous }) {
   const rows = []
   for (const l of rpLedgers || []) {
     const old = prevParties.get(normName(l.name))
-    const party = { id: old?.id || newRpId('p'), ledger: l.name, name: old?.name || l.name, relation: old?.relation || '' }
+    // rpName: the Related Party's name (the ledger name to start with).
+    // name: the name shown in the note; it copies rpName until the CA edits it
+    // (nameLinked false). Workings saved before rpName existed had one name only.
+    const rpName = old?.rpName || old?.name || l.name
+    const nameLinked = old ? old.nameLinked !== false && (!old.name || old.name === rpName) : true
+    const party = { id: old?.id || newRpId('p'), ledger: l.name, rpName, name: nameLinked ? rpName : old.name, nameLinked, relation: old?.relation || '' }
     parties.push(party)
 
     const fresh = []
