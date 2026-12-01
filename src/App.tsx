@@ -34,7 +34,6 @@ import Feedback from "./pages/Feedback";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminSettings from "./pages/AdminSettings";
 import AuditTools from "./pages/AuditTools";
-import CaatTools from "./pages/CaatTools";
 import PermanentFile from "./pages/PermanentFile";
 import AuditReport from "./pages/AuditReport";
 import TaxAudit from "./pages/TaxAudit";
@@ -269,16 +268,8 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/caat-tools"
-                  element={
-                    <ProtectedEngagementRoute>
-                      <MainLayout fullBleed>
-                        <CaatTools />
-                      </MainLayout>
-                    </ProtectedEngagementRoute>
-                  }
-                />
+                {/* CAAT Tools is now a VERA Tools tab (after Ledger Analysis). */}
+                <Route path="/caat-tools" element={<Navigate to="/audit-tools?tab=caat" replace />} />
                 <Route
                   path="/tax-audit"
                   element={

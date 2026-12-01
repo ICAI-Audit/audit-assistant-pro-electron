@@ -25,7 +25,7 @@ Generated from src/App.tsx by npm run docs:inventory. This maps route declaratio
 | /audit-trail | AuditTrail | ProtectedEngagementRoute |
 | /completion | Completion | ProtectedEngagementRoute |
 | /audit-tools | AuditTools | ProtectedRoute |
-| /caat-tools | CaatTools | ProtectedEngagementRoute |
+| /caat-tools | Redirect to /audit-tools?tab=caat | public |
 | /tax-audit | TaxAudit | ProtectedEngagementRoute |
 | /audit-report | AuditReport | ProtectedEngagementRoute |
 | /feedback | Feedback | ProtectedEngagementRoute |
