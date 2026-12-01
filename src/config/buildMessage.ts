@@ -5,9 +5,9 @@
 export const BUILD_MESSAGE = {
   lines: [
     'Welcome to ICAI Audit Tool',
-    'Repository sync: origin/main (22 November 2026)',
+    'Repository sync: origin/main at 4f8c536 (1 December 2026)',
   ],
-  updateNote: 'Tax Audit: Form No. 26',
+  updateNote: 'CAAT Tools task renumbered T-089 (PR #127)',
   sourceBranch: 'main' as string,
 };
 

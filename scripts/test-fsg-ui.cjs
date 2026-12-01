@@ -497,6 +497,57 @@ async function main() {
     await evaluate(`[...document.querySelectorAll('.fsg-root button.tab-active')].map(b => b.textContent.trim())`));
   check('T-043 Policy offers the blank / filled Excel format and its upload', await waitFor(`!!document.querySelector('.fsg-root .fsg-policy-blank') && !!document.querySelector('.fsg-root .fsg-policy-filled') && !!document.querySelector('.fsg-root .fsg-policy-upload')`, 10000));
 
+  // ── Related Parties (General Notes > Related Parties): mark a TB ledger, summary without Ledger Analysis data,
+  // worksheet with the year-end balance, relationship and a decrease with its basis, then Send to Notes. ──────────
+  {
+    const rpBox = `document.querySelector('.fsg-root .fsg-rp-modal')`;
+    const rpClick = (text) => evaluate(`(() => { const b = [...${rpBox}.querySelectorAll('button')].find(x => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(text)})); if (b && !b.disabled) { b.click(); return true } return false })()`);
+    const rpSet = (selector, value) => evaluate(`(() => { const el = ${rpBox}.querySelector(${JSON.stringify(selector)}); if (!el) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
+    await evaluate(`(window.__rpConfirm = window.confirm, window.confirm = () => true, true)`);
+    check('RP the Policy toolbar opens the Related Parties working', await evaluate(`(document.querySelector('.fsg-root .fsg-policy-toolbar .fsg-rp-open')?.click(), true)`) && await waitFor(`!!${rpBox}`, 10000));
+    check('RP step 1 lists every Trial Balance ledger', await waitFor(`${rpBox}.innerText.includes('ABC Traders') && ${rpBox}.innerText.includes('Office Rent')`, 10000));
+    await rpSet('input[aria-label="Search ledgers"]', 'ABC');
+    await sleep(300);
+    await evaluate(`(${rpBox}.querySelector('input[aria-label="Select ABC Traders"]')?.click(), true)`);
+    check('RP a selected ledger moves to Related Parties', await rpClick('Move to RP') && await waitFor(`${rpBox}.innerText.includes('Related Parties (1)')`, 5000));
+    await screenshot('rp-ledgers');
+    await rpClick('Next: Summary');
+    check('RP the summary says when Ledger Analysis has nothing loaded', await waitFor(`${rpBox}.innerText.includes('Nothing is loaded in Ledger Analysis')`, 5000));
+    check('RP Next goes to the worksheet', await rpClick('Next: Worksheet') && await waitFor(`${rpBox}.innerText.includes('Build worksheet from summary')`, 5000));
+    check('RP the worksheet is built with the TB year-end balance', await rpClick('Build worksheet from summary')
+      && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 5000),
+      await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+    await rpSet('input[aria-label="Relationship of ABC Traders"]', 'Associate');
+    await rpSet('input[aria-label="Name for ABC Traders"]', 'ABC Traders (Associate concern)');
+    await evaluate(`(() => { const el = ${rpBox}.querySelector('input[aria-label="Increase or decrease"]'); el.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '-10000'); el.dispatchEvent(new Event('input', { bubbles: true })); el.blur(); return true })()`);
+    await sleep(300);
+    await rpSet('input[aria-label="Basis for change"]', 'Synthetic: advance adjusted after year end');
+    check('RP the final amount follows the decrease', await waitFor(`${rpBox}.innerText.includes('1,50,000.00')`, 5000));
+    await screenshot('rp-worksheet');
+    await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
+    check('RP an unticked row is left out of the total', await waitFor(`${rpBox}.innerText.includes('1 row hidden')`, 5000));
+    await screenshot('rp-worksheet-hidden');
+    await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
+    check('RP ticking it again brings it back', await waitFor(`!${rpBox}.innerText.includes('row hidden')`, 5000));
+    check('RP Send to Notes', await rpClick('Send to Notes') && await waitFor(`${rpBox}.innerText.includes('Sent to Notes')`, 5000));
+    await sleep(800);
+    const saved = await fsg('relatedParties:get', entityId, periodId);
+    const ws = saved?.result?.worksheet;
+    check('RP the working is saved with the extracted figure, the decrease and its basis',
+      saved?.ok && saved.result.rpLedgers.length === 1 && ws?.parties[0]?.relation === 'Associate'
+        && ws.rows[0].extracted === 160000 && ws.rows[0].adjustment === -10000 && /advance adjusted/.test(ws.rows[0].basis) && !!saved.result.sentAt, saved);
+    await evaluate(`(${rpBox}.querySelector('button[aria-label="Close"]').click(), true)`);
+    await waitFor(`!${rpBox}`, 5000);
+    await sleep(900);
+    const gn = await fsg('generalNotes:get', entityId, periodId);
+    const rpPoint = (gn?.result?.points || []).find((p) => /related part/i.test(p.header || ''));
+    check('RP the Related Party point carries the final table', !!rpPoint && rpPoint.contentHtml.includes('ABC Traders (Associate concern)')
+      && rpPoint.contentHtml.includes('1,50,000.00') && rpPoint.contentHtml.includes('Associate'), rpPoint);
+    await evaluate(`(window.confirm = window.__rpConfirm, true)`);
+  }
+
   // ── T-088 (owner request, 27 Nov 2026): the Auditee page, every action clicked through the screen ──────────────────
   // Helpers in the page: fill a dialog field by its label, click a button by its text; confirm() answers yes (restored after).
   await evaluate(`(window.__t = {

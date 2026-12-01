@@ -4,7 +4,7 @@
  * Each rule re-declares a Tailwind utility the module uses, with its rem value multiplied by --fsr-scale (fsr-tokens.css:
  * 0.9375 up to 1366px, 1 by default, 1.0625 from 1920px, 1.125 from 2560px). Scoped to .fsg-root and its portal root, so
  * no other VERA module is affected, and <html> font-size is untouched. At scale 1 every rule equals the original value.
- * 209 rules from 287 distinct utility classes in 80 files.
+ * 211 rules from 289 distinct utility classes in 81 files.
  * Variants not handled (left unscaled): none.
  */
 .fsg-root .right-1 { right: calc(0.25rem * var(--fsr-scale)); }
@@ -99,10 +99,12 @@
 .fsg-root .w-\[30rem\] { width: calc(30rem * var(--fsr-scale)); }
 .fsg-root .w-\[420px\] { width: calc(26.25rem * var(--fsr-scale)); }
 .fsg-root .w-\[700px\] { width: calc(43.75rem * var(--fsr-scale)); }
+.fsg-root .min-w-\[10rem\] { min-width: calc(10rem * var(--fsr-scale)); }
 .fsg-root .min-w-\[12rem\] { min-width: calc(12rem * var(--fsr-scale)); }
 .fsg-root .min-w-\[13rem\] { min-width: calc(13rem * var(--fsr-scale)); }
 .fsg-root .min-w-\[14rem\] { min-width: calc(14rem * var(--fsr-scale)); }
 .fsg-root .min-w-\[160px\] { min-width: calc(10rem * var(--fsr-scale)); }
+.fsg-root .min-w-\[16rem\] { min-width: calc(16rem * var(--fsr-scale)); }
 .fsg-root .max-w-2xl { max-width: calc(42rem * var(--fsr-scale)); }
 .fsg-root .max-w-3xl { max-width: calc(48rem * var(--fsr-scale)); }
 .fsg-root .max-w-4xl { max-width: calc(56rem * var(--fsr-scale)); }

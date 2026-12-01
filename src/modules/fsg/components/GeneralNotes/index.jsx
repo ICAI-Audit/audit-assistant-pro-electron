@@ -38,6 +38,8 @@ import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, 
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { pointLabel } from '../../utils/pointLabel'
+import { findRelatedPartyPoint } from '../../utils/relatedParties'
+import RelatedPartiesModal from './RelatedPartiesModal'
 
 let _ptId = 0
 const newPointId = () => `pt_${Date.now()}_${_ptId++}`
@@ -323,7 +325,7 @@ let _commentId = 0
 const newCommentId = () => `c_${Date.now()}_${_commentId++}`
 const isRatiosPoint = (point) => (point?.header || '').trim().toLowerCase() === 'financial ratios'
 
-function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast, quickInsert }) {
+function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast, quickInsert, onOpenRelatedParties }) {
   const comments = point.comments || []
   const setComments = (next) => onChange({ ...point, comments: next })
   const removeComment = (i) => {
@@ -345,6 +347,9 @@ function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast,
           placeholder="Topic (e.g. Method of Accounting)"
           className="flex-1 px-2 py-1 text-xs font-semibold border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400"
         />
+        {onOpenRelatedParties && (
+          <button onClick={onOpenRelatedParties} title="Mark related-party ledgers, summarise them by voucher type and work out this table" className="fsg-rp-open text-xs px-2 py-0.5 border border-blue-300 text-blue-700 rounded hover:bg-blue-50 shrink-0">Related Parties working</button>
+        )}
         <button onClick={() => onMove(-1)} disabled={isFirst} title="Move up" className="text-gray-400 hover:text-gray-700 disabled:opacity-20 text-xs px-1">▲</button>
         <button onClick={() => onMove(1)} disabled={isLast} title="Move down" className="text-gray-400 hover:text-gray-700 disabled:opacity-20 text-xs px-1">▼</button>
         <button onClick={onRemove} title="Remove this point" className="text-red-400 hover:text-red-600 text-xs px-1.5">✕ Remove</button>
@@ -384,6 +389,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   const [saveStatus, setSaveStatus] = useState('')
   const [auditors, setAuditors] = useState([])
   const [signatories, setSignatories] = useState([])
+  const [showRp, setShowRp] = useState(false)
   const saveTimer = useRef(null)
 
   const entityPeriodId = activeTB?.entity_period_id
@@ -599,6 +605,25 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
   }
 
+  // General Notes > Related Parties: the worked-out table replaces the body of
+  // the Related Party point (its heading and position stay); with no such
+  // point, one is added at the end. Asks before replacing.
+  const sendRelatedPartiesToNote = (html) => {
+    if (!note) return false
+    const idx = findRelatedPartyPoint(note.points)
+    if (idx === -1) {
+      const header = entityNouns(entity).isCompany ? 'Related Party Disclosure' : 'Related Party Transaction'
+      if (!window.confirm(`There is no Related Party point in this note. Add "${header}" at the end with the worked-out table?`)) return false
+      persist({ ...note, points: [...note.points, { id: newPointId(), header, contentHtml: html }] })
+      return true
+    }
+    if (!window.confirm(`Replace the content of point ${pointLabel(idx)} "${note.points[idx].header}" with the worked-out Related Parties table?
+
+Anything typed in that point is replaced. Its heading and position stay.`)) return false
+    persist({ ...note, points: note.points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) })
+    return true
+  }
+
   if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
   if (!note) return <div className="flex items-center justify-center h-full text-gray-400">Loading...</div>
 
@@ -682,6 +707,14 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
               >⬆ Upload</button>
             </div>
           )}
+          <div className="flex flex-wrap items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5">
+            <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Related Parties</span>
+            <button
+              onClick={() => setShowRp(true)}
+              title="Mark related-party ledgers from the Trial Balance, summarise them by voucher type from Ledger Analysis, work out the table and send it to the Related Party point"
+              className={`fsg-rp-open ${toolBtn}`}
+            >Open working</button>
+          </div>
           <button
             onClick={resetToDefault}
             title="Discard every point below and reload the tool's current standard template for this constitution"
@@ -723,12 +756,22 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
             isFirst={idx === 0}
             isLast={idx === note.points.length - 1}
             quickInsert={quickInsert}
+            onOpenRelatedParties={/related\s+part(y|ies)/i.test(pt.header || '') ? () => setShowRp(true) : undefined}
           />
         ))}
         {note.points.length === 0 && (
           <div className="text-center text-gray-400 text-sm py-10">No points yet — click "+ Add Point" to start.</div>
         )}
       </div>
+      {showRp && (
+        <RelatedPartiesModal
+          entity={entity}
+          activeTB={activeTB}
+          isCompany={entityNouns(entity).isCompany}
+          onClose={() => setShowRp(false)}
+          onSendToNote={sendRelatedPartiesToNote}
+        />
+      )}
     </div>
   )
 }
