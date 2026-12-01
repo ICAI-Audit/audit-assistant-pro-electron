@@ -5,7 +5,7 @@
 - Requested outcome: show the latest synchronized main snapshot on the shared startup/header label and publish the local changes to `main`. Selected task T-090; affected feature F-001.
 - `main` is synchronized with `origin/main` at `4f8c536` (PR #127, 1 December 2026). The login and header label now displays that commit and date, plus "CAAT Tools task renumbered T-089 (PR #127)"; the compact header date is updated too. The build-details tooltip's `Commit:` remains the exact commit used to build the app.
 - This is static build information, not a live GitHub check. Existing installed builds will not change until rebuilt and distributed. Desktop visual fit and owner UAT are not verified.
-- Checks passed: focused label tests (6/6), production renderer build, source inventory refresh (33 routes, 11 schema files, 231 test files; no inventory content change), documentation checks (31 required documents), and `git diff --check`. The commit and push are pending; exact outcomes are in the [latest handoff](SESSION_HANDOFF.md).
+- Checks passed: focused label tests (6/6), production renderer build, source inventory refresh (33 routes, 11 schema files, 231 test files; no inventory content change), documentation checks (31 required documents), and `git diff --check`. Pushed to `origin/main` as `286f059`; exact outcomes are in the [latest handoff](SESSION_HANDOFF.md).
 
 ## Main sync to latest origin/main (1 December 2026)
 
