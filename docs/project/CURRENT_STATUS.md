@@ -1,5 +1,10 @@
 # Current status
 
+## T-090 Related Parties working in A/c Policy (1 December 2026)
+
+- Requested: a Related Parties report: list all Trial Balance ledgers, move ledgers to Related Parties, summarise them by voucher type (count and value), an editable worksheet (nature of relationship, increase / decrease, other changes), and the final table in the Related Party note. Owner decisions in this session: voucher types come from VERA Tools > Ledger Analysis (the Trial Balance has none); the screen opens from General Notes (A/c Policy).
+- Committed on branch `caat_tools` (fast-forwarded to `bdab372`, then the CAAT Tools tab move and this work as two commits; not pushed). New table `related_party_workings` (additive `CREATE TABLE IF NOT EXISTS`, no reset), `relatedParties:get/save` with year-lock enforcement, `RelatedPartiesModal.jsx`, `utils/relatedParties.js`, Ledger Analysis shares its in-memory dataset through `sharedDataset.ts`. Checks and limits are in the [handoff](SESSION_HANDOFF.md). Owner UAT pending; live Tally not exercised.
+
 ## T-088 Financial Statement Review UI refresh (26 November 2026)
 
 - 27 November 2026, continued (D-016, branch `ui-redesign`): Master tab removed (Auditee button opens the page), full tab names, Auditee identity edits saved to the VERA client, Upload Trial Balance shows the existing TB, Compliance Applicability and Risk Assessment fit one screen. `test:fsg` 435/435, `test:fsg-ui` 149/149. See the [handoff](SESSION_HANDOFF.md).
