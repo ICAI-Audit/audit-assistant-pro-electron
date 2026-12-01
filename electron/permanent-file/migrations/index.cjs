@@ -13,7 +13,7 @@ const path = require('node:path');
 const { TABLES } = require('../migration.cjs');
 const { createBackup } = require('../../backup/backup-service.cjs');
 
-const MIGRATIONS = [require('./001-ledger-and-grants.cjs')];
+const MIGRATIONS = [require('./001-ledger-and-grants.cjs'), require('./002-audit-and-revisions.cjs')];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 class MigrationError extends Error {

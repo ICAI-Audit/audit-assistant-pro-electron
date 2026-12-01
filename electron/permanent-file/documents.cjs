@@ -21,7 +21,7 @@ function requireText(value, label) {
   return value.trim();
 }
 
-function uploadVersion({ db, root, context, clientId, documentId, category, name, fileName, bytes, engagementIds = [] }) {
+function uploadVersion({ db, root, context, clientId, documentId, category, name, fileName, bytes, engagementIds = [], audit = null }) {
   assertAccess(db, context, clientId);
   if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > MAX_FILE_BYTES) {
     throw new RangeError('Document must contain between 1 byte and 25 MiB.');
@@ -47,6 +47,7 @@ function uploadVersion({ db, root, context, clientId, documentId, category, name
     name = requireText(name, 'Document name');
   }
 
+  const isNewDocument = !document;
   fs.mkdirSync(root, { recursive: true });
   const key = crypto.randomUUID();
   const filePath = path.join(root, key);
@@ -78,6 +79,18 @@ function uploadVersion({ db, root, context, clientId, documentId, category, name
       const link = db.prepare('INSERT OR IGNORE INTO permanent_file_engagements (document_id, engagement_id) VALUES (?, ?)');
       for (const id of engagementIds) link.run(document.id, id);
       const reference = documentReference(clientId, document.category, document.document_number, version);
+      if (audit) {
+        if (isNewDocument) {
+          audit.event({ clientId, recordType: 'document', recordId: document.id, action: 'document.created',
+            revised: { category: document.category, documentNumber: document.document_number, name } });
+        }
+        audit.event({ clientId, recordType: 'version', recordId: versionId, versionId, action: 'version.created',
+          revised: { documentId: document.id, version, fileName: safeFileName, sizeBytes: bytes.length, sha256: digest, reference } });
+        if (engagementIds.length > 0) {
+          audit.event({ clientId, recordType: 'document', recordId: document.id, action: 'document.linked',
+            revised: { engagementIds: [...engagementIds].sort() } });
+        }
+      }
       db.exec('COMMIT');
       transactionOpen = false;
       return { documentId: document.id, versionId, reference };
@@ -98,7 +111,7 @@ function uploadVersion({ db, root, context, clientId, documentId, category, name
   }
 }
 
-function downloadVersion({ db, root, context, clientId, versionId }) {
+function downloadVersion({ db, root, context, clientId, versionId, audit = null, purpose = 'preview' }) {
   assertAccess(db, context, clientId);
   const row = db.prepare(`
     SELECT v.file_name, v.storage_key, v.size_bytes, v.sha256
@@ -112,6 +125,18 @@ function downloadVersion({ db, root, context, clientId, versionId }) {
   if (bytes.length !== row.size_bytes) throw new Error('Stored document size does not match its record.');
   if (crypto.createHash('sha256').update(bytes).digest('hex') !== row.sha256) {
     throw new Error('Stored document checksum does not match its record.');
+  }
+  if (audit) {
+    // A read is recorded too (TC-SEC-06): if the record cannot be written the file is not released.
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      audit.event({ clientId, recordType: 'version', recordId: versionId, versionId,
+        action: purpose === 'export' ? 'version.exported' : 'version.previewed' });
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   }
   return { fileName: row.file_name, bytes };
 }

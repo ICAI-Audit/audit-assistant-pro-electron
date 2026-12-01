@@ -13,3 +13,4 @@
 - Owner approved the package and implementation of steps 1.0 to 1.5 (decisions in [open decisions](PAF_OPEN_DECISIONS.md)). Progress is recorded in [current status](../CURRENT_STATUS.md) and the [handoff](../SESSION_HANDOFF.md), task T-114.
 - Step 1.1: guard and grants built; the matrix rows `link` and export are only partly enforced until steps 1.5 and 2.3 (see handoff).
 - Step 1.2: BD-04 not built (needs existing assertions changed; owner decision). Step 1.3: migration 001 holds ledger and grants; audit events and revisions are migration 002, evidence and legacy links 003.
+- Step 1.4: migration 002 (audit events, revisions). Reason of 10 or more characters and `expectedRowVersion` stay open until the screens carry them.

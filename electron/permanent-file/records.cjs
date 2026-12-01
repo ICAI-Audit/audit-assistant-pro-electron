@@ -13,6 +13,14 @@ function assertAccess(db, context, clientId) {
   if (!canAccessPermanentFile(db, context, clientId)) throw new Error('Permanent-file access denied.');
 }
 
+function recordSnapshot(db, id, override = {}) {
+  const row = db.prepare(`SELECT id, client_id AS clientId, subject_id AS subjectId, kind, effective_from AS effectiveFrom,
+    effective_until AS effectiveUntil, attributes_json AS attributesJson, recorded_by AS recordedBy, recorded_at AS recordedAt
+    FROM permanent_file_people WHERE id = ?`).get(id);
+  const { attributesJson, ...rest } = row;
+  return { ...rest, attributes: JSON.parse(attributesJson), ...override };
+}
+
 function readHistory(db, context, clientId) {
   assertAccess(db, context, clientId);
   return db.prepare(`
@@ -27,7 +35,7 @@ function readHistory(db, context, clientId) {
   }));
 }
 
-function addHistory(db, context, clientId, entry) {
+function addHistory(db, context, clientId, entry, audit = null) {
   assertAccess(db, context, clientId);
   if (!entry || !KINDS.has(entry.kind)) throw new TypeError('Invalid ownership or management category.');
   if (typeof entry.subjectId !== 'string' || !entry.subjectId.trim() || entry.subjectId.length > 128) {
@@ -68,6 +76,12 @@ function addHistory(db, context, clientId, entry) {
       }
       db.prepare('UPDATE permanent_file_people SET effective_until = ? WHERE id = ? AND client_id = ?')
         .run(normalized.effectiveFrom, predecessor.id, clientId);
+      if (audit) {
+        const before = recordSnapshot(db, predecessor.id, { effectiveUntil: null });
+        const after = { ...before, effectiveUntil: normalized.effectiveFrom };
+        audit.event({ clientId, recordType: 'ownership_history', recordId: predecessor.id, action: 'history.ended', previous: before, revised: after });
+        audit.revise({ clientId, recordType: 'ownership_history', recordId: predecessor.id, previous: before, snapshot: after });
+      }
     }
     const overlap = db.prepare(`
       SELECT 1 FROM permanent_file_people
@@ -85,6 +99,11 @@ function addHistory(db, context, clientId, entry) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, clientId, normalized.subjectId, normalized.kind, normalized.effectiveFrom,
       normalized.effectiveUntil, attributesJson, context.userId);
+    if (audit) {
+      const created = recordSnapshot(db, id);
+      audit.event({ clientId, recordType: 'ownership_history', recordId: id, action: 'history.created', revised: created });
+      audit.revise({ clientId, recordType: 'ownership_history', recordId: id, previous: null, snapshot: created });
+    }
     db.exec('COMMIT');
     return id;
   } catch (error) {
@@ -97,16 +116,29 @@ function yearEndChanges(db, context, clientId, previousDate, currentDate) {
   return compareYearEnds(readHistory(db, context, clientId), previousDate, currentDate);
 }
 
-function endHistory(db, context, clientId, id, effectiveUntil) {
+function endHistory(db, context, clientId, id, effectiveUntil, audit = null) {
   assertAccess(db, context, clientId);
   if (typeof effectiveUntil !== 'string' || !effectiveUntil) throw new TypeError('An end date is required.');
   requirePastOrToday(effectiveUntil, 'Effective until');
   const record = readHistory(db, context, clientId).find((row) => row.id === id);
   if (!record || record.effectiveUntil !== null) throw new Error('An open record for this client is required.');
   compareYearEnds([{ ...record, effectiveUntil }], '0001-01-01', '9999-12-31');
-  const result = db.prepare(`UPDATE permanent_file_people SET effective_until = ?
-    WHERE id = ? AND client_id = ? AND effective_until IS NULL`).run(effectiveUntil, id, clientId);
-  if (result.changes !== 1) throw new Error('The record changed before it could be ended.');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const before = recordSnapshot(db, id);
+    const result = db.prepare(`UPDATE permanent_file_people SET effective_until = ?
+      WHERE id = ? AND client_id = ? AND effective_until IS NULL`).run(effectiveUntil, id, clientId);
+    if (result.changes !== 1) throw new Error('The record changed before it could be ended.');
+    if (audit) {
+      const after = { ...before, effectiveUntil };
+      audit.event({ clientId, recordType: 'ownership_history', recordId: id, action: 'history.ended', previous: before, revised: after });
+      audit.revise({ clientId, recordType: 'ownership_history', recordId: id, previous: before, snapshot: after });
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 module.exports = { KINDS, addHistory, readHistory, yearEndChanges, endHistory };

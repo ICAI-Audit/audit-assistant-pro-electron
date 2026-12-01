@@ -5,11 +5,24 @@ const { canAccessPermanentFile } = require('./authorization.cjs');
 const { PafError, DENIED_MESSAGE, giveGrant, listGrants, requireCapability, requireGlobalCapability, revokeGrant } = require('./guard.cjs');
 const { runMigrations, appliedVersion } = require('./migrations/index.cjs');
 const { createBackup, restoreToFolder, verifyBackup } = require('../backup/backup-service.cjs');
+const { createAudit, listEvents, recordDenied, verifyChain } = require('./audit.cjs');
 const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday, requireValidDate } = require('./domain.cjs');
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
 const { addHistory, readHistory, endHistory } = require('./records.cjs');
 const { readEntity, saveEntity, saveClientMaster } = require('./entities.cjs');
+
+function inTransaction(db, work) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
 
 function defaultOpenReadonly(file) {
   try {
@@ -24,7 +37,7 @@ function defaultOpenReadonly(file) {
 // Whole-installation backup actions (Admin only). Folders are chosen in a
 // main-process dialog (hooks.chooseDirectory); no path comes from or goes to
 // the renderer.
-async function backupAction(db, context, action, hooks, options) {
+async function backupAction(db, context, action, hooks, options, audit) {
   requireGlobalCapability(context, 'backup');
   if (!hooks || typeof hooks.chooseDirectory !== 'function' || typeof hooks.dataRoot !== 'string') {
     throw new PafError('Backup is not available.', 'NOT_FOUND');
@@ -41,12 +54,16 @@ async function backupAction(db, context, action, hooks, options) {
     }
     const made = createBackup({ db, filesRoot: hooks.dataRoot, destRoot, openDb: options.openDb,
       appVersion: options.appVersion, migrationVersion: appliedVersion(db), scope: 'all', label: 'backup' });
+    inTransaction(db, () => audit.event({ recordType: 'backup', recordId: made.name, action: 'backup.created',
+      revised: { name: made.name, fileCount: made.fileCount, tableCount: made.tableCount } }));
     return { success: true, data: { name: made.name, fileCount: made.fileCount, tableCount: made.tableCount, createdAt: made.createdAt } };
   }
   if (action === 'backup.verify') {
     const source = await hooks.chooseDirectory('backup-source');
     if (!source) return cancelled;
     const result = verifyBackup({ backupDir: source, openDb: options.openDb });
+    inTransaction(db, () => audit.event({ recordType: 'backup', recordId: path.basename(source), action: 'backup.verified',
+      revised: { ok: result.ok, problemCount: result.problems.length } }));
     return { success: true, data: { ok: result.ok, fileCount: result.fileCount, problems: report(result.problems) } };
   }
   if (action === 'backup.restoreToFolder') {
@@ -55,6 +72,8 @@ async function backupAction(db, context, action, hooks, options) {
     const targetDir = await hooks.chooseDirectory('restore-target');
     if (!targetDir) return cancelled;
     const result = restoreToFolder({ backupDir: source, targetDir, openDb: options.openDb, protectedDirs });
+    inTransaction(db, () => audit.event({ recordType: 'backup', recordId: path.basename(source), action: 'backup.restored_to_folder',
+      revised: { ok: result.ok, problemCount: result.problems.length } }));
     return { success: true, data: { ok: result.ok, fileCount: result.fileCount, problems: report(result.problems) } };
   }
   throw new Error('Unsupported permanent-file action.');
@@ -62,19 +81,31 @@ async function backupAction(db, context, action, hooks, options) {
 
 function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, openDb = defaultOpenReadonly, appVersion = null, backupHooks = null }) {
   return async (event, request) => {
+    let db;
+    let context;
+    let audit = null;
     try {
-      const db = getDb();
+      db = getDb();
       if (!db) throw new Error('Database is unavailable.');
-      const context = getContext(db, event);
+      context = getContext(db, event);
       if (!request || typeof request !== 'object' || Array.isArray(request)) {
         throw new TypeError('Invalid permanent-file request.');
       }
       const { action, clientId } = request;
       if (typeof action !== 'string') throw new TypeError('Invalid permanent-file request.');
-      if (action.startsWith('backup.')) return await backupAction(db, context, action, backupHooks, { openDb, appVersion });
+      if (action.startsWith('backup.')) {
+        requireGlobalCapability(context, 'backup');
+        upgradePermanentFile(db, backupDir);
+        runMigrations(db, { backupDir, filesRoot: storageDir, openDb, appVersion });
+        audit = createAudit(db, { userId: context.userId });
+        return await backupAction(db, context, action, backupHooks, { openDb, appVersion }, audit);
+      }
       if (!canAccessPermanentFile(db, context, clientId)) throw new PafError(DENIED_MESSAGE, 'DENIED');
       upgradePermanentFile(db, backupDir);
       runMigrations(db, { backupDir, filesRoot: storageDir, openDb, appVersion });
+      // Every change below writes its audit event in its own transaction; the
+      // user is the session's, never anything in the request.
+      audit = createAudit(db, { userId: context.userId });
       // Who may do what is decided here, from the session's roles and recorded
       // grants only. The request never supplies a user, role or grant.
       const need = (capability) => requireCapability(db, context, capability, clientId);
@@ -122,6 +153,7 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
           fileName: request.fileName,
           engagementIds: request.engagementIds,
           bytes,
+          audit,
         });
         return { success: true, data: result };
       }
@@ -134,7 +166,8 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
           throw new PafError('Unknown download purpose.', 'INVALID');
         }
         need(request.purpose === 'export' ? 'export' : 'preview');
-        const result = downloadVersion({ db, root: storageDir, context, clientId, versionId: request.versionId });
+        const result = downloadVersion({ db, root: storageDir, context, clientId, versionId: request.versionId, audit,
+          purpose: request.purpose === 'export' ? 'export' : 'preview' });
         return { success: true, data: { fileName: result.fileName, bytes: result.bytes } };
       }
       if (action === 'updateMetadata') {
@@ -154,8 +187,13 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
         const row = db.prepare(`SELECT d.id FROM permanent_file_versions v JOIN permanent_file_documents d ON d.id = v.document_id
           WHERE v.id = ? AND d.client_id = ?`).get(versionId, clientId);
         if (!row) throw new Error('Document version not found for this client.');
-        const current = db.prepare('SELECT verification_status AS status FROM permanent_file_versions WHERE id = ?').get(versionId);
+        const current = db.prepare(`SELECT verification_status AS status, reviewed_date AS reviewedDate, expiry_date AS expiryDate,
+          document_year AS documentYear, keywords FROM permanent_file_versions WHERE id = ?`).get(versionId);
         if (current.status !== verificationStatus) need('verify');
+        const reason = request.reason ?? null;
+        if (reason !== null && (typeof reason !== 'string' || reason.length > 1000)) throw new TypeError('Invalid reason.');
+        const previousLinks = db.prepare('SELECT engagement_id FROM permanent_file_engagements WHERE document_id = ? ORDER BY engagement_id')
+          .all(row.id).map((link) => link.engagement_id);
         const belongs = db.prepare('SELECT 1 FROM engagements WHERE id = ? AND client_id = ?');
         if (engagementIds.some((id) => !belongs.get(id, clientId))) throw new Error('Linked engagement does not belong to this client.');
         db.exec('BEGIN IMMEDIATE');
@@ -165,6 +203,21 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
           db.prepare('DELETE FROM permanent_file_engagements WHERE document_id = ?').run(row.id);
           const link = db.prepare('INSERT OR IGNORE INTO permanent_file_engagements (document_id, engagement_id) VALUES (?, ?)');
           engagementIds.forEach((id) => link.run(row.id, id));
+          const before = { reviewedDate: current.reviewedDate, expiryDate: current.expiryDate, documentYear: current.documentYear, keywords: current.keywords };
+          const after = { reviewedDate, expiryDate, documentYear, keywords };
+          if (JSON.stringify(before) !== JSON.stringify(after)) {
+            audit.event({ clientId, recordType: 'version', recordId: versionId, versionId, action: 'version.metadata_amended', previous: before, revised: after, reason });
+          }
+          if (current.status !== verificationStatus) {
+            const verifyAction = { verified: 'version.verified', rejected: 'version.rejected', unverified: 'version.unverified' }[verificationStatus];
+            audit.event({ clientId, recordType: 'version', recordId: versionId, versionId, action: verifyAction,
+              previous: { verificationStatus: current.status }, revised: { verificationStatus, reviewedDate }, reason });
+          }
+          const nextLinks = [...new Set(engagementIds)].sort();
+          if (JSON.stringify(previousLinks) !== JSON.stringify(nextLinks)) {
+            audit.event({ clientId, recordType: 'document', recordId: row.id, action: 'document.links_changed',
+              previous: { engagementIds: previousLinks }, revised: { engagementIds: nextLinks }, reason });
+          }
           db.exec('COMMIT');
         } catch (error) {
           db.exec('ROLLBACK');
@@ -182,17 +235,17 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
       }
       if (action === 'saveClientMaster') {
         need('edit');
-        saveClientMaster(db, context, clientId, request.master);
+        saveClientMaster(db, context, clientId, request.master, audit);
         return { success: true, data: { updated: true } };
       }
       if (action === 'saveEntity') {
         need('edit');
-        saveEntity(db, context, clientId, request.details);
+        saveEntity(db, context, clientId, request.details, audit);
         return { success: true, data: { updated: true } };
       }
       if (action === 'addHistory') {
         need('create');
-        const id = addHistory(db, context, clientId, request.entry);
+        const id = addHistory(db, context, clientId, request.entry, audit);
         return { success: true, data: { historyId: id } };
       }
       if (action === 'compareHistory') {
@@ -208,7 +261,7 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
       }
       if (action === 'endHistory') {
         need('edit');
-        endHistory(db, context, clientId, request.historyId, request.effectiveUntil);
+        endHistory(db, context, clientId, request.historyId, request.effectiveUntil, audit);
         return { success: true, data: { ended: true } };
       }
       if (action === 'grant.list') {
@@ -217,14 +270,33 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
       }
       if (action === 'grant.give') {
         need('configure');
-        return { success: true, data: giveGrant(db, context, { ...request, clientId }) };
+        return { success: true, data: inTransaction(db, () => {
+          const given = giveGrant(db, context, { ...request, clientId });
+          audit.event({ clientId: clientId ?? null, recordType: 'grant', recordId: given.id, action: 'grant.given',
+            revised: { userId: request.userId, capability: request.capability, basis: request.basis }, reason: request.basis });
+          return given;
+        }) };
       }
       if (action === 'grant.revoke') {
         need('configure');
-        return { success: true, data: revokeGrant(db, context, request) };
+        return { success: true, data: inTransaction(db, () => {
+          const grant = db.prepare('SELECT user_id AS userId, capability, client_id AS clientId FROM paf_user_grants WHERE id = ?').get(request.grantId);
+          const revoked = revokeGrant(db, context, request);
+          audit.event({ clientId: grant?.clientId ?? null, recordType: 'grant', recordId: request.grantId, action: 'grant.revoked',
+            previous: grant ? { ...grant } : null });
+          return revoked;
+        }) };
+      }
+      if (action === 'audit.list') {
+        need('audit_view');
+        return { success: true, data: { events: listEvents(db, { clientId, recordType: request.recordType, limit: request.limit, offset: request.offset }) } };
       }
       throw new Error('Unsupported permanent-file action.');
     } catch (error) {
+      // A refusal is recorded (result "denied") when the user is known.
+      if (error instanceof PafError && error.code === 'DENIED' && db && context) {
+        recordDenied(db, { userId: context.userId, clientId: request?.clientId, action: request?.action, correlationId: audit?.correlationId });
+      }
       const failure = { success: false, error: error instanceof Error ? error.message : 'Permanent-file operation failed.' };
       if (error instanceof PafError || (error && error.code === 'MAINTENANCE') || (error && (error.name === 'BackupError'))) failure.code = error.code;
       return failure;

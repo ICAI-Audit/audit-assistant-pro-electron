@@ -14,7 +14,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { upgradePermanentFile, TABLES } = require('../electron/permanent-file/migration.cjs');
 const { uploadVersion } = require('../electron/permanent-file/documents.cjs');
 const { createPermanentFileHandler } = require('../electron/permanent-file/ipc.cjs');
-const { runMigrations, baseline, appliedVersion, LATEST } = require('../electron/permanent-file/migrations/index.cjs');
+const { runMigrations, baseline, appliedVersion, LATEST, MIGRATIONS } = require('../electron/permanent-file/migrations/index.cjs');
 const { restoreToFolder, verifyBackup, sha256File } = require('../electron/backup/backup-service.cjs');
 
 const openDb = (file) => new DatabaseSync(file, { readOnly: true });
@@ -70,14 +70,14 @@ test('TC-MIG-01, 02, 04 an old-version database upgrades; ids, numbers, referenc
   const before = snapshot(db);
   assert.equal(appliedVersion(db), 0);
   const result = runMigrations(db, options);
-  assert.deepEqual(result.applied, [LATEST]);
+  assert.deepEqual(result.applied, MIGRATIONS.map((m) => m.version));
   assert.equal(appliedVersion(db), LATEST);
   assert.deepEqual(snapshot(db), before);
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
-  const row = db.prepare('SELECT * FROM paf_schema_migrations').get();
-  assert.equal(row.version, LATEST);
-  assert.equal(row.backup_ref, result.backupName);
+  const rows = db.prepare('SELECT * FROM paf_schema_migrations ORDER BY version').all();
+  assert.deepEqual(rows.map((r) => r.version), MIGRATIONS.map((m) => m.version));
+  assert.ok(rows.every((r) => r.backup_ref === result.backupName));
   // Running again does nothing and takes no second backup.
   assert.deepEqual(runMigrations(db, options).applied, []);
   assert.equal(fs.readdirSync(options.backupDir).length, 1);
@@ -116,15 +116,31 @@ test('TC-MIG-04 a migration that changes an existing row is rolled back as a who
 test('TC-MIG-05 an interruption after any statement leaves no partial state, and a restart completes', (t) => {
   const { db, options } = oldVersion(t);
   const before = snapshot(db);
-  const statements = require('../electron/permanent-file/migrations/001-ledger-and-grants.cjs').statements.length;
-  assert.ok(statements >= 3);
-  for (let stop = 0; stop < statements; stop += 1) {
-    assert.throws(() => runMigrations(db, { ...options, afterStatement: (_v, index) => { if (index === stop) throw new Error('simulated stop'); } }), /rolled back/);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'paf_%' OR name LIKE 'ux_paf_%'").get().n, 0, `after statement ${stop}`);
-    assert.equal(appliedVersion(db), 0);
-    assert.deepEqual(snapshot(db), before);
+  let attempts = 0;
+  for (const migration of MIGRATIONS) {
+    assert.ok(migration.statements.length >= 3);
+    for (let stop = 0; stop < migration.statements.length; stop += 1) {
+      const hook = (version, index) => { if (version === migration.version && index === stop) throw new Error('simulated stop'); };
+      assert.throws(() => runMigrations(db, { ...options, afterStatement: hook }), /rolled back/);
+      attempts += 1;
+      // Earlier migrations are complete and recorded; the interrupted one left nothing at all.
+      assert.equal(appliedVersion(db), migration.version - 1, `migration ${migration.version} after statement ${stop}`);
+      const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%paf_%'").all().map((r) => r.name);
+      for (const later of MIGRATIONS.filter((m) => m.version >= migration.version)) {
+        for (const statement of later.statements) {
+          const match = /(?:TABLE|INDEX|TRIGGER)(?: IF NOT EXISTS)? (\w+)/.exec(statement);
+          assert.ok(!names.includes(match[1]), `${match[1]} must not exist after an interruption`);
+        }
+      }
+      assert.deepEqual(snapshot(db), before);
+    }
+    // Restart: pending migrations complete from the recorded version. Reset by
+    // rolling the fixture forward only up to this migration.
+    runMigrations(db, { ...options, migrations: MIGRATIONS.filter((m) => m.version <= migration.version) });
+    assert.equal(appliedVersion(db), migration.version);
   }
-  assert.deepEqual(runMigrations(db, options).applied, [LATEST]);
+  assert.ok(attempts >= 6);
+  assert.deepEqual(runMigrations(db, options).applied, []);
   assert.deepEqual(snapshot(db), before);
 });
 
