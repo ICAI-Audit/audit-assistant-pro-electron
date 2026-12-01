@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { StateSelect } from '@/components/shared/StateSelect';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   TaxAudit3CDFieldSchema,
@@ -140,6 +141,11 @@ const renderInput = ({
   disabled?: boolean;
   onChange: (value: StructuredValue) => void;
 }) => {
+  // Clause 2: the State is chosen from the list; the saved value is the same plain string.
+  if (field.key === 'state' && field.type === 'text') {
+    return <StateSelect value={String(value ?? '')} onChange={onChange} disabled={disabled} clearable aria-label={field.label} />;
+  }
+
   if (field.type === 'textarea') {
     return (
       <Textarea
