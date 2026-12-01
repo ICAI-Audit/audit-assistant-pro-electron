@@ -4,6 +4,17 @@
 
 - Requested: a Related Parties report: list all Trial Balance ledgers, move ledgers to Related Parties, summarise them by voucher type (count and value), an editable worksheet (nature of relationship, increase / decrease, other changes), and the final table in the Related Party note. Owner decisions in this session: voucher types come from VERA Tools > Ledger Analysis (the Trial Balance has none); the screen opens from General Notes (A/c Policy).
 - Committed on branch `caat_tools` (fast-forwarded to `bdab372`, then the CAAT Tools tab move and this work as two commits; not pushed). New table `related_party_workings` (additive `CREATE TABLE IF NOT EXISTS`, no reset), `relatedParties:get/save` with year-lock enforcement, `RelatedPartiesModal.jsx`, `utils/relatedParties.js`, Ledger Analysis shares its in-memory dataset through `sharedDataset.ts`. Checks and limits are in the [handoff](SESSION_HANDOFF.md). Owner UAT pending; live Tally not exercised.
+## T-090 Startup label identifies latest origin/main (1 December 2026)
+
+- Requested outcome: show the latest synchronized main snapshot on the shared startup/header label and publish the local changes to `main`. Selected task T-090; affected feature F-001.
+- `main` is synchronized with `origin/main` at `4f8c536` (PR #127, 1 December 2026). The login and header label now displays that commit and date, plus "CAAT Tools task renumbered T-089 (PR #127)"; the compact header date is updated too. The build-details tooltip's `Commit:` remains the exact commit used to build the app.
+- This is static build information, not a live GitHub check. Existing installed builds will not change until rebuilt and distributed. Desktop visual fit and owner UAT are not verified.
+- Checks passed: focused label tests (6/6), production renderer build, source inventory refresh (33 routes, 11 schema files, 231 test files; no inventory content change), documentation checks (31 required documents), and `git diff --check`. Pushed to `origin/main` as `286f059`; exact outcomes are in the [latest handoff](SESSION_HANDOFF.md).
+
+## Main sync to latest origin/main (1 December 2026)
+
+- At the user's request, fetched `origin` and fast-forwarded local `main` from `d2dd24d` to `4f8c536`, the fetched `origin/main` (PR #127). The two incoming commits update project records to renumber the CAAT Tools v0.10 work as T-089; no application code or feature behaviour changed.
+- The worktree was clean before the sync. No conflicts or merge commit were needed. The local `main` and `origin/main` now point to the same commit. This Git sync does not verify application behavior or owner UAT; see the [latest handoff](SESSION_HANDOFF.md).
 
 ## T-088 Financial Statement Review UI refresh (26 November 2026)
 
