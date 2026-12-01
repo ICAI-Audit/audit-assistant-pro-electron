@@ -336,6 +336,9 @@ function TradePayablesReceivablesReconciliation({ activeTB, prevTB, data, tbId, 
   )
 }
 
+// T-095: amount cells are never cut off with "…" (the module-wide td rule truncates every cell).
+const AMT = { overflow: 'visible', textOverflow: 'clip', maxWidth: 'none' }
+
 function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, showZero = false, onFix, jumpTarget, onJumpHandled, hasSeparatePYTB = false, prevMapL3 = null, prevRowsByLedger = null, showBranchCol = false, levelFormat = [], onEditLedger = null }) {
   const periodLabels = noteColumnLabels(activeTB, prevTB, note, { short: true })
   const [expanded, setExpanded] = useState(false)
@@ -375,6 +378,12 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
   // to the existing Sub-note (asset-category) breakdown, never replacing it.
   const itBlockByLedger = note.itBlockByLedger
   const showBlockCol = itBlockByLedger && Object.keys(itBlockByLedger).length > 0
+  // True when the Previous Year Ledger cell shows a figure rather than "—".
+  const pyLedgerShown = (row) => {
+    if (!hasSeparatePYTB) return true
+    const k = (row.ledger_code || row.ledger_name || row.name || '').trim().toLowerCase()
+    return !!k && prevRowsByLedger?.get(k) !== undefined
+  }
 
   return (
     <div ref={blockRef} className={`mb-4 border rounded overflow-hidden transition-colors ${isJumpTarget ? 'border-blue-400 ring-2 ring-blue-300' : 'border-gray-200'}`}>
@@ -386,14 +395,14 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
         className="w-full flex items-center px-4 py-2 bg-gray-50 hover:bg-gray-100 transition text-left"
         onClick={() => setExpanded(e => !e)}
       >
-        <span className={`font-semibold text-sm truncate w-[46%] pr-2 ${(note.title || '').toLowerCase().includes('uncategorised') ? 'text-red-600' : 'text-blue-900'}`}>
+        <span className={`font-semibold text-sm truncate w-[39%] pr-2 ${(note.title || '').toLowerCase().includes('uncategorised') ? 'text-red-600' : 'text-blue-900'}`}>
           Note {note.num}: {note.displayTitle || note.title}
         </span>
-        <span className="w-[11%]" />
-        <span className="w-[11%] text-right text-xs font-mono font-semibold text-blue-800" title={periodLabels.cy}>{fmtINR(note.total)}</span>
-        <span className="w-[11%]" />
-        <span className="w-[11%] text-right text-xs font-mono font-semibold text-gray-600" title={periodLabels.py}>{fmtINR(note.prevTotal)}</span>
-        <span className="w-[10%] flex items-center justify-end gap-2 pl-2">
+        <span className="w-[12.5%]" />
+        <span className="w-[12.5%] text-right text-xs tabular-nums font-semibold text-blue-800" title={periodLabels.cy}>{fmtINR(note.total)}</span>
+        <span className="w-[12.5%]" />
+        <span className="w-[12.5%] text-right text-xs tabular-nums font-semibold text-gray-600" title={periodLabels.py}>{fmtINR(note.prevTotal)}</span>
+        <span className="w-[11%] flex items-center justify-end gap-2 pl-2">
           {(note.title || '').toLowerCase().includes('uncategorised') && onFix && (
             <button
               onClick={(e) => { e.stopPropagation(); onFix({
@@ -410,16 +419,16 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
         <table className="w-full text-xs table-fixed" style={{ overflowWrap: 'anywhere' }}>
           <thead>
             <tr className="bg-blue-50 border-b border-blue-200">
-              <th className="text-left py-1 px-4 font-semibold text-blue-900 w-[22%]">Ledger Name</th>
+              <th className="text-left py-1 px-4 font-semibold text-blue-900 w-[19%]">Ledger Name</th>
               {showBranchCol && <th className="text-left py-1 px-3 font-semibold text-blue-900 w-[12%]">Branch</th>}
-              <th className="text-left py-1 px-3 font-semibold text-blue-900 w-[16%]">Sub-note</th>
+              <th className="text-left py-1 px-3 font-semibold text-blue-900 w-[14%]">Sub-note</th>
               {showBlockCol && <th className="text-left py-1 px-3 font-semibold text-blue-900 w-[13%]">IT Block</th>}
-              <th className="text-left py-1 px-2 font-semibold text-blue-900 w-[8%]">Code</th>
-              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[11%]">{periodLabels.cy} - Ledger</th>
-              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[11%]">{periodLabels.cy} - Sub-note Total</th>
-              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[11%]">{periodLabels.py} - Ledger</th>
-              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[11%]">{periodLabels.py} - Sub-note Total</th>
-              <th className="text-left py-1 px-2 font-semibold text-blue-900 w-[10%]">Remark</th>
+              <th className="text-left py-1 px-2 font-semibold text-blue-900 w-[6%]">Code</th>
+              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[12.5%]">{periodLabels.cy} - Ledger</th>
+              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[12.5%]">{periodLabels.cy} - Sub-note Total</th>
+              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[12.5%]">{periodLabels.py} - Ledger</th>
+              <th className="fsg-dated-heading text-right py-1 px-3 font-semibold text-blue-900 w-[12.5%]">{periodLabels.py} - Sub-note Total</th>
+              <th className="text-left py-1 px-2 font-semibold text-blue-900 w-[11%]">Remark</th>
             </tr>
           </thead>
           <tbody>
@@ -468,9 +477,9 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
                       <td className="py-0.5 px-3 text-gray-600">{itBlockByLedger[ledgerName]?.block || '—'}</td>
                     )}
                     <td className="py-0.5 px-2 text-gray-500">{code || '-'}</td>
-                    <td className={`py-0.5 px-3 text-right font-mono text-gray-900 ${isLastInGroup ? 'underline' : ''}`}>{fmtINR(displayAmt(row, 'closing_balance'))}</td>
-                    <td className={`py-0.5 px-3 text-right font-mono font-semibold text-blue-800 ${isLastInGroup ? 'underline' : ''}`}>{isLastInGroup ? fmtINR(groupCY) : ''}</td>
-                    <td className={`py-0.5 px-3 text-right font-mono text-gray-400 ${isLastInGroup ? 'underline' : ''}`}>
+                    <td style={AMT} className={`py-0.5 px-3 text-right tabular-nums text-gray-900 ${isLastInGroup ? 'underline' : ''}`}>{fmtINR(displayAmt(row, 'closing_balance'))}</td>
+                    <td style={AMT} className={`py-0.5 px-3 text-right tabular-nums font-semibold text-blue-800 ${isLastInGroup ? 'underline' : ''}`}>{isLastInGroup ? fmtINR(groupCY) : ''}</td>
+                    <td style={AMT} className={`py-0.5 px-3 text-right tabular-nums text-gray-400 ${isLastInGroup && pyLedgerShown(row) ? 'underline' : ''}`}>
                       {hasSeparatePYTB
                         ? (() => {
                             const pyLedgerKey = (code || ledgerName || '').trim().toLowerCase()
@@ -479,7 +488,7 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
                           })()
                         : fmtINR(displayAmt(row, 'opening_balance'))}
                     </td>
-                    <td className={`py-0.5 px-3 text-right font-mono font-semibold text-gray-500 ${isLastInGroup ? 'underline' : ''}`}>
+                    <td style={AMT} className={`py-0.5 px-3 text-right tabular-nums font-semibold text-gray-500 ${isLastInGroup && groupPY !== null ? 'underline' : ''}`}>
                       {isLastInGroup ? (groupPY === null ? '—' : fmtINR(groupPY)) : ''}
                     </td>
                     <td className="py-0.5 px-2">
@@ -502,10 +511,10 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
                 <td className="py-0.5 px-3 text-gray-600">{l.label}</td>
                 {showBlockCol && <td className="py-0.5 px-3 text-gray-600">—</td>}
                 <td className="py-0.5 px-2 text-gray-500">-</td>
-                <td className="py-0.5 px-3 text-right font-mono text-gray-900 underline">—</td>
-                <td className="py-0.5 px-3 text-right font-mono font-semibold text-blue-800 underline" />
-                <td className="py-0.5 px-3 text-right font-mono text-gray-400 underline">{fmtINR(l.py)}</td>
-                <td className="py-0.5 px-3 text-right font-mono font-semibold text-gray-500 underline">{fmtINR(l.py)}</td>
+                <td style={AMT} className="py-0.5 px-3 text-right tabular-nums text-gray-400">—</td>
+                <td style={AMT} className="py-0.5 px-3 text-right tabular-nums font-semibold text-blue-800 underline" />
+                <td style={AMT} className="py-0.5 px-3 text-right tabular-nums text-gray-400 underline">{fmtINR(l.py)}</td>
+                <td style={AMT} className="py-0.5 px-3 text-right tabular-nums font-semibold text-gray-500 underline">{fmtINR(l.py)}</td>
                 <td />
               </tr>
             ))}
@@ -513,9 +522,9 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
           <tfoot>
             <tr className="bg-blue-50 border-t border-blue-200">
               <td colSpan={(showBranchCol ? 5 : 4) + (showBlockCol ? 1 : 0)} className="py-1 px-4 font-bold text-blue-800">Total</td>
-              <td className="py-1 px-3 text-right font-mono font-bold text-blue-800">{fmtINR(note.total)}</td>
+              <td style={AMT} className="py-1 px-3 text-right tabular-nums font-bold text-blue-800">{fmtINR(note.total)}</td>
               <td />
-              <td className="py-1 px-3 text-right font-mono font-bold text-gray-500">{fmtINR(note.prevTotal)}</td>
+              <td style={AMT} className="py-1 px-3 text-right tabular-nums font-bold text-gray-500">{fmtINR(note.prevTotal)}</td>
               <td />
             </tr>
           </tfoot>

@@ -4,8 +4,8 @@
 //   1. Ledgers      every ledger of the Trial Balance; the CA marks some as
 //                   related parties (RP).
 //   2. Summary      for the RP ledgers, the count of vouchers and their value
-//                   by voucher type, read from the day book loaded in
-//                   VERA Tools > Ledger Analysis. Extracted figures only.
+//                   by voucher type, from the day book fetched from Tally
+//                   (Ledger Analysis' Tally fetch). Extracted figures only.
 //   3. Worksheet    editable working built from the summary: each party's
 //                   name and relationship, the nature of each transaction,
 //                   the extracted amount, an increase / decrease and its
@@ -13,9 +13,12 @@
 //
 // Sign conventions:
 //   FSG tb_rows        Debit = negative, Credit = positive (Tally convention)
-//   Ledger Analysis    Debit = positive, Credit = negative (types.ts)
+//   Tally day book     Debit = positive, Credit = negative (as Ledger
+//                      Analysis' fetchFromTally returns it, types.ts)
 // Summary and worksheet amounts are positive, with the side (Dr / Cr) kept
 // separately.
+
+import { pointLabel } from './pointLabel'
 
 export const RELATIONSHIPS = [
   'Key Management Personnel (KMP)',
@@ -35,6 +38,13 @@ export const RELATIONSHIPS = [
 ]
 
 export const normName = (s) => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim()
+
+/**
+ * Looser key used only to match a Trial Balance ledger to the same ledger in
+ * the Tally day book: case, spaces, punctuation and "&" / "and" are ignored
+ * ("M/s. A & B Pvt. Ltd." matches "M/S A AND B PVT LTD").
+ */
+export const matchKey = (s) => normName(s).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '')
 
 const toNum = (v) => {
   if (v === null || v === undefined || v === '') return 0
@@ -83,21 +93,21 @@ export function fmtAmt(n) {
   return v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-// ── Stage 2: voucher-type summary from Ledger Analysis ─────────────────────
+// ── Stage 2: voucher-type summary from the Tally day book ──────────────────
 
 /**
- * @param lines      Ledger Analysis DayBookLine[] (amount Dr positive)
+ * @param lines      day-book lines (Ledger Analysis DayBookLine[], amount Dr positive)
  * @param rpLedgers  [{ name }] marked in stage 1
  * @returns { rows: [{ ledger, voucherType, count, debit, credit }], unmatched: [name] }
  *          ledger is the TB spelling; count is the number of distinct vouchers.
  */
 export function summariseByVoucherType(lines, rpLedgers) {
   const wanted = new Map()
-  for (const l of rpLedgers || []) if (l?.name) wanted.set(normName(l.name), l.name)
+  for (const l of rpLedgers || []) if (l?.name) wanted.set(matchKey(l.name), l.name)
   const groups = new Map()
   const seen = new Set()
   for (const ln of Array.isArray(lines) ? lines : []) {
-    const key = normName(ln?.ledger)
+    const key = matchKey(ln?.ledger)
     const tbName = wanted.get(key)
     if (!tbName) continue
     seen.add(key)
@@ -126,6 +136,85 @@ export function totalsByVoucherType(rows) {
     m.set(r.voucherType, t)
   }
   return [...m.values()].sort((a, b) => a.voucherType.localeCompare(b.voucherType))
+}
+
+// ── Moving between stages without extra clicks ─────────────────────────────
+
+const ledgerKey = (names) => (names || []).map(normName).sort().join('\u0001')
+
+/**
+ * The summary as captured now from a day book fetched from Tally.
+ * `fetchedAt` is when that day book was fetched; `unmatched` lists the RP
+ * ledgers that have no voucher in it (balance only in the period).
+ */
+export function captureSummary(dataset, fetchedAt, rpLedgers) {
+  const { rows, unmatched } = summariseByVoucherType(dataset?.lines || [], rpLedgers)
+  return {
+    capturedAt: new Date().toISOString(),
+    source: { company: dataset?.company || '', from: dataset?.from || '', to: dataset?.to || '' },
+    ledgers: (rpLedgers || []).map((l) => l.name),
+    datasetLoadedAt: fetchedAt || null,
+    unmatched,
+    rows,
+  }
+}
+
+/**
+ * True when the summary must be (re)made on entering step 2: there are RP
+ * ledgers and either nothing was summarised yet or the RP ledgers changed
+ * since. A day book already fetched is reused; otherwise it is fetched from
+ * Tally.
+ */
+export function summaryNeedsPull(data) {
+  if (!data?.rpLedgers?.length) return false
+  const s = data.summary
+  if (!s) return true
+  return ledgerKey(s.ledgers) !== ledgerKey(data.rpLedgers.map((l) => l.name))
+}
+
+/** From / To (yyyy-mm-dd) of the financial year: the FSG period, else the TB period text "2026-04-01 To 2027-03-31". */
+export function periodDates(financialPeriod, tbPeriodText) {
+  if (financialPeriod?.date_from && financialPeriod?.date_till) return { from: financialPeriod.date_from.slice(0, 10), to: financialPeriod.date_till.slice(0, 10) }
+  const m = String(tbPeriodText || '').match(/(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})/)
+  return m ? { from: m[1], to: m[2] } : { from: '', to: '' }
+}
+
+/** Company constitution (same test as General Notes' template choice). */
+export function isCompanyEntity(entity) {
+  const disp = String(entity?.constitution_display || '').toLowerCase()
+  return !(disp.includes('partnership') || disp.includes('llp') || disp.includes('propriet'))
+}
+
+/**
+ * A message a user can act on, from an IPC or Tally error. Electron wraps
+ * main-process errors as "Error invoking remote method 'x': Error: ..."; that
+ * prefix is dropped, and the known cases are explained in plain words.
+ */
+export function friendlyError(err, { tally } = {}) {
+  const raw = String(err?.message || err || '').trim()
+  if (/No handler registered/i.test(raw)) {
+    return 'VERA was updated while it was open. Close VERA and open it again to finish the update.'
+  }
+  const msg = raw.replace(/^Error invoking remote method '[^']*':\s*/i, '').replace(/^(Error:\s*)+/i, '').trim()
+  // Ledger Analysis' Tally fetch already explains the usual failures in plain
+  // words; only a raw socket error code is reworded here.
+  if (tally && /\b(ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENOTFOUND|ETIMEDOUT)\b|socket hang up/i.test(msg)) {
+    return 'Could not reach Tally. Open Tally with this company loaded and its server enabled on the port shown (Help > Settings > Connectivity), then choose Get from Tally.'
+  }
+  return msg || 'Something went wrong.'
+}
+
+/**
+ * True when the worksheet should be built or refreshed on entering step 3:
+ * none yet, its parties differ from the RP ledgers, or the summary is newer.
+ */
+export function worksheetNeedsBuild(data) {
+  if (!data?.rpLedgers?.length) return false
+  const w = data.worksheet
+  if (!w) return true
+  if (ledgerKey((w.parties || []).map((p) => p.ledger)) !== ledgerKey(data.rpLedgers.map((l) => l.name))) return true
+  const cap = data.summary?.capturedAt
+  return !!cap && (!w.builtAt || cap > w.builtAt)
 }
 
 // ── Stage 3: worksheet ─────────────────────────────────────────────────────
@@ -256,4 +345,71 @@ export function buildRelatedPartyNoteHtml(worksheet, { isCompany } = {}) {
 /** Index of the General Notes point that holds the Related Party disclosure, or -1. */
 export function findRelatedPartyPoint(points) {
   return (points || []).findIndex((p) => /related\s+part(y|ies)/i.test(p?.header || ''))
+}
+
+// ── Bringing the prepared table into A/c Policy ────────────────────────────
+// The table prepared in VERA Tools > Related Parties is the saved worksheet.
+// It reaches A/c Policy in one of three ways, all writing the same table into
+// the Related Party point: Post to Notes (VERA Tools), Copy from VERA Tools
+// (A/c Policy toolbar), or Yes on the prompt shown when Financial Statement
+// Review opens and the prepared table has not been copied since it changed.
+
+/** When the worksheet was last changed (built, refreshed or edited). */
+export const worksheetEditedAt = (ws) => ws?.editedAt || ws?.builtAt || null
+
+/** What the prepared table holds, or null when there is nothing to copy. */
+export function preparedTable(data, { isCompany } = {}) {
+  const ws = data?.worksheet
+  const rows = (ws?.rows || []).filter(inNote)
+  if (!rows.length) return null
+  const parties = (ws.parties || []).filter((p) => rows.some((r) => r.partyId === p.id))
+  return {
+    html: buildRelatedPartyNoteHtml(ws, { isCompany }),
+    parties: parties.length,
+    rows: rows.length,
+    total: round2(rows.reduce((t, r) => t + finalAmount(r), 0)),
+    editedAt: worksheetEditedAt(ws),
+  }
+}
+
+/**
+ * True when Financial Statement Review should ask to copy the prepared table:
+ * there is one, it changed after it was last posted or copied, the CA has not
+ * answered No for this version, and has not chosen Maybe later for it in this
+ * VERA session (`snoozed`: a Set of "entityPeriodId|editedAt").
+ */
+export function shouldPromptCopy(data, { entityPeriodId, snoozed } = {}) {
+  const ws = data?.worksheet
+  if (!ws || !(ws.rows || []).some(inNote)) return false
+  const edited = worksheetEditedAt(ws)
+  if (!edited) return false
+  if (data.sentAt && data.sentAt >= edited) return false
+  if (data.promptDeclinedAt && data.promptDeclinedAt === edited) return false
+  return !(snoozed && snoozed.has(`${entityPeriodId}|${edited}`))
+}
+
+/**
+ * The A/c Policy note with the table placed in its Related Party point (body
+ * replaced, heading and position kept), or a new point at the end when there
+ * is none. Returns { note, target: { exists, label, header } }.
+ */
+export function withRelatedPartyTable(note, html, { isCompany } = {}) {
+  const points = note?.points || []
+  const idx = findRelatedPartyPoint(points)
+  if (idx >= 0) {
+    return {
+      note: { ...note, points: points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) },
+      target: { exists: true, label: pointLabel(idx), header: points[idx].header },
+    }
+  }
+  const header = isCompany ? 'Related Party Disclosure' : 'Related Party Transaction'
+  return {
+    note: { ...note, points: [...points, { id: `pt_${Date.now()}_rp`, header, contentHtml: html }] },
+    target: { exists: false, label: pointLabel(points.length), header },
+  }
+}
+
+/** Where the table would go, without changing the note. */
+export function relatedPartyTarget(note, { isCompany } = {}) {
+  return withRelatedPartyTable(note, '', { isCompany }).target
 }

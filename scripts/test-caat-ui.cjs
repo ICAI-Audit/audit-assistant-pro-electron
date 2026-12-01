@@ -230,7 +230,7 @@ async function main() {
   check('sidebar has VERA Tools and no separate CAAT Tools entry', sidebar.includes('VERA Tools') && !sidebar.includes('CAAT Tools'), sidebar);
   check('old /caat-tools link opens VERA Tools > CAAT Tools', await waitFor(`location.hash === '#/audit-tools?tab=caat'`, 10000), await evaluate('location.hash'));
   const tabs = await evaluate(`[...document.querySelectorAll('[role="tab"]')].map((t) => ({ name: t.textContent.trim(), active: t.getAttribute('data-state') === 'active' }))`);
-  check('CAAT Tools tab is active and sits right after Ledger Analysis', tabs.findIndex((t) => t.name === 'CAAT Tools') === tabs.findIndex((t) => t.name === 'Ledger Analysis') + 1 && tabs.some((t) => t.name === 'CAAT Tools' && t.active), tabs);
+  check('CAAT Tools tab is active and sits after Ledger Analysis and Related Parties', tabs.findIndex((t) => t.name === 'CAAT Tools') === tabs.findIndex((t) => t.name === 'Ledger Analysis') + 2 && tabs[tabs.findIndex((t) => t.name === 'Ledger Analysis') + 1]?.name === 'Related Parties' && tabs.some((t) => t.name === 'CAAT Tools' && t.active), tabs);
   const toolOpen = await waitCaat(`typeof S === 'object' && Boolean(document.querySelector('#bDemo')) && typeof XLSX === 'object'`);
   check('embedded CAAT Tools frame loads with SheetJS', toolOpen);
   check('bundled SheetJS is 0.20.3', (await inCaat('XLSX.version')) === '0.20.3', await inCaat('XLSX.version'));

@@ -1272,11 +1272,16 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       </div>
 
       {/* ── Trial Balance adjustments: what they do to the statements ── */}
-      {adjSummary?.rows_adjusted > 0 && (
+      {(adjSummary?.rows_adjusted > 0 || adjSummary?.stock_rows_adjusted > 0) && (
         <div className={`flex items-center gap-x-4 gap-y-1 flex-wrap shrink-0 px-3 py-1.5 rounded border text-xs ${adjSummary.revised_balanced ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-300 text-red-900'}`}>
           <span className="font-semibold">Adjustments are applied to the Balance Sheet, P&amp;L, notes and ratios</span>
           <span>{adjSummary.rows_adjusted} ledger{adjSummary.rows_adjusted === 1 ? '' : 's'}</span>
           <span>Adjustments: Dr {inr(adjSummary.total_debit)} · Cr {inr(adjSummary.total_credit)}</span>
+          {adjSummary.stock_rows_adjusted > 0 && (
+            <span title="Posted by the Opening & Closing Stock tab: its own rows, and the books' stock ledger whose closing it re-states by category. Change them on that tab.">
+              Stock tab entries: Dr {inr(adjSummary.stock_debit)} · Cr {inr(adjSummary.stock_credit)}
+            </span>
+          )}
           <span>Revised Trial Balance: Dr {inr(adjSummary.revised_dr)} · Cr {inr(adjSummary.revised_cr)}</span>
           {!adjSummary.revised_balanced && (
             <span className="font-semibold">⚠ Out of balance by {inr(Math.abs(adjSummary.revised_sum))} — the Balance Sheet will not tally until Debit equals Credit.</span>

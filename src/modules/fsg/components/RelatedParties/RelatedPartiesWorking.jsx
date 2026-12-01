@@ -1,21 +1,38 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { fsgApi } from '../../api.js'
-import { formatDisplayDate, formatDisplayDateRange } from '../../../../utils/displayDate.js'
-import { useModalKeys } from '../../hooks/useModalKeys'
-import { getLedgerAnalysisDataset } from '../../../ledger-analysis/sharedDataset'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
+import { fetchFromTally } from '../../../ledger-analysis/tallyClient'
 import {
-  RELATIONSHIPS, normName, tbLedgers, fmtDrCr, fmtAmt, summariseByVoucherType, totalsByVoucherType,
+  RELATIONSHIPS, normName, tbLedgers, fmtDrCr, fmtAmt, totalsByVoucherType,
   buildWorksheet, finalAmount, inNote, buildRelatedPartyNoteHtml, newRpId,
+  captureSummary, summaryNeedsPull, worksheetNeedsBuild, periodDates, friendlyError,
 } from '../../utils/relatedParties'
 
-// General Notes > Related Parties.
+// VERA Tools > Related Parties (the working screen; RelatedPartiesTool.jsx
+// finds the engagement's client, year and Trial Balance and posts the note).
 //   1. Ledgers    every Trial Balance ledger; move ledgers to Related Parties.
 //   2. Summary    count and value by voucher type for the RP ledgers, from the
-//                 day book loaded in VERA Tools > Ledger Analysis (read-only).
+//                 day book fetched from Tally for the financial year, with
+//                 Ledger Analysis' Tally fetch (read-only).
 //   3. Worksheet  editable: name and relationship of each party, nature of
-//                 each transaction, increase / decrease with its basis. "Send
-//                 to Notes" writes the final table into the Related Party point.
+//                 each transaction, increase / decrease with its basis. "Post
+//                 to Notes" writes the final table into the Related Party point
+//                 of Financial Statement Review > A/c Policy.
+// Moving to step 2 fetches the day book from Tally by itself (once per year
+// and connection while VERA is open) and summarises the marked ledgers;
+// moving to step 3 builds or refreshes the worksheet (edits kept). Posting
+// asks on screen first and then shows what was posted.
 // Everything is saved per financial year (relatedParties:get / save).
+
+// Day books fetched from Tally while VERA is open, by year and connection:
+// memory only, like Ledger Analysis, so switching tabs does not fetch again.
+const DAYBOOKS = new Map()
+const TALLY_PREF = 'vera-rp-tally'
+function readTallyPref() {
+  try { const v = JSON.parse(localStorage.getItem(TALLY_PREF) || 'null'); if (v && typeof v === 'object') return { host: String(v.host || 'localhost'), port: String(v.port || '9000'), company: String(v.company || '') } } catch { /* not remembered */ }
+  return { host: 'localhost', port: '9000', company: '' }
+}
+function writeTallyPref(v) { try { localStorage.setItem(TALLY_PREF, JSON.stringify(v)) } catch { /* not remembered */ } }
 
 const EMPTY = { rpLedgers: [], summary: null, worksheet: null, sentAt: null }
 const STEPS = [
@@ -31,6 +48,7 @@ const tdCls = 'px-2 py-1 text-xs border-b border-gray-100 align-middle'
 const num = 'text-right tabular-nums whitespace-nowrap'
 const fmtDate = formatDisplayDate
 const fmtStamp = (iso) => formatDisplayDate(iso, { time: true })
+const inputCls = 'px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400'
 
 // Keeps the typed text while editing so "-" or "1,00" are not lost mid-entry; commits on blur / Enter.
 function AmountInput({ value, onCommit, ariaLabel }) {
@@ -87,7 +105,7 @@ function LedgerTable({ rows, selected, onToggle, onToggleAll, onOpen, full, empt
   )
 }
 
-export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClose, onSendToNote }) {
+export default function RelatedPartiesWorking({ entity, activeTB, financialPeriod, isCompany, getNoteTarget, onSendToNote, onOpenNotes }) {
   const entityPeriodId = activeTB?.entity_period_id
   const [data, setData] = useState(null)
   const [ledgers, setLedgers] = useState([])
@@ -96,6 +114,11 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
   const [search, setSearch] = useState('')
   const [selLeft, setSelLeft] = useState(() => new Set())
   const [selRight, setSelRight] = useState(() => new Set())
+  const [notice, setNotice] = useState('')          // what happened by itself on entering a step
+  const [dialog, setDialog] = useState(null)        // { kind: 'confirm' | 'done' | 'failed', ... }
+  const [posting, setPosting] = useState(false)
+  const dialogRef = useRef(null)
+  dialogRef.current = dialog
   const saveTimer = useRef(null)
   const pending = useRef(null)
 
@@ -111,13 +134,17 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
     setStatus('Saving...')
     return fsgApi.saveRelatedParties(entity.id, entityPeriodId, next)
       .then(() => { setStatus(doneStatus); return true })
-      .catch((err) => { console.error('Failed to save Related Parties:', err); setStatus(`Not saved: ${err?.message || 'error'}`); return false })
+      .catch((err) => { console.error('Failed to save Related Parties:', err); setStatus(`Not saved: ${friendlyError(err)}`); return false })
   }, [entity?.id, entityPeriodId])
 
   // State changes are computed from the latest data held in a ref (not inside
   // a setState updater), so the value to save is known at once.
   const update = useCallback((fn, { now = false, doneStatus } = {}) => {
-    const next = fn(dataRef.current || EMPTY)
+    const prev = dataRef.current || EMPTY
+    let next = fn(prev)
+    // Any change to the worksheet is stamped, so Financial Statement Review
+    // knows the prepared table is newer than what A/c Policy holds.
+    if (next.worksheet && next.worksheet !== prev.worksheet) next = { ...next, worksheet: { ...next.worksheet, editedAt: new Date().toISOString() } }
     dataRef.current = next
     setData(next)
     pending.current = next
@@ -127,8 +154,10 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
     return Promise.resolve(true)
   }, [flush])
 
-  const close = useCallback(() => { flush(); onClose() }, [flush, onClose])
-  const boxRef = useModalKeys({ onClose: close })
+  // Leaving the tab (or another engagement) saves anything still waiting.
+  const flushRef = useRef(flush)
+  flushRef.current = flush
+  useEffect(() => () => { flushRef.current() }, [])
 
   useEffect(() => {
     if (!entity?.id || !entityPeriodId || !activeTB?.id) return
@@ -145,7 +174,6 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
     return () => { live = false }
   }, [entity?.id, entityPeriodId, activeTB?.id])
 
-  useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current) }, [])
 
   // ── Stage 1 ──
   const rpSet = useMemo(() => new Set((data?.rpLedgers || []).map((l) => normName(l.name))), [data?.rpLedgers])
@@ -175,29 +203,90 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
   const toggleAll = (setter, rows) => (on) => setter(on ? new Set(rows.map((r) => r.name)) : new Set())
 
   // ── Stage 2 ──
-  const la = getLedgerAnalysisDataset()
-  const laDs = la.dataset
-  const pullSummary = () => {
-    if (!laDs || !laDs.lines?.length) return
-    const { rows } = summariseByVoucherType(laDs.lines, data.rpLedgers)
-    update((d) => ({ ...d, summary: { capturedAt: new Date().toISOString(), source: { company: laDs.company || '', from: laDs.from || '', to: laDs.to || '' }, rows } }))
+  // The day book comes from Tally for exactly this financial year, so it can
+  // never belong to another year.
+  const period = periodDates(financialPeriod, activeTB?.period)
+  const [tally, setTally] = useState(readTallyPref)
+  const [fetching, setFetching] = useState('')       // progress text while Tally is read
+  const [tallyError, setTallyError] = useState('')
+  const fetchingRef = useRef(false)
+  const dayBookKey = `${entity?.id}|${entityPeriodId}|${period.from}|${period.to}|${tally.host}|${tally.port}|${tally.company}`
+  const setTallyField = (k, v) => setTally((t) => { const n = { ...t, [k]: v }; writeTallyPref(n); return n })
+
+  // Fetches the year's day book from Tally (Ledger Analysis' fetch). Returns
+  // { ds, fetchedAt } or null; a failure is shown in plain words.
+  const getFromTally = async () => {
+    if (fetchingRef.current) return null
+    if (!period.from || !period.to) { setTallyError('The financial year of this Trial Balance is not known, so the day book cannot be fetched.'); return null }
+    fetchingRef.current = true
+    setTallyError('')
+    setFetching('Connecting to Tally...')
+    try {
+      const ds = await fetchFromTally(
+        { host: tally.host.trim() || 'localhost', port: tally.port.trim() || '9000', company: tally.company.trim(), from: period.from, to: period.to, includeDayBook: true, method: 'auto' },
+        (p) => setFetching(p?.label ? `${p.label}${p.total ? ` (${p.done}/${p.total})` : ''}` : 'Reading the day book from Tally...'),
+      )
+      const entry = { ds, fetchedAt: new Date().toISOString() }
+      DAYBOOKS.set(dayBookKey, entry)
+      return entry
+    } catch (err) {
+      setTallyError(friendlyError(err, { tally: true }))
+      return null
+    } finally {
+      fetchingRef.current = false
+      setFetching('')
+    }
+  }
+  const summariseFrom = (entry) => update((d) => ({ ...d, summary: captureSummary(entry.ds, entry.fetchedAt, d.rpLedgers) }))
+  const getAgain = async () => {
+    const entry = await getFromTally()
+    if (entry) { summariseFrom(entry); setNotice(`Day book fetched from Tally (${entry.ds.lines.length.toLocaleString('en-IN')} lines) and summarised.`) }
   }
   const summaryRows = data?.summary?.rows || []
   const summarised = new Set(summaryRows.map((r) => normName(r.ledger)))
-  const notInSummary = (data?.rpLedgers || []).filter((l) => !summarised.has(normName(l.name)))
+  // RP ledgers with no voucher in the period: shown as information (they keep their year-end balance).
+  const notInSummary = data?.summary?.unmatched
+    ? data.rpLedgers.filter((l) => data.summary.unmatched.some((u) => normName(u) === normName(l.name)))
+    : (data?.rpLedgers || []).filter((l) => !summarised.has(normName(l.name)))
   const vtTotals = useMemo(() => totalsByVoucherType(summaryRows), [summaryRows])
   const summaryByLedger = useMemo(() => {
     const m = new Map()
     for (const r of summaryRows) { if (!m.has(r.ledger)) m.set(r.ledger, []); m.get(r.ledger).push(r) }
     return [...m.entries()]
   }, [summaryRows])
-  const fyMismatch = laDs && activeTB?.period && laDs.to && !String(activeTB.period).includes(laDs.to.slice(0, 4))
 
   // ── Stage 3 ──
   const ws = data?.worksheet
+  const rebuild = (d) => ({ ...d, worksheet: buildWorksheet({ rpLedgers: d.rpLedgers, summaryRows: d.summary?.rows || [], ledgers, previous: d.worksheet }) })
   const build = () => {
-    if (ws && !window.confirm('Refresh the worksheet from the current summary and Trial Balance?\n\nExtracted amounts are updated. Your party names, relationships, natures, increases / decreases, bases and added rows are kept.')) return
-    update((d) => ({ ...d, worksheet: buildWorksheet({ rpLedgers: d.rpLedgers, summaryRows: d.summary?.rows || [], ledgers, previous: d.worksheet }) }))
+    update(rebuild)
+    setNotice('Worksheet refreshed from the summary and Trial Balance; your edits were kept.')
+  }
+
+  // Moving to a step does the work that step needs, so no extra click is
+  // required: step 2 summarises the marked ledgers when that is missing or the
+  // marks changed, fetching the day book from Tally first if it is not yet in
+  // memory; step 3 builds or refreshes the worksheet, keeping every edit.
+  const goTo = async (target) => {
+    setStep(target)
+    setNotice('')
+    if (target === 'ledgers') return
+    const msgs = []
+    if (dataRef.current && summaryNeedsPull(dataRef.current)) {
+      let entry = DAYBOOKS.get(dayBookKey)
+      const fresh = !entry
+      if (!entry) entry = await getFromTally()
+      if (entry) {
+        summariseFrom(entry)
+        msgs.push(fresh ? `Day book fetched from Tally (${entry.ds.lines.length.toLocaleString('en-IN')} lines) and summarised.` : 'Summary updated for the ledgers now marked.')
+      }
+    }
+    if (target === 'worksheet' && dataRef.current && worksheetNeedsBuild(dataRef.current)) {
+      const had = !!dataRef.current.worksheet
+      update(rebuild)
+      msgs.push(had ? 'Worksheet updated from the latest summary; your edits were kept.' : 'Worksheet built from the summary and Trial Balance.')
+    }
+    setNotice(msgs.join(' '))
   }
   const setParty = (id, patch) => update((d) => ({ ...d, worksheet: { ...d.worksheet, parties: d.worksheet.parties.map((p) => (p.id === id ? { ...p, ...patch } : p)) } }))
   const setRow = (id, patch) => update((d) => ({ ...d, worksheet: { ...d.worksheet, rows: d.worksheet.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) } }))
@@ -215,47 +304,51 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
   const setPartyShown = (partyId, shown) => update((d) => ({ ...d, worksheet: { ...d.worksheet, rows: d.worksheet.rows.map((r) => (r.partyId === partyId ? { ...r, hidden: !shown } : r)) } }))
   const unmarkedParties = (ws?.parties || []).filter((p) => !rpSet.has(normName(p.ledger)))
 
+  // What goes into the note, for the confirmation and the result.
+  const noteRows = (ws?.rows || []).filter(inNote)
+  const noteParties = (ws?.parties || []).filter((p) => noteRows.some((r) => r.partyId === p.id))
+  const noteTotal = noteRows.reduce((t, r) => t + finalAmount(r), 0)
+  const leftOut = (ws?.rows || []).length - noteRows.length
+  const warnings = []
+  if (noRelation.length) warnings.push(`${noRelation.length} part${noRelation.length === 1 ? 'y has' : 'ies have'} no relationship.`)
+  if (missingBasis.length) warnings.push(`${missingBasis.length} changed or added row${missingBasis.length === 1 ? ' has' : 's have'} no basis recorded.`)
+
   const send = async () => {
-    const warn = []
-    if (noRelation.length) warn.push(`${noRelation.length} part${noRelation.length === 1 ? 'y has' : 'ies have'} no relationship.`)
-    if (missingBasis.length) warn.push(`${missingBasis.length} changed or added row${missingBasis.length === 1 ? ' has' : 's have'} no basis recorded.`)
-    if (warn.length && !window.confirm(`${warn.join('\n')}\n\nSend to Notes anyway?`)) return
-    const html = buildRelatedPartyNoteHtml(ws, { isCompany })
-    const sent = onSendToNote(html)
-    if (!sent) return
-    await update((d) => ({ ...d, sentAt: new Date().toISOString() }), { now: true, doneStatus: 'Sent to Notes' })
+    let target = null
+    try { target = await getNoteTarget?.() } catch { /* shown as "added" below */ }
+    setDialog({ kind: 'confirm', target })
+  }
+  const post = async () => {
+    setPosting(true)
+    try {
+      const res = await onSendToNote(buildRelatedPartyNoteHtml(ws, { isCompany }))
+      if (!res?.ok) { setDialog({ kind: 'failed', error: friendlyError(res?.error || 'General Notes could not be saved.') }); return }
+      const at = new Date().toISOString()
+      await update((d) => ({ ...d, sentAt: at }), { now: true, doneStatus: 'Sent to Notes' })
+      setDialog({ kind: 'done', target: res, at, parties: noteParties.length, rows: noteRows.length, total: noteTotal })
+    } finally { setPosting(false) }
   }
 
-  if (!data) {
-    return (
-      <div className="modal-backdrop">
-        <div className="modal-box max-w-md" ref={boxRef}><p className="text-sm text-gray-500">Loading Related Parties...</p></div>
-      </div>
-    )
-  }
+  if (!data) return <div className="p-6 text-sm text-gray-500">Loading Related Parties...</div>
 
   return (
-    <div className="modal-backdrop" onClick={close}>
-      <div
-        ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="rp-title"
-        className="modal-box fsg-rp-modal flex flex-col"
-        style={{ maxWidth: 'calc(100% - 2rem)', width: 'calc(100% - 2rem)', height: 'calc(var(--fsr-viewport-h) - 4rem)', padding: 0 }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div
+      className="fsg-rp-working relative flex flex-col h-full bg-white"
+      onKeyDown={(e) => { if (e.key === 'Escape' && dialog && !posting) { e.stopPropagation(); setDialog(null) } }}
+    >
         <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
           <div>
             <h2 id="rp-title" className="text-base font-bold text-gray-900">Related Parties</h2>
-            <p className="text-xs text-gray-500">{entity?.name}{activeTB?.period ? ` · ${formatDisplayDateRange(activeTB.period)}` : ''} · {data.rpLedgers.length} ledger{data.rpLedgers.length === 1 ? '' : 's'} marked{data.sentAt ? ` · last sent to Notes ${fmtStamp(data.sentAt)}` : ''}</p>
+            <p className="text-xs text-gray-500">{entity?.name}{period.from ? ` · ${fmtDate(period.from)} to ${fmtDate(period.to)}` : ''} · {data.rpLedgers.length} ledger{data.rpLedgers.length === 1 ? '' : 's'} marked{data.sentAt ? ` · last posted to Notes ${fmtStamp(data.sentAt)}` : ''}</p>
           </div>
           <div className="flex items-center gap-3">
             {status && <span className={`text-xs ${status.startsWith('Not saved') ? 'text-red-600 font-medium' : 'text-gray-400'}`}>{status.startsWith('Not saved') ? status : `✓ ${status}`}</span>}
-            <button onClick={close} aria-label="Close" className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
           </div>
         </div>
 
         <div className="flex items-center gap-1 px-5 pt-2 border-b border-gray-200" role="tablist">
           {STEPS.map((s) => (
-            <button key={s.key} role="tab" aria-selected={step === s.key} onClick={() => setStep(s.key)}
+            <button key={s.key} role="tab" aria-selected={step === s.key} onClick={() => goTo(s.key)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-t border-b-2 -mb-px ${step === s.key ? 'border-blue-600 text-blue-700 bg-blue-50' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
               {s.label}
             </button>
@@ -263,6 +356,12 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-3 overflow-hidden">
+          {notice && (
+            <div className="fsg-rp-notice flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-3 py-1.5" role="status">
+              <span aria-hidden="true">&#10003;</span><span className="flex-1">{notice}</span>
+              <button onClick={() => setNotice('')} aria-label="Dismiss" className="text-emerald-700 hover:text-emerald-900">&times;</button>
+            </div>
+          )}
           {step === 'ledgers' && (
             <>
               <p className="text-xs text-gray-500">All ledgers of the current Trial Balance. Select ledgers and move them to Related Parties (or double-click a row). Figures are as extracted from the Trial Balance.</p>
@@ -282,7 +381,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                     <span className="text-xs font-semibold text-gray-700">Related Parties ({right.length})</span>
                     <span className="flex-1" />
                     <button className={btn} disabled={!selRight.size} onClick={() => removeFromRp([...selRight])}>&larr; Remove from RP</button>
-                    <button className={btn} disabled={!right.length} onClick={() => setStep('summary')}>Next: Summary &rarr;</button>
+                    <button className={btn} disabled={!right.length} onClick={() => goTo('summary')}>Next: Summary &rarr;</button>
                   </div>
                   <LedgerTable full rows={right} selected={selRight} onToggle={toggle(setSelRight)} onToggleAll={toggleAll(setSelRight, right)} onOpen={(r) => removeFromRp([r.name])}
                     emptyText="No ledgers marked yet. Select ledgers on the left and choose Move to RP." />
@@ -293,22 +392,38 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
 
           {step === 'summary' && (
             <>
-              <div className="flex flex-wrap items-center gap-3 rounded border border-gray-200 bg-gray-50 px-3 py-2">
-                <div className="text-xs text-gray-600 flex-1 min-w-[16rem]">
-                  {laDs
-                    ? <>Ledger Analysis has <strong>{laDs.company || 'a company'}</strong> loaded, {fmtDate(laDs.from)} to {fmtDate(laDs.to)}, {laDs.lines?.length || 0} day-book lines.{fyMismatch && <span className="text-amber-700"> Its period may not match this Trial Balance ({formatDisplayDateRange(activeTB.period)}).</span>}</>
-                    : <>Nothing is loaded in Ledger Analysis. Open <strong>VERA Tools &gt; Ledger Analysis</strong>, load this year's day book (Tally or file), then come back and pull.</>}
-                  {data.summary && <div className="mt-0.5 text-gray-500">Figures below were captured {fmtStamp(data.summary.capturedAt)} from {data.summary.source?.company || 'Ledger Analysis'} ({fmtDate(data.summary.source?.from)} to {fmtDate(data.summary.source?.to)}).</div>}
+              <div className="fsg-rp-tally flex flex-wrap items-end gap-3 rounded border border-gray-200 bg-gray-50 px-3 py-2">
+                <label className="flex flex-col gap-0.5 text-xs text-gray-500">Tally host
+                  <input value={tally.host} onChange={(e) => setTallyField('host', e.target.value)} aria-label="Tally host" className={`${inputCls} w-32`} />
+                </label>
+                <label className="flex flex-col gap-0.5 text-xs text-gray-500">Port
+                  <input value={tally.port} onChange={(e) => setTallyField('port', e.target.value)} aria-label="Tally port" className={`${inputCls} w-20`} />
+                </label>
+                <label className="flex flex-col gap-0.5 text-xs text-gray-500">Company (optional)
+                  <input value={tally.company} onChange={(e) => setTallyField('company', e.target.value)} aria-label="Tally company" placeholder="Active company" className={`${inputCls} w-48`} />
+                </label>
+                <div className="text-xs text-gray-600 flex-1 min-w-[16rem] self-center">
+                  Day book for {period.from ? <strong>{fmtDate(period.from)} to {fmtDate(period.to)}</strong> : 'this financial year'} (the Trial Balance year).
+                  {data.summary && <div className="mt-0.5 text-gray-500">Figures below were taken {fmtStamp(data.summary.capturedAt)} from {data.summary.source?.company || 'Tally'}{data.summary.source?.from ? ` (${fmtDate(data.summary.source.from)} to ${fmtDate(data.summary.source.to)})` : ''}.</div>}
                 </div>
-                <button className={btnPrimary} disabled={!laDs?.lines?.length || !data.rpLedgers.length} onClick={pullSummary}
-                  title="Count vouchers and add their value by voucher type for the RP ledgers, from the day book in Ledger Analysis">
-                  {data.summary ? '↻ Pull again from Ledger Analysis' : 'Pull from Ledger Analysis'}
+                <button className={btnPrimary} disabled={!!fetching || !data.rpLedgers.length} onClick={getAgain}
+                  title="Fetch the day book from Tally for this financial year and count vouchers and their value by voucher type for the RP ledgers">
+                  {fetching ? 'Getting from Tally...' : data.summary ? '\u21bb Get from Tally again' : 'Get from Tally'}
                 </button>
               </div>
 
+              {fetching && (
+                <div className="fsg-rp-fetching text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded px-3 py-1.5" role="status">{fetching}</div>
+              )}
+              {tallyError && !fetching && (
+                <div className="fsg-rp-tally-error flex items-center gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-3 py-1.5" role="alert">
+                  <span className="flex-1">{tallyError}</span>
+                  <button className={btn} onClick={getAgain}>Try again</button>
+                </div>
+              )}
               {data.summary && notInSummary.length > 0 && (
-                <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">
-                  No vouchers found for {notInSummary.length} RP ledger{notInSummary.length === 1 ? '' : 's'}: {notInSummary.slice(0, 6).map((l) => l.name).join(', ')}{notInSummary.length > 6 ? ` and ${notInSummary.length - 6} more` : ''}. Either no transactions in the period, the ledger was marked after the last pull, or its name differs in Ledger Analysis.
+                <div className="fsg-rp-unmatched text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-3 py-1.5">
+                  No vouchers in this period for {notInSummary.length === 1 ? 'this ledger' : `these ${notInSummary.length} ledgers`}: {notInSummary.slice(0, 8).map((l) => l.name).join(', ')}{notInSummary.length > 8 ? ` and ${notInSummary.length - 8} more` : ''}. The worksheet shows their year-end balance from the Trial Balance.
                 </div>
               )}
 
@@ -339,7 +454,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                           </tr>
                         </React.Fragment>
                       ))}
-                      {!summaryRows.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-xs text-gray-400">{data.summary ? 'No vouchers found for the RP ledgers.' : 'Not pulled yet.'}</td></tr>}
+                      {!summaryRows.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-xs text-gray-400">{fetching ? 'Getting the day book from Tally...' : data.summary ? 'No vouchers in this period for the related-party ledgers.' : 'Not fetched from Tally yet.'}</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -361,7 +476,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                 </div>
               </div>
               <div className="flex justify-end">
-                <button className={btn} onClick={() => setStep('worksheet')}>Next: Worksheet &rarr;</button>
+                <button className={btn} onClick={() => goTo('worksheet')}>Next: Worksheet &rarr;</button>
               </div>
             </>
           )}
@@ -372,10 +487,10 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
                 <span className="text-xs text-gray-500 flex-1 min-w-[16rem]">
                   Working copy of the summary, with each party's year-end balance from the Trial Balance. Set each party's relationship, describe the nature, and enter any increase or decrease with its basis. Extracted amounts stay as captured.
                 </span>
-                <button className={btn} disabled={!data.rpLedgers.length} onClick={build}>{ws ? '↻ Refresh from summary (keeps your edits)' : 'Build worksheet from summary'}</button>
-                <button className={btnPrimary} disabled={!ws?.rows?.length} onClick={send} title="Write the final table into the Related Party point of General Notes">Send to Notes &rarr;</button>
+                <button className={btn} disabled={!data.rpLedgers.length} onClick={build} title="Rebuild from the summary and Trial Balance; your names, relationships, natures, changes, bases, ticks and added rows are kept">↻ Refresh from summary</button>
+                <button className={btnPrimary} disabled={!ws?.rows?.length} onClick={send} title="Write the final table into the Related Party point of General Notes">Post to Notes &rarr;</button>
               </div>
-              {!data.summary && !ws && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">No voucher summary yet: the worksheet will hold only year-end balances. Pull the summary in step 2 first to include transactions.</div>}
+              {!data.summary && !fetching && <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-3 py-1.5">No voucher summary yet, so the worksheet holds only year-end balances. Use Get from Tally in step 2 to add the transactions.</div>}
               {unmarkedParties.length > 0 && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">{unmarkedParties.length} part{unmarkedParties.length === 1 ? 'y is' : 'ies are'} no longer marked as RP: {unmarkedParties.map((p) => p.ledger).join(', ')}. Refresh to drop {unmarkedParties.length === 1 ? 'it' : 'them'}.</div>}
 
               {ws && (
@@ -459,7 +574,58 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
             </>
           )}
         </div>
-      </div>
+
+        {dialog && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/30 rounded-xl" onClick={() => { if (!posting) setDialog(null) }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="rp-dlg-title" className="fsg-rp-dialog w-full max-w-lg mx-4 bg-white rounded-lg shadow-2xl border border-gray-200 p-5" onClick={(e) => e.stopPropagation()}>
+              {dialog.kind === 'confirm' && (
+                <>
+                  <h3 id="rp-dlg-title" className="text-sm font-bold text-gray-900">Post to Notes?</h3>
+                  <p className="mt-2 text-xs text-gray-600">
+                    {dialog.target?.exists
+                      ? <>This replaces the content of point <strong>{dialog.target.label} &ldquo;{dialog.target.header}&rdquo;</strong> in A/c Policy. Its heading and position stay; anything typed in that point is replaced.</>
+                      : <>There is no Related Party point yet, so a new point <strong>&ldquo;{dialog.target?.header || 'Related Party Disclosure'}&rdquo;</strong> is added at the end of A/c Policy.</>}
+                  </p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                    <dt className="text-gray-500">Related parties</dt><dd className="text-right font-semibold tabular-nums">{noteParties.length}</dd>
+                    <dt className="text-gray-500">Rows</dt><dd className="text-right font-semibold tabular-nums">{noteRows.length}{leftOut ? ` (${leftOut} left out)` : ''}</dd>
+                    <dt className="text-gray-500">Total of final amounts</dt><dd className="text-right font-semibold tabular-nums">&#8377; {fmtAmt(noteTotal)}</dd>
+                  </dl>
+                  {warnings.length > 0 && (
+                    <ul className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2 list-disc list-inside">
+                      {warnings.map((w) => <li key={w}>{w}</li>)}
+                    </ul>
+                  )}
+                  <div className="mt-4 flex justify-end gap-2">
+                    <button className={btn} disabled={posting} onClick={() => setDialog(null)}>Cancel</button>
+                    <button className={btnPrimary} disabled={posting} onClick={post}>{posting ? 'Posting...' : warnings.length ? 'Post anyway' : 'Post to Notes'}</button>
+                  </div>
+                </>
+              )}
+              {dialog.kind === 'done' && (
+                <>
+                  <h3 id="rp-dlg-title" className="text-sm font-bold text-emerald-700">&#10003; Posted to Notes</h3>
+                  <p className="mt-2 text-xs text-gray-700">
+                    Point <strong>{dialog.target.label} &ldquo;{dialog.target.header}&rdquo;</strong> in A/c Policy now shows {dialog.parties} related part{dialog.parties === 1 ? 'y' : 'ies'} and {dialog.rows} row{dialog.rows === 1 ? '' : 's'}, total &#8377; {fmtAmt(dialog.total)}.
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">Saved {fmtStamp(dialog.at)}. This working is saved too; post again after any change.</p>
+                  <div className="mt-4 flex justify-end gap-2">
+                    <button className={btn} onClick={() => setDialog(null)}>Back to worksheet</button>
+                    <button className={btnPrimary} onClick={() => { setDialog(null); onOpenNotes?.() }}>Open A/c Policy</button>
+                  </div>
+                </>
+              )}
+              {dialog.kind === 'failed' && (
+                <>
+                  <h3 id="rp-dlg-title" className="text-sm font-bold text-red-700">Not posted</h3>
+                  <p className="mt-2 text-xs text-gray-700">{dialog.error}</p>
+                  <p className="mt-1 text-xs text-gray-500">The note was not changed.</p>
+                  <div className="mt-4 flex justify-end"><button className={btn} onClick={() => setDialog(null)}>Close</button></div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
     </div>
   )
 }

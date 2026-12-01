@@ -363,14 +363,17 @@ async function main() {
     summary: { capturedAt: '2026-12-01T00:00:00.000Z', source: { company: 'Synthetic Co', from: '2025-04-01', to: '2026-03-31' },
       rows: [{ ledger: 'Synthetic Director Loan', voucherType: 'Receipt', count: '3', debit: 0, credit: '150,000' }] },
     worksheet: { builtAt: '2026-12-01T00:00:00.000Z', parties: [{ id: 'p1', ledger: 'Synthetic Director Loan', name: 'A. Director', relation: 'Director (KMP)' }],
-      rows: [{ id: 'r1', partyId: 'p1', kind: 'txn', voucherType: 'Receipt', nature: 'Loan taken', extracted: 150000, adjustment: '-5000', basis: 'Synthetic basis', hidden: true }] },
+      rows: [{ id: 'r1', partyId: 'p1', kind: 'txn', voucherType: 'Receipt', nature: 'Loan taken', extracted: 150000, adjustment: '-5000', basis: 'Synthetic basis', hidden: true }],
+      editedAt: '2026-12-01T00:05:00.000Z' },
+    promptDeclinedAt: '2026-12-01T00:05:00.000Z',
   })
   check('related parties working saves', r.ok, r)
   r = await staff('relatedParties:get', entityId, periodId)
   const rp = r.result
   check('related parties working round-trips cleaned',
     r.ok && rp && rp.rpLedgers.length === 1 && rp.summary.rows[0].count === 3 && rp.summary.rows[0].credit === 150000
-      && rp.worksheet.rows[0].extracted === 150000 && rp.worksheet.rows[0].adjustment === -5000 && rp.worksheet.rows[0].basis === 'Synthetic basis' && rp.worksheet.rows[0].hidden === true, r)
+      && rp.worksheet.rows[0].extracted === 150000 && rp.worksheet.rows[0].adjustment === -5000 && rp.worksheet.rows[0].basis === 'Synthetic basis' && rp.worksheet.rows[0].hidden === true
+      && rp.worksheet.editedAt === '2026-12-01T00:05:00.000Z' && rp.promptDeclinedAt === '2026-12-01T00:05:00.000Z', r)
 
   // ── Adapter: concurrent transactions are serialised ──────────────────────
   const client = await import(pathToFileURL(join(root, 'electron', 'fsg', 'db', 'client.js')).href)

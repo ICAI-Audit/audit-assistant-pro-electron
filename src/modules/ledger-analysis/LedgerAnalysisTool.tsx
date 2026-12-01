@@ -38,7 +38,6 @@ import { DetailsPanel } from "./DetailsPanel";
 import { exportAll, exportDayBook, exportTable } from "./exportExcel";
 import { fetchFromTally, tallyAvailable, type TallyFetchProgress } from "./tallyClient";
 import { DEFAULT_SETTINGS, type AnalysisSettings, type Dataset, type ResultTableData } from "./types";
-import { setLedgerAnalysisDataset } from "./sharedDataset";
 
 // Kept outside React so switching VERA Tools tabs does not lose the loaded data (memory only).
 let cache: { ds: Dataset | null; settings: AnalysisSettings } = { ds: null, settings: DEFAULT_SETTINGS };
@@ -78,7 +77,7 @@ export default function LedgerAnalysisTool() {
 
   const [ds, setDs] = useState<Dataset | null>(cache.ds);
   const [settings, setSettings] = useState<AnalysisSettings>(cache.settings);
-  useEffect(() => { cache = { ds, settings }; setLedgerAnalysisDataset(ds); }, [ds, settings]);
+  useEffect(() => { cache = { ds, settings }; }, [ds, settings]);
 
   // source
   const [mode, setMode] = useState<"tally" | "files">(tallyAvailable() ? "tally" : "files");
@@ -369,7 +368,7 @@ export default function LedgerAnalysisTool() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4 text-primary" />Ledger Analysis - load data</CardTitle>
-              <CardDescription>Tally (live), Day Book Extractor workbook, Busy, Zoho or Excel. Data stays in memory on this computer and is not saved to the engagement. General Notes &gt; Related Parties can read the loaded day book from here.</CardDescription>
+              <CardDescription>Tally (live), Day Book Extractor workbook, Busy, Zoho or Excel. Data stays in memory on this computer and is not saved to the engagement.</CardDescription>
             </div>
             <div className="flex gap-2">
               <Button size="sm" variant={mode === "tally" ? "default" : "outline"} onClick={() => setMode("tally")}>Tally (live)</Button>

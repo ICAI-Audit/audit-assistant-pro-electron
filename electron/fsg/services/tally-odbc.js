@@ -215,11 +215,15 @@ try:
     pl_ledger_re = re.compile(r"^profit\s*(&|and)\s*loss\s*a/?c\.?$", re.IGNORECASE)
     for row in ledger_rows:
         name = clean(row[0])
-        if not name or (not keep_pl_ledger and pl_ledger_re.match(name)):
+        if not name:
             continue
         parent = clean(row[1])
         opening = split_dr_cr(row[2])
         closing = split_dr_cr(row[3])
+        # T-098: the Profit & Loss A/c keeps its opening (profit brought forward). ODBC gives no period
+        # entries, and its closing carries this period's profit, so the opening stands for the closing too.
+        if not keep_pl_ledger and pl_ledger_re.match(name):
+            closing = opening
         tb_rows.append({
             "name": name,
             "opening_dr": opening["dr"],
@@ -365,6 +369,20 @@ function tallyRequest(xmlBody, host = DEFAULT_HOST, port = DEFAULT_PORT, timeout
 // ── TallyPrime-compatible: get current company via Balance Sheet export ────────
 // "List of Companies" is ERP 9 only. In TallyPrime we export Balance Sheet and
 // read SVCURRENTCOMPANY / BASICCOMPANYNAME from the response header.
+// Every company named in a Company-collection reply, in Tally's order.
+// TallyPrime puts a <CMPINFO> summary first whose <COMPANY>0</COMPANY> is a
+// count, not a company: only elements that carry a NAME are companies (T-091).
+function parseCompanyNames(body) {
+  const names = []
+  const re = /<COMPANY\b([^>]*)>([\s\S]*?)<\/COMPANY>/gi
+  let m
+  while ((m = re.exec(String(body || ''))) !== null) {
+    const n = (attrValue(m[1], 'NAME') || tagValue(m[2], 'NAME') || '').trim()
+    if (n && !names.includes(n)) names.push(n)
+  }
+  return names
+}
+
 async function fetchCurrentCompany(host, port) {
   // Query whichever company is currently open in Tally — no date range
   // needed, and nothing to match by name. TallyPrime only ever has one
@@ -384,9 +402,10 @@ async function fetchCurrentCompany(host, port) {
     </TDLMESSAGE></TDL></DESC></BODY>
   </ENVELOPE>`
   const { body } = await tallyRequest(companyXml, host, port, LONG_TIMEOUT_MS)
-  const m = body.match(/<COMPANY\b([^>]*)>([\s\S]*?)<\/COMPANY>/i)
-  const name = m ? (attrValue(m[1], 'NAME') || tagValue(m[2], 'NAME')) : ''
-  if (name) return { name, raw: body }
+  // T-091: the first <COMPANY> in TallyPrime's reply is the CMPINFO count
+  // (<COMPANY>0</COMPANY>), so taking the first match always gave no name.
+  const names = parseCompanyNames(body)
+  if (names.length) return { name: names[0], names, raw: body }
 
   // Fallback: older ERP 9 style header tags, in case the collection above
   // returned nothing but Tally is still responsive.
@@ -398,14 +417,14 @@ async function fetchCurrentCompany(host, port) {
   ]
   for (const re of patterns) {
     const pm = body.match(re)
-    if (pm?.[1]?.trim()) return { name: pm[1].trim(), raw: body }
+    if (pm?.[1]?.trim()) return { name: pm[1].trim(), names: [pm[1].trim()], raw: body }
   }
 
   // Fallback: if the response has ENVELOPE content, Tally is working,
   // we just couldn't parse the name automatically. Not fatal — the
   // Trial Balance / Ledger export below doesn't need a company name at all.
   if (body.includes('ENVELOPE') || body.includes('<ENVELOPE>')) {
-    return { name: null, raw: body }
+    return { name: null, names: [], raw: body }
   }
   throw new Error('Could not read company name from TallyPrime. Raw: ' + body.substring(0, 200))
 }
@@ -430,11 +449,14 @@ export async function checkTallyRunning(host, port) {
 
   // Step 2: TallyPrime-compatible XML check using Balance Sheet
   try {
-    const { name, raw } = await fetchCurrentCompany(h, p)
+    const { name, names, raw } = await fetchCurrentCompany(h, p)
     return {
       running: true,
       step: 'xml',
       detectedCompany: name,
+      // Every loaded company from the same reply, so the import screen still
+      // has the list if the separate tally:listCompanies request fails (T-091).
+      companies: names || [],
       rawPreview: raw.substring(0, 200),
     }
   } catch (err) {
@@ -516,6 +538,8 @@ export async function listTallyCompanies(host, port) {
     }
     return names
   } catch (err) {
+    // T-091: keep the reason, so a missing company list can be diagnosed.
+    dumpDebug('companies-error', String(err?.message || err), 'txt')
     return []
   }
 }
@@ -1000,6 +1024,9 @@ export async function getTallyPLStock(host, port, company = null, period = null)
     const AMOUNT_TAGS = [
       'DSPCLDRAMT', 'DSPCLCRAMT', 'DSPCLAMTA', 'DSPCLAMT',
       'DSPOPDRAMT', 'DSPOPCRAMT', 'DSPOPAMT', 'AMOUNT',
+      // TallyPrime's P&L export puts each line in <PLAMT>: the inner column (e.g. Opening Stock under Cost of
+      // Sales) in PLSUBAMT, the outer column in BSMAINAMT. Without these two every stock line read as null.
+      'PLSUBAMT', 'BSMAINAMT',
     ]
     const firstAmount = (chunk) => {
       for (const tag of AMOUNT_TAGS) {
@@ -1022,8 +1049,10 @@ export async function getTallyPLStock(host, port, company = null, period = null)
       const amt = firstAmount(part)
       seen.push(`${caption} => ${amt}`)
       if (amt === null) continue
-      if (plOpening === null && /^opening\s*stock\b/i.test(caption)) plOpening = Math.abs(amt)
-      else if (plClosing === null && /^closing\s*stock\b/i.test(caption)) plClosing = Math.abs(amt)
+      // Tally captions them "Opening Stock" and "Less: Closing Stock" (an "Add:" / "Less:" prefix is allowed).
+      const bare = caption.replace(/^(add|less)\s*:\s*/i, '')
+      if (plOpening === null && /^opening\s*stock\b/i.test(bare)) plOpening = Math.abs(amt)
+      else if (plClosing === null && /^closing\s*stock\b/i.test(bare)) plClosing = Math.abs(amt)
     }
 
     dumpDebug(
@@ -1214,7 +1243,24 @@ export async function getTallyLedgerMasters(host, port, company = null) {
 // as its own TB line double-counts the period's profit or loss. Excluded
 // only from the live Tally ODBC/HTTP-XML import — the Excel dual-file and
 // Real Books upload paths are untouched, per instruction.
-const isProfitAndLossLedger = (name) => /^profit\s*(&|and)\s*loss\s*a\/?c\.?$/i.test((name || '').trim())
+//
+// T-098 (owner, 1 December 2026): the ledger is no longer dropped. Its OPENING balance is the accumulated
+// profit brought forward (Reserves & Surplus) and without it the Trial Balance's opening column cannot net
+// to zero. It is kept with its opening balance and only the entries actually posted to it during the
+// period; its closing is worked out as opening + those entries, NOT Tally's closing, which also carries
+// the current period's profit that VERA derives from the income and expense ledgers.
+export const isProfitAndLossLedger = (name) => /^profit\s*(&|and)\s*loss\s*a\/?c\.?$/i.test((name || '').trim())
+
+// The Profit & Loss A/c row as kept (T-098): Tally's closing replaced by opening + the period's own entries.
+function withoutCurrentProfit(row) {
+  const closingNet = row.opening_net + row.debit - row.credit
+  return {
+    ...row,
+    closing_dr: closingNet > 0 ? closingNet : 0,
+    closing_cr: closingNet < 0 ? -closingNet : 0,
+    closing_net: closingNet,
+  }
+}
 
 // ── Parse Tally TB XML into rows compatible with our system ───────────────────
 // keepPLLedger: set when the client has ALREADY closed this year's P&L into
@@ -1230,7 +1276,7 @@ export function parseTallyTBXml(xmlString, keepPLLedger = false) {
   let match
   while ((match = ledgerRegex.exec(xmlString)) !== null) {
     const name = (attrValue(match[1], 'NAME') || tagValue(match[2], 'NAME')).trim()
-    if (!keepPLLedger && isProfitAndLossLedger(name)) continue
+    const plLedger = !keepPLLedger && isProfitAndLossLedger(name)
     const inner = match[2]
 
     const opening = splitDrCr(tagValue(inner, 'OPENINGBALANCE') || tagValue(inner, 'OPENINGBAL'))
@@ -1239,7 +1285,7 @@ export function parseTallyTBXml(xmlString, keepPLLedger = false) {
     const credit = Math.abs(parseAmount(tagValue(inner, 'CREDITTOTALS') || tagValue(inner, 'CREDITAMOUNT') || tagValue(inner, 'CRAMS')))
 
     if (name) {
-      rows.push({
+      const row = {
         name,
         opening_dr: opening.dr,
         opening_cr: opening.cr,
@@ -1249,7 +1295,8 @@ export function parseTallyTBXml(xmlString, keepPLLedger = false) {
         closing_cr: closing.cr,
         opening_net: opening.dr - opening.cr,
         closing_net: closing.dr - closing.cr,
-      })
+      }
+      rows.push(plLedger ? withoutCurrentProfit(row) : row)
     }
   }
 
@@ -1263,7 +1310,8 @@ export function parseTallyTBXml(xmlString, keepPLLedger = false) {
   while ((rm = reportRegex.exec(xmlString)) !== null) {
     const name = tagValue(rm[1], 'DSPDISPNAME') || tagValue(rm[1], 'NAME')
     const info = rm[2]
-    if (!name || /^(grand\s+total|total)$/i.test(name) || (!keepPLLedger && isProfitAndLossLedger(name))) continue
+    if (!name || /^(grand\s+total|total)$/i.test(name)) continue
+    const plLedger = !keepPLLedger && isProfitAndLossLedger(name)
 
     const openingDr = Math.abs(parseAmount(tagValue(info, 'DSPOPDRAMT') || tagValue(info, 'DSPOPENINGDRAMT') || tagValue(info, 'DSPOPAMT')))
     const openingCr = Math.abs(parseAmount(tagValue(info, 'DSPOPCRAMT') || tagValue(info, 'DSPOPENINGCRAMT')))
@@ -1272,7 +1320,7 @@ export function parseTallyTBXml(xmlString, keepPLLedger = false) {
     const closingDr = Math.abs(parseAmount(tagValue(info, 'DSPCLDRAMT') || tagValue(info, 'DSPCLOSINGDRAMT')))
     const closingCr = Math.abs(parseAmount(tagValue(info, 'DSPCLCRAMT') || tagValue(info, 'DSPCLOSINGCRAMT')))
 
-    rows.push({
+    const row = {
       name,
       opening_dr: openingDr,
       opening_cr: openingCr,
@@ -1282,7 +1330,8 @@ export function parseTallyTBXml(xmlString, keepPLLedger = false) {
       closing_cr: closingCr,
       opening_net: openingDr - openingCr,
       closing_net: closingDr - closingCr,
-    })
+    }
+    rows.push(plLedger ? withoutCurrentProfit(row) : row)
   }
   return rows
 }

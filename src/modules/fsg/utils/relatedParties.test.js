@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   tbLedgers, summariseByVoucherType, totalsByVoucherType, buildWorksheet, finalAmount,
   buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
+  captureSummary, summaryNeedsPull, worksheetNeedsBuild, matchKey, periodDates, friendlyError, isCompanyEntity,
+  preparedTable, shouldPromptCopy, withRelatedPartyTable, relatedPartyTarget,
 } from './relatedParties'
 
 // Synthetic data only.
@@ -107,5 +109,107 @@ describe('related parties', () => {
     expect(findRelatedPartyPoint([{ header: 'Revenue' }])).toBe(-1)
     expect(defaultNature('Journal', 'Dr')).toBe('Journal entry (debited to party)')
     expect(defaultNature('Credit Note', 'Cr')).toBe('Sales return / credit note')
+  })
+})
+
+describe('moving between steps', () => {
+  const ds = { company: 'Synthetic Co', from: '2025-04-01', to: '2026-03-31', lines }
+  const two = rp.slice(0, 2)
+
+  it('remakes the summary only when it is missing or the marked ledgers changed', () => {
+    expect(summaryNeedsPull({ rpLedgers: two, summary: null })).toBe(true)
+    expect(summaryNeedsPull({ rpLedgers: [], summary: null })).toBe(false)
+    const summary = captureSummary(ds, '2026-12-01T09:00:00.000Z', rp)
+    expect(summary).toMatchObject({ ledgers: ['Director A Loan', 'Sister Concern Pvt Ltd', 'Not In Day Book'], datasetLoadedAt: '2026-12-01T09:00:00.000Z', source: { company: 'Synthetic Co' }, unmatched: ['Not In Day Book'] })
+    expect(summary.rows).toHaveLength(4)
+    expect(summaryNeedsPull({ rpLedgers: rp, summary })).toBe(false)
+    expect(summaryNeedsPull({ rpLedgers: [...rp].reverse(), summary })).toBe(false) // order does not matter
+    expect(summaryNeedsPull({ rpLedgers: two, summary })).toBe(true) // a ledger removed since
+  })
+
+  it('builds or refreshes the worksheet only when needed', () => {
+    const summary = { ...captureSummary(ds, null, two), capturedAt: '2026-12-01T10:00:00.000Z' }
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet: null })).toBe(true)
+    const worksheet = { ...buildWorksheet({ rpLedgers: two, summaryRows: summary.rows, ledgers: tbLedgers(tbRows) }), builtAt: '2026-12-01T10:05:00.000Z' }
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet })).toBe(false)
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary: { ...summary, capturedAt: '2026-12-01T11:00:00.000Z' }, worksheet })).toBe(true)
+    expect(worksheetNeedsBuild({ rpLedgers: rp.slice(0, 1), summary, worksheet })).toBe(true)
+    expect(worksheetNeedsBuild({ rpLedgers: [], summary, worksheet })).toBe(false)
+  })
+})
+
+describe('Tally and display helpers', () => {
+  it('matches a TB ledger to the Tally ledger despite case, spacing and punctuation', () => {
+    expect(matchKey('M/s. A & B Pvt. Ltd.')).toBe(matchKey('M/S A AND B PVT LTD'))
+    const { rows, unmatched } = summariseByVoucherType(
+      [{ voucherId: 'x1', voucherType: 'Sales', ledger: 'M/S A AND B PVT LTD', amount: 500 }],
+      [{ name: 'M/s. A & B Pvt. Ltd.' }])
+    expect(unmatched).toEqual([])
+    expect(rows[0]).toMatchObject({ ledger: 'M/s. A & B Pvt. Ltd.', voucherType: 'Sales', count: 1, debit: 500 })
+  })
+
+  it('takes the financial year from the FSG period, else from the TB period text', () => {
+    expect(periodDates({ date_from: '2026-04-01', date_till: '2027-03-31' }, '')).toEqual({ from: '2026-04-01', to: '2027-03-31' })
+    expect(periodDates(null, '2026-04-01 To 2027-03-31')).toEqual({ from: '2026-04-01', to: '2027-03-31' })
+    expect(periodDates(null, '')).toEqual({ from: '', to: '' })
+  })
+
+  it('turns IPC and Tally errors into plain words', () => {
+    expect(friendlyError(new Error("Error invoking remote method 'fsg:relatedParties:save': Error: No handler registered for 'fsg:relatedParties:save'")))
+      .toMatch(/Close VERA and open it again/)
+    expect(friendlyError(new Error("Error invoking remote method 'fsg:relatedParties:save': Error: This Financial Year is locked or final.")))
+      .toBe('This Financial Year is locked or final.')
+    expect(friendlyError(new Error('connect ECONNREFUSED 127.0.0.1:9000'), { tally: true })).toMatch(/Could not reach Tally/)
+    // Ledger Analysis' own plain message is kept as it is
+    expect(friendlyError(new Error('Nothing is listening on localhost:9000. Open Tally with the company loaded (F1 Help > Settings > Connectivity).'), { tally: true }))
+      .toMatch(/^Nothing is listening on localhost:9000/)
+  })
+
+  it('knows a company from a firm, LLP or proprietorship', () => {
+    expect(isCompanyEntity({ constitution_display: 'Private Limited Company' })).toBe(true)
+    expect(isCompanyEntity({ constitution_display: 'Partnership Firm' })).toBe(false)
+    expect(isCompanyEntity({ constitution_display: 'LLP' })).toBe(false)
+    expect(isCompanyEntity({ constitution_display: 'Proprietorship' })).toBe(false)
+  })
+})
+
+describe('bringing the prepared table into A/c Policy', () => {
+  const ws = {
+    builtAt: '2026-12-01T10:00:00.000Z',
+    editedAt: '2026-12-01T10:30:00.000Z',
+    parties: [{ id: 'p1', name: 'Mr. A', relation: 'Director' }],
+    rows: [
+      { id: 'r1', partyId: 'p1', kind: 'txn', nature: 'Loan taken', extracted: 50000, adjustment: 0 },
+      { id: 'r2', partyId: 'p1', kind: 'txn', nature: 'Hidden', extracted: 9, adjustment: 0, hidden: true },
+    ],
+  }
+
+  it('describes the prepared table, or nothing when no row goes into the note', () => {
+    expect(preparedTable({ worksheet: ws }, { isCompany: true })).toMatchObject({ parties: 1, rows: 1, total: 50000, editedAt: '2026-12-01T10:30:00.000Z' })
+    expect(preparedTable({ worksheet: { ...ws, rows: [ws.rows[1]] } })).toBeNull()
+    expect(preparedTable({ worksheet: null })).toBeNull()
+  })
+
+  it('asks only for a table newer than A/c Policy, not declined and not snoozed', () => {
+    const at = { entityPeriodId: 7, snoozed: new Set() }
+    expect(shouldPromptCopy({ worksheet: ws }, at)).toBe(true)
+    expect(shouldPromptCopy({ worksheet: ws, sentAt: '2026-12-01T11:00:00.000Z' }, at)).toBe(false) // posted after the last edit
+    expect(shouldPromptCopy({ worksheet: ws, sentAt: '2026-12-01T10:00:00.000Z' }, at)).toBe(true) // edited after posting
+    expect(shouldPromptCopy({ worksheet: ws, promptDeclinedAt: ws.editedAt }, at)).toBe(false) // No for this version
+    expect(shouldPromptCopy({ worksheet: { ...ws, editedAt: '2026-12-01T12:00:00.000Z' }, promptDeclinedAt: ws.editedAt }, at)).toBe(true) // changed since No
+    expect(shouldPromptCopy({ worksheet: ws }, { entityPeriodId: 7, snoozed: new Set([`7|${ws.editedAt}`]) })).toBe(false) // Maybe later
+    expect(shouldPromptCopy({ worksheet: { ...ws, rows: [ws.rows[1]] } }, at)).toBe(false) // nothing to copy
+  })
+
+  it('places the table in the Related Party point, or adds the point', () => {
+    const note = { title: 'Policy', points: [{ id: 'a', header: 'Revenue', contentHtml: '<p>x</p>' }, { id: 'b', header: 'Related Party Disclosure', contentHtml: '<p>old</p>' }] }
+    const r1 = withRelatedPartyTable(note, '<p>new</p>', { isCompany: true })
+    expect(r1.target).toEqual({ exists: true, label: '(b)', header: 'Related Party Disclosure' })
+    expect(r1.note.points.map((p) => p.contentHtml)).toEqual(['<p>x</p>', '<p>new</p>'])
+    expect(note.points[1].contentHtml).toBe('<p>old</p>') // the original note is not changed
+    const r2 = withRelatedPartyTable({ points: [note.points[0]] }, '<p>new</p>', { isCompany: false })
+    expect(r2.target).toMatchObject({ exists: false, label: '(b)', header: 'Related Party Transaction' })
+    expect(r2.note.points[1]).toMatchObject({ header: 'Related Party Transaction', contentHtml: '<p>new</p>' })
+    expect(relatedPartyTarget(note, { isCompany: true })).toEqual(r1.target)
   })
 })

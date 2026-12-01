@@ -2,11 +2,13 @@
 
 ## F-007 / F-009 compact Trial Balance and shared screen dates (T-091, 1 December 2026)
 
-Status: **Automated verified** on synthetic data, uncommitted on `main` at source `134c8c7`; owner UAT pending. The owner selected Ledger Name, OB, Dr, Cr and CB as the initial grid, with Show all / Show key fields switching the same grid's metadata columns. Period uses recorded row metadata, falling back to the selected TB header, with yearly/monthly/financial-quarter labels. Compact remark/delete icons and a grid-header add button retain the existing actions and confirmations.
+Status: **Automated verified** on synthetic data, preserved in `4087bb0` on `main` from source `134c8c7`; publication approved, reconciliation with upstream `acdd12d` recorded in the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026). Owner UAT pending. The owner selected Ledger Name, OB, Dr, Cr and CB as the initial grid, with Show all / Show key fields switching the same grid's metadata columns. Period uses recorded row metadata, falling back to the selected TB header, with yearly/monthly/financial-quarter labels. Compact remark/delete icons and a grid-header add button retain the existing actions and confirmations.
 
 Structured read-only dates across the application use `DD-Mmm-YY`; time remains where applicable. Inputs, source values, ledger signs, storage, exports, free text and document previews are not rewritten. FSG export date helpers keep their full-date defaults; standalone CAAT keeps separate screen/export formatters. This is presentation work, not new import-period capture or a financial-rule change.
 
 Evidence: 47 focused tests (also passed in a negative UTC timezone), FSG 437/437, FSG UI 175/175, CAAT UI 41/41, and synthetic compact-grid/toolbar bounds at three desktop sizes. Existing type/lint failures and the materiality renderer error remain. See [status](CURRENT_STATUS.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026), [design contract](FINANCIAL_STATEMENT_REVIEW.md), and [handoff](SESSION_HANDOFF.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026).
+
+Publication reconciliation with PRs #129/#130: merged focused suite 68/68, FSG 438/438, FSG UI 205/205 and CAAT UI 41/41 passed; upstream Related Parties page/copy/prompt timestamps retain the screen-only date contract. See the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026).
 
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
@@ -71,13 +73,25 @@ PDF Tools phase 1 (F-030, task T-031) was committed on `feat/pdf-tools` (base `8
 
 After fast-forwarding local `main` to `origin/main` at `99324ea`, the shared login/header label identifies the pulled snapshot date and PR #109 CAAT Tools / PR #110 FSG and RSF updates. Published on `origin/main` in `bf0b5bf`. The tooltip retains the build-time branch, commit and tracked-local-change flag. This is static snapshot metadata only: it does not poll GitHub or prove that another installed build is current. Focused label regression tests pass; desktop visual fit and owner UAT are not established. See [T-030 status](CURRENT_STATUS.md#t-030-main-pull-status-on-login-13-november-2026).
 
-F-009, 1 December 2026 (T-090, merged in PR #128 at `134c8c7`): A/c Policy (General Notes) has a Related Parties working: Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type pulled from VERA Tools > Ledger Analysis, an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance) and Send to Notes into the Related Party point. Automated checks passed; owner UAT pending.
+Historical F-009 T-090: the original A/c Policy Related Parties working merged in PR #128 at `134c8c7`. The VERA Tools flow below supersedes its location and Ledger Analysis sharing.
+
+F-009, 1 December 2026 (T-092, merged in PR #129): **A/c Policy index**: the policy points are listed on the left as the Tax Audit clause list (lettered as printed), searchable by letter, position or text; choosing one brings it into view. Implemented and tested with synthetic data; owner UAT pending.
+
+F-009 / VERA Tools, 1 December 2026 (T-091, branch `caat_tools`): **VERA Tools > Related Parties** (2nd tab): Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type from **Get from Tally** (the Trial Balance year, automatic on entering the step), an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance, Show ticks) and Post to Notes into the Related Party point of A/c Policy, with on-screen confirmation. A/c Policy offers Copy from VERA Tools, and Financial Statement Review asks Yes / No / Maybe later when the prepared table is newer than A/c Policy. Implemented and tested with synthetic data; live Tally and owner UAT pending.
 
 F-007/F-009 and shared shell, 27 November 2026 (T-088, branch `ui-redesign`, D-016): no Master tab; the top-bar Auditee button opens one Auditee page (details with PAN/CIN/address, financial periods with Lock/Unlock, auditors, signing authorities, mapping rules, Branch Master) that fills the screen. Edit Auditee saves name, constitution, address, PAN and CIN/LLPIN to the VERA client record. Tabs show full names, falling back to Cash Flow / Checks only where the bar would scroll. Upload Trial Balance shows the existing Trial Balance with a regrouped toolbar. Rectification header in two rows. Display density in FSR Tools. Sidebar fills the window height without scrolling. Compliance Applicability and Materiality > Risk Assessment fit one screen (UI only). Owner UAT pending.
 
 F-009 updates, 23 November 2026, second list (on `FSG-AM`, pull request to main pending): T-075 Dr / Cr beside the amount in Rectification / Recategorisation. T-076 shareholding % on Excel upload over every Equity class, with promoters' % change. T-077 partners' share of profit divided by the share %. T-078 the P&L Deferred tax line points to the Balance Sheet Deferred tax note when it has a figure. T-079 Dep (Books) compares depreciation for the year with the P&L. Implemented; owner UAT pending.
 
 F-009 updates, 23 November 2026 (on `FSG-AM`, pull request to main pending): T-070 Tally Auto-Import reads the period chosen (dates and Financial Year compulsory; another year of the same company can be read; opening as at the From date). T-071 a year holds at most three Trial Balance versions per branch (_v1 to _v3). T-072 a new version can take the earlier version's manual work and, by choice, the Learned Ledger Rules. T-073 simple Excel format for Trial Balance and Groups. T-074 the manual ODBC-format upload is withdrawn. Implemented and integration-tested; live Tally and owner UAT pending.
+
+F-007 update, 1 December 2026: T-098 Tally Profit & Loss A/c opening imported; Stock tab entries posted through the Adjustment columns with opening stock once; built, committed on FSG-AM (97efb3c), owner check pending.
+
+F-008 update, 1 December 2026: T-097 Tally Opening Stock shown in the Stock form despite an empty "Opening Stock" ledger; Tally P&L stock lines read at import; fixed, committed on FSG-AM (97efb3c), owner check pending.
+
+F-007 update, 1 December 2026: T-096 Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first), Mapping 4-7 filterable; unsaved rows stay on screen until saved and ticked-row changes wait for Save / Save All Changes; built, committed on FSG-AM (97efb3c), owner check pending.
+
+F-009 update, 1 December 2026: T-093 Features > ICAI Guidance Note (NCE, LLP, Corporate Non Ind AS) shows the ICAI Guidance Note PDFs read-only; built, committed on FSG-AM (97efb3c), PDFs to be placed, owner check pending.
 
 F-009 updates, 16 November 2026: T-048 "Variance Analysis" on BS, PL and Notes shows Amount, Percentage and Reason of Change after the Previous Year (screen only; reasons saved per Trial Balance). T-049 Features > Ratio is a submenu: Form 26 (Old Name - 3CD), Company Additional Disclosure Ratio and Analytical Ratios. Integration 305/305, desktop 120/120; owner UAT pending. See [status](CURRENT_STATUS.md#t-048-and-t-049-variance-analysis-and-ratio-submenu-16-november-2026).
 

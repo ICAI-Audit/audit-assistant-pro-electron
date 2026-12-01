@@ -10,7 +10,7 @@ import PlClosedToCapitalButton from '../shared/PlClosedToCapitalButton'
 import FsrMore from '../shared/FsrMore'
 import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import { AnalyseChangeButton, AnalyseChangeProvider, useAnalyseChangeToggle, ChangeCells, ChangeCols, ChangeHeads, useChangeSpan } from '../shared/AnalyseChange'
-import { FormatRefButton, SCHEDULE3_SECTIONS } from '../shared/FormatReference'
+import { FormatRefButton } from '../shared/FormatReference'
 import {
   computeDynamicBSLayout, BS_STRUCTURE, matchToBuckets, buildUncatBuckets, elGroupOf, assetGroupOf, tradePayablesSplit } from '../../utils/bsStructure'
 
@@ -492,7 +492,7 @@ export default function BS({ entity, activeTB, prevTB, activeRsId, onPrevTBChang
       {/* T-050: one-line toolbar - Format, then Variance Analysis, the Previous Year group and P&L closed to capital.
           T-060: no "Balance Sheet" title here: the statement's own heading below already says it. */}
       <div className="fsg-stmt-toolbar px-5 py-1.5 border-b border-blue-100 bg-gray-50 shrink-0">
-        <FormatRefButton entity={entity} url={SCHEDULE3_SECTIONS.BS.url} label={SCHEDULE3_SECTIONS.BS.label} />
+        <FormatRefButton entity={entity} section="BS" />
         <div className="ml-auto flex items-center gap-2">
           <AnalyseChangeButton on={changeOn && !pyOff} onToggle={setChangeOn} disabled={pyOff} disabledTitle={pyOffTitle} />
           <div className="fsg-stmt-group">

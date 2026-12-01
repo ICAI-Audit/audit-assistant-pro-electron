@@ -362,6 +362,9 @@ function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel })
       // only reliable way to scope the export.
       let coms = []
       try { coms = await fsgApi?.listTallyCompanies() || [] } catch (_) {}
+      // T-091: the check above already read every company; use that list when
+      // the separate request returns nothing (e.g. Tally slow to answer twice).
+      if (!coms.length && Array.isArray(result.companies)) coms = result.companies
       if (!coms.length && detected) coms = [detected]
 
       setCompanies(coms)
