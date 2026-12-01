@@ -550,4 +550,79 @@ async function fetchAll({ host, port, from, to, company, includeDayBook = true, 
   };
 }
 
-module.exports = { fetchAll, fetchCompanies, _internal: { ledgerKey, ledgerFilterTdl, keepVouchersOf, collectionEnvelope, parseVouchers, blocks, stripLists, num, monthChunks, xmlUnescape, cleanXml, dayBookReportEnvelope, fetchDayBook, fetchNonAccountingTypes } };
+// ---- Company profile (Create Client > "Fetch from Tally") -----------------------------------
+// Reads the company master's own details so a new client can be pre-filled. Export only.
+
+const PAN_RX = /\b[A-Z]{5}\d{4}[A-Z]\b/;
+const GSTIN_RX = /\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/;
+const CIN_RX = /\b[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}\b/;
+const LLPIN_RX = /\b[A-Z]{3}-\d{4}\b/;
+
+function allTags(inner, name) {
+  const out = [];
+  const rx = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, 'gi');
+  let m;
+  while ((m = rx.exec(String(inner || '')))) { const v = xmlUnescape(m[1]); if (v) out.push(v); }
+  return out;
+}
+
+/** Parses one COMPANY block of a Company collection export into the fields Create Client asks for. */
+function parseCompanyProfile(open, inner, extraText = '') {
+  const own = stripLists(inner);
+  const addressLines = blocks(inner, 'ADDRESS.LIST').flatMap((b) => allTags(b.inner, 'ADDRESS'));
+  const phones = [tag(own, 'PHONENUMBER'), tag(own, 'MOBILENO'), tag(own, 'MOBILENUMBER')].filter(Boolean);
+  const scan = `${inner}\n${extraText}`.toUpperCase();
+  const gstin = (tag(own, 'GSTREGISTRATIONNUMBER') || tag(own, 'GSTIN') || (scan.match(GSTIN_RX) || [''])[0]).toUpperCase();
+  let pan = tag(own, 'INCOMETAXNUMBER').toUpperCase();
+  if (!PAN_RX.test(pan)) pan = gstin ? gstin.slice(2, 12) : '';
+  const cin = (scan.match(CIN_RX) || scan.match(LLPIN_RX) || [''])[0];
+  return {
+    name: attr(open, 'NAME') || tag(own, 'NAME'),
+    formalName: tag(own, 'BASICCOMPANYFORMALNAME') || tag(own, 'MAILINGNAME'),
+    address: addressLines.join(', '),
+    state: tag(own, 'STATENAME'),
+    country: tag(own, 'COUNTRYNAME'),
+    pin: tag(own, 'PINCODE').replace(/\s+/g, ''),
+    email: tag(own, 'EMAIL'),
+    phone: phones[0] || '',
+    pan,
+    gstin,
+    cin,
+  };
+}
+
+async function fetchCompanyProfile(host, port, company) {
+  const name = String(company || '').trim();
+  if (!name) throw new Error('Choose the Tally company first.');
+  const opts = { company: name };
+  // Fields every TallyPrime / ERP 9 release knows; an unknown name here would make Tally refuse the request.
+  const xml = envelope('VERA Client Profile', `
+    <COLLECTION NAME="VERA Client Profile" ISMODIFY="No"><TYPE>Company</TYPE>
+      <FETCH>Name,BasicCompanyFormalName,Address,StateName,CountryName,PinCode,Email,PhoneNumber,IncomeTaxNumber</FETCH>
+    </COLLECTION>`, opts);
+  const text = await tallyRequest(xml, host, port, 30000);
+  checkTallyError(text);
+  const found = blocks(text, 'COMPANY');
+  const block = found.find((b) => (attr(b.open, 'NAME') || tag(b.inner, 'NAME')).toLowerCase() === name.toLowerCase());
+  if (!block) throw new Error(`Company "${name}" is not open in Tally. Open it and try again.`);
+
+  // Best effort: GSTIN / CIN / mobile are stored under names that vary by release. If Tally refuses, keep what we have.
+  let extra = '';
+  try {
+    const xml2 = envelope('VERA Client Profile Extra', `
+      <COLLECTION NAME="VERA Client Profile Extra" ISMODIFY="No"><TYPE>Company</TYPE>
+        <FETCH>Name,GSTRegistrationNumber,MobileNo,CINNumber,CorporateIdentityNumber</FETCH>
+      </COLLECTION>`, opts);
+    const text2 = await tallyRequest(xml2, host, port, 30000);
+    if (!tag(text2, 'LINEERROR')) {
+      const b2 = blocks(text2, 'COMPANY').find((b) => (attr(b.open, 'NAME') || tag(b.inner, 'NAME')).toLowerCase() === name.toLowerCase());
+      if (b2) extra = b2.inner;
+    }
+  } catch (_) { /* optional fields only */ }
+
+  const profile = parseCompanyProfile(block.open, block.inner, extra);
+  if (!profile.phone && extra) profile.phone = tag(stripLists(extra), 'MOBILENO');
+  return profile;
+}
+
+module.exports = { fetchAll, fetchCompanies, fetchCompanyProfile, _internal: { parseCompanyProfile, ledgerKey, ledgerFilterTdl, keepVouchersOf, collectionEnvelope, parseVouchers, blocks, stripLists, num, monthChunks, xmlUnescape, cleanXml, dayBookReportEnvelope, fetchDayBook, fetchNonAccountingTypes } };

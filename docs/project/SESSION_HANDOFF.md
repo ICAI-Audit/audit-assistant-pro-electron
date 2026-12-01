@@ -1,5 +1,23 @@
 # Latest session handoff
 
+## T-113 to T-116: colour swap, sign-in page, State dropdown, client identity (1 December 2026)
+
+- Requested: four workstreams in one session (see [current status](CURRENT_STATUS.md)); then fetch, merge, commit and push. Workflows: session-continuity, feature-change. Features F-002, F-003 (clients), F-004/F-005 (Permanent File, Appointment), F-032 (Tax Audit State fields), shared shell. Branch `ui-redesign`, start `727bcfd`; merged `origin/main` `73bb665` (T-112). Backup before editing: `../backup-before-ws1-ws4-20261201`. The access-fix worktree was not touched; expect overlap in `src/pages/Auth.tsx`, `src/integrations/sqlite/client.ts` and the client forms when it is merged.
+- Not committed (left out on instruction): `docs/project/paf/`, `docs/pr-description.md`, `vite.config.ts.timestamp-*.mjs`.
+- Checks before the merge, each workstream in turn: `test:fsg` 438/438, `test:fsg-ui` 222/222, protected files unchanged, type check 0, `docs:check` passed (after `docs:inventory`); `test-tax-audit-ui.cjs --short` 26/26; new `scripts/test-client-fields-ui.cjs` 69/69; `npx vitest run src` 4,889 of 4,890 (the one failure, an `aria-controls` pointing at the closed State list, was fixed and its files passed). The Excel workbook `~$Mapping_v2.xlsx` lock did not affect `docs:check`.
+- Decisions taken for the owner to confirm: LLPIN stored in `clients.cin`; the pop-up asks only when the PAN is missing or invalid; Playwright is not installed, so screenshots and checks use the repository's Electron / DevTools harness (`scripts/ui-harness.cjs`).
+- Needs the owner: main-process PAN enforcement (`electron/main.cjs` `sqlite-query`, protected); a separate `llpin` column (schema and start-up upgrade, protected); targets for "Terms of Service" and "Privacy Policy"; the three earlier State choices ("Outside India", "Other Territory", "Central Jurisdiction"); the "Soft Pink" theme.
+- Next: owner visual and functional review of the four summaries; then decide the items above.
+
+## T-112 Create Client: allow access to Tally (1 December 2026)
+
+- Requested outcome (owner): when creating a client for an engagement, allow it access to Tally and, on yes, fetch from Tally the details Create Client asks for. Features F-002 / F-003 / F-008, task T-112. Branch `feat/client-tally-prefill` from `caat_tools` at `d4c381d`; committed and pushed for a pull request into `main`.
+- Changed paths: `electron/ledger-analysis/tally-xml.cjs`, `electron/main.cjs`, `electron/preload.cjs`, `sqlite/schema/01_core_tables.sql`, `src/lib/clientTally.ts`, `src/lib/clientTally.test.ts`, `src/components/clients/TallyClientPrefill.tsx`, `src/components/engagements/CreateClientDialog.tsx`, `scripts/test-client-tally-ui.cjs`, `package.json` (`test:client-tally-ui`), project docs.
+- Checks: `npx vitest run src/lib/clientTally.test.ts src/lib/clientDuplicates.test.ts` 9/9 passed; `node scripts/test-client-tally-ui.cjs` 16/16 passed (real app, throw-away profile, fake Tally on a free port: consent off sends nothing, connection error shown, fill and save with `tally_access = 1`, client without Tally keeps 0, only Export requests); migration run twice on an old-schema in-memory database adds the columns once and keeps rows; `npm run build` passed; eslint on changed files: one pre-existing `no-explicit-any` in `CreateClientDialog.tsx` (`catch (error: any)`), not introduced here.
+- Follow-up: the owner saw "No handler registered for 'clients:tally-company-profile'" because the app had been open since before the handler was added (window reloaded, main process not restarted). Restarting ICAI VERA fixes it; the dialog now says so instead of showing the Electron error. vitest `clientTally.test.ts` 7/7, `test:client-tally-ui` 16/16, build passes.
+- Not done: live Tally run (extra field names are best effort); Admin Settings client edit does not show the Tally consent; owner UAT.
+- First next step: open Assignments > New Engagement > Add new client against a real Tally company with the XML server on, and compare the filled values with the company master.
+
 ## Gemini VS Code setup (1 December 2026)
 
 - Requested: run Gemini alongside another VS Code agent; the user selected an organization account. No application feature or backlog task was selected. Workflow: session-continuity. Read the project index, product context, current status, next tasks, workflow index, shared instructions and this handoff.

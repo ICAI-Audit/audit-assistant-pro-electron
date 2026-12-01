@@ -69,6 +69,8 @@ interface FieldsProps {
   className?: string;
   /** Name of another client that has this PAN; a warning only. */
   duplicateOf?: string | null;
+  /** Extra words after a label (for example "from Tally"). */
+  marks?: Partial<Record<IdentityField, React.ReactNode>>;
 }
 
 /** The name of another client with the same PAN, looked up while a client form is open. */
@@ -95,7 +97,7 @@ export function identityFieldsFor(entityType: string): IdentityField[] {
   return kind === 'unknown' ? ['pan', 'cin', 'llpin'] : ['pan'];
 }
 
-export function ClientIdentityFields({ values, onChange, entityType, state, fields, className, duplicateOf }: FieldsProps) {
+export function ClientIdentityFields({ values, onChange, entityType, state, fields, className, duplicateOf, marks }: FieldsProps) {
   const uid = React.useId();
   const shown = fields ?? identityFieldsFor(entityType);
   const field = (name: IdentityField, label: React.ReactNode, control: (props: React.ComponentProps<'input'>) => React.ReactNode) => {
@@ -126,13 +128,13 @@ export function ClientIdentityFields({ values, onChange, entityType, state, fiel
 
   return (
     <div className={className ?? 'grid grid-cols-2 gap-4'}>
-      {field('pan', <>PAN <span aria-hidden="true">*</span></>, (props) => (
+      {field('pan', <>PAN <span aria-hidden="true">*</span>{marks?.pan}</>, (props) => (
         <Input {...props} ref={state.refs.pan} required value={values.pan} placeholder="ABCDE1234F" maxLength={PAN_LENGTH}
           autoComplete="off" spellCheck={false}
           onChange={(e) => onChange('pan', normalisePan(e.target.value))}
           onPaste={(e) => { e.preventDefault(); onChange('pan', normalisePan(e.clipboardData.getData('text')).slice(0, PAN_LENGTH)); }} />
       ))}
-      {field('cin', 'CIN', (props) => (
+      {field('cin', <>CIN{marks?.cin}</>, (props) => (
         <Input {...props} ref={state.refs.cin} value={values.cin} placeholder="U12345MH2020PLC123456" maxLength={CIN_LENGTH}
           autoComplete="off" spellCheck={false}
           onChange={(e) => onChange('cin', normaliseCin(e.target.value))}

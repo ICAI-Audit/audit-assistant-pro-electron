@@ -1,5 +1,21 @@
 # Current status
 
+## T-113 to T-116: brand colour, sign-in page, State dropdown, client identity numbers (1 December 2026)
+
+- Requested (owner, one brief, four workstreams): crimson to blue; Log In / Sign Up redesign (UI only); a State dropdown wherever a State is asked; PAN mandatory for new clients with CIN / LLPIN capture. On `ui-redesign`; committed and pushed with `origin/main` (T-112) merged. Not owner-accepted, no UAT. Task numbers T-113 to T-116 are provisional.
+- T-113 [colour swap](../colour-swap/summary.md): tokens `--brand*` / `--danger*`; brand = #2265C3, the existing primary; semantic red kept.
+- T-114 [sign-in redesign](../ui-refresh/login/summary.md): markup and styles only. "Terms of Service" and "Privacy Policy" are text, not links (no target exists).
+- T-115 [State dropdown](../state-dropdown/summary.md): `src/shared/indiaStates.ts`, `StateSelect`; client forms, Permanent File, Form 3CD clause 2, Form No. 26 Part C, ITR details tables, Excel import.
+- T-116 [client identity](../client-identity/summary.md): `src/shared/clientIdentity.ts`; the LLPIN is kept in `clients.cin`; PAN enforced in the forms, the pop-up, the import and the renderer database client. **Not enforced in the main process** (`electron/main.cjs` `sqlite-query`, protected): owner decision.
+- Checks after the merge: see the [handoff](SESSION_HANDOFF.md). The incoming `scripts/test-client-tally-ui.cjs` was adapted (State is now a combobox; a manual client needs a PAN).
+
+## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
+
+- Requested (owner): when a client is created for an engagement, ask whether the app may access Tally; on yes, fetch from Tally the details the Create Client form asks for.
+- Add New Client (Assignments > New Engagement > Add new client) opens with an **Allow access to Tally?** switch, off by default; nothing contacts Tally until it is switched on. Then **Connect** (host/port, remembered locally) lists the companies open in Tally, and **Fetch details** reads the chosen company master (export only) and fills Client name (formal/mailing name), Address, State (Tally state name, else GSTIN state code), PIN, Email, Phone, PAN (else from GSTIN), CIN / LLPIN and a suggested Constitution (from CIN / LLPIN, else PAN 4th character; firm/LLP `F` left to the user). Filled fields are marked "from Tally" and stay editable; values Tally does not hold are left as typed. The client row records `tally_access` (1/0) and `tally_company` (additive migration `runClientTallyAccessMigration`, existing clients 0).
+- Changed: `electron/ledger-analysis/tally-xml.cjs` (`fetchCompanyProfile`, `parseCompanyProfile`), `electron/main.cjs` (`clients:tally-company-profile`, signed-in only; clients migration), `electron/preload.cjs` (`clientTally`), `sqlite/schema/01_core_tables.sql`, `src/lib/clientTally.ts`, `src/components/clients/TallyClientPrefill.tsx`, `src/components/engagements/CreateClientDialog.tsx`; tests `src/lib/clientTally.test.ts`, `scripts/test-client-tally-ui.cjs` (`npm run test:client-tally-ui`).
+- Not verified: a live TallyPrime / ERP 9 company (the extra GSTIN / CIN / mobile field names `GSTRegistrationNumber`, `CINNumber`, `CorporateIdentityNumber`, `MobileNo` are best effort and ignored if refused); the Admin Settings client edit dialog does not show or change the Tally consent; owner UAT.
+
 ## T-111 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
 - Task numbers: this branch built T-109, T-110 and T-111 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
 - Renumbered again to T-106, T-107 and T-108 when main was merged a second time (main had taken T-101 to T-105).
