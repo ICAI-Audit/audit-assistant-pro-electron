@@ -1,5 +1,11 @@
 # Current status
 
+## T-113 New company constitutions accepted by Financial Statement Review and Permanent File (1 December 2026)
+
+- Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
+- Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
+- Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
+
 ## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
 
 - Requested (owner): when a client is created for an engagement, ask whether the app may access Tally; on yes, fetch from Tally the details the Create Client form asks for.

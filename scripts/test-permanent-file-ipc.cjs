@@ -80,7 +80,14 @@ test('master editing validates, isolates, atomically syncs names and reconciles 
   assert.equal(db.prepare("SELECT client_name FROM engagements WHERE id='eng-a'").get().client_name, 'Updated A again');
   assert.equal(db.prepare("SELECT client_name FROM engagements WHERE id='eng-b'").get().client_name, 'B');
   assert.equal(db.prepare('SELECT count(*) AS n FROM client_gstins').get().n, 3);
-  const llp = { ...master, constitution: 'llp', pan: 'AAAFB1234A', cin: 'ABC-1234' };
+  // T-105 company constitutions follow the Company PAN and CIN rules.
+  for (const constitution of ['private_limited_company', 'unlisted_public_company']) {
+    const company = { ...master, name: 'Updated A again', constitution };
+    assert.equal((await handler(manager, { action: 'saveClientMaster', clientId: 'client-a', master: company })).success, true);
+    assert.equal(db.prepare("SELECT constitution FROM clients WHERE id='client-a'").get().constitution, constitution);
+    assert.equal((await handler(manager, { action: 'saveClientMaster', clientId: 'client-a', master: { ...company, cin: 'ABC-1234' } })).success, false);
+  }
+  const llp ={ ...master, constitution: 'llp', pan: 'AAAFB1234A', cin: 'ABC-1234' };
   assert.equal((await handler(manager, { action: 'saveClientMaster', clientId: 'client-b', master: llp })).success, false);
   assert.equal((await handler({ user: 'user-b', manager: true }, { action: 'saveClientMaster', clientId: 'client-b', master: { ...llp, cin: 'ABC1234' } })).success, false);
 });

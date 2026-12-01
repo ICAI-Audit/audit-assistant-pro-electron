@@ -44,20 +44,23 @@ function saveClientMaster(db, context, clientId, master) {
   const cin = master.cin.trim().toUpperCase();
   const constitution = master.constitution;
   if (!name) throw new Error('Legal name is required.');
-  const allowed = ['company', 'llp', 'partnership', 'proprietorship', 'trust', 'society', 'aop', 'huf', 'cooperative'];
+  // Private Limited / Unlisted Public Company (T-105) follow every Company rule.
+  const companies = ['company', 'private_limited_company', 'unlisted_public_company'];
+  const isCompany = companies.includes(constitution);
+  const allowed = [...companies, 'llp', 'partnership', 'proprietorship', 'trust', 'society', 'aop', 'huf', 'cooperative'];
   if (!allowed.includes(constitution)) throw new Error('Select a valid constitution.');
   if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) throw new Error('PAN must contain five letters, four digits and one letter.');
   const panConstitutions = {
-    C: ['company'], F: ['partnership', 'llp'], P: ['proprietorship'], H: ['huf'], T: ['trust'],
+    C: companies, F: ['partnership', 'llp'], P: ['proprietorship'], H: ['huf'], T: ['trust'],
   };
   if (pan && panConstitutions[pan[3]] && !panConstitutions[pan[3]].includes(constitution)) {
     throw new Error('Constitution does not match the PAN holder type.');
   }
-  if (cin && constitution === 'company' && !/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/.test(cin)) {
+  if (cin && isCompany && !/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/.test(cin)) {
     throw new Error('Enter a structurally valid 21-character CIN.');
   }
   if (cin && constitution === 'llp' && !/^[A-Z]{3}-[0-9]{4}$/.test(cin)) throw new Error('LLPIN must use the format AAA-0000.');
-  if (cin && constitution !== 'company' && constitution !== 'llp') throw new Error('CIN/LLPIN applies only to companies or LLPs.');
+  if (cin && !isCompany && constitution !== 'llp') throw new Error('CIN/LLPIN applies only to companies or LLPs.');
   if (master.pin.trim() && !/^[0-9]{6}$/.test(master.pin.trim())) throw new Error('PIN must contain six digits.');
 
   db.exec('BEGIN IMMEDIATE');

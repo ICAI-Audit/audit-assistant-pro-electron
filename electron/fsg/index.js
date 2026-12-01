@@ -50,6 +50,9 @@ const { saveClientMaster } = createRequire(import.meta.url)('../permanent-file/e
 // (Proprietorship / Partnership / Individual) formats only.
 const CONSTITUTION_MAP = {
   company: { code: 3, display: 'Company' },
+  // T-105 client-master options; same Schedule III format as Company.
+  private_limited_company: { code: 3, display: 'Company' },
+  unlisted_public_company: { code: 3, display: 'Company' },
   llp: { code: 2, display: 'LLP' },
   partnership: { code: 1, display: 'Partnership' },
   proprietorship: { code: 1, display: 'Proprietorship' },
