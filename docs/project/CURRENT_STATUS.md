@@ -1,5 +1,12 @@
 # Current status
 
+## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
+
+- Requested (owner): when a client is created for an engagement, ask whether the app may access Tally; on yes, fetch from Tally the details the Create Client form asks for.
+- Add New Client (Assignments > New Engagement > Add new client) opens with an **Allow access to Tally?** switch, off by default; nothing contacts Tally until it is switched on. Then **Connect** (host/port, remembered locally) lists the companies open in Tally, and **Fetch details** reads the chosen company master (export only) and fills Client name (formal/mailing name), Address, State (Tally state name, else GSTIN state code), PIN, Email, Phone, PAN (else from GSTIN), CIN / LLPIN and a suggested Constitution (from CIN / LLPIN, else PAN 4th character; firm/LLP `F` left to the user). Filled fields are marked "from Tally" and stay editable; values Tally does not hold are left as typed. The client row records `tally_access` (1/0) and `tally_company` (additive migration `runClientTallyAccessMigration`, existing clients 0).
+- Changed: `electron/ledger-analysis/tally-xml.cjs` (`fetchCompanyProfile`, `parseCompanyProfile`), `electron/main.cjs` (`clients:tally-company-profile`, signed-in only; clients migration), `electron/preload.cjs` (`clientTally`), `sqlite/schema/01_core_tables.sql`, `src/lib/clientTally.ts`, `src/components/clients/TallyClientPrefill.tsx`, `src/components/engagements/CreateClientDialog.tsx`; tests `src/lib/clientTally.test.ts`, `scripts/test-client-tally-ui.cjs` (`npm run test:client-tally-ui`).
+- Not verified: a live TallyPrime / ERP 9 company (the extra GSTIN / CIN / mobile field names `GSTRegistrationNumber`, `CINNumber`, `CorporateIdentityNumber`, `MobileNo` are best effort and ignored if refused); the Admin Settings client edit dialog does not show or change the Tally consent; owner UAT.
+
 ## T-111 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
 - Task numbers: this branch built T-109, T-110 and T-111 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
 - Renumbered again to T-106, T-107 and T-108 when main was merged a second time (main had taken T-101 to T-105).

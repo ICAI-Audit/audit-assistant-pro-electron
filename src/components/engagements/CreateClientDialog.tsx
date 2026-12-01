@@ -35,6 +35,30 @@ import {
 import { ClientCategoryPicker } from '@/components/clients/ClientCategoryPicker';
 import { DuplicateClientWarning } from '@/components/clients/DuplicateClientWarning';
 import { findPossibleDuplicateClients, type PossibleDuplicate } from '@/lib/clientDuplicates';
+import { TallyClientPrefill, type TallyAccessState } from '@/components/clients/TallyClientPrefill';
+import {
+  applyTallyProfile,
+  TALLY_FIELD_LABELS,
+  type TallyCompanyProfile,
+  type TallyFilledField,
+} from '@/lib/clientTally';
+
+const EMPTY_FORM = {
+  name: '',
+  constitution: 'company',
+  contact_person: '',
+  contact_email: '',
+  contact_phone: '',
+  address: '',
+  pan: '',
+  cin: '',
+  state: '',
+  pin: '',
+};
+
+function FromTally({ show }: { show: boolean }) {
+  return show ? <span className="ml-2 text-[10px] font-normal text-primary">from Tally</span> : null;
+}
 
 interface CreateClientDialogProps {
   open: boolean;
@@ -51,18 +75,21 @@ export function CreateClientDialog({
   const [saving, setSaving] = useState(false);
   const [category, setCategory] = useState<ClientCategorySelection>(emptyCategorySelection);
   const [duplicates, setDuplicates] = useState<PossibleDuplicate[]>([]);
-  const [form, setForm] = useState({
-    name: '',
-    constitution: 'company',
-    contact_person: '',
-    contact_email: '',
-    contact_phone: '',
-    address: '',
-    pan: '',
-    cin: '',
-    state: '',
-    pin: '',
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [tally, setTally] = useState<TallyAccessState>({ allowed: false, company: '' });
+  const [tallyFilled, setTallyFilled] = useState<Set<TallyFilledField>>(new Set());
+
+  const handleTallyProfile = (profile: TallyCompanyProfile) => {
+    const { form: next, filled } = applyTallyProfile(form, profile);
+    setForm(next);
+    setTallyFilled(new Set(filled));
+    if (filled.length) {
+      toast.success(`Filled from Tally: ${filled.map((f) => TALLY_FIELD_LABELS[f]).join(', ')}`);
+    } else {
+      toast.warning('Tally holds none of these details for this company. Enter them below.');
+    }
+  };
+  const fromTally = (f: TallyFilledField) => tally.allowed && tallyFilled.has(f);
 
   const handleSave = async () => {
     if (!form.name.trim()) {
@@ -113,6 +140,8 @@ export function CreateClientDialog({
           cin: form.cin || null,
           state: form.state || null,
           pin: form.pin || null,
+          tally_access: tally.allowed ? 1 : 0,
+          tally_company: tally.allowed && tally.company ? tally.company : null,
           created_by: user?.id,
         })
         .execute();
@@ -126,7 +155,9 @@ export function CreateClientDialog({
 
       toast.success('Client created');
       onClientCreated(newClient.name, newClient.id);
-      setForm({ name: '', constitution: 'company', contact_person: '', contact_email: '', contact_phone: '', address: '', pan: '', cin: '', state: '', pin: '' });
+      setForm(EMPTY_FORM);
+      setTally({ allowed: false, company: '' });
+      setTallyFilled(new Set());
       setCategory(emptyCategorySelection);
       onOpenChange(false);
     } catch (error: any) {
@@ -145,8 +176,9 @@ export function CreateClientDialog({
         </DialogHeader>
         <ScrollArea className="max-h-[60vh] pr-4">
           <div className="space-y-4 py-4">
+            <TallyClientPrefill value={tally} onChange={setTally} onProfile={handleTallyProfile} />
             <div className="space-y-2">
-              <Label>Client Name *</Label>
+              <Label>Client Name *<FromTally show={fromTally('name')} /></Label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -155,7 +187,7 @@ export function CreateClientDialog({
             </div>
             <ClientCategoryPicker value={category} onChange={setCategory} required />
             <div className="space-y-2">
-              <Label>Constitution *</Label>
+              <Label>Constitution *<FromTally show={fromTally('constitution')} /></Label>
               <Select
                 value={form.constitution}
                 onValueChange={(value) => setForm((f) => ({ ...f, constitution: value }))}
@@ -181,7 +213,7 @@ export function CreateClientDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label>Contact Email</Label>
+              <Label>Contact Email<FromTally show={fromTally('contact_email')} /></Label>
               <Input
                 type="email"
                 value={form.contact_email}
@@ -190,7 +222,7 @@ export function CreateClientDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label>Phone Number</Label>
+              <Label>Phone Number<FromTally show={fromTally('contact_phone')} /></Label>
               <Input
                 value={form.contact_phone}
                 onChange={(e) => setForm((f) => ({ ...f, contact_phone: e.target.value }))}
@@ -198,7 +230,7 @@ export function CreateClientDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label>Address</Label>
+              <Label>Address<FromTally show={fromTally('address')} /></Label>
               <Input
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
@@ -207,7 +239,7 @@ export function CreateClientDialog({
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>PAN</Label>
+                <Label>PAN<FromTally show={fromTally('pan')} /></Label>
                 <Input
                   value={form.pan}
                   onChange={(e) => setForm((f) => ({ ...f, pan: e.target.value.toUpperCase() }))}
@@ -216,7 +248,7 @@ export function CreateClientDialog({
                 />
               </div>
               <div className="space-y-2">
-                <Label>CIN / LLPIN</Label>
+                <Label>CIN / LLPIN<FromTally show={fromTally('cin')} /></Label>
                 <Input
                   value={form.cin}
                   onChange={(e) => setForm((f) => ({ ...f, cin: e.target.value.toUpperCase() }))}
@@ -227,7 +259,7 @@ export function CreateClientDialog({
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>State</Label>
+                <Label>State<FromTally show={fromTally('state')} /></Label>
                 <Select
                   value={form.state}
                   onValueChange={(value) => setForm((f) => ({ ...f, state: value }))}
@@ -245,7 +277,7 @@ export function CreateClientDialog({
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>PIN</Label>
+                <Label>PIN<FromTally show={fromTally('pin')} /></Label>
                 <Input
                   value={form.pin}
                   onChange={(e) => setForm((f) => ({ ...f, pin: e.target.value }))}
