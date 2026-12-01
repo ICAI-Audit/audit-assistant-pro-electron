@@ -1,7 +1,7 @@
 /**
  * Presentation-only building blocks for the redesigned workflow pages: one header row, segmented tabs,
  * 10px cards that scroll inside themselves, and a left rail. No data or behaviour lives here.
- * The matching tokens (crimson primary, 36px controls) are scoped by `.vera-page` in index.css.
+ * The matching tokens (36px controls) are scoped by `.vera-page` in index.css.
  */
 import { createContext, forwardRef, HTMLAttributes, ReactNode, useContext } from 'react';
 import { createPortal } from 'react-dom';

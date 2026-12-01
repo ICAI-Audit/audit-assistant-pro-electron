@@ -120,12 +120,12 @@ function FormatChooserModal({ onChoose, onCancel }) {
             <h2 id="fsg-format-title" className="text-lg font-semibold text-slate-900">Choose Trial Balance Format</h2>
             <p id="fsg-format-description" className="text-sm text-slate-600 mt-1">Select the source format of your Trial Balance.</p>
           </div>
-          <button onClick={onCancel} aria-label="Close" className="text-slate-500 hover:text-slate-900 text-xl leading-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800">&times;</button>
+          <button onClick={onCancel} aria-label="Close" className="text-slate-500 hover:text-slate-900 text-xl leading-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">&times;</button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 px-6 pb-6 overflow-y-auto">
           <button
             onClick={() => onChoose('simple')}
-            className="fsg-format-simple w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="fsg-format-simple w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <div className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-slate-900">Simple Excel Format (Trial Balance and Masters)</span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">1 workbook</span></div>
             <div className="text-xs leading-relaxed text-slate-600 mt-2">
@@ -136,7 +136,7 @@ function FormatChooserModal({ onChoose, onCancel }) {
           </button>
           <button
             onClick={() => onChoose('tally')}
-            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <div className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-slate-900">Tally Trial Balance &amp; Chart of Accounts</span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">2 files</span></div>
             <div className="text-xs leading-relaxed text-slate-600 mt-2">
@@ -147,7 +147,7 @@ function FormatChooserModal({ onChoose, onCancel }) {
           </button>
           <button
             onClick={() => onChoose('realbooks')}
-            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <div className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-slate-900">Real Books Format</span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">2 files</span></div>
             <div className="text-xs leading-relaxed text-slate-600 mt-2">
@@ -157,7 +157,7 @@ function FormatChooserModal({ onChoose, onCancel }) {
           </button>
           <button
             onClick={() => onChoose('zoho')}
-            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <div className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-slate-900">Zoho Books Format</span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">1 file</span></div>
             <div className="text-xs leading-relaxed text-slate-600 mt-2">
@@ -168,7 +168,7 @@ function FormatChooserModal({ onChoose, onCancel }) {
           </button>
           <button
             onClick={() => onChoose('busy')}
-            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="w-full text-left border border-slate-200 rounded-xl p-4 hover:border-slate-400 hover:bg-slate-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <div className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-slate-900">Busy Accounting Software Format</span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">1 file</span></div>
             <div className="text-xs leading-relaxed text-slate-600 mt-2">
@@ -179,7 +179,7 @@ function FormatChooserModal({ onChoose, onCancel }) {
           </button>
           <button
             onClick={() => onChoose('tally_auto')}
-            className="w-full text-left border border-emerald-300 bg-emerald-50 rounded-xl p-4 hover:border-emerald-500 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="w-full text-left border border-emerald-300 bg-emerald-50 rounded-xl p-4 hover:border-emerald-500 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <div className="flex items-start justify-between gap-2">
               <span className="text-sm font-semibold text-emerald-800">⚡ Tally Auto-Import (Live) <span className="ml-1 text-[10px] font-semibold">NEW</span></span>
@@ -192,7 +192,7 @@ function FormatChooserModal({ onChoose, onCancel }) {
           </button>
         </div>
         <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-6 py-3 shrink-0">
-          <button onClick={onCancel} className="px-3 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-100 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800">
+          <button onClick={onCancel} className="px-3 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-100 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
             Cancel
           </button>
         </div>

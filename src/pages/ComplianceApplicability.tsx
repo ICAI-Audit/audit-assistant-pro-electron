@@ -15,7 +15,7 @@ import { getUserFriendlyError } from "@/utils/errorMessages";
 const CTRL = "h-9";
 const TONES = {
   blue: "bg-blue-50 text-blue-700",
-  rose: "bg-rose-50 text-[#9f1239]",
+  brand: "bg-brand-tint text-brand",
   emerald: "bg-emerald-50 text-emerald-700",
   amber: "bg-amber-50 text-amber-700",
 } as const;
@@ -66,7 +66,7 @@ function EmptyPanel({ icon: Icon, title, children }: {
 }) {
   return (
     <div className="flex min-h-[6rem] flex-1 flex-col items-center justify-center rounded-[10px] border border-dashed border-slate-300 bg-slate-50/60 px-4 py-4 text-center">
-      <span className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#9f1239]" aria-hidden="true">
+      <span className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-brand" aria-hidden="true">
         <Icon className="h-4 w-4" />
       </span>
       <p className="text-sm font-semibold text-slate-800">{title}</p>
@@ -572,7 +572,7 @@ const ComplianceApplicability: React.FC = () => {
               </>
             )}
           </Button>
-          <Button className="h-9 px-5 bg-[#9f1239] text-white hover:bg-[#881337]" onClick={evaluateCompliance}>
+          <Button className="h-9 px-5 bg-brand text-white hover:bg-brand-pressed" onClick={evaluateCompliance}>
             <Zap className="h-4 w-4 mr-2" />
             Evaluate Compliance
           </Button>
@@ -627,7 +627,7 @@ const ComplianceApplicability: React.FC = () => {
           </PanelCard>
 
           <div className="grid shrink-0 grid-cols-1 gap-4 min-[1100px]:grid-cols-2">
-            <PanelCard icon={Calculator} tone="rose" title="Financial Parameters">
+            <PanelCard icon={Calculator} tone="brand" title="Financial Parameters">
               <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
                 <Field label="Current Year Turnover">{amountInput(cyTurnover, setCyTurnover)}</Field>
                 <Field label="Previous Year Turnover">{amountInput(pyTurnover, setPyTurnover)}</Field>
@@ -677,7 +677,7 @@ const ComplianceApplicability: React.FC = () => {
 
         <PanelCard
           icon={ShieldCheck}
-          tone="rose"
+          tone="brand"
           title="Evaluation Output"
           grow
           action={

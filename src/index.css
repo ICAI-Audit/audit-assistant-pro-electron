@@ -73,6 +73,19 @@
     --status-complete: 142 71% 35%;
     --status-review: 280 68% 55%;
 
+    /* Brand (blue) and danger (red) tokens. --brand is the same colour as --primary (215 70% 45%). */
+    --brand: #2265c3;
+    --brand-hover: #1b54a3;
+    --brand-pressed: #164585;
+    --brand-tint: #eaf1fb;
+    --brand-tint-strong: #dce8f8;
+    --brand-border: #bfd4f2;
+    --brand-on-dark: #9dbdeb;
+    --brand-ring: rgba(34, 101, 195, 0.35);
+    --danger: #dc2626;
+    --danger-tint: #fef2f2;
+    --danger-border: #fecaca;
+
     /* Sidebar - professional navy/slate */
     --sidebar-background: 220 61% 15%; /* #0F1E3D */
     --sidebar-foreground: 210 20% 90%;
@@ -314,14 +327,8 @@
   }
 }
 
-/* Redesigned workflow pages (src/components/vera): crimson primary and 36px controls. The second
-   selector carries the same tokens into dialogs and menus, which are drawn outside the page. */
-.vera-page,
-body:has(.vera-page) > :not(#root) {
-  --primary: 343 80% 35%;
-  --ring: 343 80% 35%;
-}
-
+/* Redesigned workflow pages (src/components/vera): 36px controls. The primary colour is the application's
+   brand blue from :root; the controls below also reach dialogs and menus, which are drawn outside the page. */
 .vera-page input:not([type='checkbox']):not([type='radio']):not([type='file']),
 .vera-page button[role='combobox'],
 .vera-page button.h-10 {

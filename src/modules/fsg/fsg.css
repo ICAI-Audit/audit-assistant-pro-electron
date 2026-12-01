@@ -152,9 +152,9 @@
 /* ── Nav tab active ──────────────────────────────────────────────────────── */
 /* T-088 (owner, 27 Nov 2026): the open screen's tab is filled and underlined so the eye goes to it. */
 .fsg-root .tab-active {
-  border-bottom: 3px solid #9f1239;
-  background: #fff1f2;
-  color: #881337;
+  border-bottom: 3px solid var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand-pressed);
   font-weight: 700;
 }
 .fsg-root .fsr-tab { border-top: 3px solid transparent; outline: none; }

@@ -34,7 +34,7 @@ function AuditeeButton({ entity, items, activeTab, onOpen }) {
       title="Auditee details, financial periods, auditors, signing authorities, branches and mapping rules (Ctrl+Shift+M)"
       onClick={() => onOpen?.('Auditee Details')}
       className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition whitespace-nowrap ${
-        isActive ? 'border-rose-300 bg-rose-50 text-rose-900' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+        isActive ? 'border-brand-border bg-brand-tint text-brand-pressed' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
     >
       {entity ? <>Auditee<span className="sr-only">: {entity.name}</span></> : 'Opening engagement…'}
     </button>
@@ -72,7 +72,7 @@ export default function TopBar({ entity, engagement, activeTab, onOpenMaster, ma
         {/* Masters (Auditor / Signatories) — always visible */}
         <button
           onClick={() => setShowMastersModal(true)}
-          className="p-1.5 rounded text-slate-600 hover:bg-slate-100 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+          className="p-1.5 rounded text-slate-600 hover:bg-slate-100 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           title="Masters — Auditor & Signatories"
           aria-label="Masters — Auditor & Signatories"
         >
@@ -86,7 +86,7 @@ export default function TopBar({ entity, engagement, activeTab, onOpenMaster, ma
         <div className="relative">
           <button
             onClick={() => setShowThemeMenu(v => !v)}
-            className="p-1.5 rounded text-slate-600 hover:bg-slate-100 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+            className="p-1.5 rounded text-slate-600 hover:bg-slate-100 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             title="Change theme"
             aria-label="Change theme"
             aria-expanded={showThemeMenu}
@@ -121,7 +121,7 @@ export default function TopBar({ entity, engagement, activeTab, onOpenMaster, ma
 
         <button
           onClick={onSettings}
-          className="p-1.5 rounded text-slate-600 hover:bg-slate-100 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+          className="p-1.5 rounded text-slate-600 hover:bg-slate-100 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           title="Tools — data export and format reference"
           aria-label="Tools — data export and format reference"
         >

@@ -203,7 +203,7 @@ export function AppSidebar() {
           <span className="sr-only" aria-hidden="true">{item.name}</span>
         )}
         {isActive && (
-          <div className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r bg-[#9f1239]" />
+          <div className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r bg-brand" />
         )}
       </NavLink>
     );
