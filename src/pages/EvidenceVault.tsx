@@ -501,7 +501,7 @@ export default function EvidenceVault() {
                       <TableCell>
                         <div className="p-2 rounded bg-muted relative">
                           <FileIcon className="h-4 w-4 text-muted-foreground" />
-                          {evidence.locked && (
+                          {Boolean(evidence.locked) && (
                             <Lock className="h-3 w-3 text-warning absolute -top-1 -right-1" />
                           )}
                         </div>

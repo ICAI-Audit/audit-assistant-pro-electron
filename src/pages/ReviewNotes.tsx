@@ -519,7 +519,7 @@ export default function ReviewNotes() {
                 </div>
               )}
 
-              {selectedNote.locked && (
+              {Boolean(selectedNote.locked) && (
                 <div className="p-4 bg-muted rounded-lg flex items-center gap-2">
                   <Lock className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">

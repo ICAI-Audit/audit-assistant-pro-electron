@@ -1323,11 +1323,11 @@ function ClauseNavigator({
               <button
                 type="button"
                 onClick={() => toggleGroup(group)}
-                className="flex w-full items-center gap-1.5 bg-muted/30 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase text-muted-foreground hover:bg-muted/50"
+                className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 bg-muted/30 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase text-muted-foreground hover:bg-muted/50"
                 title={isCollapsed ? `Expand ${group}` : `Collapse ${group}`}
               >
                 {isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                <span className="min-w-0 flex-1 break-words">{group}</span>
+                <span className="min-w-[8rem] flex-1 break-words">{group}</span>
                 <span className="shrink-0 font-medium normal-case">
                   {allGroupClauses.length} clauses{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
                 </span>
@@ -2393,10 +2393,10 @@ function ClauseWorkspacePanel({
       )}
       <div
         className={cn(
-          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[250px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:overflow-hidden min-[1800px]:grid-cols-[300px_minmax(0,1fr)]',
+          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[280px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:overflow-hidden min-[1800px]:grid-cols-[300px_minmax(0,1fr)]',
           evidencePaneOpen
-            ? 'xl:grid-cols-[240px_minmax(0,1fr)_264px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_320px]'
-            : 'xl:grid-cols-[250px_minmax(0,1fr)_56px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_56px]'
+            ? 'xl:grid-cols-[292px_minmax(0,1fr)_264px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_320px]'
+            : 'xl:grid-cols-[292px_minmax(0,1fr)_56px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_56px]'
         )}
       >
         <ClauseNavigator

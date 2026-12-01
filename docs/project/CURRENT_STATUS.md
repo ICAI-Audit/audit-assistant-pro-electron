@@ -1,5 +1,11 @@
 # Current status
 
+## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
+
+- Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.
+- Done: wrapped labels (sidebar, clause lists, programme, review summary), Feedback on the shared layout, Form No. 26 header styling, Setup labels tied to boxes, calmer AY notice, Status/name hint, stray "0" badges removed; layout audit 0 findings at 1280, 1366, 1440 and 1920; walkthrough 26/26. Manual: `docs/User_Manual.docx` and `.pdf` (40 pages) from `scripts/manual/`; 34 screenshots in `docs/screenshots/`.
+- Not fixed (see [Overnight report](../Overnight_Report.md)): Financial Statement Review does not open for Private Limited / Unlisted Public constitutions (`electron/fsg/index.js`, protected); Status shows a raw code; Admin pages and Form No. 26 tabs keep older patterns.
+
 ## T-113 to T-116: brand colour, sign-in page, State dropdown, client identity numbers (1 December 2026)
 
 - Requested (owner, one brief, four workstreams): crimson to blue; Log In / Sign Up redesign (UI only); a State dropdown wherever a State is asked; PAN mandatory for new clients with CIN / LLPIN capture. On `ui-redesign`; committed and pushed with `origin/main` (T-112) merged. Not owner-accepted, no UAT. Task numbers T-113 to T-116 are provisional.

@@ -1,5 +1,12 @@
 # Latest session handoff
 
+## T-117 UI consistency, walkthrough, screenshots, user manual (2 December 2026)
+
+- Requested: the overnight brief in five parts. Branch `ui-redesign`; checkpoint commits after each part. Report: [Overnight report](../Overnight_Report.md).
+- Checks: `npx vitest run src` 9,734; `test:fsg` 438/438; `test:fsg-ui` 222/222; Tax Audit short 26/26; client fields 69/69; walkthrough 26/26; type check 0; `docs:check` passed; protected files unchanged.
+- Regenerate the manual: `npm run build`, `node scripts/manual/capture.cjs docs/screenshots final`, `node scripts/manual/build-manual.cjs`.
+- Next: owner decisions listed in the report.
+
 ## T-113 to T-116: colour swap, sign-in page, State dropdown, client identity (1 December 2026)
 
 - Requested: four workstreams in one session (see [current status](CURRENT_STATUS.md)); then fetch, merge, commit and push. Workflows: session-continuity, feature-change. Features F-002, F-003 (clients), F-004/F-005 (Permanent File, Appointment), F-032 (Tax Audit State fields), shared shell. Branch `ui-redesign`, start `727bcfd`; merged `origin/main` `73bb665` (T-112). Backup before editing: `../backup-before-ws1-ws4-20261201`. The access-fix worktree was not touched; expect overlap in `src/pages/Auth.tsx`, `src/integrations/sqlite/client.ts` and the client forms when it is merged.

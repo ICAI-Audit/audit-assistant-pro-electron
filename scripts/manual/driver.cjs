@@ -21,7 +21,12 @@ const FIND = `((spec) => {
     const texts = [el.getAttribute('aria-label'), el.title, el.placeholder, el.innerText, el.value && el.tagName !== 'INPUT' ? el.value : '', el.labels && el.labels[0] ? el.labels[0].innerText : ''];
     return texts.some((t) => { const c = clean(t); return c && (s.exact ? c === want : c.includes(want)); });
   });
-  let el = hits[s.index || 0];
+  let pool = hits;
+  if (hits.length <= (s.index || 0)) {
+    // Plain text (a tile, a badge, a heading): the smallest visible element holding those words.
+    pool = [...root.querySelectorAll('*')].filter((el) => vis(el) && [...el.childNodes].some((n) => n.nodeType === 3 && (s.exact ? clean(n.textContent) === want : clean(n.textContent).includes(want))));
+  }
+  let el = pool[s.index || 0];
   if (!el) return null;
   // A label that is not tied to its box points at the next box in the same block.
   if (el.tagName === 'LABEL' && el.control) el = el.control;
@@ -75,6 +80,11 @@ async function choose(spec, optionText) {
 const bodyText = () => evaluate('document.body.innerText');
 const toasts = () => evaluate(`[...document.querySelectorAll('[data-sonner-toast], [role=status], [data-state=open][role=alert], li[data-radix-collection-item]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
 
+// Controls get the badge on their top-left corner; headings and tiles get it just to their left.
+const isControl = (b) => ['button', 'input', 'textarea', 'select', 'a'].includes(b.tag) || b.width < 90;
+const placeLeft = (b) => Math.max(2, Math.round(isControl(b) ? b.left - 10 : b.left - 28));
+const placeTop = (b) => Math.max(2, Math.round(isControl(b) ? b.top - 10 : b.top + b.height / 2 - 11));
+
 /** Draws numbered callouts on the page: [{ n, spec }]. Returns the ones that could not be found. */
 async function addCallouts(list) {
   const missing = [];
@@ -85,7 +95,7 @@ async function addCallouts(list) {
     await evaluate(`(() => {
       const el = document.createElement('div'); el.setAttribute('data-manual-callout', ${n});
       el.textContent = ${JSON.stringify(String(n))};
-      Object.assign(el.style, { position: 'fixed', left: ${Math.max(2, Math.round(box.left - 10))} + 'px', top: ${Math.max(2, Math.round(box.top - 10))} + 'px', width: '22px', height: '22px', borderRadius: '50%', background: '#2265c3', color: '#fff', font: '700 12px Inter, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: '2147483647', boxShadow: '0 0 0 2px #fff, 0 2px 6px rgba(15,23,42,.35)', pointerEvents: 'none' });
+      Object.assign(el.style, { position: 'fixed', left: ${placeLeft(box)} + 'px', top: ${placeTop(box)} + 'px', width: '22px', height: '22px', borderRadius: '50%', background: '#2265c3', color: '#fff', font: '700 12px Inter, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: '2147483647', boxShadow: '0 0 0 2px #fff, 0 2px 6px rgba(15,23,42,.35)', pointerEvents: 'none' });
       document.body.appendChild(el); return true })()`);
   }
   return missing;

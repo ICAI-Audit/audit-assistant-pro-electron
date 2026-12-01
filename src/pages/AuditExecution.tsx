@@ -3134,7 +3134,7 @@ function ProgramSections({
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                       
-                      {section.locked && (
+                      {Boolean(section.locked) && (
                         <Badge variant="outline" className="text-xs text-gray-600">
                           Locked
                         </Badge>

@@ -309,7 +309,7 @@ export function AuditProgrammePanel({
                                     )}
                                   </p>
                                   <p className="break-words text-[13px] text-muted-foreground" title={checklistItem.description}>{checklistItem.description}</p>
-                                  <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                  <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                                     <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                                     <span className="min-w-0 break-words" title={`Suggested Evidence: ${checklistItem.suggestedEvidence}`}>{checklistItem.suggestedEvidence}</span>
                                     <span aria-hidden="true">·</span>
