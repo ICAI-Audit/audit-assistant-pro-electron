@@ -4,6 +4,7 @@
 // Data stays in memory on this computer; nothing is saved to the database or sent anywhere.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatDisplayDate } from "@/utils/displayDate.js";
 import {
   AlertTriangle, BookOpen, CheckCircle2, Copy, Database, FileSpreadsheet, FileWarning, Loader2, Moon, RefreshCw, Scale, Search,
   Settings2, SlidersHorizontal, Table as TableIcon, Trash2, Upload,
@@ -49,7 +50,7 @@ function defaultPeriod(fy?: string) {
   return { from: `${y}-04-01`, to: `${y + 1}-03-31` };
 }
 
-const fmtDate = (iso: string) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : "-");
+const fmtDate = (iso: string) => formatDisplayDate(iso) || "-";
 
 type SubItem = { key: string; label: string; table: ResultTableData; filterKey?: string };
 

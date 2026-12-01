@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 import { fetchFromTally } from '../../../ledger-analysis/tallyClient'
 import {
   RELATIONSHIPS, normName, tbLedgers, fmtDrCr, fmtAmt, totalsByVoucherType,
@@ -45,9 +46,9 @@ const btnPrimary = 'fsr-primary px-3 py-1.5 bg-blue-600 text-white rounded hover
 const thCls = 'px-2 py-1.5 text-left text-xs font-semibold text-gray-600 bg-gray-50 border-b border-gray-200 sticky top-0 z-10'
 const tdCls = 'px-2 py-1 text-xs border-b border-gray-100 align-middle'
 const num = 'text-right tabular-nums whitespace-nowrap'
-const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '')
+const fmtDate = formatDisplayDate
+const fmtStamp = (iso) => formatDisplayDate(iso, { time: true })
 const inputCls = 'px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400'
-const fmtStamp = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')
 
 // Keeps the typed text while editing so "-" or "1,00" are not lost mid-entry; commits on blur / Enter.
 function AmountInput({ value, onCommit, ariaLabel }) {

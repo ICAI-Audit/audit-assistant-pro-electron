@@ -39,7 +39,8 @@ import {
   Trash2,
   Lock
 } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import type { ReviewNote } from '@/hooks/useReviewNotes';
 import { ApprovalBadge } from '@/components/audit/ApprovalBadge';
 import { ApprovalActions } from '@/components/audit/ApprovalActions';
@@ -477,7 +478,7 @@ export default function ReviewNotes() {
                 <div>
                   <Label className="text-muted-foreground">Raised On</Label>
                   <p className="text-foreground mt-1">
-                    {format(new Date(selectedNote.created_at), 'dd MMM yyyy, HH:mm')}
+                    {formatDisplayDate(selectedNote.created_at, { time: true })}
                   </p>
                 </div>
                 {selectedNote.engagement && (
@@ -501,7 +502,7 @@ export default function ReviewNotes() {
                 <div className="p-4 bg-success/10 rounded-lg">
                   <Label className="text-muted-foreground">Cleared</Label>
                   <p className="text-sm text-foreground mt-1">
-                    Cleared on {format(new Date(selectedNote.resolved_at), 'dd MMM yyyy, HH:mm')}
+                    Cleared on {formatDisplayDate(selectedNote.resolved_at, { time: true })}
                   </p>
                 </div>
               )}

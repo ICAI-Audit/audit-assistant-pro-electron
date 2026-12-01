@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate as fmtDateStr } from '../../../../utils/displayDate.js'
 
 const INP = 'w-full border border-gray-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white'
 const NUM = INP + ' text-right font-mono'
@@ -7,21 +8,6 @@ const NUM = INP + ' text-right font-mono'
 function num(v) { return parseFloat(v) || 0 }
 function fmtN(n) { return n != null && n !== '' && !isNaN(n) ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—' }
 
-// ── Period date formatting: "01-04-2025" → "1st April 2025" ────────────────
-const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December']
-function ordinal(n) {
-  const s = ['th','st','nd','rd'], v = n % 100
-  return n + (s[(v - 20) % 10] || s[v] || s[0])
-}
-function fmtDateStr(ddmmyyyy) {
-  if (!ddmmyyyy) return ''
-  const m = ddmmyyyy.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/)
-  if (!m) return ddmmyyyy
-  const [, d, mo, y] = m
-  const mi = parseInt(mo, 10) - 1
-  if (mi < 0 || mi > 11) return ddmmyyyy
-  return `${ordinal(parseInt(d, 10))} ${MONTHS[mi]} ${y}`
-}
 export function periodStartRaw(period) {
   if (!period) return ''
   const toIdx = period.toLowerCase().indexOf(' to ')
@@ -415,8 +401,8 @@ export default function OwnersCapitalAccountForm({
   const partyLabel = partyLabelFor(constitutionDisplay, isLLP)
   const initialRowCount = isSingleOwner ? 1 : 2
 
-  const openLabel = `As at ${fmtDateStr(periodStartRaw(period)) || '1st April 20XX'}`
-  const closeLabel = `As at ${fmtDateStr(periodEndRaw(period)) || '31st March 20XX'}`
+  const openLabel = `As at ${fmtDateStr(periodStartRaw(period)) || '01-Apr-XX'}`
+  const closeLabel = `As at ${fmtDateStr(periodEndRaw(period)) || '31-Mar-XX'}`
 
   const [data, setData] = useState(() => isLLP
     ? { variant: 'llp', rows: Array.from({ length: initialRowCount }, () => emptyRow(true)), pyContrib: emptyPartyFields(), pyCurrent: emptyPartyFields() }

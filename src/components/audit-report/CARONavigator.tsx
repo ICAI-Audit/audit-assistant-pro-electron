@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -549,7 +550,7 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
                               <div className="min-w-0">
                                 <p className="text-sm font-medium text-slate-900 truncate">{file.name}</p>
                                 <p className="text-xs text-muted-foreground">
-                                  {new Date(file.created_at).toLocaleDateString()}
+                                  {formatDisplayDate(file.created_at)}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2">

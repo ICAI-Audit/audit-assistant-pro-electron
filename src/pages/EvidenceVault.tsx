@@ -39,7 +39,7 @@ import {
   AlertCircle,
   Lock
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { cn } from '@/lib/utils';
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -547,7 +547,7 @@ export default function EvidenceVault() {
                       </TableCell>
                       <TableCell>
                         <div className="text-xs text-muted-foreground">
-                          <p>{format(new Date(evidence.created_at), 'dd MMM yyyy')}</p>
+                          <p>{formatDisplayDate(evidence.created_at)}</p>
                           <p>{evidence.uploader_name}</p>
                         </div>
                       </TableCell>

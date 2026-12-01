@@ -9,6 +9,7 @@ import * as XLSX from 'xlsx-js-style'
 import { buildCfsWorkbook, parseCfsSheet, applyCfsUpload, cfsExcelSpec } from './cfsWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 
 // Cash Flow Statement as per AS 3 (indirect method). The Current Year column is drawn from the Balance Sheet and
 // Profit & Loss shown in the other tabs (any figure can be typed over - click the figure; the small arrow puts the drawn
@@ -176,12 +177,12 @@ export default function CFS({ entity, activeTB, prevTB, activeRsId, onPrevTBChan
         <Guard activeTB={activeTB} loading={loading} error={error}>
           {data && cf && (
             <>
-              <p className="fsr-report-line">Cash Flow Statement{period ? ` · for the year ended ${period}` : ''} · Amount in ₹</p>
+              <p className="fsr-report-line">Cash Flow Statement{period ? ` · for the year ended ${formatDisplayDateRange(period)}` : ''} · Amount in ₹</p>
               <div className="fsr-report-heading text-center mb-4 pb-3 border-b-2 border-blue-800">
                 <h1 className="text-lg font-bold text-blue-900 uppercase tracking-wide">{entity?.name || 'Entity Name'}</h1>
                 {entity?.constitution_display && <p className="text-xs text-gray-500 mt-0.5">({entity.constitution_display})</p>}
                 <h2 className="text-sm font-bold text-gray-800 mt-2 uppercase tracking-wide">Cash Flow Statement</h2>
-                {period && <p className="text-xs text-gray-500 mt-0.5">for the year ended {period}</p>}
+                {period && <p className="text-xs text-gray-500 mt-0.5">for the year ended {formatDisplayDateRange(period)}</p>}
                 <p className="text-xs text-gray-400 mt-0.5">(Amount in ₹)</p>
               </div>
 

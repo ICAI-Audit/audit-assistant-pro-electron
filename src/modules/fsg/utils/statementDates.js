@@ -23,8 +23,8 @@ function endDate(period) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? parts : null
 }
 const display = parts => parts ? `${parts[2]} ${months[parts[1] - 1]} ${parts[0]}` : ''
-// T-051 short form for a screen column heading: "31 Mar 26".
-const displayShort = parts => parts ? `${parts[2]} ${months[parts[1] - 1].slice(0, 3)} ${String(parts[0]).slice(-2)}` : ''
+// Screen headings; full dates remain the export default.
+const displayShort = parts => parts ? `${String(parts[2]).padStart(2, '0')}-${months[parts[1] - 1].slice(0, 3)}-${String(parts[0]).slice(-2)}` : ''
 
 export function statementDates(activeTB, prevTB = null, { short = false } = {}) {
   const cy = endDate(activeTB?.period)
@@ -39,15 +39,15 @@ export function statementDates(activeTB, prevTB = null, { short = false } = {}) 
   return { cy: show(cy), py: show(py) }
 }
 
-// `short` gives "As at 31 Mar 26" for a screen column heading; titles, PDF and Excel keep the full date.
+// `short` is display-only; PDF and Excel keep the full date.
 export function statementColumnLabels(activeTB, prevTB = null, kind = 'bs', { short = false } = {}) {
   const dates = statementDates(activeTB, prevTB, { short })
   const prefix = kind === 'bs' ? 'As at' : 'For the year ended'
   return { cy: dates.cy ? `${prefix} ${dates.cy}` : 'Current Year', py: dates.py ? `${prefix} ${dates.py}` : 'Previous Year' }
 }
 
-export function noteColumnLabels(activeTB, prevTB, note) {
-  return statementColumnLabels(activeTB, prevTB, note?.isPL || ['Income', 'Expenses'].includes(note?.alie) ? 'pl' : 'bs')
+export function noteColumnLabels(activeTB, prevTB, note, options = {}) {
+  return statementColumnLabels(activeTB, prevTB, note?.isPL || ['Income', 'Expenses'].includes(note?.alie) ? 'pl' : 'bs', options)
 }
 
 // Display headings only; never run this on ledger names or saved disclosure text.

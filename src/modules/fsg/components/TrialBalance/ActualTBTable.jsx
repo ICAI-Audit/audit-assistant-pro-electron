@@ -4,16 +4,18 @@ import 'ag-grid-community/styles/ag-grid.css'
 import 'ag-grid-community/styles/ag-theme-alpine.css'
 import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import { fsgApi } from '../../api.js'
+import { Plus, Trash2 } from 'lucide-react'
+import { tbPeriodLabel } from '../../utils/tbPeriod.js'
 
 const TB_COLUMNS = [
   { field: 'period',            headerName: 'Period',          pinned: 'left', width: 90 },
   { field: 'branch',            headerName: 'Branch',          width: 110 },
   { field: 'ledger_code',       headerName: 'Ledger Code',     width: 120 },
-  { field: 'name',              headerName: 'Name',            pinned: 'left', width: 240, tooltipField: 'name' },
-  { field: 'opening_balance',   headerName: 'Opening Bal.',    width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'debit',             headerName: 'Debit',           width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'credit',            headerName: 'Credit',          width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'closing_balance',   headerName: 'Closing Bal.',    width: 130, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'name',              headerName: 'Ledger Name',     pinned: 'left', width: 240, tooltipField: 'name' },
+  { field: 'opening_balance',   headerName: 'OB', headerTooltip: 'Opening Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'debit',             headerName: 'Dr', headerTooltip: 'Debit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'credit',            headerName: 'Cr', headerTooltip: 'Credit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'closing_balance',   headerName: 'CB', headerTooltip: 'Closing Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
   { field: 'is_revenue',        headerName: 'Is Revenue',      width: 100 },
   { field: 'is_deemed_positive',headerName: 'Deemed +ve',      width: 100 },
   { field: 'trail_balance',     headerName: 'Trail Balance',   width: 130, type: 'numericColumn', valueFormatter: numFmt },
@@ -36,12 +38,14 @@ function numFmt(p) {
 }
 
 const NUM_FIELDS = ['opening_balance','debit','credit','closing_balance','trail_balance']
+const KEY_FIELDS = ['name', 'opening_balance', 'debit', 'credit', 'closing_balance']
 
 // `embedded` (T-088): drawn inside Upload Trial Balance, which supplies the padding.
 export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const [rows, setRows]             = useState([])
   const [loading, setLoading]       = useState(false)
   const [quickFilter, setQuickFilter] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const [error, setError]           = useState('')
   const [showAddRow, setShowAddRow] = useState(false)
   const [addRowData, setAddRowData] = useState({ name: '', ledger_code: '', opening_balance: '', debit: '', credit: '', closing_balance: '' })
@@ -107,42 +111,49 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const colDefs = [
     ...TB_COLUMNS.map(c => ({
       ...c,
+      hide: !showAll && !KEY_FIELDS.includes(c.field),
+      pinned: showAll ? c.pinned : null,
+      flex: !showAll ? (c.field === 'name' ? 2 : 1) : 0,
+      minWidth: c.field === 'name' ? 180 : 120,
+      ...(c.field === 'period' ? {
+        valueGetter: p => tbPeriodLabel(String(p.data?.period || '').trim() || activeTB?.period) || 'Not recorded',
+        getQuickFilterText: p => `${p.value || ''} ${p.data?.period || ''} ${activeTB?.period || ''}`,
+      } : {}),
+      ...(c.field === 'branch' ? { valueGetter: p => p.data?.branch || activeTB?.branch_name || '' } : {}),
       filter: NUM_FIELDS.includes(c.field) ? 'agNumberColumnFilter' : 'agTextColumnFilter',
       floatingFilter: true,
       resizable: true,
       sortable: true,
     })),
     {
-      headerName: 'Remark', width: 180, pinned: 'right',
+      colId: 'actions', headerName: '', width: 84, minWidth: 84, maxWidth: 84, pinned: 'right',
+      headerComponent: () => (
+        <button type="button" onClick={() => setShowAddRow(true)} aria-label="Add Trial Balance row" title="Add a row"
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">
+          <Plus size={14} aria-hidden="true" />
+        </button>
+      ),
       cellRenderer: (p) => {
         if (!p.data || !activeTB?.id) return ''
-        // Fall back to ledger name when ledger_code is missing
         const code = p.data.ledger_code || p.data.name
-        if (!code) return <span className="text-gray-300 text-xs">—</span>
         return (
-          <RemarkCell
-            tbId={activeTB.id} scope="tb" scopeKey={code}
-            initialValue={getRemark('tb', code)}
-            onSaved={onRemarkSaved}
-            label={p.data.name || code}
-          />
-        )
-      },
-      sortable: false, filter: false, resizable: true,
-    },
-    {
-      headerName: '', width: 64, pinned: 'right',
-      cellRenderer: (p) => {
-        if (!p.data) return ''
-        return (
-          <button
-            onClick={() => setRowToDelete(p.data)}
-            title="Delete this row"
-            aria-label={`Delete ${p.data.name || 'row'}`}
-            className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
-          >
-            🗑
-          </button>
+          <div className="flex h-full items-center justify-center gap-2">
+            {code && <RemarkCell
+              tbId={activeTB.id} scope="tb" scopeKey={code}
+              initialValue={getRemark('tb', code)}
+              onSaved={onRemarkSaved}
+              label={p.data.name || code}
+              compact
+            />}
+            <button
+              onClick={() => setRowToDelete(p.data)}
+              title="Delete this row"
+              aria-label={`Delete ${p.data.name || 'row'}`}
+              className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+            </button>
+          </div>
         )
       },
       sortable: false, filter: false, resizable: false,
@@ -160,11 +171,12 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       <div className="flex items-center gap-3 flex-wrap shrink-0">
         {activeTB && (
           <button
-            onClick={() => setShowAddRow(true)}
+            onClick={() => setShowAll(value => !value)}
+            aria-pressed={showAll}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50 transition font-medium"
-            title="Manually insert a new row"
+            title={showAll ? 'Show the key Trial Balance fields' : 'Show every imported field, including Period and Branch'}
           >
-            + Add Row
+            {showAll ? 'Show key fields' : 'Show all'}
           </button>
         )}
 
@@ -223,10 +235,10 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       )}
 
       {/* Grid */}
-      <div className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200">
+      <div className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200" data-testid="actual-tb-grid">
         {loading ? (
           <div className="flex items-center justify-center h-full text-gray-400">Loading…</div>
-        ) : rows.length === 0 ? (
+        ) : !activeTB ? (
           <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
             <svg className="w-12 h-12 text-blue-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -239,6 +251,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             rowData={rows}
             columnDefs={colDefs}
             quickFilterText={quickFilter}
+            includeHiddenColumnsInQuickFilter={true}
             pagination={true}
             paginationPageSize={100}
             suppressMovableColumns={false}

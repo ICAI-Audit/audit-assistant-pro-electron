@@ -1,4 +1,5 @@
 import { AlertTriangle, Briefcase, CalendarClock, FolderOpen, TrendingUp } from 'lucide-react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -71,7 +72,7 @@ export function OverallDashboard() {
                               <p className="text-xs text-muted-foreground">{item.name}</p>
                             </div>
                             <span className="text-xs text-muted-foreground">
-                              {new Date(item.end_date).toLocaleDateString()}
+                              {formatDisplayDate(item.end_date)}
                             </span>
                           </div>
                         ))}

@@ -6,6 +6,12 @@ Approval source: the owner's instruction of 11 November 2026, given after review
 
 ## What the tool does
 
+- T-091 (1 December 2026, shared screen-date request): structured date cells,
+  interpreted mapping-preview dates, the Insights period heading and run
+  timestamps use DD-Mmm-YY (timestamps retain time). Source dates, saved
+  sampling descriptions, parsing, `dmy`/`xval`, copied/exported dates and
+  working-paper preparation dates are unchanged. The standalone iframe uses
+  local screen-only formatters rather than importing a bundled React helper.
 - **Data & Mapping:** loads CSV/TXT/TSV and Excel files; combines files and sheets; skips totals, opening/closing balance rows and repeated headings; fills down blank cells; turns period columns into rows; reads Dr/Cr and split debit/credit layouts and Indian or comma-decimal numbers; row filters; reusable mapping profiles.
 - **11 tests:** Relative Size Factor, Check missing (document number gaps and duplicates, blank cells), Check duplicates, Round numbers, Repetitive odd numbers, Classification & Stratification, Single transactions, Isolated outliers (IQR / Z-score), Benford's Law (first, second, first-two digits), GSTIN / PAN format check (including the GSTIN check digit), Entries just under a threshold (including split transactions).
 - **Audit sampling (SA 530):** tests of details (MUS formula, own number or fixed interval) and tests of controls (SIA 5 frequency table, attribute formula or own number); MUS, random, systematic, stratified and random-period selection with a recorded seed; evaluation (projected misstatement, MUS upper misstatement limit, deviation rate and upper deviation limit).

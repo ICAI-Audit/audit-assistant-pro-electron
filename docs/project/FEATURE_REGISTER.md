@@ -1,5 +1,17 @@
 # Feature register
 
+## F-007 / F-009 compact Trial Balance and shared screen dates (T-091, 1 December 2026)
+
+Status: **Automated verified** on synthetic data, preserved in `4087bb0` on `main` from source `134c8c7`; publication approved, reconciliation with upstream `acdd12d` recorded in the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026). Owner UAT pending. The owner selected Ledger Name, OB, Dr, Cr and CB as the initial grid, with Show all / Show key fields switching the same grid's metadata columns. Period uses recorded row metadata, falling back to the selected TB header, with yearly/monthly/financial-quarter labels. Compact remark/delete icons and a grid-header add button retain the existing actions and confirmations.
+
+Structured read-only dates across the application use `DD-Mmm-YY`; time remains where applicable. Inputs, source values, ledger signs, storage, exports, free text and document previews are not rewritten. FSG export date helpers keep their full-date defaults; standalone CAAT keeps separate screen/export formatters. This is presentation work, not new import-period capture or a financial-rule change.
+
+Evidence: 47 focused tests (also passed in a negative UTC timezone), FSG 437/437, FSG UI 175/175, CAAT UI 41/41, and synthetic compact-grid/toolbar bounds at three desktop sizes. Existing type/lint failures and the materiality renderer error remain. See [status](CURRENT_STATUS.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026), [design contract](FINANCIAL_STATEMENT_REVIEW.md), and [handoff](SESSION_HANDOFF.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026).
+
+Publication reconciliation with PRs #129/#130: merged focused suite 68/68, FSG 438/438, FSG UI 205/205 and CAAT UI 41/41 passed; upstream Related Parties page/copy/prompt timestamps retain the screen-only date contract. See the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026).
+
+Published to `origin/main` as `b42ad48`, including the subsequent docs-only PR #131; owner UAT remains pending.
+
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
 Status: **Automated verified** on synthetic data only, on `feat/tax-audit-form-26` from `main` at `05e35db`, uncommitted (23 November 2026). Not owner-accepted. No UAT. The independent verification (build plan task 29) passed after fixes (two defects found and fixed, below). Still to come: the owner's hand check, and the commit on his word. Decisions: D-014 (what to build), D-015 (the build plan and the later rulings).
@@ -16,7 +28,7 @@ PDF Tools leftovers after phase 3 (feature F-030, task T-068; no new feature ID)
 
 ## F-001 startup label refresh (T-090, 1 December 2026)
 
-The shared login/header label identifies the synchronized `origin/main` snapshot at `4f8c536` (1 December 2026, PR #127) and the CAAT Tools T-089 documentation update. The build-details tooltip shows the exact commit used to build the app. This is static build metadata only; it does not poll GitHub or update already-installed builds. Desktop fit and owner UAT are not verified; see [T-090 status](CURRENT_STATUS.md#t-090-startup-label-identifies-latest-originmain-1-december-2026) and [handoff](SESSION_HANDOFF.md#t-090-startup-label-identifies-latest-originmain-1-december-2026).
+The shared login/header label identifies `origin/main` at `4f8c536` (PR #127) and the CAAT Tools T-089 documentation update. The build-details tooltip shows the exact commit used to build the app. This is static build metadata only; it does not poll GitHub or update already-installed builds. After PR #128, `main` is at `134c8c7`, so the sync line is behind the current source. Task ID T-090 is also used for F-009 Related Parties; the records remain distinct and the collision is not silently renumbered. Desktop fit and owner UAT are not verified; see [T-090 status](CURRENT_STATUS.md#t-090-startup-label-identifies-latest-originmain-1-december-2026) and [handoff](SESSION_HANDOFF.md#t-090-startup-label-identifies-latest-originmain-1-december-2026).
 
 ## F-001 startup label refresh (T-065, 22 November 2026)
 
@@ -63,7 +75,9 @@ PDF Tools phase 1 (F-030, task T-031) was committed on `feat/pdf-tools` (base `8
 
 After fast-forwarding local `main` to `origin/main` at `99324ea`, the shared login/header label identifies the pulled snapshot date and PR #109 CAAT Tools / PR #110 FSG and RSF updates. Published on `origin/main` in `bf0b5bf`. The tooltip retains the build-time branch, commit and tracked-local-change flag. This is static snapshot metadata only: it does not poll GitHub or prove that another installed build is current. Focused label regression tests pass; desktop visual fit and owner UAT are not established. See [T-030 status](CURRENT_STATUS.md#t-030-main-pull-status-on-login-13-november-2026).
 
-F-009, 1 December 2026 (T-092, uncommitted): **A/c Policy index**: the policy points are listed on the left as the Tax Audit clause list (lettered as printed), searchable by letter, position or text; choosing one brings it into view. Implemented and tested with synthetic data; owner UAT pending.
+Historical F-009 T-090: the original A/c Policy Related Parties working merged in PR #128 at `134c8c7`. The VERA Tools flow below supersedes its location and Ledger Analysis sharing.
+
+F-009, 1 December 2026 (T-092, merged in PR #129): **A/c Policy index**: the policy points are listed on the left as the Tax Audit clause list (lettered as printed), searchable by letter, position or text; choosing one brings it into view. Implemented and tested with synthetic data; owner UAT pending.
 
 F-009 / VERA Tools, 1 December 2026 (T-099, branch `caat_tools`): **VERA Tools > Related Parties** (2nd tab): Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type from **Get from Tally** (the Trial Balance year, automatic on entering the step), an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance, Show ticks) and Post to Notes into the Related Party point of A/c Policy, with on-screen confirmation. A/c Policy offers Copy from VERA Tools, and Financial Statement Review asks Yes / No / Maybe later when the prepared table is newer than A/c Policy. Implemented and tested with synthetic data; live Tally and owner UAT pending.
 

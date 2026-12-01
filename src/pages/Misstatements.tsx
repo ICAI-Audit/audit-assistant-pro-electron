@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/table';
 import { Switch } from '@/components/ui/switch';
 import { Plus, AlertCircle, CheckCircle, TrendingUp, TrendingDown } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { cn } from '@/lib/utils';
 
 export default function Misstatements() {
@@ -304,7 +304,7 @@ export default function Misstatements() {
                     )}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {format(new Date(misstatement.createdAt), 'dd MMM yyyy')}
+                    {formatDisplayDate(misstatement.createdAt)}
                   </TableCell>
                 </TableRow>
               ))}

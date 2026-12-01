@@ -1,5 +1,34 @@
 # Financial Statement Review (T-019)
 
+## Compact Trial Balance and screen dates (T-091, 1 December 2026)
+
+The owner's screenshot review and follow-up answers selected a compact default:
+**Ledger Name, OB, Dr, Cr, CB**, plus one pinned column containing remark and
+delete icons. **Show all** exposes Period, Branch and all imported metadata in
+the same grid; **Show key fields** returns to the compact view. Sorting, column
+filters, pagination and search remain; search includes hidden fields. The grid
+header's **+** opens the existing Add Manual Row dialog. Deletion still requires
+confirmation. Template, workings download/upload, TB upload and TB deletion
+remain in the responsive top toolbar; the selected TB's original filename and
+row count are available in its tooltip.
+
+Period is presentation-only: a nonblank row period takes precedence over the
+TB header period (Tally imports can have blank row periods). Complete April-March
+years display as `24-25`, complete months as `Apr 25`, and complete financial
+quarters as `Q1-2526` through `Q4-2526` (January-March 2026 is Q4 of 2025-26).
+Partial or nonstandard ranges show their actual dates rather than being labelled
+as a whole year/month/quarter. Missing metadata says **Not recorded**. No dates
+are inferred from filenames, and source row/header values are not rewritten.
+
+Read-only date fields and FSR screen headings use **DD-Mmm-YY**; timestamp
+displays retain their time. TB selector ranges use, for example,
+`01-Apr-25 to 31-Mar-26_v2 [West]`. Native date inputs, stored values, free-text
+disclosures, document previews and PDF/Excel/Word formats are unchanged.
+`statementDates.js` keeps full export dates by default; screen callers explicitly
+request its short form. See the [development guide](DEVELOPMENT_GUIDE.md#screen-date-presentation)
+for the shared formatter and the [handoff](SESSION_HANDOFF.md) for validation
+and owner-UAT limits.
+
 ## Note from the Tax Audit work (21 November 2026)
 
 To whoever maintains Financial Statement Review. This is a request to consider, not a change: no file of this module was touched.

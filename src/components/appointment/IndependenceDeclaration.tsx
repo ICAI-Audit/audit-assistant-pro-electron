@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -157,7 +158,7 @@ export function IndependenceDeclaration() {
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-900 truncate">{item.name}</p>
               <p className="text-xs text-muted-foreground">
-                {new Date(item.created_at).toLocaleDateString()}
+                {formatDisplayDate(item.created_at)}
               </p>
             </div>
             <div className="flex items-center gap-2">

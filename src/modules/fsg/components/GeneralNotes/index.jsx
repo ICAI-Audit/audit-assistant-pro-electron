@@ -9,6 +9,7 @@ import TableRow from '@tiptap/extension-table-row'
 import TableHeader from '@tiptap/extension-table-header'
 import TableCell from '@tiptap/extension-table-cell'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 
 // TableCell's default schema has no attribute for a `style="..."` on the
 // <td> itself, so a plain background-color tint (used to mark which
@@ -391,7 +392,7 @@ export function defaultGeneralNote(entity) {
   return { title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, ratios), ratioAutoSnapshot: buildRatioSnapshot(ratios) }
 }
 
-const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+const fmtWhen = (iso) => formatDisplayDate(iso, { time: true })
 
 // Copy from VERA Tools: the Related Party table prepared in VERA Tools >
 // Related Parties, brought into this note's Related Party point after an

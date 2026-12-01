@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 
 /**
  * Dropdown to pick one of the active entity's attached Financial Periods.
@@ -64,7 +65,7 @@ export default function FinancialPeriodPicker({ entity, value, onChange, allowCu
         <option value="">— Select a Financial Period —</option>
         {periods.map(p => (
           <option key={p.id} value={p.id} disabled={!!p.locked}>
-            {p.year_label} ({p.date_from} To {p.date_till}){p.locked ? ' — Locked' : ''}
+            {p.year_label} ({formatDisplayDate(p.date_from)} to {formatDisplayDate(p.date_till)}){p.locked ? ' — Locked' : ''}
           </option>
         ))}
       </select>
