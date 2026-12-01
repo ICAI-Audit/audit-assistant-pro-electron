@@ -32,6 +32,8 @@ import type { Form26UnfilledItem } from '@/lib/taxAuditForm26Unfilled';
 import { getField, type Form26Row, type Form26Values } from '@/lib/taxAuditForm26Values';
 import { cn } from '@/lib/utils';
 import type { TaxAuditReviewStatus } from '@/types/taxAudit';
+import { KeepRefsWhole } from '@/components/tax-audit/form26/KeepRefsWhole';
+
 
 export type Form26ClauseEditorProps = {
   def: Form26Definition;
@@ -250,7 +252,7 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
             <header className="border-b border-border bg-muted/30 px-3 py-2">
               {group && <p className="text-xs leading-4 text-subtle">{group.title}</p>}
               <h3 id={headingId} className="text-sm font-semibold leading-5">
-                {block.title}
+                <KeepRefsWhole text={block.title} />
               </h3>
             </header>
             <div className="space-y-2 p-2">
@@ -321,7 +323,7 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
                     {title.prefix} <span aria-hidden="true" className="font-normal text-subtle">·</span>{' '}
                   </>
                 )}
-                {title.label}
+                <KeepRefsWhole text={title.label} />
               </h2>
               {locked && <Lock aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-subtle" />}
             </div>
