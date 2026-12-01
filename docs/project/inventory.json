@@ -621,6 +621,7 @@
     "src/modules/ledger-analysis/ledgerAnalysis.test.ts",
     "src/modules/permanent-file/format.test.ts",
     "src/modules/permanent-file/response.test.ts",
+    "src/utils/displayDate.test.ts",
     "electron/dev-user-data.test.cjs"
   ],
   "sourcePaths": [
@@ -1556,6 +1557,7 @@
     "src/modules/fsg/utils/taxComputation.js",
     "src/modules/fsg/utils/taxComputationIO.js",
     "src/modules/fsg/utils/tbExcelSpecs.js",
+    "src/modules/fsg/utils/tbPeriod.js",
     "src/modules/fsg/utils/tbVersions.js",
     "src/modules/fsg/utils/tradeReceivablesNonCorp.js",
     "src/modules/fsg/utils/undoManager.js",
@@ -1636,6 +1638,8 @@
     "src/utils/auditReportPreviewStyles.ts",
     "src/utils/base64.ts",
     "src/utils/dateFormatting.ts",
+    "src/utils/displayDate.js",
+    "src/utils/displayDate.test.ts",
     "src/utils/errorMessages.ts",
     "src/utils/excelTemplates.ts",
     "src/utils/formatNumber.ts",

@@ -348,6 +348,9 @@ async function main() {
     return JSON.stringify(out);
   })()`);
   const r = JSON.parse(rf);
+  check('T-091 CAAT screen dates use DD-Mmm-YY without changing export dates',
+    await inCaat(`JSON.stringify([cell('2025-04-01','date'), xval('2025-04-01','date'), screenStamp(new Date(2025,3,1,9,5))])`)
+      === '["01-Apr-25","01-04-2025","01-Apr-25, 09:05"]');
   check('Check missing keeps per-type numbering: only the real duplicate (finding 1)', r.dupNos === 1, r);
   check('duplicate drill-down lists its rows (finding 3)', r.drill === 2, r);
   check('Insights says how many tests ran when some could not (finding 7)', r.insights === true, r);

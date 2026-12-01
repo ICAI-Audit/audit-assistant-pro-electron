@@ -1,4 +1,5 @@
 import { ConsolidationContext } from '../../utils/consolidationSelection'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useContext } from 'react'
 import * as XLSX from 'xlsx-js-style'
 import { useFinancials, useConsolidatedFinancials, fetchFinancialsData, fmtINR, DENOMINATIONS } from '../../hooks/useFinancials'
@@ -757,7 +758,7 @@ export default function GenerateFinancials({
               <div className="mb-4 rounded border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
                 <div className="font-semibold">🔒 Final</div>
                 Place and Date of Signing are locked and this Financial Year is locked
-                {finalInfo.at ? ` (marked Final on ${new Date(finalInfo.at).toLocaleDateString('en-GB')})` : ''}.
+                {finalInfo.at ? ` (marked Final on ${formatDisplayDate(finalInfo.at)})` : ''}.
                 To change them, unlock the Financial Year in Master → Auditee (Edit).
               </div>
             ) : (

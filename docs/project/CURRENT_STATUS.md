@@ -1,13 +1,28 @@
 # Current status
 
+## T-091 Compact Trial Balance and screen dates (1 December 2026)
+
+- Implemented on `main` from `134c8c7`, uncommitted and not pushed; owner UAT pending. Primary feature F-007, with F-009 and shared screen-date presentation affected. The earlier PR #128 sync documentation edits are preserved.
+- Owner clarifications: default TB fields are Ledger Name, OB, Dr, Cr and CB; **Show all** reveals the remaining columns in the same grid, including Period and Branch. Period labels use recorded row/header metadata: yearly `24-25`, monthly `Apr 25`, and April-March quarters such as `Q1-2526`. Missing metadata is not inferred from filenames.
+- The upload toolbar is compact, remark/delete actions are icon-only, and a grid-header `+` opens the existing manual-row dialog. Read-only structured dates use `DD-Mmm-YY` (timestamps retain time); inputs, storage, financial values/signs, exports, saved free text and document previews retain their contracts.
+- Checks passed: focused Vitest 47/47, repeated with `TZ=America/Los_Angeles`; FSG integration 437/437; final FSG UI 175/175; CAAT UI 41/41; FSR scale generation and UI lint. Synthetic TB toolbar/grid bounds passed at 1280x720, 1536x864 and 1920x1080; add/delete round trip preserved the original rows.
+- Existing failures remain: TypeScript 49 diagnostics; configured changed-TS ESLint 68 errors/16 warnings, unchanged against `HEAD`; materiality risk-assessment renderer error during FSG UI. No packaged launch, live Tally, full screen-by-screen visual coverage or owner acceptance is established. Exact checks and next action: [latest handoff](SESSION_HANDOFF.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026).
+
+## Main sync to latest origin/main (1 December 2026, PR #128)
+
+- At the user's request, fetched `origin` and fast-forwarded local `main` from `437f83f` to `134c8c7` (PR #128). The checkout was clean, `origin/main` was four commits ahead, and there were no local-only commits. No conflict or merge commit was needed.
+- Incoming work includes the CAAT Tools tab move into VERA Tools and FSG Related Parties working in A/c Policy. Related Parties is merged but owner UAT remains pending; do not treat the merge or automated tests as owner acceptance.
+- The merged records use T-090 both for Related Parties (F-009) and the earlier startup-label refresh (F-001). This task-ID collision is recorded and left unchanged.
+- Validation: `npm run docs:inventory` (33 routes, 11 schema files, 232 test files; refreshed inventory content matched the committed inventory), `npm run docs:check`, `npm run test:fsg` (437/437), `npm run test:fsg-ui` (161/161), `npm run test:caat-ui` (40/40), and `git diff --check` passed. Final branch alignment and handoff are in the [latest handoff](SESSION_HANDOFF.md).
+
 ## T-090 Related Parties working in A/c Policy (1 December 2026)
 
 - Requested: a Related Parties report: list all Trial Balance ledgers, move ledgers to Related Parties, summarise them by voucher type (count and value), an editable worksheet (nature of relationship, increase / decrease, other changes), and the final table in the Related Party note. Owner decisions in this session: voucher types come from VERA Tools > Ledger Analysis (the Trial Balance has none); the screen opens from General Notes (A/c Policy).
-- Committed on branch `caat_tools` (fast-forwarded to `bdab372`, then the CAAT Tools tab move and this work as two commits; not pushed). New table `related_party_workings` (additive `CREATE TABLE IF NOT EXISTS`, no reset), `relatedParties:get/save` with year-lock enforcement, `RelatedPartiesModal.jsx`, `utils/relatedParties.js`, Ledger Analysis shares its in-memory dataset through `sharedDataset.ts`. Checks and limits are in the [handoff](SESSION_HANDOFF.md). Owner UAT pending; live Tally not exercised.
+- Merged to `main` in PR #128 at `134c8c7` (1 December 2026). The work was committed on `caat_tools` after it was fast-forwarded to `bdab372`, together with the CAAT Tools tab move. New table `related_party_workings` (additive `CREATE TABLE IF NOT EXISTS`, no reset), `relatedParties:get/save` with year-lock enforcement, `RelatedPartiesModal.jsx`, `utils/relatedParties.js`, and Ledger Analysis sharing its in-memory dataset through `sharedDataset.ts`. Owner UAT remains pending; live Tally was not exercised. Details are in the [handoff](SESSION_HANDOFF.md).
 ## T-090 Startup label identifies latest origin/main (1 December 2026)
 
 - Requested outcome: show the latest synchronized main snapshot on the shared startup/header label and publish the local changes to `main`. Selected task T-090; affected feature F-001.
-- `main` is synchronized with `origin/main` at `4f8c536` (PR #127, 1 December 2026). The login and header label now displays that commit and date, plus "CAAT Tools task renumbered T-089 (PR #127)"; the compact header date is updated too. The build-details tooltip's `Commit:` remains the exact commit used to build the app.
+- The label was updated when `main` was at `4f8c536` (PR #127, 1 December 2026); it displays that commit and date, plus "CAAT Tools task renumbered T-089 (PR #127)". The compact header date is updated too, and the build-details tooltip's `Commit:` remains the exact commit used to build the app. PR #128 has since advanced `main` to `134c8c7`, so the static sync line now identifies the prior snapshot.
 - This is static build information, not a live GitHub check. Existing installed builds will not change until rebuilt and distributed. Desktop visual fit and owner UAT are not verified.
 - Checks passed: focused label tests (6/6), production renderer build, source inventory refresh (33 routes, 11 schema files, 231 test files; no inventory content change), documentation checks (31 required documents), and `git diff --check`. Pushed to `origin/main` as `286f059`; exact outcomes are in the [latest handoff](SESSION_HANDOFF.md).
 

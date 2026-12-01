@@ -44,7 +44,7 @@ import {
   Send
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface PartnerUser {
   user_id: string;
@@ -592,7 +592,7 @@ export function PartnersTabContent() {
                     </TableCell>
                     <TableCell>
                       {cr?.date_of_joining
-                        ? format(new Date(cr.date_of_joining), 'dd MMM yyyy')
+                        ? formatDisplayDate(cr.date_of_joining)
                         : <span className="text-muted-foreground text-sm">Not set</span>
                       }
                     </TableCell>
@@ -700,7 +700,7 @@ export function PartnersTabContent() {
                           <TableCell>{record.membership_number}</TableCell>
                           <TableCell>
                             {record.date_of_joining
-                              ? format(new Date(record.date_of_joining), 'dd MMM yyyy')
+                              ? formatDisplayDate(record.date_of_joining)
                               : '—'
                             }
                           </TableCell>

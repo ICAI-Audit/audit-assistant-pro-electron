@@ -1,5 +1,13 @@
 # Feature register
 
+## F-007 / F-009 compact Trial Balance and shared screen dates (T-091, 1 December 2026)
+
+Status: **Automated verified** on synthetic data, uncommitted on `main` at source `134c8c7`; owner UAT pending. The owner selected Ledger Name, OB, Dr, Cr and CB as the initial grid, with Show all / Show key fields switching the same grid's metadata columns. Period uses recorded row metadata, falling back to the selected TB header, with yearly/monthly/financial-quarter labels. Compact remark/delete icons and a grid-header add button retain the existing actions and confirmations.
+
+Structured read-only dates across the application use `DD-Mmm-YY`; time remains where applicable. Inputs, source values, ledger signs, storage, exports, free text and document previews are not rewritten. FSG export date helpers keep their full-date defaults; standalone CAAT keeps separate screen/export formatters. This is presentation work, not new import-period capture or a financial-rule change.
+
+Evidence: 47 focused tests (also passed in a negative UTC timezone), FSG 437/437, FSG UI 175/175, CAAT UI 41/41, and synthetic compact-grid/toolbar bounds at three desktop sizes. Existing type/lint failures and the materiality renderer error remain. See [status](CURRENT_STATUS.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026), [design contract](FINANCIAL_STATEMENT_REVIEW.md), and [handoff](SESSION_HANDOFF.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026).
+
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
 Status: **Automated verified** on synthetic data only, on `feat/tax-audit-form-26` from `main` at `05e35db`, uncommitted (23 November 2026). Not owner-accepted. No UAT. The independent verification (build plan task 29) passed after fixes (two defects found and fixed, below). Still to come: the owner's hand check, and the commit on his word. Decisions: D-014 (what to build), D-015 (the build plan and the later rulings).
@@ -16,7 +24,7 @@ PDF Tools leftovers after phase 3 (feature F-030, task T-068; no new feature ID)
 
 ## F-001 startup label refresh (T-090, 1 December 2026)
 
-The shared login/header label identifies the synchronized `origin/main` snapshot at `4f8c536` (1 December 2026, PR #127) and the CAAT Tools T-089 documentation update. The build-details tooltip shows the exact commit used to build the app. This is static build metadata only; it does not poll GitHub or update already-installed builds. Desktop fit and owner UAT are not verified; see [T-090 status](CURRENT_STATUS.md#t-090-startup-label-identifies-latest-originmain-1-december-2026) and [handoff](SESSION_HANDOFF.md#t-090-startup-label-identifies-latest-originmain-1-december-2026).
+The shared login/header label identifies `origin/main` at `4f8c536` (PR #127) and the CAAT Tools T-089 documentation update. The build-details tooltip shows the exact commit used to build the app. This is static build metadata only; it does not poll GitHub or update already-installed builds. After PR #128, `main` is at `134c8c7`, so the sync line is behind the current source. Task ID T-090 is also used for F-009 Related Parties; the records remain distinct and the collision is not silently renumbered. Desktop fit and owner UAT are not verified; see [T-090 status](CURRENT_STATUS.md#t-090-startup-label-identifies-latest-originmain-1-december-2026) and [handoff](SESSION_HANDOFF.md#t-090-startup-label-identifies-latest-originmain-1-december-2026).
 
 ## F-001 startup label refresh (T-065, 22 November 2026)
 
@@ -63,7 +71,7 @@ PDF Tools phase 1 (F-030, task T-031) was committed on `feat/pdf-tools` (base `8
 
 After fast-forwarding local `main` to `origin/main` at `99324ea`, the shared login/header label identifies the pulled snapshot date and PR #109 CAAT Tools / PR #110 FSG and RSF updates. Published on `origin/main` in `bf0b5bf`. The tooltip retains the build-time branch, commit and tracked-local-change flag. This is static snapshot metadata only: it does not poll GitHub or prove that another installed build is current. Focused label regression tests pass; desktop visual fit and owner UAT are not established. See [T-030 status](CURRENT_STATUS.md#t-030-main-pull-status-on-login-13-november-2026).
 
-F-009, 1 December 2026 (T-090, uncommitted): A/c Policy (General Notes) has a Related Parties working: Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type pulled from VERA Tools > Ledger Analysis, an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance) and Send to Notes into the Related Party point. Implemented; owner UAT pending.
+F-009, 1 December 2026 (T-090, merged in PR #128 at `134c8c7`): A/c Policy (General Notes) has a Related Parties working: Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type pulled from VERA Tools > Ledger Analysis, an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance) and Send to Notes into the Related Party point. Automated checks passed; owner UAT pending.
 
 F-007/F-009 and shared shell, 27 November 2026 (T-088, branch `ui-redesign`, D-016): no Master tab; the top-bar Auditee button opens one Auditee page (details with PAN/CIN/address, financial periods with Lock/Unlock, auditors, signing authorities, mapping rules, Branch Master) that fills the screen. Edit Auditee saves name, constitution, address, PAN and CIN/LLPIN to the VERA client record. Tabs show full names, falling back to Cash Flow / Checks only where the bar would scroll. Upload Trial Balance shows the existing Trial Balance with a regrouped toolbar. Rectification header in two rows. Display density in FSR Tools. Sidebar fills the window height without scrolling. Compliance Applicability and Materiality > Risk Assessment fit one screen (UI only). Owner UAT pending.
 

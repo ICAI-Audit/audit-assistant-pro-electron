@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate, formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { getLedgerAnalysisDataset } from '../../../ledger-analysis/sharedDataset'
 import {
@@ -28,8 +29,8 @@ const btnPrimary = 'fsr-primary px-3 py-1.5 bg-blue-600 text-white rounded hover
 const thCls = 'px-2 py-1.5 text-left text-xs font-semibold text-gray-600 bg-gray-50 border-b border-gray-200 sticky top-0 z-10'
 const tdCls = 'px-2 py-1 text-xs border-b border-gray-100 align-middle'
 const num = 'text-right tabular-nums whitespace-nowrap'
-const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '')
-const fmtStamp = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+const fmtDate = formatDisplayDate
+const fmtStamp = (iso) => formatDisplayDate(iso, { time: true })
 
 // Keeps the typed text while editing so "-" or "1,00" are not lost mid-entry; commits on blur / Enter.
 function AmountInput({ value, onCommit, ariaLabel }) {
@@ -244,7 +245,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
         <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
           <div>
             <h2 id="rp-title" className="text-base font-bold text-gray-900">Related Parties</h2>
-            <p className="text-xs text-gray-500">{entity?.name}{activeTB?.period ? ` · ${activeTB.period}` : ''} · {data.rpLedgers.length} ledger{data.rpLedgers.length === 1 ? '' : 's'} marked{data.sentAt ? ` · last sent to Notes ${fmtStamp(data.sentAt)}` : ''}</p>
+            <p className="text-xs text-gray-500">{entity?.name}{activeTB?.period ? ` · ${formatDisplayDateRange(activeTB.period)}` : ''} · {data.rpLedgers.length} ledger{data.rpLedgers.length === 1 ? '' : 's'} marked{data.sentAt ? ` · last sent to Notes ${fmtStamp(data.sentAt)}` : ''}</p>
           </div>
           <div className="flex items-center gap-3">
             {status && <span className={`text-xs ${status.startsWith('Not saved') ? 'text-red-600 font-medium' : 'text-gray-400'}`}>{status.startsWith('Not saved') ? status : `✓ ${status}`}</span>}
@@ -295,7 +296,7 @@ export default function RelatedPartiesModal({ entity, activeTB, isCompany, onClo
               <div className="flex flex-wrap items-center gap-3 rounded border border-gray-200 bg-gray-50 px-3 py-2">
                 <div className="text-xs text-gray-600 flex-1 min-w-[16rem]">
                   {laDs
-                    ? <>Ledger Analysis has <strong>{laDs.company || 'a company'}</strong> loaded, {fmtDate(laDs.from)} to {fmtDate(laDs.to)}, {laDs.lines?.length || 0} day-book lines.{fyMismatch && <span className="text-amber-700"> Its period may not match this Trial Balance ({activeTB.period}).</span>}</>
+                    ? <>Ledger Analysis has <strong>{laDs.company || 'a company'}</strong> loaded, {fmtDate(laDs.from)} to {fmtDate(laDs.to)}, {laDs.lines?.length || 0} day-book lines.{fyMismatch && <span className="text-amber-700"> Its period may not match this Trial Balance ({formatDisplayDateRange(activeTB.period)}).</span>}</>
                     : <>Nothing is loaded in Ledger Analysis. Open <strong>VERA Tools &gt; Ledger Analysis</strong>, load this year's day book (Tally or file), then come back and pull.</>}
                   {data.summary && <div className="mt-0.5 text-gray-500">Figures below were captured {fmtStamp(data.summary.capturedAt)} from {data.summary.source?.company || 'Ledger Analysis'} ({fmtDate(data.summary.source?.from)} to {fmtDate(data.summary.source?.to)}).</div>}
                 </div>

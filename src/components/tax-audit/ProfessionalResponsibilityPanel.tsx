@@ -14,6 +14,7 @@ import {
 } from '@/lib/taxAuditDisclaimer';
 import { useToast } from '@/hooks/use-toast';
 import { TaxAuditSetup } from '@/types/taxAudit';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const parseJson = <T,>(value: string | null | undefined, fallback: T): T => {
   if (!value) return fallback;
@@ -25,10 +26,7 @@ const parseJson = <T,>(value: string | null | undefined, fallback: T): T => {
 };
 
 const formatAcceptedAt = (value: string) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('en-IN');
+  return formatDisplayDate(value, { time: true });
 };
 
 export function ProfessionalResponsibilityPanel({

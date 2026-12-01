@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useFinancials, fmtINR } from '../../hooks/useFinancials'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 
 const ROWS = [
   { id: 'a', label: 'Total turnover of the assessee', numeratorLabel: '', numeratorField: 'turnover', denominatorLabel: '', denominatorField: null, isRatio: false },
@@ -532,7 +533,7 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
                   accent="bg-green-50 text-green-700" />
               </div>
 
-              <h4 className="text-xs font-bold text-blue-900 mb-2 uppercase tracking-wide">Trading Account {activeTB?.period ? `for the year ended ${activeTB.period}` : ''}</h4>
+              <h4 className="text-xs font-bold text-blue-900 mb-2 uppercase tracking-wide">Trading Account {activeTB?.period ? `for the year ended ${formatDisplayDateRange(activeTB.period)}` : ''}</h4>
               <div className="grid grid-cols-2 border border-gray-300 rounded overflow-hidden divide-x divide-gray-300">
                 <LedgerSide title="Dr." rows={cyDebitRows} total={cyDebitTotal} />
                 <LedgerSide title="Cr." rows={cyCreditRows} total={cyCreditTotal} />

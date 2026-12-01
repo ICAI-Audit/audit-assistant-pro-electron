@@ -1,4 +1,5 @@
 import { noteColumnLabels, statementColumnLabels } from '../../utils/statementDates'
+import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import React, { useState, useRef, useEffect } from 'react'
 import MissingAlieWarning from '../shared/MissingAlieWarning'
 import { netCreditPurchasesWorking } from '../../utils/ratios'
@@ -112,7 +113,7 @@ function isAbnormalForAlie(displayAmount) {
 }
 
 function TradeReconTable({ activeTB, prevTB, title, bookRows, normalNoteTitle, reclassNoteTitle, reclassSign, tbId, getRemark, onRemarkSaved, hasSeparatePYTB, showZero }) {
-  const labels = statementColumnLabels(activeTB, prevTB, 'bs')
+  const labels = statementColumnLabels(activeTB, prevTB, 'bs', { short: true })
   const [expanded, setExpanded] = useState(false)
   // "As per Books" always uses the natural convention of the ORIGINAL group
   // (Payables = credit-positive, Receivables = debit-positive), via the RAW
@@ -254,7 +255,7 @@ function TradeReconTable({ activeTB, prevTB, title, bookRows, normalNoteTitle, r
 // The working behind "Net Credit Purchases" of the Trade Payables Turnover Ratio (General Notes), kept here with the other workings
 // rather than on the face of the Notes.
 function NetCreditPurchasesWorking({ data, activeTB, prevTB }) {
-  const periodLabels = statementColumnLabels(activeTB, prevTB, 'pl')
+  const periodLabels = statementColumnLabels(activeTB, prevTB, 'pl', { short: true })
   const w = netCreditPurchasesWorking(data)
   if (!w) return null
   const fmt = (n) => (Math.abs(n) < 0.005 ? '-' : fmtINR(n))
@@ -336,7 +337,7 @@ function TradePayablesReceivablesReconciliation({ activeTB, prevTB, data, tbId, 
 }
 
 function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, showZero = false, onFix, jumpTarget, onJumpHandled, hasSeparatePYTB = false, prevMapL3 = null, prevRowsByLedger = null, showBranchCol = false, levelFormat = [], onEditLedger = null }) {
-  const periodLabels = noteColumnLabels(activeTB, prevTB, note)
+  const periodLabels = noteColumnLabels(activeTB, prevTB, note, { short: true })
   const [expanded, setExpanded] = useState(false)
   const blockRef = useRef(null)
   const isZeroRow = (r) => {
@@ -572,7 +573,7 @@ export default function Annexures({ view = 'annex', entity, activeTB, prevTB, ac
         <div className="flex items-center gap-3 px-5 py-3 border-b border-blue-100 shrink-0 bg-white flex-wrap">
           <div>
             <h2 className="font-bold text-blue-900 text-sm">{isReco ? 'Reconciliation — Trade Payables and Trade Receivables' : 'Annexures to Financial Statements'}</h2>
-            {entity && <p className="text-xs text-gray-500">{entity.name}{period ? ` | ${period}` : ''}</p>}
+            {entity && <p className="text-xs text-gray-500">{entity.name}{period ? ` | ${formatDisplayDateRange(period)}` : ''}</p>}
           </div>
           <div className="ml-auto flex items-center gap-3 flex-wrap">
             <PYModeSelect activeTB={activeTB} onChanged={refresh} />

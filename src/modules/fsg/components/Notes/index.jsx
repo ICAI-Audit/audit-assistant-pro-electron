@@ -1,4 +1,5 @@
 import { noteColumnLabels, statementColumnLabels } from '../../utils/statementDates'
+import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { useFinancials, fmtINR, displayAmt as rowAmt } from '../../hooks/useFinancials'
 import { mapSavedRowsToLiveNotes } from '../../utils/savedNoteData'
@@ -356,7 +357,7 @@ function AddManualPyRow({ tbId, entityId, noteNum, noteTitle, onSaved }) {
 }
 
 function NoteBlock({ note, entity, activeTB, prevTB, isHighlighted, tbId, getRemark, onRemarkSaved, showZeroRows = false, onFix, onFillDetails, expandSignal, manualPyEnabled, onManualPySaved, onGoToAnnexure, onGoToStock }) {
-  const periodLabels = noteColumnLabels(activeTB, prevTB, note)
+  const periodLabels = noteColumnLabels(activeTB, prevTB, note, { short: true })
   // Manual PY is turned on specifically to type figures into lines that are
   // CURRENTLY zero (e.g. "Statutory dues payable" and its GST/TDS/etc. sub-
   // options, nil this year but not last year) — without this, such a line
@@ -1976,7 +1977,7 @@ export default function Notes({ entity, activeTB, prevTB, activeRsId, onPrevTBCh
         <div className="px-5 py-1.5 border-b border-blue-100 shrink-0 bg-white">
           <div className="fsg-stmt-toolbar">
             <h2 className="font-bold text-blue-900 text-sm">Notes to Financial Statements</h2>
-            {period && <span className="text-[11px] text-gray-400">{period}</span>}
+            {period && <span className="text-[11px] text-gray-400">{formatDisplayDateRange(period)}</span>}
             <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">{noteList.length + (data?.generalNotes?.points?.length ? 1 : 0)} note{(noteList.length + (data?.generalNotes?.points?.length ? 1 : 0)) !== 1 ? 's' : ''}</span>
             <div className="ml-auto flex items-center gap-2">
               <div className="relative">
@@ -2172,11 +2173,11 @@ export default function Notes({ entity, activeTB, prevTB, activeRsId, onPrevTBCh
         }
         // Trade Payables: MSME disclosure (all constitutions) + Ageing Schedule (Company only)
         if (title.includes('trade payable')) {
-          return <TradePayablesDisclosureForm {...commonProps} constitution={entity?.constitution} periodLabels={statementColumnLabels(activeTB, prevTB, 'bs')} />
+          return <TradePayablesDisclosureForm {...commonProps} constitution={entity?.constitution} periodLabels={statementColumnLabels(activeTB, prevTB, 'bs', { short: true })} />
         }
         // Trade Receivables: Ageing Schedule — Company only (hasForm above already gates the button)
         if (title.includes('trade receivable') && parseInt(entity?.constitution) === 3) {
-          return <TradeReceivablesAgingForm {...commonProps} periodLabels={statementColumnLabels(activeTB, prevTB, 'bs')} />
+          return <TradeReceivablesAgingForm {...commonProps} periodLabels={statementColumnLabels(activeTB, prevTB, 'bs', { short: true })} />
         }
         // ...Proprietorship / Partnership / LLP: the simpler 6-month ageing table
         if (isNonCorpTradeReceivables(entity?.constitution, noteDetailsModal.noteTitle)) {
@@ -2196,7 +2197,7 @@ export default function Notes({ entity, activeTB, prevTB, activeRsId, onPrevTBCh
           />
         }
         if (hasDirectorLoans(entity?.constitution, noteDetailsModal.noteTitle)) {
-          return <DirectorLoansForm {...commonProps} periodLabels={statementColumnLabels(activeTB, prevTB, 'bs')} />
+          return <DirectorLoansForm {...commonProps} periodLabels={statementColumnLabels(activeTB, prevTB, 'bs', { short: true })} />
         }
         return null  // no form registered for this note yet
       })()}

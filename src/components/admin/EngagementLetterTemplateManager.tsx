@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import mammoth from 'mammoth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -179,7 +180,7 @@ export function EngagementLetterTemplateManager() {
                         <p className="font-medium text-sm">{type.label}</p>
                         {uploaded && (
                           <p className="text-xs text-muted-foreground">
-                            {uploaded.file_name} • Uploaded {new Date(uploaded.uploaded_at).toLocaleDateString()}
+                            {uploaded.file_name} • Uploaded {formatDisplayDate(uploaded.uploaded_at)}
                           </p>
                         )}
                         {!uploaded && (
