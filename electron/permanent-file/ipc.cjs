@@ -5,7 +5,8 @@ const { canAccessPermanentFile } = require('./authorization.cjs');
 const { PafError, DENIED_MESSAGE, giveGrant, listGrants, requireCapability, requireGlobalCapability, revokeGrant } = require('./guard.cjs');
 const { runMigrations, appliedVersion } = require('./migrations/index.cjs');
 const { createBackup, restoreToFolder, verifyBackup } = require('../backup/backup-service.cjs');
-const { createAudit, listEvents, recordDenied, verifyChain } = require('./audit.cjs');
+const { createAudit, listEvents, recordDenied } = require('./audit.cjs');
+const evidence = require('./evidence.cjs');
 const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday, requireValidDate } = require('./domain.cjs');
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
@@ -126,14 +127,18 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
         `).all(clientId).map((row) => ({
           ...row,
           reference: documentReference(clientId, row.category, row.documentNumber, row.version),
-          engagementIds: db.prepare('SELECT engagement_id FROM permanent_file_engagements WHERE document_id = ? ORDER BY engagement_id')
-            .all(row.id).map((link) => link.engagement_id),
+          // The engagements that rely on this exact version (version evidence).
+          engagementIds: evidence.activeEngagementIds(db, row.versionId),
         }));
         const inspection = inspectStorage({ db, root: storageDir });
         return { success: true, data: {
           client, documents, categories: CATEGORIES,
           engagements: db.prepare('SELECT id, name, financial_year AS financialYear FROM engagements WHERE client_id = ? ORDER BY name, financial_year, id').all(clientId),
           storageWarning: inspection.orphaned.length + inspection.missing.length + inspection.unexpected.length > 0,
+          // Links recorded before version evidence existed, still to be resolved by a person.
+          legacyLinks: evidence.listLegacy(db, clientId).filter((link) => link.status === 'unresolved'),
+          assembledEngagementIds: db.prepare(`SELECT engagement_id AS id FROM paf_engagement_assembly
+            WHERE client_id = ? AND assembled_on IS NOT NULL ORDER BY engagement_id`).all(clientId).map((row) => row.id),
         } };
       }
       if (action === 'upload') {
@@ -192,17 +197,24 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
         if (current.status !== verificationStatus) need('verify');
         const reason = request.reason ?? null;
         if (reason !== null && (typeof reason !== 'string' || reason.length > 1000)) throw new TypeError('Invalid reason.');
-        const previousLinks = db.prepare('SELECT engagement_id FROM permanent_file_engagements WHERE document_id = ? ORDER BY engagement_id')
-          .all(row.id).map((link) => link.engagement_id);
+        const currentLinks = evidence.activeEngagementIds(db, versionId);
+        const wanted = [...new Set(engagementIds)].sort();
+        const added = wanted.filter((id) => !currentLinks.includes(id));
+        const removed = currentLinks.filter((id) => !wanted.includes(id));
+        if (added.length > 0 || removed.length > 0) need('link');
         const belongs = db.prepare('SELECT 1 FROM engagements WHERE id = ? AND client_id = ?');
         if (engagementIds.some((id) => !belongs.get(id, clientId))) throw new Error('Linked engagement does not belong to this client.');
         db.exec('BEGIN IMMEDIATE');
         try {
           db.prepare(`UPDATE permanent_file_versions SET verification_status = ?, reviewed_date = ?, expiry_date = ?,
             document_year = ?, keywords = ? WHERE id = ?`).run(verificationStatus, reviewedDate, expiryDate, documentYear, keywords, versionId);
-          db.prepare('DELETE FROM permanent_file_engagements WHERE document_id = ?').run(row.id);
-          const link = db.prepare('INSERT OR IGNORE INTO permanent_file_engagements (document_id, engagement_id) VALUES (?, ?)');
-          engagementIds.forEach((id) => link.run(row.id, id));
+          // Links belong to this exact version; other versions keep theirs.
+          for (const id of added) evidence.linkEvidence(db, context, clientId, { engagementId: id, versionId, reason }, audit);
+          for (const id of removed) {
+            const link = db.prepare(`SELECT id FROM paf_engagement_evidence WHERE engagement_id = ? AND version_id = ? AND status = 'active' AND after_assembly = 0`).get(id, versionId);
+            if (link) evidence.unlinkEvidence(db, context, clientId, { evidenceId: link.id, reason }, audit);
+            else throw new PafError(evidence.LOCKED, 'LOCKED');
+          }
           const before = { reviewedDate: current.reviewedDate, expiryDate: current.expiryDate, documentYear: current.documentYear, keywords: current.keywords };
           const after = { reviewedDate, expiryDate, documentYear, keywords };
           if (JSON.stringify(before) !== JSON.stringify(after)) {
@@ -212,11 +224,6 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
             const verifyAction = { verified: 'version.verified', rejected: 'version.rejected', unverified: 'version.unverified' }[verificationStatus];
             audit.event({ clientId, recordType: 'version', recordId: versionId, versionId, action: verifyAction,
               previous: { verificationStatus: current.status }, revised: { verificationStatus, reviewedDate }, reason });
-          }
-          const nextLinks = [...new Set(engagementIds)].sort();
-          if (JSON.stringify(previousLinks) !== JSON.stringify(nextLinks)) {
-            audit.event({ clientId, recordType: 'document', recordId: row.id, action: 'document.links_changed',
-              previous: { engagementIds: previousLinks }, revised: { engagementIds: nextLinks }, reason });
           }
           db.exec('COMMIT');
         } catch (error) {
@@ -286,6 +293,47 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
             previous: grant ? { ...grant } : null });
           return revoked;
         }) };
+      }
+      if (action === 'evidence.list') {
+        need('view');
+        return { success: true, data: { evidence: evidence.listEvidence(db, clientId, request, storageDir) } };
+      }
+      if (action === 'evidence.link') {
+        need('link');
+        return { success: true, data: inTransaction(db, () => evidence.linkEvidence(db, context, clientId, request, audit)) };
+      }
+      if (action === 'evidence.unlink') {
+        need('link');
+        return { success: true, data: inTransaction(db, () => evidence.unlinkEvidence(db, context, clientId, request, audit)) };
+      }
+      if (action === 'evidence.amend') {
+        need('assemble');
+        return { success: true, data: inTransaction(db, () => evidence.amendEvidence(db, context, clientId, request, audit)) };
+      }
+      if (action === 'evidence.amendment.review') {
+        need('approve');
+        return { success: true, data: inTransaction(db, () => evidence.reviewAmendment(db, context, clientId, request, audit)) };
+      }
+      if (action === 'evidence.legacy.list') {
+        need('view');
+        return { success: true, data: { legacyLinks: evidence.listLegacy(db, clientId, request) } };
+      }
+      if (action === 'evidence.legacy.resolve') {
+        need('link');
+        if (context.isManagerOrAbove !== true) throw new PafError(DENIED_MESSAGE, 'DENIED');
+        return { success: true, data: inTransaction(db, () => evidence.resolveLegacy(db, context, clientId, request, audit)) };
+      }
+      if (action === 'assembly.get') {
+        need('view');
+        return { success: true, data: { assembly: evidence.readAssembly(db, clientId, request.engagementId) } };
+      }
+      if (action === 'assembly.setReportDate') {
+        need('assemble');
+        return { success: true, data: { assembly: inTransaction(db, () => evidence.setReportDate(db, context, clientId, request, audit)) } };
+      }
+      if (action === 'assembly.assemble') {
+        need('assemble');
+        return { success: true, data: { assembly: inTransaction(db, () => evidence.assemble(db, context, clientId, request, audit)) } };
       }
       if (action === 'audit.list') {
         need('audit_view');

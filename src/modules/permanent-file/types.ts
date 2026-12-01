@@ -22,7 +22,7 @@ export type PermanentFileRequest =
   | { action: 'upload'; clientId: string; documentId?: string; category?: string; name?: string; fileName: string; bytes: ArrayBuffer; engagementIds: string[] }
   | { action: 'download'; clientId: string; versionId: string; purpose: 'preview' | 'export' }
   | { action: 'updateMetadata'; clientId: string; versionId: string; verificationStatus: string;
-      reviewedDate: string | null; expiryDate: string | null; documentYear: string | null; keywords: string | null; engagementIds: string[] }
+      reviewedDate: string | null; expiryDate: string | null; documentYear: string | null; keywords: string | null; engagementIds: string[]; reason?: string }
   | { action: 'history'; clientId: string }
   | { action: 'entity'; clientId: string }
   | { action: 'saveClientMaster'; clientId: string; master: ClientMaster }
@@ -30,7 +30,15 @@ export type PermanentFileRequest =
   | { action: 'addHistory'; clientId: string; entry: HistoryEntry }
   | { action: 'endHistory'; clientId: string; historyId: string; effectiveUntil: string }
   | { action: 'compareHistory'; clientId: string; previousDate: string; currentDate: string }
-  | { action: 'backup.create' | 'backup.verify' | 'backup.restoreToFolder' };
+  | { action: 'backup.create' | 'backup.verify' | 'backup.restoreToFolder' }
+  | { action: 'evidence.legacy.resolve'; clientId: string; items: LegacyResolution[] };
+
+export type LegacyLink = {
+  documentId: string; engagementId: string; documentName: string; status: string; suggestedVersionId: string | null; crossClient: boolean;
+};
+export type LegacyResolution =
+  | { documentId: string; engagementId: string; outcome: 'confirmed'; versionId?: string; acceptSuggestion?: boolean; reason?: string }
+  | { documentId: string; engagementId: string; outcome: 'not_established'; reason: string };
 
 export type BackupProblem = { type: string; path: string };
 export type BackupData =
@@ -62,7 +70,7 @@ export type HistoryChange = {
 };
 
 export type PermanentFileData =
-  | { client: { id: string; name: string }; documents: PermanentDocument[]; categories: Record<string, string>; engagements: { id: string; name: string; financialYear: string }[]; storageWarning: boolean }
+  | { client: { id: string; name: string }; documents: PermanentDocument[]; categories: Record<string, string>; engagements: { id: string; name: string; financialYear: string }[]; storageWarning: boolean; legacyLinks?: LegacyLink[]; assembledEngagementIds?: string[] }
   | { documentId: string; versionId: string; reference: string }
   | { fileName: string; bytes: Uint8Array }
   | { history: HistoryRecord[] }
@@ -71,6 +79,7 @@ export type PermanentFileData =
   | { updated: boolean }
   | { entity: EntityData }
   | { changes: HistoryChange[]; records: HistoryRecord[] }
-  | BackupData;
+  | BackupData
+  | { resolved: { documentId: string; engagementId: string; outcome: string }[] };
 
 export type ListData = Extract<PermanentFileData, { documents: unknown }>;

@@ -14,3 +14,4 @@
 - Step 1.1: guard and grants built; the matrix rows `link` and export are only partly enforced until steps 1.5 and 2.3 (see handoff).
 - Step 1.2: BD-04 not built (needs existing assertions changed; owner decision). Step 1.3: migration 001 holds ledger and grants; audit events and revisions are migration 002, evidence and legacy links 003.
 - Step 1.4: migration 002 (audit events, revisions). Reason of 10 or more characters and `expectedRowVersion` stay open until the screens carry them.
+- Step 1.5: migration 003 (evidence, legacy links, assembly, amendment reviews, version triggers). The assembly due date is left uncalculated until the domain reviewer confirms the period (OD-17).

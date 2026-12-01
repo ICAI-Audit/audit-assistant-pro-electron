@@ -489,12 +489,14 @@ function engagementClientChangeError(db, context, data, rows) {
   const moved = rows.filter((row) => String(row.client_id ?? '') !== String(data.client_id ?? ''));
   if (moved.length === 0) return null;
   if (!context.isAdmin) return 'Only an Admin can change the client of an engagement.';
-  const hasLinks = db.prepare(
-    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'permanent_file_engagements'"
-  ).get();
-  if (hasLinks && moved.some((row) => db.prepare(
-    'SELECT 1 FROM permanent_file_engagements WHERE engagement_id = ? LIMIT 1'
-  ).get(row.id))) {
+  // Legacy document links, version evidence and assembly records all pin an
+  // engagement to its client.
+  const pinned = [
+    ['permanent_file_engagements', 'SELECT 1 FROM permanent_file_engagements WHERE engagement_id = ? LIMIT 1'],
+    ['paf_engagement_evidence', 'SELECT 1 FROM paf_engagement_evidence WHERE engagement_id = ? LIMIT 1'],
+    ['paf_engagement_assembly', 'SELECT 1 FROM paf_engagement_assembly WHERE engagement_id = ? LIMIT 1'],
+  ].filter(([table]) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+  if (moved.some((row) => pinned.some(([, sql]) => db.prepare(sql).get(row.id)))) {
     return 'This engagement is linked to Permanent File documents, so its client cannot be changed.';
   }
   return null;

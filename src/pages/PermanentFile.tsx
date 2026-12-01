@@ -6,6 +6,7 @@ import type { ListData, PermanentFileData, PermanentFileRequest } from '@/module
 import History from '@/modules/permanent-file/History';
 import Documents from '@/modules/permanent-file/Documents';
 import Entity from '@/modules/permanent-file/Entity';
+import LegacyLinks from '@/modules/permanent-file/LegacyLinks';
 import { requireCurrentListResponse } from '@/modules/permanent-file/response';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -147,6 +148,8 @@ export default function PermanentFile() {
         }} />
         <History key={clientId} clientId={clientId} clientName={data.client.name} documents={data.documents} request={request}
           reportOpen={reportOpen} onReportOpenChange={setReportOpen} onPreview={(versionId) => void openPreview(versionId)} />
+        {data.legacyLinks && data.legacyLinks.length > 0 && <LegacyLinks clientId={clientId} links={data.legacyLinks} documents={data.documents}
+          engagements={data.engagements} request={request} onChanged={load} />}
         <Documents key={clientId} clientId={clientId} data={data} engagementId={currentEngagement?.id} request={request}
           onChanged={load} onPreview={(versionId) => void openPreview(versionId)} onDownload={(versionId) => void download(versionId)} />
       </>}

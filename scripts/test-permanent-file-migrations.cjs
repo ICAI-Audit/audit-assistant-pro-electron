@@ -43,6 +43,7 @@ function oldVersion(t) {
     ['client-a', 'PF-07', 'GST certificate', 'gst.pdf', [9, 9], []],
     ['client-b', 'PF-02', 'B deed', 'b.pdf', [7], ['eng-b']],
   ];
+  // An old-version database has document-level links only; uploadVersion writes them that way until the upgrade.
   for (const [clientId, category, name, fileName, bytes, engagementIds] of docs) {
     ids.push(uploadVersion({ db, root: pfRoot, context: { ...context, userId: clientId === 'client-a' ? 'user-a' : 'user-b' },
       clientId, category, name, fileName, bytes: Buffer.from(bytes), engagementIds }));
@@ -125,11 +126,11 @@ test('TC-MIG-05 an interruption after any statement leaves no partial state, and
       attempts += 1;
       // Earlier migrations are complete and recorded; the interrupted one left nothing at all.
       assert.equal(appliedVersion(db), migration.version - 1, `migration ${migration.version} after statement ${stop}`);
-      const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%paf_%'").all().map((r) => r.name);
+      const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%paf_%' OR name LIKE 'ux_pf_%' OR name LIKE 'ux_engagements%'").all().map((r) => r.name);
       for (const later of MIGRATIONS.filter((m) => m.version >= migration.version)) {
         for (const statement of later.statements) {
           const match = /(?:TABLE|INDEX|TRIGGER)(?: IF NOT EXISTS)? (\w+)/.exec(statement);
-          assert.ok(!names.includes(match[1]), `${match[1]} must not exist after an interruption`);
+          if (match && /paf_|ux_pf_|ux_engagements/.test(match[1])) assert.ok(!names.includes(match[1]), `${match[1]} must not exist after an interruption`);
         }
       }
       assert.deepEqual(snapshot(db), before);
