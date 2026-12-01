@@ -10,6 +10,30 @@ Official references: [Node.js release status](https://nodejs.org/en/about/previo
 
 Electron native modules must match Electron's ABI. `postinstall` runs `electron-rebuild -f -w better-sqlite3,bcrypt`. When a native module must be compiled from source on Windows, node-gyp requires Python and Visual C++ build tools; successful rebuild/load must be verified, not inferred from a Node.js import.
 
+## Windows development taskbar icon
+
+The running VERA window uses the existing ICAI crest in `build/icon.ico`.
+For development launches, `electron/main.cjs` sets both its window icon and Windows `setAppDetails`
+(AppUserModelID, relaunch icon/name/command). The Windows development process and
+window both use `com.icai-vera.app.development`, separate from the installed
+app's `com.icai-vera.app`, so an installed/cached taskbar group cannot supply
+the development icon. The quoted development relaunch command includes both
+Electron and the application path. Production and other-platform identity is unchanged.
+This does not change `app.name` or the database/userData location.
+
+After changing main-process branding, stop/restart your development app; Vite's
+renderer refresh does not reload Electron's main process. If Windows retains an
+old Electron taskbar pin, unpin it, start VERA again, and pin the running VERA
+window. Do not edit the installed `node_modules/electron` executable or clear
+application data to change an icon. Verify the visible taskbar, not only
+`setAppDetails` arguments or shell-property values: the first T-105 attempt
+passed those metadata checks while still showing Electron on the taskbar.
+
+Taskbar/window branding is separate from the executable's Explorer/Task Manager
+icon and installed shortcuts. Windows packaging currently sets
+`signAndEditExecutable: false`; executable resource branding and an installer
+round trip were not changed or validated by T-105.
+
 ## Screen date presentation
 
 T-091 (owner clarification, 1 December 2026) standardises structured read-only

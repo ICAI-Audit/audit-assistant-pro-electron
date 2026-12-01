@@ -1,5 +1,9 @@
 # Feature register
 
+## F-001 Windows taskbar branding (T-105, 1 December 2026)
+
+Implemented locally from `7cb740b`, not committed/pushed; owner acceptance pending. The initial 5/5 metadata checks did not establish the visible icon, and the owner reported Electron remained after restart. Computer Use reproduced ICAI in the title bar but Electron on the taskbar. Windows development now uses the distinct process/window identity `com.icai-vera.app.development`, plus ICAI relaunch icon/name/command; production keeps `com.icai-vera.app`. After restart, the actual taskbar was visually verified to show ICAI on an isolated real-main-process/built-login launch. UserData, icon assets and packaged behavior remain unchanged; no cache purge or Explorer restart. This is development running-window/taskbar branding, not a modified Electron binary or a verified installer. See [handoff](SESSION_HANDOFF.md#t-105-windows-taskbar-icai-branding-1-december-2026).
+
 ## F-007 / F-009 compact Trial Balance and shared screen dates (T-091, 1 December 2026)
 
 Status: **Automated verified** on synthetic data, preserved in `4087bb0` on `main` from source `134c8c7`; publication approved, reconciliation with upstream `acdd12d` recorded in the [publication handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026). Owner UAT pending. The owner selected Ledger Name, OB, Dr, Cr and CB as the initial grid, with Show all / Show key fields switching the same grid's metadata columns. Period uses recorded row metadata, falling back to the selected TB header, with yearly/monthly/financial-quarter labels. Compact remark/delete icons and a grid-header add button retain the existing actions and confirmations.

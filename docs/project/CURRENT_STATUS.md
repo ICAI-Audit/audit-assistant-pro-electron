@@ -1,5 +1,12 @@
 # Current status
 
+## T-105 Windows taskbar ICAI branding (1 December 2026)
+
+- Owner reported the Electron atom on the Windows development taskbar; the initial metadata-only fix did not work after their restart. Continued T-105 (F-001) locally from `7cb740b`; uncommitted/not pushed, owner acceptance pending.
+- Reproduced through Computer Use: the initial fix displayed ICAI in the title bar but Electron on the taskbar. Windows development and the installed VERA application shared `com.icai-vera.app`. The corrected development process and window now both use `com.icai-vera.app.development`, with the existing ICAI relaunch icon/name/quoted command; production retains its original identity.
+- Visually verified the actual taskbar after restarting the isolated application: ICAI crest shown, not Electron. The test used the real main process and built login screen with a fresh synthetic profile; test windows were closed. Initial 5/5 shell-property checks are historical metadata evidence, not proof of the prior icon appearance. Electron syntax passed; no full application suites/build rerun.
+- Restart `npm run electron:dev` to load the corrected identity. No icon-cache deletion, Explorer restart, data-path, asset, installer or financial change. No installer/Task Manager executable-branding claim; exact evidence and limits are in the [handoff](SESSION_HANDOFF.md#t-105-windows-taskbar-icai-branding-1-december-2026).
+
 ## T-091 header publication and main synchronization (1 December 2026)
 
 - Owner approved fetching/merging the latest Git changes and pushing all local work. Preserved the seven-path responsive-header follow-up as `703e672` on `main` from `a046d13`; merged fetched `origin/main` at `2b65e75` (eight incoming commits, PRs #132/#134). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No client data was touched.

@@ -749,6 +749,10 @@ function runTaxAuditAy2025Backfill(db) {
 let currentAuthenticatedUserId = null;
 
 const isDev = process.env.NODE_ENV !== 'production' && (process.env.NODE_ENV === 'development' || (app && !app.isPackaged));
+// Keep development windows out of the installed app's cached taskbar group.
+const appUserModelId = process.platform === 'win32' && isDev
+  ? 'com.icai-vera.app.development'
+  : 'com.icai-vera.app';
 
 // ODBC connection handling
 let odbcConnection = null;
@@ -2472,6 +2476,16 @@ function createWindow() {
     show: false,
   });
 
+  if (process.platform === 'win32' && isDev) {
+    mainWindow.setAppDetails({
+      appId: appUserModelId,
+      appIconPath: iconPath,
+      appIconIndex: 0,
+      relaunchCommand: `"${process.execPath}" "${app.getAppPath()}"`,
+      relaunchDisplayName: 'ICAI VERA',
+    });
+  }
+
   // Show window maximized when ready to prevent visual flash
   mainWindow.once('ready-to-show', () => {
     mainWindow.maximize();
@@ -2552,7 +2566,7 @@ app.whenReady().then(async () => {
   }
 
   // Set App User Model ID for Windows
-  app.setAppUserModelId('com.icai-vera.app');
+  app.setAppUserModelId(appUserModelId);
 
   app.setAboutPanelOptions({
     applicationName: 'ICAI VERA',
