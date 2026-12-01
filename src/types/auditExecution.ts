@@ -57,7 +57,7 @@ export interface AuditExecutionAttachment {
   file_path: string;
   uploaded_by: string;
   uploaded_at: string;
-  description: string | null;
+  description?: string | null;
   is_evidence: boolean | null;
 }
 

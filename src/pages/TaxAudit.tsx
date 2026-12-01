@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatDisplayDate } from '@/utils/displayDate.js';
-import type { ElementType } from 'react';
+import type { ElementType, ReactNode } from 'react';
 import ExcelJS from 'exceljs';
 import { AlignmentType, Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 import jsPDF from 'jspdf';
@@ -24,6 +23,14 @@ import {
   Search,
   ShieldCheck,
   Upload,
+  Building2,
+  Calculator,
+  CalendarDays,
+  FileText,
+  Info,
+  Save,
+  Settings,
+  type LucideIcon,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -52,6 +59,12 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Callout, Chip, IconTile, PageHeader, Panel, PanelBody, PanelHeader, VeraPage,
+  fillContent, segmentedList, segmentedTrigger,
+} from '@/components/vera/layout';
+import { SectionButton } from '@/components/tax-audit/SectionButton';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { AuditProgrammePanel } from '@/components/tax-audit/AuditProgrammePanel';
 import { ProfessionalResponsibilityPanel } from '@/components/tax-audit/ProfessionalResponsibilityPanel';
@@ -112,6 +125,7 @@ import {
 import { getTaxAuditStatutoryVersionWarning, TAX_AUDIT_STATUTORY_SCOPE_LABEL } from '@/lib/taxAuditStatutoryVersion';
 import { resolveTaxAuditReportFormState } from '@/lib/taxAuditReportFormSelection';
 import { TaxAuditFormChooser } from '@/components/tax-audit/form26/TaxAuditFormChooser';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const parseJson = <T,>(value: string | null | undefined, fallback: T): T => {
   if (!value) return fallback;
@@ -187,6 +201,8 @@ type ReviewSummaryFilter =
   | 'has_remarks'
   | 'has_qualification';
 
+const taxTab = cn(segmentedTrigger, 'px-2.5 text-[13px] min-[1800px]:px-4 min-[1800px]:text-sm');
+
 const TAX_AUDIT_BETA_LABEL = 'Tax Audit Beta v0.1 RC1';
 const TAX_AUDIT_PHASE_LABEL = 'Phase 1: Structured Tax Audit Workflow';
 const TAX_AUDIT_KNOWN_LIMITATIONS = [
@@ -254,17 +270,6 @@ const applicabilityBadgeVariant: Record<TaxAuditApplicabilityResult, 'default' |
   'Not assessed': 'outline',
 };
 
-const complianceStatusLabel: Record<TaxAuditComplianceWorkflowStatus, string> = {
-  pending: 'Pending',
-  completed: 'Completed',
-  not_applicable: 'Not applicable',
-};
-
-const complianceStatusBadgeVariant: Record<TaxAuditComplianceWorkflowStatus, 'default' | 'secondary' | 'outline'> = {
-  pending: 'outline',
-  completed: 'default',
-  not_applicable: 'secondary',
-};
 
 const TAX_AUDIT_ACCEPTANCE_SECTIONS: TaxAuditAcceptanceChecklist['sections'] = [
   {
@@ -452,10 +457,12 @@ function MetricCard({
   icon: Icon,
   tone = 'default',
   onClick,
+  footer,
 }: {
   label: string;
   value: string | number;
   detail?: string;
+  footer?: ReactNode;
   icon: ElementType;
   tone?: 'default' | 'warning' | 'success' | 'info';
   onClick?: () => void;
@@ -465,22 +472,29 @@ function MetricCard({
       type="button"
       disabled={!onClick}
       onClick={onClick}
+      title={detail}
       className={cn(
-        'rounded-md border bg-background p-4 text-left transition-colors',
-        onClick && 'hover:bg-muted/40',
-        tone === 'warning' && 'border-amber-200 bg-amber-50/60',
-        tone === 'success' && 'border-emerald-200 bg-emerald-50/60',
-        tone === 'info' && 'border-blue-200 bg-blue-50/50'
+        'flex min-w-0 flex-col rounded-[10px] border bg-card px-3 py-2 text-left shadow-sm transition-colors',
+        onClick && 'hover:border-primary/40 hover:bg-muted/40'
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
-          <p className="mt-1 text-2xl font-semibold">{value}</p>
-          {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
-        </div>
-        <Icon className="h-5 w-5 text-muted-foreground" />
-      </div>
+      <span className="flex w-full items-start justify-between gap-2">
+        <span className="text-[11.5px] font-semibold uppercase leading-4 tracking-wide text-muted-foreground">{label}</span>
+        <span
+          aria-hidden="true"
+          className={cn(
+            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-neutral-soft text-neutral-ink',
+            tone === 'warning' && 'bg-warning-soft text-warning-ink',
+            tone === 'success' && 'bg-success-soft text-success-ink',
+            tone === 'info' && 'bg-info-soft text-info-ink'
+          )}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+      </span>
+      <span className={cn('mt-1 text-base font-bold leading-5 tabular-nums', (value === 0 || value === '0%') && 'text-muted-foreground')}>{value}</span>
+      {detail && <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{detail}</span>}
+      {footer}
     </button>
   );
 }
@@ -523,7 +537,6 @@ function ComplianceTrackerCard({
   onSave: () => Promise<void>;
 }) {
   const summary = summarizeTaxAuditComplianceTracker(tracker);
-  const badgeVariant = summary.completed ? 'default' : 'outline';
 
   const updateReturnDueDate = (dueDate: string) => {
     const previousAutoSpecifiedDate = calculateSpecifiedDateFromReturnDueDate(tracker.due_date_for_return);
@@ -548,43 +561,41 @@ function ComplianceTrackerCard({
   };
 
   return (
-    <div className="rounded-md border bg-background p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold">Specified Date, Filing and UDIN Tracker</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Specified Date, Filing and UDIN Tracker</h2>
+          <p className="text-[13px] text-muted-foreground">
             Manual tracker for post-applicability compliance steps. Dates are editable for statutory extensions or engagement-specific facts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={badgeVariant}>{summary.badge}</Badge>
-          <Button size="sm" variant="outline" onClick={onSave} disabled={saving}>
+          <Chip tone={summary.completed ? 'success' : 'neutral'}>● {summary.badge}</Chip>
+          <Button size="sm" onClick={onSave} disabled={saving}>
+            <Save className="h-4 w-4" />
             {saving ? 'Saving...' : 'Save Tracker'}
           </Button>
         </div>
       </div>
 
       {summary.warnings.length > 0 && (
-        <Alert className="mt-3">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            <div className="space-y-1">
-              {summary.warnings.map((warning) => (
-                <p key={warning}>{warning}</p>
-              ))}
-            </div>
-          </AlertDescription>
-        </Alert>
+        <Callout tone="warning" className="shrink-0 py-2">
+          {summary.warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </Callout>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <div className="space-y-3 rounded-md border bg-muted/10 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">Specified date</p>
-            <Badge variant={summary.specifiedDatePending ? 'outline' : 'secondary'}>
-              {summary.specifiedDatePending ? 'Pending' : 'Captured'}
-            </Badge>
-          </div>
+      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-3 lg:grid-rows-[minmax(0,max-content)]">
+        <Panel className="lg:min-h-0">
+          <PanelHeader
+            icon={CalendarDays}
+            tone="info"
+            title="Specified Date"
+            className="py-2.5"
+            actions={<Chip tone={summary.specifiedDatePending ? 'neutral' : 'success'}>{summary.specifiedDatePending ? 'Pending' : 'Captured'}</Chip>}
+          />
+          <PanelBody className="space-y-3 py-3">
           <div className="space-y-1">
             <Label>Due date for return</Label>
             <Input
@@ -617,16 +628,19 @@ function ComplianceTrackerCard({
               rows={3}
             />
           </div>
-        </div>
+          </PanelBody>
+        </Panel>
 
-        <div className="space-y-3 rounded-md border bg-muted/10 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">Filing workflow</p>
-            <Badge variant={summary.filingPending ? 'outline' : 'secondary'}>
-              {summary.filingPending ? 'Pending' : 'Completed'}
-            </Badge>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <Panel className="lg:min-h-0">
+          <PanelHeader
+            icon={FileCheck}
+            tone="primary"
+            title="Filing Workflow"
+            className="py-2.5"
+            actions={<Chip tone={summary.filingPending ? 'neutral' : 'success'}>{summary.filingPending ? 'Pending' : 'Completed'}</Chip>}
+          />
+          <PanelBody className="space-y-3 py-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <ComplianceStatusSelect
               label="Assigned by client"
               value={tracker.assigned_by_client_on_portal}
@@ -658,7 +672,7 @@ function ComplianceTrackerCard({
               onChange={(value) => onChange({ client_accepted_uploaded_report: value })}
             />
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div className="space-y-1">
               <Label>Acknowledgement reference</Label>
               <Input
@@ -675,16 +689,19 @@ function ComplianceTrackerCard({
               />
             </div>
           </div>
-        </div>
+          </PanelBody>
+        </Panel>
 
-        <div className="space-y-3 rounded-md border bg-muted/10 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">UDIN</p>
-            <Badge variant={summary.udinPending ? 'outline' : 'secondary'}>
-              {summary.udinPending ? 'Pending' : 'Completed'}
-            </Badge>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <Panel className="lg:min-h-0">
+          <PanelHeader
+            icon={Lock}
+            tone="violet"
+            title="UDIN"
+            className="py-2.5"
+            actions={<Chip tone={summary.udinPending ? 'neutral' : 'success'}>{summary.udinPending ? 'Pending' : 'Completed'}</Chip>}
+          />
+          <PanelBody className="space-y-3 py-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <ComplianceStatusSelect
               label="UDIN required"
               value={tracker.udin_required}
@@ -732,14 +749,9 @@ function ComplianceTrackerCard({
               rows={3}
             />
           </div>
-          <div className="flex flex-wrap gap-2">
-            {(['udin_required', 'udin_generated', 'udin_updated_on_income_tax_portal'] as const).map((field) => (
-              <Badge key={field} variant={complianceStatusBadgeVariant[tracker[field]]}>
-                {complianceStatusLabel[tracker[field]]}
-              </Badge>
-            ))}
-          </div>
-        </div>
+          </PanelBody>
+        </Panel>
+
       </div>
     </div>
   );
@@ -856,33 +868,26 @@ function SetupPanel({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background p-3">
-        <div>
-          <p className="text-sm font-semibold">Setup and Applicability</p>
-          <p className="text-xs text-muted-foreground">Maintain assessee profile, activity thresholds, report form and applicability conclusion.</p>
-        </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] text-muted-foreground">Maintain assessee profile, activity thresholds, report form and applicability conclusion.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">Form {selectedReportForm} + 3CD</Badge>
-          <Badge variant={applicabilityBadgeVariant[applicability.overall.result]}>
-            {applicability.overall.result}
-          </Badge>
           <Button size="sm" variant="outline" onClick={save} disabled={saving}>
+            <RefreshCw className="h-4 w-4" />
             Recalculate Applicability
           </Button>
           <Button size="sm" onClick={save} disabled={saving}>
+            <Save className="h-4 w-4" />
             {saving ? 'Saving...' : 'Save Setup'}
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Assessee Profile</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-4">
+      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden min-[1800px]:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
+          <Panel className="shrink-0">
+            <PanelHeader icon={Building2} tone="info" title="Assessee Profile" className="py-2" />
+            <div className="grid grid-cols-2 gap-3 px-4 py-3 xl:grid-cols-4">
               <div className="space-y-1">
                 <Label>Assessee</Label>
                 <Input value={draft.assessee_name || ''} onChange={(e) => updateDraft({ assessee_name: e.target.value })} />
@@ -905,7 +910,7 @@ function SetupPanel({
                 <Label>Status</Label>
                 <Input value={draft.status || ''} onChange={(e) => updateDraft({ status: e.target.value })} />
               </div>
-              <div className="space-y-1 md:col-span-3">
+              <div className="space-y-1 xl:col-span-3">
                 <Label>Address</Label>
                 <Input
                   value={draft.address || ''}
@@ -919,15 +924,13 @@ function SetupPanel({
                 <Label>Nature</Label>
                 <Input value={draft.nature_of_business || ''} onChange={(e) => updateDraft({ nature_of_business: e.target.value })} />
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Activity and Thresholds</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-3 md:grid-cols-4">
+          <Panel className="shrink-0">
+            <PanelHeader icon={Calculator} tone="primary" title="Activity and Thresholds" className="py-2" />
+            <div className="space-y-3 px-4 py-3">
+              <div className="grid grid-cols-2 items-start gap-3 xl:grid-cols-4">
                 <div className="space-y-2">
                   <Label>Activity Profile</Label>
                   <label className="flex items-center gap-2 text-sm">
@@ -1007,14 +1010,12 @@ function SetupPanel({
                   {draft.applicability_reason || 'Save setup to evaluate applicability.'}
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Audit Report Selection</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel className="shrink-0">
+            <PanelHeader icon={FileText} tone="success" title="Audit Report Selection" className="py-2" />
+            <div className="space-y-2 px-4 py-3">
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="space-y-1">
                   <Label>Tax Audit Report</Label>
@@ -1066,50 +1067,52 @@ function SetupPanel({
                   Form 3CA is used where accounts are audited under another law. For companies, this is usually the Companies Act audit.
                 </p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
+
         </div>
 
-        <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <div className="flex items-start justify-between gap-3">
-              <CardTitle className="text-base">Applicability Result</CardTitle>
-              <Badge variant={applicabilityBadgeVariant[applicability.overall.result]}>{applicability.overall.result}</Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <Panel className="self-start lg:max-h-full lg:min-h-0">
+          <PanelHeader
+            icon={ShieldCheck}
+            tone="primary"
+            title="Applicability Result"
+            className="py-2"
+            actions={<Badge variant={applicabilityBadgeVariant[applicability.overall.result]}>{applicability.overall.result}</Badge>}
+          />
+          <PanelBody className="space-y-3 py-3">
             <p className="text-sm text-muted-foreground">{applicability.overall.reason}</p>
-            <div className="grid gap-3 text-sm sm:grid-cols-3 xl:grid-cols-1">
-              <div className="rounded-md border p-3">
-                <p className="text-xs uppercase text-muted-foreground">Business</p>
+            <div className="grid gap-2 text-sm">
+              <div className="rounded-[10px] border bg-muted/40 px-3 py-2">
+                <p className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">Business</p>
                 <p className="font-medium">{applicability.business.result || '-'}</p>
                 <p className="text-xs text-muted-foreground">
                   {applicability.business.thresholdApplied || '-'} {applicability.business.sectionReference ? `| ${applicability.business.sectionReference}` : ''}
                 </p>
               </div>
-              <div className="rounded-md border p-3">
-                <p className="text-xs uppercase text-muted-foreground">Profession</p>
+              <div className="rounded-[10px] border bg-muted/40 px-3 py-2">
+                <p className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">Profession</p>
                 <p className="font-medium">{applicability.profession.result || '-'}</p>
                 <p className="text-xs text-muted-foreground">
                   {applicability.profession.thresholdApplied || '-'} {applicability.profession.sectionReference ? `| ${applicability.profession.sectionReference}` : ''}
                 </p>
               </div>
-              <div className="rounded-md border p-3">
-                <p className="text-xs uppercase text-muted-foreground">Recommended form</p>
+              <div className="rounded-[10px] border bg-muted/40 px-3 py-2">
+                <p className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">Recommended form</p>
                 <p className="font-medium">{applicability.suggestedFormType || '-'}</p>
               </div>
             </div>
             {applicability.warnings.length > 0 && (
-              <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50/60 p-3">
+              <div className="space-y-1 rounded-[10px] border border-warning/40 bg-warning-soft px-3 py-2">
                 {applicability.warnings.map((warning) => (
-                  <p key={warning} className="text-xs text-amber-700">
+                  <p key={warning} className="text-[13px] text-warning-ink">
                     {warning}
                   </p>
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </PanelBody>
+        </Panel>
       </div>
     </div>
   );
@@ -1260,8 +1263,8 @@ function ClauseNavigator({
   };
 
   return (
-    <div className="h-full overflow-hidden rounded-md border bg-background">
-      <div className="space-y-2 border-b bg-background p-2.5">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border bg-card shadow-sm">
+      <div className="shrink-0 space-y-2 border-b bg-card p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold">Form 3CD Clauses</p>
@@ -1294,7 +1297,7 @@ function ClauseNavigator({
           ))}
         </div>
       </div>
-      <div className="h-[calc(100%-116px)] overflow-y-auto divide-y">
+      <div className="min-h-0 flex-1 divide-y overflow-y-auto scrollbar-thin">
         {FORM_3CD_GROUPS.map((group) => {
           const groupClauses = visibleClauses.filter((clause) => clause.group === group);
           const allGroupClauses = FORM_3CD_CLAUSES.filter((clause) => clause.group === group);
@@ -1490,7 +1493,7 @@ function ClauseEditor({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border bg-background">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border bg-card shadow-sm">
       <div className="sticky top-0 z-10 shrink-0 border-b bg-background/95 px-3 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -1712,6 +1715,8 @@ function AcceptanceChecklistPanel({
   const [reviewedAt, setReviewedAt] = useState(acceptanceCheck?.reviewed_at || '');
   const [approvedBy, setApprovedBy] = useState(acceptanceCheck?.approved_by || '');
   const [approvedAt, setApprovedAt] = useState(acceptanceCheck?.approved_at || '');
+  // Presentation only: the section shown in the middle pane.
+  const [activeSectionId, setActiveSectionId] = useState('');
 
   useEffect(() => {
     setChecklist(normalizeAcceptanceChecklist(acceptanceCheck?.checklist_json));
@@ -1784,13 +1789,17 @@ function AcceptanceChecklistPanel({
     toast({ title: 'Acceptance checklist saved' });
   };
 
+  const activeSection = checklist.sections.find((section) => section.id === activeSectionId) ?? checklist.sections[0];
+  const answered = (items: TaxAuditAcceptanceChecklistItem[]) =>
+    items.filter((item) => item.response === 'yes' || item.response === 'no' || item.response === 'na').length;
+
   return (
-    <div className="space-y-4">
-      <div className="rounded-md border bg-background p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold">Acceptance and Eligibility</p>
-            <p className="text-xs text-muted-foreground">
+            <h2 className="text-base font-semibold">Acceptance and Eligibility</h2>
+            <p className="text-[13px] text-muted-foreground">
               {reviewedCount} of {totalCount} checklist items reviewed
             </p>
           </div>
@@ -1799,24 +1808,48 @@ function AcceptanceChecklistPanel({
               {acceptanceStatusLabel[overallStatus]}
             </Badge>
             <Button size="sm" onClick={save} disabled={saving}>
+              <Save className="h-4 w-4" />
               {saving ? 'Saving...' : 'Save Checklist'}
             </Button>
           </div>
         </div>
-        <Progress value={totalCount ? Math.round((reviewedCount / totalCount) * 100) : 0} className="mt-3 h-2" />
+        <Progress value={totalCount ? Math.round((reviewedCount / totalCount) * 100) : 0} className="mt-2 h-1.5" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          {checklist.sections.map((section) => (
-            <div key={section.id} className="rounded-md border bg-background">
-              <div className="border-b bg-muted/40 px-4 py-3">
-                <p className="text-sm font-semibold">{section.title}</p>
-              </div>
-              <div className="divide-y">
-                {section.items.map((item) => (
-                  <div key={item.id} className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_120px_minmax(180px,260px)]">
-                    <p className="text-sm">{item.label}</p>
+      <div className="grid min-h-0 flex-1 grid-cols-[190px_minmax(0,1fr)_260px] gap-3 min-[1800px]:grid-cols-[260px_minmax(0,1fr)_340px]">
+        <Panel className="min-h-0 self-start max-h-full">
+          <PanelHeader icon={ClipboardCheck} tone="primary" title="Sections" className="py-2.5" />
+          <nav aria-label="Checklist sections" className="min-h-0 space-y-1 overflow-y-auto scrollbar-thin p-2">
+            {checklist.sections.map((section) => (
+              <SectionButton
+                key={section.id}
+                title={section.title}
+                done={answered(section.items)}
+                total={section.items.length}
+                active={section.id === activeSection?.id}
+                onClick={() => setActiveSectionId(section.id)}
+              />
+            ))}
+          </nav>
+        </Panel>
+
+        <Panel className="min-h-0">
+          {activeSection && (
+            <>
+              <PanelHeader
+                icon={ShieldCheck}
+                tone="primary"
+                title={activeSection.title}
+                className="py-2.5"
+                actions={<Chip>{answered(activeSection.items)} of {activeSection.items.length}</Chip>}
+              />
+              <div className="min-h-0 flex-1 divide-y overflow-y-auto scrollbar-thin">
+                {activeSection.items.map((item, index) => {
+                  const section = activeSection;
+                  return (
+                    <div key={item.id} className="grid grid-cols-[20px_minmax(0,1fr)_108px_minmax(120px,0.6fr)] items-center gap-3 px-4 py-2.5">
+                      <span className="text-xs tabular-nums text-muted-foreground">{index + 1}</span>
+                      <p className="text-[13px] leading-5">{item.label}</p>
                     <Select
                       value={item.response || 'unanswered'}
                       onValueChange={(value) =>
@@ -1840,19 +1873,17 @@ function AcceptanceChecklistPanel({
                       onChange={(event) => updateItem(section.id, item.id, { remarks: event.target.value })}
                       placeholder="Remarks"
                     />
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-          ))}
-        </div>
+            </>
+          )}
+        </Panel>
 
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Checklist Status</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+        <Panel className="min-h-0 self-start max-h-full">
+          <PanelHeader icon={CheckCircle2} tone="success" title="Checklist Status" className="py-2.5" />
+          <PanelBody className="space-y-3 py-3">
               <div className="space-y-1">
                 <Label>Overall status</Label>
                 <Select value={overallStatus} onValueChange={(value: TaxAuditAcceptanceStatus) => setOverallStatus(value)}>
@@ -1880,7 +1911,7 @@ function AcceptanceChecklistPanel({
                   value={remarks}
                   onChange={(event) => setRemarks(event.target.value)}
                   placeholder="Document acceptance conclusion, issues noted, or basis for non-acceptance"
-                  rows={5}
+                  rows={4}
                 />
               </div>
 
@@ -1895,9 +1926,8 @@ function AcceptanceChecklistPanel({
                 <Input value={approvedBy} onChange={(event) => setApprovedBy(event.target.value)} placeholder="Approver name" />
                 {approvedAt && <p className="text-xs text-muted-foreground">Approved at {formatDisplayDate(approvedAt, { time: true })}</p>}
               </div>
-            </CardContent>
-          </Card>
-        </div>
+          </PanelBody>
+        </Panel>
       </div>
     </div>
   );
@@ -2049,14 +2079,10 @@ function EvidenceRail({
 }
 
 function TaxAuditPageHeader({
-  clientName,
-  financialYear,
   setup,
   onRefreshPrefill,
   onOpenReviewQueue,
 }: {
-  clientName: string;
-  financialYear: string;
   setup: TaxAuditSetup;
   onRefreshPrefill: () => Promise<void>;
   onOpenReviewQueue: () => void;
@@ -2065,34 +2091,36 @@ function TaxAuditPageHeader({
   const statutoryVersionWarning = getTaxAuditStatutoryVersionWarning(setup?.assessment_year);
 
   return (
-    <div className="sticky top-0 z-20 -mx-1 border-b bg-background/95 px-1 py-3 backdrop-blur">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-foreground">Tax Audit</h1>
-          <p className="truncate text-sm text-muted-foreground">
-            {clientName} - {financialYear}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Badge variant="secondary">{TAX_AUDIT_BETA_LABEL}</Badge>
-          <Badge variant="outline">Income-tax Act, 1961</Badge>
-          <Badge variant="outline">Rule 6G</Badge>
-          {statutoryVersionWarning && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">AY review required</Badge>}
-          <Badge>Form {selectedReportForm} + 3CD</Badge>
-          <Badge variant={setup.applicability_result === 'Applicable' ? 'default' : 'outline'}>
-            {setup.applicability_result || 'Not assessed'}
-          </Badge>
+    <PageHeader
+      title="Tax Audit"
+      actions={
+        <>
           <Button variant="outline" size="sm" onClick={onRefreshPrefill}>
-            <RefreshCw className="mr-2 h-4 w-4" />
+            <RefreshCw className="h-4 w-4" />
             Refresh Prefill
           </Button>
           <Button variant="outline" size="sm" onClick={onOpenReviewQueue}>
-            <ShieldCheck className="mr-2 h-4 w-4" />
+            <ShieldCheck className="h-4 w-4" />
             Review Queue
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <Chip tone="info">Form {selectedReportForm} + 3CD</Chip>
+      {statutoryVersionWarning && <Chip tone="warning">● AY review required</Chip>}
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="About this module">
+            <Info className="h-4 w-4" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 space-y-1 p-3 text-sm">
+          <p className="font-semibold">{TAX_AUDIT_BETA_LABEL}</p>
+          <p className="text-muted-foreground">Income-tax Act, 1961</p>
+          <p className="text-muted-foreground">Rule 6G</p>
+        </PopoverContent>
+      </Popover>
+    </PageHeader>
   );
 }
 
@@ -2160,9 +2188,9 @@ function TaxAuditOverview({
   ] as const;
   const workflowToneClass = (tone: (typeof workflowItems)[number]['tone']) =>
     cn(
-      tone === 'success' && 'border-emerald-200 bg-emerald-50/60',
-      tone === 'warning' && 'border-amber-200 bg-amber-50/60',
-      tone === 'info' && 'border-blue-200 bg-blue-50/50'
+      tone === 'success' && 'border-success/40 bg-success-soft/40',
+      tone === 'warning' && 'border-warning/40 bg-warning-soft/40',
+      tone === 'info' && 'border-info/40 bg-info-soft/40'
     );
   const diagnostics = [
     { label: 'Tax Audit module', value: TAX_AUDIT_BETA_LABEL },
@@ -2172,27 +2200,18 @@ function TaxAuditOverview({
   ];
 
   return (
-    <div className="space-y-4">
-      <Alert className="border-blue-200 bg-blue-50/70">
-        <AlertCircle className="h-4 w-4 text-blue-700" />
-        <AlertDescription className="text-blue-900">
-          <div className="flex flex-col gap-1">
-            <span className="font-medium">{TAX_AUDIT_BETA_LABEL} - {TAX_AUDIT_PHASE_LABEL}</span>
-            <span>
-              Beta version for pilot testing. This tool assists in tax audit documentation and review. It does not replace the auditor&apos;s professional judgment or responsibility.
-            </span>
-          </div>
-        </AlertDescription>
-      </Alert>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto scrollbar-thin">
+      <div className={cn('grid shrink-0 gap-3', statutoryVersionWarning && 'lg:grid-cols-2')}>
+        <Callout className="py-2 text-[13px]">
+          <span className="font-semibold">{TAX_AUDIT_BETA_LABEL} - {TAX_AUDIT_PHASE_LABEL}. </span>
+          Beta version for pilot testing. This tool assists in tax audit documentation and review. It does not replace the auditor&apos;s professional judgment or responsibility.
+        </Callout>
+        {statutoryVersionWarning && (
+          <Callout tone="warning" className="py-2 text-[13px]">{statutoryVersionWarning}</Callout>
+        )}
+      </div>
 
-      {statutoryVersionWarning && (
-        <Alert className="border-amber-200 bg-amber-50/70">
-          <AlertCircle className="h-4 w-4 text-amber-700" />
-          <AlertDescription className="text-amber-900">{statutoryVersionWarning}</AlertDescription>
-        </Alert>
-      )}
-
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-4 gap-3 xl:grid-cols-8">
         <MetricCard
           label="Applicability"
           value={setup.applicability_result || 'Not assessed'}
@@ -2220,10 +2239,8 @@ function TaxAuditOverview({
           detail={`${summary.prepared + summary.reviewed + summary.approved} of ${summary.totalClauses} clauses moved from draft`}
           icon={FileSpreadsheet}
           tone={progress === 100 ? 'success' : 'info'}
+          footer={<Progress value={progress} className="mt-1.5 h-1.5" aria-label="3CD Review Progress" />}
         />
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="Needs Input"
           value={summary.needsInput}
@@ -2257,84 +2274,77 @@ function TaxAuditOverview({
         />
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">CA Workflow Snapshot</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-2 md:grid-cols-2 xl:grid-cols-6">
-          {workflowItems.map((item) => (
-            <div key={item.label} className={cn('rounded-md border p-3', workflowToneClass(item.tone))}>
-              <p className="text-[11px] font-medium uppercase text-muted-foreground">{item.label}</p>
-              <p className="mt-1 text-sm font-semibold">{item.value}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground" title={item.detail}>
-                {item.detail}
-              </p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <div className="grid flex-1 content-start gap-3 lg:min-h-[360px] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+        <ProfessionalResponsibilityPanel
+          setup={setup}
+          saving={saving}
+          currentUserName={currentUserName}
+          onSave={onSaveAcknowledgement}
+        />
 
-      <ProfessionalResponsibilityPanel
-        setup={setup}
-        saving={saving}
-        currentUserName={currentUserName}
-        onSave={onSaveAcknowledgement}
-      />
-
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Known Limitations</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            {TAX_AUDIT_KNOWN_LIMITATIONS.map((item) => (
-              <div key={item} className="flex gap-2">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" />
-                <span>{item}</span>
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
+          <Panel className="shrink-0">
+            <PanelHeader icon={AlertCircle} tone="warning" title="Known Limitations" className="py-2.5" />
+            <div className="space-y-1 px-4 py-3 text-[13px] text-muted-foreground">
+              <ul className="list-disc space-y-0.5 pl-4">
+                {TAX_AUDIT_KNOWN_LIMITATIONS.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+              <div className="!mt-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-warning-ink">
+                Pilot users should avoid using confidential client data unless specifically permitted by ICAI or their firm. For pilot testing, use dummy data or anonymised data where possible.
               </div>
-            ))}
-            <div className="mt-3 rounded-md border bg-amber-50/70 p-3 text-amber-900">
-              Pilot users should avoid using confidential client data unless specifically permitted by ICAI or their firm. For pilot testing, use dummy data or anonymised data where possible.
             </div>
-          </CardContent>
-        </Card>
+          </Panel>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Pilot Diagnostics</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {diagnostics.map((item) => (
-              <div key={item.label} className="flex items-start justify-between gap-3 rounded-md border bg-muted/20 px-3 py-2">
-                <span className="text-muted-foreground">{item.label}</span>
-                <span className="text-right font-medium">{item.value}</span>
-              </div>
-            ))}
-            <p className="text-xs text-muted-foreground">
-              Local data location and Electron runtime details are available in the packaged application diagnostics where exposed by the desktop shell.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+          <CollapsedCard icon={ClipboardCheck} title="CA Workflow Snapshot" hint="Setup, applicability, acceptance, clause review, evidence, export">
+            <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+              {workflowItems.map((item) => (
+                <div key={item.label} className={cn('rounded-md border px-3 py-2', workflowToneClass(item.tone))}>
+                  <p className="text-[11.5px] font-semibold uppercase text-muted-foreground">{item.label}</p>
+                  <p className="text-sm font-semibold">{item.value}</p>
+                  <p className="line-clamp-2 text-xs text-muted-foreground" title={item.detail}>
+                    {item.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </CollapsedCard>
 
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold">3CD Review Progress</p>
+          <CollapsedCard icon={Settings} title="Pilot Diagnostics" hint="Module, statutory scope, workflow phase, build mode">
+            <div className="space-y-2 text-sm">
+              {diagnostics.map((item) => (
+                <div key={item.label} className="flex items-start justify-between gap-3 rounded-md border bg-muted/20 px-3 py-1.5">
+                  <span className="text-muted-foreground">{item.label}</span>
+                  <span className="text-right font-medium">{item.value}</span>
+                </div>
+              ))}
               <p className="text-xs text-muted-foreground">
-                {summary.prepared + summary.reviewed + summary.approved} of {summary.totalClauses} clauses moved from draft
+                Local data location and Electron runtime details are available in the packaged application diagnostics where exposed by the desktop shell.
               </p>
             </div>
-            <div className="text-right">
-              <p className="text-2xl font-semibold">{progress}%</p>
-              <p className="text-xs text-muted-foreground">prepared / reviewed / approved</p>
-            </div>
-          </div>
-          <Progress value={progress} className="mt-3 h-2" />
-        </CardContent>
-      </Card>
+          </CollapsedCard>
+        </div>
+      </div>
     </div>
+  );
+}
+
+function CollapsedCard({ icon, title, hint, children }: { icon: LucideIcon; title: string; hint: string; children: ReactNode }) {
+  return (
+    <Collapsible className="shrink-0">
+      <Panel>
+        <CollapsibleTrigger asChild>
+          <button type="button" className="group flex w-full items-center gap-3 px-5 py-2 text-left">
+            <IconTile icon={icon} tone="neutral" />
+            <span className="shrink-0 text-base font-semibold">{title}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{hint}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="border-t px-4 py-3">{children}</CollapsibleContent>
+      </Panel>
+    </Collapsible>
   );
 }
 
@@ -2369,21 +2379,18 @@ function ClauseWorkspacePanel({
     : 0;
 
   return (
-    <div className="space-y-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {acceptanceCheck?.overall_status !== 'completed' && (
-        <Alert>
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            Acceptance checklist is not completed. Clause work remains available.
-          </AlertDescription>
-        </Alert>
+        <Callout tone="warning" className="shrink-0 py-2">
+          Acceptance checklist is not completed. Clause work remains available.
+        </Callout>
       )}
       <div
         className={cn(
-          'grid min-h-[620px] gap-3 lg:h-[calc(100vh-245px)] lg:grid-cols-[280px_minmax(0,1fr)]',
+          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[250px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:overflow-hidden min-[1800px]:grid-cols-[300px_minmax(0,1fr)]',
           evidencePaneOpen
-            ? 'xl:grid-cols-[280px_minmax(0,1fr)_300px] 2xl:grid-cols-[300px_minmax(0,1fr)_320px]'
-            : 'xl:grid-cols-[280px_minmax(0,1fr)_56px] 2xl:grid-cols-[300px_minmax(0,1fr)_56px]'
+            ? 'xl:grid-cols-[240px_minmax(0,1fr)_264px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_320px]'
+            : 'xl:grid-cols-[250px_minmax(0,1fr)_56px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_56px]'
         )}
       >
         <ClauseNavigator
@@ -2478,7 +2485,7 @@ function ReportReadinessPanel({
   onOpenAction: (action?: TaxAuditReadinessAttentionItem['action']) => void;
 }) {
   const levelClass = cn(
-    'rounded-md border p-4',
+    'rounded-[10px] border px-4 py-3',
     readiness.level === 'ready' && 'border-emerald-200 bg-emerald-50/60',
     readiness.level === 'needs_review' && 'border-amber-200 bg-amber-50/60',
     readiness.level === 'not_ready' && 'border-red-200 bg-red-50/60'
@@ -2517,7 +2524,7 @@ function ReportReadinessPanel({
 
       <div className="grid gap-3 xl:grid-cols-2">
         {readiness.sections.map((section) => (
-          <div key={section.title} className="rounded-md border bg-background p-3">
+          <div key={section.title} className="rounded-[10px] border bg-card p-3 shadow-sm">
             <p className="text-sm font-semibold">{section.title}</p>
             <div className="mt-3 space-y-2">
               {section.checks.map((check) => (
@@ -2545,7 +2552,7 @@ function ReportReadinessPanel({
         ))}
       </div>
 
-      <div className="rounded-md border bg-background p-3">
+      <div className="rounded-[10px] border bg-card p-3 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold">Report-Level Attention Items</p>
@@ -2554,7 +2561,7 @@ function ReportReadinessPanel({
           <Badge variant="outline">{readiness.attentionItems.length} item(s)</Badge>
         </div>
         <div className="mt-3 overflow-x-auto rounded-md border">
-          <div className="grid min-w-[1120px] grid-cols-[160px_minmax(0,1.2fr)_140px_170px_minmax(0,1.4fr)_100px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+          <div className="grid min-w-[1040px] grid-cols-[160px_minmax(0,1.2fr)_140px_170px_minmax(0,1.4fr)_100px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
             <span>Area</span>
             <span>Item</span>
             <span>Severity</span>
@@ -2570,7 +2577,7 @@ function ReportReadinessPanel({
                 key={item.id}
                 type="button"
                 className={cn(
-                  'grid min-w-[1120px] w-full grid-cols-[160px_minmax(0,1.2fr)_140px_170px_minmax(0,1.4fr)_100px] items-center gap-2 border-b px-3 py-2 text-left text-sm',
+                  'grid min-w-[1040px] w-full grid-cols-[160px_minmax(0,1.2fr)_140px_170px_minmax(0,1.4fr)_100px] items-center gap-2 border-b px-3 py-2 text-left text-sm',
                   item.action && 'hover:bg-muted/40'
                 )}
                 onClick={() => item.action && onOpenAction(item.action)}
@@ -3021,13 +3028,15 @@ function ReviewSummaryPanel({
   ];
 
   return (
-    <div className="space-y-3">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-thin pr-1">
       <ReportReadinessPanel readiness={readiness} onOpenAction={onOpenReadinessAction} />
 
-      <Card>
-        <CardHeader className="pb-2">
+      <Card className="rounded-[10px]">
+        <CardHeader className="px-4 pb-2 pt-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div>
+            <div className="flex min-w-0 gap-3">
+              <IconTile icon={FileText} tone="primary" />
+              <div className="min-w-0">
               <CardTitle className="text-base">Working Paper Report Pack</CardTitle>
               <p className="mt-1 text-xs text-muted-foreground">
                 Generated for review from the current engagement setup, checklist, readiness, clause and evidence status.
@@ -3038,6 +3047,7 @@ function ReviewSummaryPanel({
                 </p>
               )}
             </div>
+              </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" onClick={previewReportPack}>
                 Preview
@@ -3053,7 +3063,7 @@ function ReviewSummaryPanel({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-3 pt-0 md:grid-cols-4">
+        <CardContent className="grid grid-cols-2 gap-3 px-4 pb-3 pt-0 md:grid-cols-4">
           <div className="rounded-md border bg-muted/20 p-3">
             <p className="text-xs font-medium uppercase text-muted-foreground">Readiness</p>
             <p className="mt-1 text-sm font-semibold">{readiness.label}</p>
@@ -3073,10 +3083,12 @@ function ReviewSummaryPanel({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-2">
+      <Card className="rounded-[10px]">
+        <CardHeader className="px-4 pb-2 pt-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div>
+            <div className="flex min-w-0 gap-3">
+              <IconTile icon={Download} tone="primary" />
+              <div className="min-w-0">
               <CardTitle className="text-base">Statutory Form 3CD Export</CardTitle>
               <p className="mt-1 text-xs text-muted-foreground">
                 Generate Form 3CD statement of particulars from the current setup and clause responses. Review before signing or portal upload.
@@ -3087,6 +3099,7 @@ function ReviewSummaryPanel({
                 </p>
               )}
             </div>
+              </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" onClick={downloadForm3CDWord}>
                 <Download className="mr-2 h-4 w-4" />
@@ -3106,7 +3119,7 @@ function ReviewSummaryPanel({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3 pt-0">
+        <CardContent className="space-y-3 px-4 pb-3 pt-0">
           {statutoryVersionWarning && (
             <Alert className="border-amber-200 bg-amber-50/70">
               <AlertCircle className="h-4 w-4 text-amber-700" />
@@ -3156,7 +3169,7 @@ function ReviewSummaryPanel({
         </DialogContent>
       </Dialog>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <MetricCard label="Total active clauses" value={counts.totalActiveClauses} detail="Active Form 3CD clauses only" icon={FileSpreadsheet} onClick={() => setFilter('all')} />
         <MetricCard label="Not started" value={counts.notStarted} icon={ClipboardCheck} tone={counts.notStarted > 0 ? 'warning' : 'default'} onClick={() => setFilter('not_started')} />
         <MetricCard label="In progress" value={counts.inProgress} icon={RefreshCw} tone={counts.inProgress > 0 ? 'info' : 'default'} onClick={() => setFilter('in_progress')} />
@@ -3169,7 +3182,7 @@ function ReviewSummaryPanel({
         <MetricCard label="Clauses with qualification / observation" value={counts.clausesWithQualification} icon={AlertCircle} tone={counts.clausesWithQualification > 0 ? 'warning' : 'default'} onClick={() => setFilter('has_qualification')} />
       </div>
 
-      <div className="flex flex-col gap-3 rounded-md border bg-background p-3">
+      <div className="flex flex-col gap-3 rounded-[10px] border bg-card p-3 shadow-sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-2">
             {filterButtons.map((item) => (
@@ -3200,7 +3213,7 @@ function ReviewSummaryPanel({
         </div>
 
         <div className="overflow-x-auto rounded-md border">
-          <div className="grid min-w-[1180px] grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+          <div className="grid min-w-[1040px] grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
             <span>Clause No.</span>
             <span>Clause title</span>
             <span>Data status</span>
@@ -3219,7 +3232,7 @@ function ReviewSummaryPanel({
                 key={row.clauseKey}
                 type="button"
                 onClick={() => onOpenClause(row.clauseKey)}
-                className="grid min-w-[1180px] w-full grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted/40"
+                className="grid min-w-[1040px] w-full grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted/40"
               >
                 <span className="font-mono text-xs">{row.clauseNo}</span>
                 <span className="truncate">{row.clauseTitle}</span>
@@ -3389,10 +3402,8 @@ function TaxAudit3CD() {
   );
 
   return (
-    <div className="space-y-4">
+    <VeraPage className="tax-audit-ui gap-3">
       <TaxAuditPageHeader
-        clientName={currentEngagement.client_name}
-        financialYear={currentEngagement.financial_year}
         setup={setup}
         onRefreshPrefill={async () => {
           await refreshPrefill();
@@ -3401,22 +3412,19 @@ function TaxAudit3CD() {
         onOpenReviewQueue={() => setReviewQueueOpen(true)}
       />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-3">
-        <TabsList className="flex h-auto flex-wrap justify-start gap-1">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="setup">Setup and Applicability</TabsTrigger>
-          <TabsTrigger value="acceptance">Acceptance and Eligibility</TabsTrigger>
-          <TabsTrigger value="compliance">Compliance Tracker</TabsTrigger>
-          <TabsTrigger value="programme">Audit Programme</TabsTrigger>
-          <TabsTrigger value="3ca3cb">3CA/3CB</TabsTrigger>
-          <TabsTrigger value="clauses">
-            <FileSpreadsheet className="mr-2 h-4 w-4" />
-            3CD Clause Workspace
-          </TabsTrigger>
-          <TabsTrigger value="summary">Review Summary</TabsTrigger>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col gap-3">
+        <TabsList className={cn(segmentedList, 'w-full shrink-0 justify-start')}>
+          <TabsTrigger value="overview" className={taxTab}>Overview</TabsTrigger>
+          <TabsTrigger value="setup" className={taxTab}>Setup and Applicability</TabsTrigger>
+          <TabsTrigger value="acceptance" className={taxTab}>Acceptance and Eligibility</TabsTrigger>
+          <TabsTrigger value="compliance" className={taxTab}>Compliance Tracker</TabsTrigger>
+          <TabsTrigger value="programme" className={taxTab}>Audit Programme</TabsTrigger>
+          <TabsTrigger value="3ca3cb" className={taxTab}>3CA/3CB</TabsTrigger>
+          <TabsTrigger value="clauses" className={taxTab}>3CD Clause Workspace</TabsTrigger>
+          <TabsTrigger value="summary" className={taxTab}>Review Summary</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="mt-0">
+        <TabsContent value="overview" className={fillContent}>
           <TaxAuditOverview
             setup={setup}
             acceptanceCheck={acceptanceCheck}
@@ -3430,11 +3438,11 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="setup" className="mt-0">
+        <TabsContent value="setup" className={fillContent}>
           <SetupPanel setup={setup} saving={saving} onSave={updateSetup} client={client} />
         </TabsContent>
 
-        <TabsContent value="acceptance" className="mt-0 max-h-[calc(100vh-220px)] overflow-y-auto pr-1">
+        <TabsContent value="acceptance" className={fillContent}>
           <AcceptanceChecklistPanel
             acceptanceCheck={acceptanceCheck}
             saving={saving}
@@ -3442,11 +3450,11 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="compliance" className="mt-0">
+        <TabsContent value="compliance" className={fillContent}>
           <ComplianceTrackerPanel setup={setup} saving={saving} onSave={updateSetup} />
         </TabsContent>
 
-        <TabsContent value="programme" className="mt-0">
+        <TabsContent value="programme" className={fillContent}>
           <AuditProgrammePanel
             setup={setup}
             saving={saving}
@@ -3455,21 +3463,23 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="3ca3cb" className="mt-0">
-          <Tabs value={activeReportFormTab} className="space-y-3">
-            <TabsList className="flex h-auto flex-wrap justify-start gap-1">
-              <TabsTrigger value="3ca" disabled={selectedReportForm !== '3CA'}>
+        <TabsContent value="3ca3cb" className={fillContent}>
+          <Tabs value={activeReportFormTab} className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <TabsList className={segmentedList}>
+              <TabsTrigger value="3ca" className={segmentedTrigger} disabled={selectedReportForm !== '3CA'}>
                 3CA
               </TabsTrigger>
-              <TabsTrigger value="3cb" disabled={selectedReportForm !== '3CB'}>
+              <TabsTrigger value="3cb" className={segmentedTrigger} disabled={selectedReportForm !== '3CB'}>
                 3CB
               </TabsTrigger>
             </TabsList>
             <p className="text-xs text-muted-foreground">
               Enabled report form is based on the saved Audit Report Selection: Form {selectedReportForm} + 3CD.
             </p>
+            </div>
 
-            <TabsContent value="3ca" className="mt-0">
+            <TabsContent value="3ca" className={fillContent}>
               <Form3CA
                 governingActName={governingActName}
                 clauseObservations={reportClauseObservations}
@@ -3477,13 +3487,13 @@ function TaxAudit3CD() {
               />
             </TabsContent>
 
-            <TabsContent value="3cb" className="mt-0">
+            <TabsContent value="3cb" className={fillContent}>
               <Form3CB clauseObservations={reportClauseObservations} onEditClauseObservation={openClause} />
             </TabsContent>
           </Tabs>
         </TabsContent>
 
-        <TabsContent value="clauses" className="mt-0">
+        <TabsContent value="clauses" className={fillContent}>
           <ClauseWorkspacePanel
             selectedClause={selectedClause}
             selectedClauseKey={selectedClauseKey}
@@ -3499,7 +3509,7 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="summary" className="mt-0">
+        <TabsContent value="summary" className={fillContent}>
           <ReviewSummaryPanel
             setup={setup}
             clientName={currentEngagement.client_name}
@@ -3546,7 +3556,7 @@ function TaxAudit3CD() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </VeraPage>
   );
 }
 

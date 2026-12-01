@@ -320,7 +320,7 @@ export function AppSidebar() {
           {secondaryNavItems
             .filter(item => {
               if (item.adminOnly) return isAdmin;
-              if (item.staffOnly) return !isAdmin;
+              if ('staffOnly' in item && item.staffOnly) return !isAdmin;
               return true;
             })
             .map((item) => (

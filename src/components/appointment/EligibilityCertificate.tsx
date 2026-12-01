@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Chip, EmptyUploads, HeaderActions, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { toast } from 'sonner';
-import { Eye, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { ChevronLeft, Download, Eye, FileText, PenLine, Save, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import {
   AlignmentType,
   BorderStyle,
@@ -705,7 +704,7 @@ export function EligibilityCertificate() {
 
   const renderCertificateFiles = () => {
     if (certificateFiles.length === 0) {
-      return <p className="text-xs text-muted-foreground">No uploads yet.</p>;
+      return <EmptyUploads formats="Supported formats: PDF, JPG/JPEG, PNG" />;
     }
 
     return (
@@ -713,10 +712,10 @@ export function EligibilityCertificate() {
         {certificateFiles.map((file) => (
           <div
             key={file.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
           >
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">{file.name}</p>
+              <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
               <p className="text-xs text-muted-foreground">
                 {formatDisplayDate(file.created_at)}
               </p>
@@ -739,41 +738,23 @@ export function EligibilityCertificate() {
 
   if (!currentEngagement) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5" />
-            Auditor Eligibility Certificate
-          </CardTitle>
-          <CardDescription>Select an engagement to edit this certificate.</CardDescription>
-        </CardHeader>
-      </Card>
+      <Panel className="self-start">
+        <PanelHeader icon={ShieldCheck} title="Auditor Eligibility Certificate" subtitle="Select an engagement to edit this certificate." />
+      </Panel>
     );
   }
 
-  return (
-    <Card>
-      <CardHeader
-        className={showEditor ? 'gap-3 sm:flex-row sm:items-start sm:justify-between' : undefined}
-      >
-        <div className="space-y-1.5">
-          <CardTitle>Auditor Eligibility Certificate</CardTitle>
-          <CardDescription>Prefill the certificate from engagement and client masters, then edit and export.</CardDescription>
-        </div>
-        {showEditor && (
-          <Button variant="outline" size="sm" onClick={() => setShowEditor(false)}>
-            Back to Eligibility
-          </Button>
-        )}
-      </CardHeader>
-      {!showEditor ? (
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
+  if (!showEditor) {
+    return (
+      <Panel className="min-h-0">
+        <PanelHeader icon={ShieldCheck} title="Auditor Eligibility Certificate" />
+        <PanelBody className="space-y-3">
+          <p className="text-sm leading-6 text-muted-foreground">
             Generate the eligibility certificate and store a signed copy for this engagement.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setShowEditor(true)}>Generate Eligibility Certificate</Button>
-            <Button variant="outline" onClick={() => certificateInputRef.current?.click()}>
+            <Button size="sm" onClick={() => setShowEditor(true)}>Generate Eligibility Certificate</Button>
+            <Button variant="outline" size="sm" onClick={() => certificateInputRef.current?.click()}>
               <UploadCloud className="h-4 w-4 mr-2" />
               Upload Eligibility Certificate
             </Button>
@@ -786,25 +767,50 @@ export function EligibilityCertificate() {
             onChange={handleCertificateUpload()}
             className="hidden"
           />
-          <p className="text-xs text-muted-foreground">
-            Supported formats: PDF (.pdf), JPG/JPEG (.jpg, .jpeg), PNG (.png)
-          </p>
           {renderCertificateFiles()}
-        </CardContent>
-      ) : (
-        <CardContent className="space-y-6">
-          {loading && <p className="text-xs text-muted-foreground">Loading saved draft...</p>}
-          <Collapsible open={prefillOpen} onOpenChange={setPrefillOpen}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-foreground">Prefill details</p>
+        </PanelBody>
+      </Panel>
+    );
+  }
+
+  return (
+    <div
+      className={`grid min-h-0 flex-1 content-start gap-4 overflow-y-auto scrollbar-thin lg:grid-rows-[minmax(0,1fr)] lg:content-stretch lg:overflow-hidden ${
+        prefillOpen ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[260px_minmax(0,1fr)]'
+      }`}
+    >
+      <HeaderActions>
+        <Button variant="outline" size="sm" onClick={() => setShowEditor(false)}>
+          <ChevronLeft className="h-4 w-4" />
+          Back to Eligibility
+        </Button>
+        <Button variant="outline" size="sm" onClick={handleSaveDraft} disabled={saving}>
+          <Save className="h-4 w-4" />
+          Save draft
+        </Button>
+        <Button size="sm" onClick={handleExportWord} disabled={exporting}>
+          <Download className="h-4 w-4" />
+          Export Word
+        </Button>
+      </HeaderActions>
+
+      <Collapsible open={prefillOpen} onOpenChange={setPrefillOpen} asChild>
+        <Panel className={prefillOpen ? 'lg:min-h-0' : 'self-start'}>
+          <PanelHeader
+            icon={PenLine}
+            title="Prefill details"
+            subtitle="Prefilled from engagement and client masters"
+            actions={
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="sm">
                   {prefillOpen ? 'Collapse' : 'Expand'}
                 </Button>
               </CollapsibleTrigger>
-            </div>
-            <CollapsibleContent className="mt-3">
-              <div className="grid gap-3 md:grid-cols-2">
+            }
+          />
+          <CollapsibleContent className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-5 py-4">
+            {loading && <p className="mb-2 text-xs text-muted-foreground">Loading saved draft...</p>}
+              <div className="grid gap-3 sm:grid-cols-2 [&_label]:mb-1 [&_label]:block">
                 <div>
                   <Label>Date</Label>
                   <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -859,36 +865,21 @@ export function EligibilityCertificate() {
                   />
                 </div>
               </div>
-            </CollapsibleContent>
-          </Collapsible>
+          </CollapsibleContent>
+        </Panel>
+      </Collapsible>
 
-          <Separator />
-
-          <div className="space-y-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-semibold text-foreground">Editable preview</p>
-              <span className="text-xs text-muted-foreground">Word layout</span>
-            </div>
+      <Panel className="min-h-[360px] overflow-hidden lg:min-h-0">
+        <PanelHeader icon={FileText} tone="primary" title="Editable preview" actions={<Chip>Word layout</Chip>} />
             <style>{editorStyles}</style>
             <RichTextEditor
               value={editorHtml}
               onChange={handleEditorChange}
               normalizeDom={normalizeMissingHighlights}
               placeholder="Edit the certificate here. All fields are editable."
-              className={prefillOpen ? 'eligibility-editor' : 'eligibility-editor prefill-collapsed'}
+              className={prefillOpen ? 'eligibility-editor vera-editor rounded-none border-0' : 'eligibility-editor prefill-collapsed vera-editor rounded-none border-0'}
             />
-
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={handleSaveDraft} disabled={saving}>
-                Save draft
-              </Button>
-              <Button onClick={handleExportWord} disabled={exporting}>
-                Export Word
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      )}
-    </Card>
+      </Panel>
+    </div>
   );
 }

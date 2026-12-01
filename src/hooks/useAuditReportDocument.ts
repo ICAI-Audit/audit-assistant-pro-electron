@@ -29,7 +29,7 @@ export function useAuditReportDocument(
         .select('*')
         .eq('engagement_id', engagementId)
         .eq('section_name', sectionName)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       setDocument(data || null);
@@ -89,9 +89,10 @@ export function useAuditReportDocument(
         }
 
         if (error) throw error;
-        setDocument(data);
+        const saved = Array.isArray(data) ? data[0] : data;
+        setDocument(saved);
         setError(null);
-        return data;
+        return saved;
       } catch (err: any) {
         console.error('Failed to save audit report document', err);
         setError(err.message || 'Failed to save document');

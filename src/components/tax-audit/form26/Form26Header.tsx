@@ -30,15 +30,18 @@ const TONE: Record<Form26HeaderModel['save']['tone'], string> = {
 export function Form26Header({ model, onNext, onRetry, actions, views }: Form26HeaderProps): JSX.Element {
   const [form, act, rule, category] = model.badges;
   return (
-    <header className="shrink-0 border-b py-3">
+    <header className="shrink-0 border-b py-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-xl font-semibold text-foreground">{model.title}</h1>
             {views}
           </div>
-          <p className="text-sm text-subtle">{model.subtitle}</p>
-          <p className="mt-0.5 text-xs text-subtle">{model.why}</p>
+          {/* One line where the width allows: client and year, then why this form applies. */}
+          <p className="flex flex-wrap items-baseline gap-x-2 text-subtle">
+            <span className="text-sm">{model.subtitle}</span>
+            <span className="text-xs">{model.why}</span>
+          </p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className="flex flex-wrap items-center justify-end gap-2">

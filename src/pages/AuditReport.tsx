@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { FileText, ClipboardCheck, Settings, Download, AlertTriangle } from 'lucide-react';
+import { FileText, ClipboardCheck, Settings, Download, AlertTriangle, Check } from 'lucide-react';
 import { AuditReportSetup } from '@/components/audit-report/AuditReportSetup';
 import { CARONavigator } from '@/components/audit-report/CARONavigator';
 import { MainReportEditor } from '@/components/audit-report/MainReportEditor';
@@ -15,6 +14,7 @@ import { ReportExport } from '@/components/audit-report/ReportExport';
 import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { formatFinancialYearAsReportDate } from '@/utils/dateFormatting';
 import { UnlockDialog } from '@/components/audit/UnlockDialog';
+import { Chip, PageHeader, VeraPage, fillContent, segmentedList, segmentedTrigger, Tone } from '@/components/vera/layout';
 import { toast } from 'sonner';
 
 export default function AuditReport() {
@@ -25,8 +25,6 @@ export default function AuditReport() {
   const [finalizing, setFinalizing] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const canUnlock = role === 'partner' || role === 'manager';
-  const headerChipClass = 'bg-muted/60 border-muted-foreground/30 text-foreground';
-  const buttonChipClass = 'h-auto rounded-full px-2.5 py-0.5 text-xs font-semibold border border-muted-foreground/30 bg-muted/60 text-foreground hover:bg-muted/70';
 
   if (!currentEngagement) {
     return (
@@ -37,20 +35,21 @@ export default function AuditReport() {
   }
 
   const getStatusBadge = () => {
-    if (!setup) return <Badge variant="outline" className={headerChipClass}>Not Started</Badge>;
+    const chip = (label: string, tone: Tone = 'neutral') => <Chip tone={tone}>● {label}</Chip>;
+    if (!setup) return chip('Not Started');
     switch (setup.report_status) {
       case 'draft':
-        return <Badge variant="outline" className={headerChipClass}>Draft</Badge>;
+        return chip('Draft');
       case 'in_progress':
-        return <Badge variant="outline" className={headerChipClass}>In Progress</Badge>;
+        return chip('In Progress', 'warning');
       case 'review':
-        return <Badge variant="outline" className={headerChipClass}>Under Review</Badge>;
+        return chip('Under Review', 'info');
       case 'finalized':
-        return <Badge variant="outline" className={headerChipClass}>Finalized</Badge>;
+        return chip('Finalized', 'success');
       case 'locked':
-        return <Badge variant="outline" className={headerChipClass}>Locked</Badge>;
+        return chip('Locked', 'success');
       default:
-        return <Badge variant="outline" className={headerChipClass}>Unknown</Badge>;
+        return chip('Unknown');
     }
   };
 
@@ -110,79 +109,65 @@ export default function AuditReport() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Audit Report</h1>
-          <p className="text-muted-foreground">
-            {currentEngagement.client_name} - {currentEngagement.financial_year}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {getStatusBadge()}
-          {caroStatus === 'applicable' && (
-            <Badge variant="outline" className={`gap-1 ${headerChipClass}`}>
-              <ClipboardCheck className="h-3 w-3" />
-              CARO Applicable
-            </Badge>
-          )}
-          {caroStatus === 'cfs_only_xxi' && (
-            <Badge variant="outline" className={`gap-1 ${headerChipClass}`}>
-              <AlertTriangle className="h-3 w-3" />
-              CFS - Clause 3(xxi) Only
-            </Badge>
-          )}
-          {setup && setup.setup_completed && (
-            setup.locked ? (
-              <Button
-                variant="outline"
-                onClick={() => setUnlockDialogOpen(true)}
-                disabled={!canUnlock}
-                className={buttonChipClass}
-              >
-                Unlock / Undo Finalize
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                onClick={finalizeReport}
-                disabled={finalizing}
-                className={buttonChipClass}
-              >
-                {finalizing ? 'Finalizing...' : 'Finalize Report'}
-              </Button>
-            )
-          )}
-        </div>
-      </div>
+    <VeraPage>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col gap-4">
+        <PageHeader
+          title="Audit Report"
+          actions={
+            <>
+              {getStatusBadge()}
+              {caroStatus === 'applicable' && (
+                <Chip tone="info">
+                  <ClipboardCheck className="h-3 w-3" />
+                  CARO Applicable
+                </Chip>
+              )}
+              {caroStatus === 'cfs_only_xxi' && (
+                <Chip tone="warning">
+                  <AlertTriangle className="h-3 w-3" />
+                  CFS - Clause 3(xxi) Only
+                </Chip>
+              )}
+              {setup && setup.setup_completed && (
+                setup.locked ? (
+                  <Button variant="outline" size="sm" onClick={() => setUnlockDialogOpen(true)} disabled={!canUnlock}>
+                    Unlock / Undo Finalize
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={finalizeReport} disabled={finalizing}>
+                    <Check className="h-4 w-4" />
+                    {finalizing ? 'Finalizing...' : 'Finalize Report'}
+                  </Button>
+                )
+              )}
+            </>
+          }
+        >
+          <TabsList className={segmentedList}>
+            <TabsTrigger value="setup" className={segmentedTrigger}>
+              <Settings className="hidden h-4 w-4 2xl:block" />
+              Setup
+            </TabsTrigger>
+            <TabsTrigger value="main-report" className={segmentedTrigger} disabled={!setup?.setup_completed}>
+              <FileText className="hidden h-4 w-4 2xl:block" />
+              Main Report
+            </TabsTrigger>
+            <TabsTrigger value="caro" className={segmentedTrigger} disabled={!setup?.setup_completed}>
+              <ClipboardCheck className="hidden h-4 w-4 2xl:block" />
+              CARO 2020
+            </TabsTrigger>
+            <TabsTrigger value="ifc" className={segmentedTrigger} disabled={!setup?.setup_completed || !setup?.ifc_applicable}>
+              <FileText className="hidden h-4 w-4 2xl:block" />
+              IFC Report
+            </TabsTrigger>
+            <TabsTrigger value="export" className={segmentedTrigger} disabled={!setup?.setup_completed}>
+              <Download className="hidden h-4 w-4 2xl:block" />
+              Export
+            </TabsTrigger>
+          </TabsList>
+        </PageHeader>
 
-      {/* Main Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid w-full grid-cols-5">
-          <TabsTrigger value="setup" className="gap-2">
-            <Settings className="h-4 w-4" />
-            Setup
-          </TabsTrigger>
-          <TabsTrigger value="main-report" className="gap-2" disabled={!setup?.setup_completed}>
-            <FileText className="h-4 w-4" />
-            Main Report
-          </TabsTrigger>
-          <TabsTrigger value="caro" className="gap-2" disabled={!setup?.setup_completed}>
-            <ClipboardCheck className="h-4 w-4" />
-            CARO 2020
-          </TabsTrigger>
-          <TabsTrigger value="ifc" className="gap-2" disabled={!setup?.setup_completed || !setup?.ifc_applicable}>
-            <FileText className="h-4 w-4" />
-            IFC Report
-          </TabsTrigger>
-          <TabsTrigger value="export" className="gap-2" disabled={!setup?.setup_completed}>
-            <Download className="h-4 w-4" />
-            Export
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="setup">
+        <TabsContent value="setup" className={fillContent}>
           <AuditReportSetup 
             engagementId={currentEngagement.id}
             setup={setup}
@@ -196,7 +181,7 @@ export default function AuditReport() {
           />
         </TabsContent>
 
-        <TabsContent value="main-report">
+        <TabsContent value="main-report" className={fillContent}>
           {setup?.setup_completed ? (
             <MainReportEditor
               engagementId={currentEngagement.id}
@@ -213,7 +198,7 @@ export default function AuditReport() {
           )}
         </TabsContent>
 
-        <TabsContent value="caro">
+        <TabsContent value="caro" className={fillContent}>
           {setup?.setup_completed ? (
             <CARONavigator 
               engagementId={currentEngagement.id}
@@ -229,7 +214,7 @@ export default function AuditReport() {
           )}
         </TabsContent>
 
-        <TabsContent value="ifc">
+        <TabsContent value="ifc" className={fillContent}>
           {setup?.setup_completed && setup?.ifc_applicable ? (
             <IFCReportEditor
               engagementId={currentEngagement.id}
@@ -249,7 +234,7 @@ export default function AuditReport() {
           )}
         </TabsContent>
 
-        <TabsContent value="export">
+        <TabsContent value="export" className={fillContent}>
           {setup?.setup_completed ? (
             <ReportExport 
               engagementId={currentEngagement.id}
@@ -271,6 +256,6 @@ export default function AuditReport() {
         itemName="Audit Report"
         onConfirm={unlockReport}
       />
-    </div>
+    </VeraPage>
   );
 }

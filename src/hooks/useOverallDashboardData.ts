@@ -209,7 +209,7 @@ export function useOverallDashboardData() {
         );
       });
 
-      const engagementMap = new Map(engagements.map((engagement) => [engagement.id, engagement]));
+      const engagementMap = new Map<string, any>(engagements.map((engagement: any) => [engagement.id, engagement] as [string, any]));
       const topHighRisk = Array.from(highRiskByEngagement.entries())
         .map(([engagementId, highCount]) => {
           const engagement = engagementMap.get(engagementId);
