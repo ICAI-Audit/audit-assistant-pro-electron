@@ -7,6 +7,8 @@
  * cannot be bundled by Vite for the browser/renderer process.
  */
 
+import { CIN_PATTERN, IDENTITY_MESSAGES, LLPIN_PATTERN, normaliseLlpin, validateClientIdentity } from '@/shared/clientIdentity';
+
 // Type definitions (without importing the actual modules)
 export interface DatabaseManager {
   from: (table: string) => any;
@@ -18,6 +20,32 @@ export interface DatabaseManager {
   }>;
   logout: () => void;
   getCurrentUser: () => any;
+}
+
+/**
+ * Client identity numbers (T-116). A client cannot be created without a valid PAN; an update is checked only for
+ * the numbers it carries. Every other table passes through untouched.
+ */
+function checkClientWrite(table: string, kind: 'create' | 'update', data: any): { data?: any; error?: { message: string } } {
+  if (table !== 'clients' || !data) return { data };
+  const rows: any[] = Array.isArray(data) ? data : [data];
+  const checked: any[] = [];
+  for (const row of rows) {
+    const next = { ...row };
+    if (kind === 'create' || 'pan' in row) {
+      const { errors, values } = validateClientIdentity({ pan: row.pan, entityType: row.constitution });
+      if (errors.pan) return { error: { message: errors.pan } };
+      next.pan = values.pan;
+    }
+    if (row.cin) {
+      next.cin = normaliseLlpin(row.cin) || null;
+      if (kind === 'update' && next.cin && !CIN_PATTERN.test(next.cin) && !LLPIN_PATTERN.test(next.cin)) {
+        return { error: { message: row.constitution === 'llp' ? IDENTITY_MESSAGES.llpinInvalid : IDENTITY_MESSAGES.cinInvalid } };
+      }
+    }
+    checked.push(next);
+  }
+  return { data: Array.isArray(data) ? checked : checked[0] };
 }
 
 // Singleton instance (will be initialized via IPC)
@@ -77,12 +105,14 @@ function createIPCClient(electronAPI: any): DatabaseManager {
         };
 
         const execute = async () => {
+          const checked = action === 'update' ? checkClientWrite(table, 'update', state.data) : { data: state.data };
+          if (checked.error) return { data: null, error: checked.error };
           const result = await electronAPI.sqliteQuery?.({
             table,
             action,
             columns: state.columns,
             filters: state.filters,
-            data: state.data,
+            data: checked.data,
             orderBy: state.orderBy,
             limit: state.limit,
           });
@@ -178,10 +208,12 @@ function createIPCClient(electronAPI: any): DatabaseManager {
 
       const createInsertQuery = (data: any) => {
         const execute = async () => {
+          const checked = checkClientWrite(table, 'create', data);
+          if (checked.error) return { data: null, error: checked.error };
           const result = await electronAPI.sqliteQuery?.({
             table,
             action: 'insert',
-            data,
+            data: checked.data,
             returnData: true
           });
           return normalizeResult(result);
@@ -216,10 +248,12 @@ function createIPCClient(electronAPI: any): DatabaseManager {
 
       const createUpsertQuery = (data: any, options?: { onConflict?: string }) => {
         const execute = async () => {
+          const checked = checkClientWrite(table, 'create', data);
+          if (checked.error) return { data: null, error: checked.error };
           const result = await electronAPI.sqliteQuery?.({
             table,
             action: 'upsert',
-            data,
+            data: checked.data,
             onConflict: options?.onConflict,
             returnData: true
           });

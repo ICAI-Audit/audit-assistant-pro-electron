@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useId, useEffect, useMemo } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { getUserFriendlyError } from '@/utils/errorMessages';
@@ -25,7 +25,9 @@ import {
 } from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { INDIAN_STATES } from '@/data/indianStates';
+import { ClientIdentityFields, useDuplicatePan, useIdentityFields } from './ClientIdentityFields';
+import { entityKind, identityFromClient, normalisePan, registrationColumn } from '@/shared/clientIdentity';
+import { StateSelect } from '@/components/shared/StateSelect';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
 import {
@@ -84,6 +86,7 @@ export function ClientFormDialog({
   onSuccess,
 }: ClientFormDialogProps) {
   const { user } = useAuth();
+  const stateId = useId();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<ClientFormData>(emptyForm);
   const [category, setCategory] = useState<ClientCategorySelection>(emptyCategorySelection);
@@ -91,10 +94,22 @@ export function ClientFormDialog({
 
   const isEditing = !!client?.id;
 
+  // PAN, CIN and LLPIN. The clients table keeps a CIN or an LLPIN in its one `cin` column.
+  const [llpin, setLlpin] = useState('');
+  const identityValues = { pan: form.pan, cin: form.cin, llpin };
+  const identity = useIdentityFields(identityValues, form.constitution);
+  const resetIdentity = identity.reset;
+  const saved = useMemo(() => identityFromClient(client ?? {}), [client]);
+  const changed = (field: 'pan' | 'cin' | 'llpin') => !isEditing || identityValues[field] !== String(saved[field] ?? '');
+  const duplicatePan = useDuplicatePan(form.pan, client?.id, open);
+
   useEffect(() => {
     if (open) {
       setCategory(parseClientCategory(client?.industry));
       setDuplicates([]);
+      resetIdentity();
+      const numbers = identityFromClient(client ?? {});
+      setLlpin(String(numbers.llpin ?? ''));
       if (client) {
         setForm({
           id: client.id,
@@ -106,7 +121,7 @@ export function ClientFormDialog({
           contact_phone: client.contact_phone || '',
           address: client.address || '',
           pan: client.pan || '',
-          cin: client.cin || '',
+          cin: String(numbers.cin ?? ''),
           state: client.state || '',
           pin: client.pin || '',
           notes: client.notes || '',
@@ -115,7 +130,7 @@ export function ClientFormDialog({
         setForm(emptyForm);
       }
     }
-  }, [open, client]);
+  }, [open, client, resetIdentity]);
 
   const validateForm = (): boolean => {
     if (!form.name.trim()) {
@@ -127,11 +142,8 @@ export function ClientFormDialog({
       toast.error(categoryError);
       return false;
     }
-    // Optional PAN validation (basic format: 5 letters, 4 digits, 1 letter)
-    if (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan)) {
-      toast.error('PAN format should be like ABCDE1234F');
-      return false;
-    }
+    // PAN is required for a new client; on an edit only the numbers that were changed are checked.
+    if (!identity.submit((['pan', 'cin', 'llpin'] as const).filter(changed))) return false;
     // Optional PIN validation (6 digits)
     if (form.pin && !/^\d{6}$/.test(form.pin)) {
       toast.error('PIN should be 6 digits');
@@ -153,7 +165,7 @@ export function ClientFormDialog({
     try {
       const { data: existing } = await db.from('clients').select('id, name, pan, cin').execute();
       const matches = findPossibleDuplicateClients(
-        { id: form.id, name: form.name, pan: form.pan, cin: form.cin },
+        { id: form.id, name: form.name, pan: form.pan, cin: registrationColumn(entityKind(form.constitution), form.cin, llpin) },
         existing || []
       );
       if (matches.length > 0) {
@@ -172,6 +184,14 @@ export function ClientFormDialog({
     setDuplicates([]);
     setSaving(true);
     try {
+      // An edit sends the PAN and the CIN / LLPIN only when they differ, so an older value is never rewritten or
+      // re-checked by saving something else.
+      const registrationChanged = changed('cin') || changed('llpin');
+      const registration = registrationColumn(entityKind(form.constitution), form.cin, llpin, client?.cin ?? null);
+      const numbers = {
+        ...(changed('pan') ? { pan: normalisePan(form.pan) || null } : {}),
+        ...(registrationChanged ? { cin: registration } : {}),
+      };
       const clientData = {
         name: form.name.trim(),
         industry: formatClientCategory(category) || null,
@@ -180,8 +200,7 @@ export function ClientFormDialog({
         contact_email: form.contact_email.trim() || null,
         contact_phone: form.contact_phone.trim() || null,
         address: form.address.trim() || null,
-        pan: form.pan.trim() || null,
-        cin: form.cin.trim() || null,
+        ...numbers,
         state: form.state || null,
         pin: form.pin.trim() || null,
         notes: form.notes.trim() || null,
@@ -299,44 +318,22 @@ export function ClientFormDialog({
                 rows={2}
               />
             </div>
+            <ClientIdentityFields
+              values={{ pan: form.pan, cin: form.cin, llpin }}
+              onChange={(field, value) => (field === 'llpin' ? setLlpin(value) : setForm((f) => ({ ...f, [field]: value })))}
+              entityType={form.constitution}
+              state={identity}
+              duplicateOf={duplicatePan}
+            />
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>PAN</Label>
-                <Input
-                  value={form.pan}
-                  onChange={(e) => setForm((f) => ({ ...f, pan: e.target.value.toUpperCase() }))}
-                  placeholder="ABCDE1234F"
-                  maxLength={10}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>CIN / LLPIN</Label>
-                <Input
-                  value={form.cin}
-                  onChange={(e) => setForm((f) => ({ ...f, cin: e.target.value.toUpperCase() }))}
-                  placeholder="U12345MH2020PLC123456"
-                  maxLength={21}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>State</Label>
-                <Select
+                <Label htmlFor={stateId}>State</Label>
+                <StateSelect
+                  id={stateId}
                   value={form.state}
-                  onValueChange={(value) => setForm((f) => ({ ...f, state: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select state" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INDIAN_STATES.map((state) => (
-                      <SelectItem key={state.gstCode} value={state.name}>
-                        {state.name} ({state.gstCode})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(value) => setForm((f) => ({ ...f, state: value }))}
+                  clearable
+                />
               </div>
               <div className="space-y-2">
                 <Label>PIN</Label>

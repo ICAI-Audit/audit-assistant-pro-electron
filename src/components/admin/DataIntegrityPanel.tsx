@@ -63,6 +63,8 @@ import {
   Unlink
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ClientIdentityFields, useIdentityFields } from '@/components/clients/ClientIdentityFields';
+import { normalisePan } from '@/shared/clientIdentity';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface ProblemEngagement {
@@ -139,6 +141,10 @@ export function DataIntegrityPanel() {
   const [bulkReassignOpen, setBulkReassignOpen] = useState(false);
   const [bulkReassignType, setBulkReassignType] = useState<'orphan' | 'unlinked'>('orphan');
   const [bulkArchiving, setBulkArchiving] = useState(false);
+
+  const [newClientPan, setNewClientPan] = useState('');
+  // A client created here takes the database's default constitution, company.
+  const newClientIdentity = useIdentityFields({ pan: newClientPan, cin: '', llpin: '' }, 'company');
 
   const activeClients = useMemo(() => 
     allClients.filter(c => c.status === 'active'),
@@ -277,6 +283,7 @@ export function DataIntegrityPanel() {
       toast.error(`Client "${newClientName}" already exists. Please use "Reassign" instead.`);
       return;
     }
+    if (!newClientIdentity.submit(['pan'])) return;
     
     setCreatingClient(true);
     try {
@@ -285,6 +292,7 @@ export function DataIntegrityPanel() {
         .from('clients')
         .insert({
           name: newClientName.trim(),
+          pan: normalisePan(newClientPan),
           industry: newClientIndustry.trim() || 'General',
           created_by: user?.id || 'system',
           status: 'active'
@@ -310,6 +318,8 @@ export function DataIntegrityPanel() {
       setCreateClientTarget(null);
       setNewClientName('');
       setNewClientIndustry('');
+      setNewClientPan('');
+      newClientIdentity.reset();
       handleScan();
     } catch (error: any) {
       toast.error(error.message || 'Failed to create client');
@@ -814,6 +824,14 @@ export function DataIntegrityPanel() {
                   placeholder="e.g., Manufacturer (optional)"
                 />
               </div>
+              <ClientIdentityFields
+                values={{ pan: newClientPan, cin: '', llpin: '' }}
+                onChange={(_field, value) => setNewClientPan(value)}
+                entityType="company"
+                state={newClientIdentity}
+                fields={['pan']}
+                className="grid gap-4"
+              />
               {allClients.some(c => c.name.toLowerCase() === newClientName.trim().toLowerCase()) && (
                 <div className="p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-lg">
                   <p className="text-sm text-amber-800 dark:text-amber-200">

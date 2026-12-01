@@ -13,6 +13,7 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { ProtectedEngagementRoute } from "@/components/auth/ProtectedEngagementRoute";
 import { ProtectedAdminRoute } from "@/components/auth/ProtectedAdminRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { ClientDetailsPrompt } from "@/components/clients/ClientDetailsPrompt";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import Dashboard from "./pages/Dashboard";
 import SelectEngagement from "./pages/SelectEngagement";
@@ -74,6 +75,7 @@ const App = () => (
           <AuthProvider>
           <AuthRedirector />
           <EngagementProvider>
+          <ClientDetailsPrompt />
             <TallyProvider>
               <Routes>
                 {/* Public route */}
