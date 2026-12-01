@@ -1,5 +1,9 @@
 # Feature register
 
+## F-033 Module tours: in-app help (T-113, 2 December 2026)
+
+Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. A **Module tour** button in the shared top bar, and the F1 key, open a window that plays the animated tour of the module on screen; a list switches to any of the 19 tours. The tours are 1920 x 1080 GIFs recorded from the production build with invented data only and bundled by Vite (`src/assets/help-tours`). Route matching and file presence are unit-tested (`src/lib/moduleTours.test.ts`). No IPC, database or permission change. The tours show the interface at the recording commit and must be re-recorded after a UI change; see [Module tours](MODULE_TOURS.md).
+
 ## F-001 branding asset distribution (T-105 follow-up, 1 December 2026)
 
 Status: **Automated verified** for asset delivery and missing-file handling; other-machine visual/UAT acceptance pending. The previous taskbar check used ignored local build icons and did not establish fresh-checkout behavior. The existing ICAI `build/icon.ico` (16/32/64/128/256px) and `build/icon.png` (512px) are now explicitly included by Git; other build output remains ignored. Runtime and packaging paths stay unchanged. A missing resolved icon warns and prevents development shell registration instead of registering a missing relaunch icon.

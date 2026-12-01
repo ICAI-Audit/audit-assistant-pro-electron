@@ -1,4 +1,5 @@
 import { BuildInfoLabel } from '@/components/layout/BuildInfoLabel';
+import { ModuleTourHelp } from '@/components/help/ModuleTourHelp';
 import { Bell, Search, User, ChevronDown, LogOut, Settings, Check, Trash2, MessageSquare, FileText, Briefcase, ArrowLeftRight, Keyboard, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -179,6 +180,9 @@ export function Header() {
         <div id="vera-header-actions" className="flex items-center gap-1" />
 
         {/* Other header actions */}
+        {/* Module tour of the screen on view (T-113); F1 opens it too */}
+        <ModuleTourHelp />
+
         {/* Keyboard Shortcuts Button */}
         <Button 
           variant="ghost" 

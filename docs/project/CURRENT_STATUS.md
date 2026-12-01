@@ -1,5 +1,14 @@
 # Current status
 
+## T-113 Module tours as in-app help (2 December 2026)
+
+- Requested (owner): include the module-tour GIFs in the application as the help for every module, on a new branch `GIFs`, for approval through a pull request.
+- Built: a **Module tour** button (play icon) in the shared top bar and the F1 key open a window that plays the tour of the module on screen, loops it, and offers a list of all 19 tours ("(this screen)" marks the current one). Screens without their own tour fall back to the nearest one; see [Module tours](MODULE_TOURS.md).
+- Changed: `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/components/help/ModuleTourHelp.tsx`, `src/components/layout/Header.tsx`, `src/assets/help-tours/` (19 GIFs, 1920 x 1080, 38 MB), project records. No IPC, database, main-process or permission change.
+- The tours were recorded from the production build of `main` at `73bb665` with invented data only, after re-recording for the T-089/T-090/T-105 redesign; the recorder lives on the documentation branch `docs/user-manual`.
+- Verified: unit tests 31/31; whole-project type check 0 errors; ESLint clean on the four changed code files; `npm run build` bundles the 19 GIFs once into `dist/assets` (38 MB); production app on a throw-away profile, 13/13 checks (button on the Dashboard, window opens with the Dashboard tour, GIF loads at 1920 x 1080, list of 19 with the current one marked, switching tours, Escape closes, F1 on Tax Audit, Review Notes, Risk Register, Admin Settings and Financial Statement Review opens the matching tour, no renderer errors).
+- Not verified: packaged installer (size grows by the GIFs), screen-reader use, owner UAT. The tours show defects found while recording (Clear Note, Completion sample items) as they are; they are not fixed here.
+
 ## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
 
 - Requested (owner): when a client is created for an engagement, ask whether the app may access Tally; on yes, fetch from Tally the details the Create Client form asks for.
