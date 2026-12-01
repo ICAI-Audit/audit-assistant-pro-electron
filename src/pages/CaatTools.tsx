@@ -218,7 +218,7 @@ export default function CaatTools() {
             </span>
           )}
         </div>
-        <div className={status.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'} role="status">
+        <div className={status.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'} role="status" data-caat-status>
           {statusText}
         </div>
       </div>

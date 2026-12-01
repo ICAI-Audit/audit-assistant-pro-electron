@@ -180,11 +180,11 @@ async function caatContext() {
 }
 async function inCaat(expression) { return evaluate(expression, await caatContext()); }
 const waitCaat = (expression, timeoutMs = 30000) => waitFor(expression, timeoutMs, caatContext);
-const pageStatus = () => evaluate(`document.querySelector('[role="status"]')?.textContent || ''`);
+const pageStatus = () => evaluate(`document.querySelector('[data-caat-status]')?.textContent || ''`);
 async function waitSaved(label) {
   // Let the bridge notice the change, then wait for the host page to confirm the write.
   await sleep(2500);
-  const ok = await waitFor(`/Saved to this engagement at/.test(document.querySelector('[role="status"]')?.textContent || '')`, 30000);
+  const ok = await waitFor(`/Saved to this engagement at/.test(document.querySelector('[data-caat-status]')?.textContent || '')`, 30000);
   check(`${label}: saved to the engagement`, ok, await pageStatus());
 }
 
@@ -227,11 +227,14 @@ async function main() {
 
   check('signed in', await openAsUser('caat-admin@example.invalid', password, eng1, '#/caat-tools'));
   const sidebar = await evaluate(`[...document.querySelectorAll('nav a, aside a')].map((a) => a.textContent.trim()).filter(Boolean)`);
-  check('sidebar shows CAAT Tools after VERA Tools', sidebar.indexOf('CAAT Tools') === sidebar.indexOf('VERA Tools') + 1 && sidebar.includes('CAAT Tools'), sidebar);
+  check('sidebar has VERA Tools and no separate CAAT Tools entry', sidebar.includes('VERA Tools') && !sidebar.includes('CAAT Tools'), sidebar);
+  check('old /caat-tools link opens VERA Tools > CAAT Tools', await waitFor(`location.hash === '#/audit-tools?tab=caat'`, 10000), await evaluate('location.hash'));
+  const tabs = await evaluate(`[...document.querySelectorAll('[role="tab"]')].map((t) => ({ name: t.textContent.trim(), active: t.getAttribute('data-state') === 'active' }))`);
+  check('CAAT Tools tab is active and sits right after Ledger Analysis', tabs.findIndex((t) => t.name === 'CAAT Tools') === tabs.findIndex((t) => t.name === 'Ledger Analysis') + 1 && tabs.some((t) => t.name === 'CAAT Tools' && t.active), tabs);
   const toolOpen = await waitCaat(`typeof S === 'object' && Boolean(document.querySelector('#bDemo')) && typeof XLSX === 'object'`);
   check('embedded CAAT Tools frame loads with SheetJS', toolOpen);
   check('bundled SheetJS is 0.20.3', (await inCaat('XLSX.version')) === '0.20.3', await inCaat('XLSX.version'));
-  await waitFor(`/saved automatically/.test(document.querySelector('[role="status"]')?.textContent || '')`, 20000);
+  await waitFor(`/saved automatically/.test(document.querySelector('[data-caat-status]')?.textContent || '')`, 20000);
   check('new workspace is pre-filled from the engagement', (await inCaat(`document.getElementById('eEnt').value`)) === client.name, await inCaat(`document.getElementById('eEnt').value`));
 
   // Demo data → all tests → parameter change → sample → audited value
@@ -260,7 +263,7 @@ async function main() {
   // Large ledger in engagement 2
   await openAsUser('caat-admin@example.invalid', password, eng2, '#/caat-tools');
   await waitCaat(`typeof S === 'object' && Boolean(document.querySelector('#bDemo'))`);
-  await waitFor(`/saved automatically/.test(document.querySelector('[role="status"]')?.textContent || '')`, 20000);
+  await waitFor(`/saved automatically/.test(document.querySelector('[data-caat-status]')?.textContent || '')`, 20000);
   check('engagement 2 starts with an empty workspace', (await inCaat('S.files.length')) === 0);
   const bigRows = 150000;
   await inCaat(`(async () => {
