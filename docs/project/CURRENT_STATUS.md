@@ -1,5 +1,11 @@
 # Current status
 
+## T-100 Related Parties: selected vouchers only, Reports tab; A/c Policy index move up / down (1 December 2026)
+
+- Requested (owner): fetch from Tally only the vouchers of the ledgers classified as related parties; a 4th Related Parties tab **Reports** showing what is posted to A/c Policy in the same manner; move up / down beside the A/c Policy index entries.
+- Implemented on `caat_tools`: `electron/ledger-analysis/tally-xml.cjs` (`fetchAll` option `onlyLedgers`: matched to Tally ledger masters, TDL filter `VeraLAOnlyLedgers` on the voucher collection, `keepVouchersOf` on every parsed month; a month with no such voucher no longer falls back to the full Day Book report; result `selection`), `tallyClient.ts` (passes `onlyLedgers`), `RelatedPartiesWorking.jsx` (passes the marked ledgers; in-memory cache keyed by the marked set; step 4 Reports), `GeneralNotes/PolicyIndex.jsx` + `index.jsx` (▲ / ▼ and Alt+Up / Alt+Down per entry). Ledger Analysis' own fetch is unchanged (no `onlyLedgers`).
+- Not verified: a live Tally run of the TDL filter (`$$FilterCount:AllLedgerEntries:...`); if Tally rejects it the existing fallback fetches the Day Book report and VERA filters it. Owner UAT pending.
+
 ## T-092 A/c Policy index and search (1 December 2026)
 
 - Requested: the accounting policies in Financial Statement Review > A/c Policy indexed on the left and searchable by number or text, as the Tax Audit clauses are.

@@ -527,6 +527,21 @@ async function main() {
       await waitFor(`(() => { const pane = document.querySelector('.fsg-root .fsg-policy-points'); const el = pane?.querySelector('[data-point-id="${lastId}"]');
         if (!el) return false; const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect();
         return r.top < p.bottom && r.bottom > p.top && ${idx}.querySelector('[aria-current="true"]')?.dataset.policyEntry === '${lastId}' })()`, 3000));
+    // ▲ / ▼ beside an entry move that point in A/c Policy; the index and the points follow the new order.
+    const order = `[...document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]')].map(e => e.dataset.pointId)`;
+    const before = await evaluate(order);
+    check('PI each entry has move up / move down, up disabled on the first and down on the last',
+      await evaluate(`(() => { const ups = [...${idx}.querySelectorAll('[data-policy-move="up"]')], downs = [...${idx}.querySelectorAll('[data-policy-move="down"]')];
+        return ups.length === ${entries}.length && downs.length === ups.length && ups[0].disabled && !ups[1].disabled && downs.at(-1).disabled && !downs[0].disabled })()`));
+    await evaluate(`(${idx}.querySelectorAll('[data-policy-move="down"]')[0].click(), true)`);
+    check('PI ▼ moves the first point down: index and points swap the first two',
+      await waitFor(`(() => { const o = ${order}; const e = ${entries}.map(x => x.dataset.policyEntry); return o[0] === ${JSON.stringify(before[1])} && o[1] === ${JSON.stringify(before[0])} && e.join() === o.join() && ${entries}[0].innerText.startsWith('(a)') })()`, 5000),
+      await evaluate(order));
+    await evaluate(`(${idx}.querySelectorAll('[data-policy-move="up"]')[1].click(), true)`);
+    check('PI ▲ moves it back up', await waitFor(`${order}.join() === ${JSON.stringify(before.join())}`, 5000), await evaluate(order));
+    await sleep(800);
+    const savedOrder = await fsg('generalNotes:get', entityId, periodId);
+    check('PI the order is saved', (savedOrder?.result?.points || []).map((x) => x.id).join() === before.join(), (savedOrder?.result?.points || []).map((x) => x.header));
     await screenshot('policy-index');
     await evaluate(`(document.activeElement?.blur?.(), document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })), true)`);
     check('PI "/" opens the index search', await waitFor(`document.activeElement?.classList.contains('fsg-policy-search')`, 2000));
@@ -581,6 +596,15 @@ async function main() {
     check('RP an unticked row is left out of the total', await waitFor(`${rpBox}.innerText.includes('1 row hidden')`, 5000));
     await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
     check('RP ticking it again brings it back', await waitFor(`!${rpBox}.innerText.includes('row hidden')`, 5000));
+    // 4. Reports: the Related Party point as Post to Notes writes it into A/c Policy.
+    check('RP 4th step Reports shows the report as it goes to A/c Policy', await rpClick('Next: Reports')
+      && await waitFor(`(() => { const r = ${rpBox}.querySelector('.fsg-rp-report'); return !!r && r.querySelectorAll('table').length === 2 && r.innerText.includes('ABC Traders (Associate concern)') && r.innerText.includes('1,50,000.00') && r.innerText.includes('Associate') })()`, 8000)
+      && await evaluate(`[...${rpBox}.querySelectorAll('[role="tab"]')].map(t => t.textContent.trim()).join('|') === '1. Ledgers|2. Summary by voucher type|3. Worksheet|4. Reports'`),
+      await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+    check('RP Reports names the A/c Policy point it goes to', await waitFor(`/Related Part/i.test(${rpBox}.querySelector('.fsg-rp-report')?.innerText || '')`, 5000));
+    await screenshot('rp-reports');
+    await evaluate(`([...${rpBox}.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes('Worksheet'))?.click(), true)`);
+    await waitFor(`!!${rpBox}.querySelector('input[aria-label="Nature of transaction"]')`, 5000);
     const rpDlg = `${rpBox}.querySelector('.fsg-rp-dialog')`;
     check('RP Post to Notes asks on screen with what will be posted', await rpClick('Post to Notes')
       && await waitFor(`${rpDlg}?.innerText.includes('Post to Notes?') && ${rpDlg}.innerText.includes('1,50,000.00') && ${rpDlg}.innerText.includes('A/c Policy')`, 8000),

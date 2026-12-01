@@ -11,20 +11,22 @@ import {
 // finds the engagement's client, year and Trial Balance and posts the note).
 //   1. Ledgers    every Trial Balance ledger; move ledgers to Related Parties.
 //   2. Summary    count and value by voucher type for the RP ledgers, from the
-//                 day book fetched from Tally for the financial year, with
-//                 Ledger Analysis' Tally fetch (read-only).
+//                 vouchers of those ledgers only, fetched from Tally for the
+//                 financial year with Ledger Analysis' Tally fetch (read-only).
 //   3. Worksheet  editable: name and relationship of each party, nature of
 //                 each transaction, increase / decrease with its basis. "Post
 //                 to Notes" writes the final table into the Related Party point
 //                 of Financial Statement Review > A/c Policy.
-// Moving to step 2 fetches the day book from Tally by itself (once per year
-// and connection while VERA is open) and summarises the marked ledgers;
+// Moving to step 2 fetches the RP ledgers' vouchers from Tally by itself (once
+// per year, connection and set of marked ledgers while VERA is open) and summarises the marked ledgers;
 // moving to step 3 builds or refreshes the worksheet (edits kept). Posting
 // asks on screen first and then shows what was posted.
 // Everything is saved per financial year (relatedParties:get / save).
 
-// Day books fetched from Tally while VERA is open, by year and connection:
-// memory only, like Ledger Analysis, so switching tabs does not fetch again.
+// Vouchers fetched from Tally while VERA is open, by year, connection and the
+// set of marked ledgers (only the vouchers that post to the marked Related
+// Party ledgers are fetched, not the whole day book): memory only, like
+// Ledger Analysis, so switching tabs does not fetch again.
 const DAYBOOKS = new Map()
 const TALLY_PREF = 'vera-rp-tally'
 function readTallyPref() {
@@ -38,7 +40,20 @@ const STEPS = [
   { key: 'ledgers', label: '1. Ledgers' },
   { key: 'summary', label: '2. Summary by voucher type' },
   { key: 'worksheet', label: '3. Worksheet' },
+  { key: 'reports', label: '4. Reports' },
 ]
+
+// Reports shows the Related Party point exactly as Post to Notes writes it into
+// A/c Policy (same HTML, same table look as A/c Policy's editor, read-only).
+const REPORT_CSS = `
+.fsg-rp-report .ProseMirror { font-size: 0.8125rem; line-height: 1.6; color: #1f2937; }
+.fsg-rp-report .ProseMirror p { margin: 0 0 0.5rem; }
+.fsg-rp-report .ProseMirror ul { list-style: disc; padding-left: 1.375rem; margin: 0 0 0.5rem; }
+.fsg-rp-report .ProseMirror ol { list-style: decimal; padding-left: 1.375rem; margin: 0 0 0.5rem; }
+.fsg-rp-report .ProseMirror table { border-collapse: collapse; width: 100%; margin: 0.5rem 0; }
+.fsg-rp-report .ProseMirror table td, .fsg-rp-report .ProseMirror table th { border: 1px solid #d1d5db; padding: 0.25rem 0.5rem; vertical-align: top; }
+.fsg-rp-report .ProseMirror table th { background: #f3f4f6; font-weight: 600; text-align: left; }
+`
 
 const btn = 'px-2.5 py-1 border border-gray-300 text-gray-700 rounded bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition text-xs font-medium disabled:opacity-40 disabled:hover:bg-white'
 const btnPrimary = 'fsr-primary px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 transition text-xs font-medium disabled:opacity-40'
@@ -116,6 +131,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
   const [notice, setNotice] = useState('')          // what happened by itself on entering a step
   const [dialog, setDialog] = useState(null)        // { kind: 'confirm' | 'done' | 'failed', ... }
   const [posting, setPosting] = useState(false)
+  const [reportTarget, setReportTarget] = useState(null) // the A/c Policy point the report goes to
   const dialogRef = useRef(null)
   dialogRef.current = dialog
   const saveTimer = useRef(null)
@@ -202,31 +218,33 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
   const toggleAll = (setter, rows) => (on) => setter(on ? new Set(rows.map((r) => r.name)) : new Set())
 
   // ── Stage 2 ──
-  // The day book comes from Tally for exactly this financial year, so it can
+  // The vouchers come from Tally for exactly this financial year, so it can
   // never belong to another year.
   const period = periodDates(financialPeriod, activeTB?.period)
   const [tally, setTally] = useState(readTallyPref)
   const [fetching, setFetching] = useState('')       // progress text while Tally is read
   const [tallyError, setTallyError] = useState('')
   const fetchingRef = useRef(false)
-  const dayBookKey = `${entity?.id}|${entityPeriodId}|${period.from}|${period.to}|${tally.host}|${tally.port}|${tally.company}`
+  const dayBookKeyFor = (names) => `${entity?.id}|${entityPeriodId}|${period.from}|${period.to}|${tally.host}|${tally.port}|${tally.company}|${(names || []).map(normName).sort().join('')}`
   const setTallyField = (k, v) => setTally((t) => { const n = { ...t, [k]: v }; writeTallyPref(n); return n })
 
-  // Fetches the year's day book from Tally (Ledger Analysis' fetch). Returns
+  // Fetches the year's vouchers of the marked ledgers from Tally (Ledger Analysis' fetch). Returns
   // { ds, fetchedAt } or null; a failure is shown in plain words.
   const getFromTally = async () => {
     if (fetchingRef.current) return null
-    if (!period.from || !period.to) { setTallyError('The financial year of this Trial Balance is not known, so the day book cannot be fetched.'); return null }
+    if (!period.from || !period.to) { setTallyError('The financial year of this Trial Balance is not known, so the vouchers cannot be fetched.'); return null }
+    const onlyLedgers = (dataRef.current?.rpLedgers || []).map((l) => l.name)
+    if (!onlyLedgers.length) return null
     fetchingRef.current = true
     setTallyError('')
     setFetching('Connecting to Tally...')
     try {
       const ds = await fetchFromTally(
-        { host: tally.host.trim() || 'localhost', port: tally.port.trim() || '9000', company: tally.company.trim(), from: period.from, to: period.to, includeDayBook: true, method: 'auto' },
-        (p) => setFetching(p?.label ? `${p.label}${p.total ? ` (${p.done}/${p.total})` : ''}` : 'Reading the day book from Tally...'),
+        { host: tally.host.trim() || 'localhost', port: tally.port.trim() || '9000', company: tally.company.trim(), from: period.from, to: period.to, includeDayBook: true, method: 'auto', onlyLedgers },
+        (p) => setFetching(p?.label ? `${p.label}${p.total ? ` (${p.done}/${p.total})` : ''}` : 'Reading the related-party vouchers from Tally...'),
       )
-      const entry = { ds, fetchedAt: new Date().toISOString() }
-      DAYBOOKS.set(dayBookKey, entry)
+      const entry = { ds, fetchedAt: new Date().toISOString(), onlyLedgers }
+      DAYBOOKS.set(dayBookKeyFor(onlyLedgers), entry)
       return entry
     } catch (err) {
       setTallyError(friendlyError(err, { tally: true }))
@@ -236,10 +254,15 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
       setFetching('')
     }
   }
+  const fetchedNotice = (entry) => {
+    const vouchers = new Set(entry.ds.lines.map((l) => l.voucherId)).size
+    const n = entry.onlyLedgers?.length || 0
+    return `${vouchers.toLocaleString('en-IN')} voucher${vouchers === 1 ? '' : 's'} of the ${n} related-party ledger${n === 1 ? '' : 's'} fetched from Tally and summarised (other ledgers' vouchers are not fetched).`
+  }
   const summariseFrom = (entry) => update((d) => ({ ...d, summary: captureSummary(entry.ds, entry.fetchedAt, d.rpLedgers) }))
   const getAgain = async () => {
     const entry = await getFromTally()
-    if (entry) { summariseFrom(entry); setNotice(`Day book fetched from Tally (${entry.ds.lines.length.toLocaleString('en-IN')} lines) and summarised.`) }
+    if (entry) { summariseFrom(entry); setNotice(fetchedNotice(entry)) }
   }
   const summaryRows = data?.summary?.rows || []
   const summarised = new Set(summaryRows.map((r) => normName(r.ledger)))
@@ -264,23 +287,26 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
 
   // Moving to a step does the work that step needs, so no extra click is
   // required: step 2 summarises the marked ledgers when that is missing or the
-  // marks changed, fetching the day book from Tally first if it is not yet in
+  // marks changed, fetching those ledgers' vouchers from Tally first if it is not yet in
   // memory; step 3 builds or refreshes the worksheet, keeping every edit.
   const goTo = async (target) => {
     setStep(target)
     setNotice('')
     if (target === 'ledgers') return
+    if (target === 'reports') {
+      getNoteTarget?.().then((t) => setReportTarget(t || null)).catch(() => setReportTarget(null))
+    }
     const msgs = []
     if (dataRef.current && summaryNeedsPull(dataRef.current)) {
-      let entry = DAYBOOKS.get(dayBookKey)
+      let entry = DAYBOOKS.get(dayBookKeyFor(dataRef.current.rpLedgers.map((l) => l.name)))
       const fresh = !entry
       if (!entry) entry = await getFromTally()
       if (entry) {
         summariseFrom(entry)
-        msgs.push(fresh ? `Day book fetched from Tally (${entry.ds.lines.length.toLocaleString('en-IN')} lines) and summarised.` : 'Summary updated for the ledgers now marked.')
+        msgs.push(fresh ? fetchedNotice(entry) : 'Summary updated for the ledgers now marked.')
       }
     }
-    if (target === 'worksheet' && dataRef.current && worksheetNeedsBuild(dataRef.current)) {
+    if ((target === 'worksheet' || target === 'reports') && dataRef.current && worksheetNeedsBuild(dataRef.current)) {
       const had = !!dataRef.current.worksheet
       update(rebuild)
       msgs.push(had ? 'Worksheet updated from the latest summary; your edits were kept.' : 'Worksheet built from the summary and Trial Balance.')
@@ -324,6 +350,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
       if (!res?.ok) { setDialog({ kind: 'failed', error: friendlyError(res?.error || 'General Notes could not be saved.') }); return }
       const at = new Date().toISOString()
       await update((d) => ({ ...d, sentAt: at }), { now: true, doneStatus: 'Sent to Notes' })
+      setReportTarget(res)
       setDialog({ kind: 'done', target: res, at, parties: noteParties.length, rows: noteRows.length, total: noteTotal })
     } finally { setPosting(false) }
   }
@@ -402,11 +429,11 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                   <input value={tally.company} onChange={(e) => setTallyField('company', e.target.value)} aria-label="Tally company" placeholder="Active company" className={`${inputCls} w-48`} />
                 </label>
                 <div className="text-xs text-gray-600 flex-1 min-w-[16rem] self-center">
-                  Day book for {period.from ? <strong>{fmtDate(period.from)} to {fmtDate(period.to)}</strong> : 'this financial year'} (the Trial Balance year).
+                  Vouchers of the {data.rpLedgers.length} related-party ledger{data.rpLedgers.length === 1 ? '' : 's'} only, for {period.from ? <strong>{fmtDate(period.from)} to {fmtDate(period.to)}</strong> : 'this financial year'} (the Trial Balance year).
                   {data.summary && <div className="mt-0.5 text-gray-500">Figures below were taken {fmtStamp(data.summary.capturedAt)} from {data.summary.source?.company || 'Tally'}{data.summary.source?.from ? ` (${fmtDate(data.summary.source.from)} to ${fmtDate(data.summary.source.to)})` : ''}.</div>}
                 </div>
                 <button className={btnPrimary} disabled={!!fetching || !data.rpLedgers.length} onClick={getAgain}
-                  title="Fetch the day book from Tally for this financial year and count vouchers and their value by voucher type for the RP ledgers">
+                  title="Fetch from Tally only the vouchers of the RP ledgers for this financial year and count vouchers and their value by voucher type for the RP ledgers">
                   {fetching ? 'Getting from Tally...' : data.summary ? '\u21bb Get from Tally again' : 'Get from Tally'}
                 </button>
               </div>
@@ -453,7 +480,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                           </tr>
                         </React.Fragment>
                       ))}
-                      {!summaryRows.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-xs text-gray-400">{fetching ? 'Getting the day book from Tally...' : data.summary ? 'No vouchers in this period for the related-party ledgers.' : 'Not fetched from Tally yet.'}</td></tr>}
+                      {!summaryRows.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-xs text-gray-400">{fetching ? 'Getting the related-party vouchers from Tally...' : data.summary ? 'No vouchers in this period for the related-party ledgers.' : 'Not fetched from Tally yet.'}</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -480,6 +507,40 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
             </>
           )}
 
+          {step === 'reports' && (
+            <>
+              <style>{REPORT_CSS}</style>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-gray-500 flex-1 min-w-[16rem]">
+                  The Related Party report as it is posted to <strong>Financial Statement Review &gt; A/c Policy</strong>, built from the worksheet (rows left out there are not shown).
+                  {data.sentAt ? ` Last posted ${fmtStamp(data.sentAt)}.` : ' Not posted yet.'}
+                  {data.sentAt && ws?.editedAt && ws.editedAt > data.sentAt ? ' The worksheet changed after that, so A/c Policy holds an older version.' : ''}
+                </span>
+                <button className={btn} onClick={() => goTo('worksheet')}>&larr; Edit in Worksheet</button>
+                <button className={btnPrimary} disabled={!ws?.rows?.length} onClick={send} title="Write this report into the Related Party point of A/c Policy">Post to Notes &rarr;</button>
+                {onOpenNotes && <button className={btn} onClick={onOpenNotes}>Open A/c Policy</button>}
+              </div>
+              {!ws ? (
+                <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-3 py-1.5">Nothing to report yet. Mark ledgers in step 1 and build the worksheet in step 3.</div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-auto">
+                  <div className="fsg-rp-report border border-gray-300 rounded-lg bg-white shadow-sm max-w-5xl">
+                    <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 bg-gray-50 rounded-t-lg">
+                      <span className="w-9 h-7 flex items-center justify-center text-xs font-bold border border-gray-300 rounded bg-gray-100 text-gray-700 shrink-0" title="Position of the point in A/c Policy">{reportTarget?.label || '-'}</span>
+                      <span className="flex-1 px-2 py-1 text-xs font-semibold text-gray-800">{reportTarget?.header || 'Related Party Disclosure'}</span>
+                      {reportTarget && !reportTarget.exists && <span className="text-[11px] text-gray-500">added at the end of A/c Policy when posted</span>}
+                    </div>
+                    <div className="px-4 py-3 overflow-x-auto">
+                      <div className="prose prose-sm max-w-none">
+                        <div className="ProseMirror" dangerouslySetInnerHTML={{ __html: buildRelatedPartyNoteHtml(ws, { isCompany }) }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
           {step === 'worksheet' && (
             <>
               <div className="flex flex-wrap items-center gap-2">
@@ -488,6 +549,7 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
                 </span>
                 <button className={btn} disabled={!data.rpLedgers.length} onClick={build} title="Rebuild from the summary and Trial Balance; your names, relationships, natures, changes, bases, ticks and added rows are kept">↻ Refresh from summary</button>
                 <button className={btnPrimary} disabled={!ws?.rows?.length} onClick={send} title="Write the final table into the Related Party point of General Notes">Post to Notes &rarr;</button>
+                <button className={btn} disabled={!ws?.rows?.length} onClick={() => goTo('reports')} title="See the report as it is posted to A/c Policy">Next: Reports &rarr;</button>
               </div>
               {!data.summary && !fetching && <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-3 py-1.5">No voucher summary yet, so the worksheet holds only year-end balances. Use Get from Tally in step 2 to add the transactions.</div>}
               {unmarkedParties.length > 0 && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">{unmarkedParties.length} part{unmarkedParties.length === 1 ? 'y is' : 'ies are'} no longer marked as RP: {unmarkedParties.map((p) => p.ledger).join(', ')}. Refresh to drop {unmarkedParties.length === 1 ? 'it' : 'them'}.</div>}

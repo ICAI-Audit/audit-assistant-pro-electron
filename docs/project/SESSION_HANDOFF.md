@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## T-100 Related Parties selected vouchers, Reports tab; A/c Policy index move up / down (1 December 2026)
+
+- Requested outcome (owner): (1) fetch from Tally only the vouchers of the ledgers selected as related parties, not all vouchers; (2) a 4th Related Parties tab **Reports** showing the report posted to A/c Policy in the same manner; (3) move up / down beside the A/c Policy index entries; commit, push and deploy on `caat_tools`. Feature F-009, task T-100. Workflow: feature change.
+- Branch `caat_tools` from `e6ad2f9` (clean checkout).
+- Changed: `electron/ledger-analysis/tally-xml.cjs`, `src/modules/ledger-analysis/tallyClient.ts`, `src/modules/ledger-analysis/ledgerAnalysis.test.ts` (1 new test), `src/modules/fsg/components/RelatedParties/RelatedPartiesWorking.jsx`, `src/modules/fsg/components/GeneralNotes/PolicyIndex.jsx`, `GeneralNotes/index.jsx`, regenerated `src/modules/fsg/fsr-scale.css`, `scripts/test-fsg-ui.cjs` (4 PI move checks, 2 RP Reports checks), docs `CURRENT_STATUS`, `NEXT_TASKS`, `FEATURE_REGISTER`, this handoff.
+- Checks: `npx vitest run` ledgerAnalysis + relatedParties + policyIndex 46/46; `npm run test:fsg-ui` (build + run) 197/197 incl. the 6 new checks; screenshots `rp-reports.png` and `policy-index.png` inspected; `npm run gen:fsr-scale`, `npm run lint:fsr-ui` passed; `npm run docs:check` passed; `npm run build` (deploy build of `dist`) passed. `npm run test:fsg` not run (no FSG main-process change).
+- Not verified: a live Tally run of the voucher filter (the UI test points at a closed port); owner UAT.
+- First executable next step: owner marks related parties, opens step 2 with Tally running and confirms only those parties' vouchers are fetched; then checks step 4 Reports and the index ▲ / ▼.
+
 ## T-092 A/c Policy index and search (1 December 2026)
 
 - Requested outcome (owner): accounting policies in Financial Statement Review > A/c Policy indexed on the left and searchable by number or text, in the same manner as the Tax Audit clauses (`Form26ClauseList.tsx`). Feature F-009, task T-092. Workflow: feature change.
