@@ -104,6 +104,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     const constitution = (client.constitution || '').toLowerCase();
     const constitutionToEntityType: Record<string, string> = {
       company: 'Company',
+      private_limited_company: 'Company',
+      unlisted_public_company: 'Company',
       llp: 'LLP',
       partnership: 'Partnership',
       proprietorship: 'Proprietorship',

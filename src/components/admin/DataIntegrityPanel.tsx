@@ -807,11 +807,11 @@ export function DataIntegrityPanel() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Industry</Label>
+                <Label>Category</Label>
                 <Input
                   value={newClientIndustry}
                   onChange={(e) => setNewClientIndustry(e.target.value)}
-                  placeholder="e.g., Manufacturing (optional)"
+                  placeholder="e.g., Manufacturer (optional)"
                 />
               </div>
               {allClients.some(c => c.name.toLowerCase() === newClientName.trim().toLowerCase()) && (

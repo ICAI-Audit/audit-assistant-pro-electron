@@ -1,5 +1,7 @@
 export const CONSTITUTION_TYPES = [
   { value: 'company', label: 'Company', templateType: 'company' },
+  { value: 'private_limited_company', label: 'Private Limited Company', templateType: 'company' },
+  { value: 'unlisted_public_company', label: 'Unlisted Public Company', templateType: 'company' },
   { value: 'llp', label: 'Limited Liability Partnership (LLP)', templateType: 'company' },
   { value: 'partnership', label: 'Partnership Firm', templateType: 'non_corporate' },
   { value: 'proprietorship', label: 'Proprietorship', templateType: 'non_corporate' },

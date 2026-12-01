@@ -1,11 +1,25 @@
 # Current status
 
+## T-105 branding publication and main synchronization (1 December 2026)
+
+- Owner approved fetching/merging latest Git changes and pushing the final local work. Branch `main` started at `7cb740b`; preserved the six icon paths in `6c22038`, then merged fetched `origin/main` at `0e83cae` (four incoming commits, PRs #135/#136). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No application-source conflicts.
+- Includes T-105 Assignments UX (F-002/F-003) and T-106 pending-mapping statement rows (F-007/F-009), alongside local T-105 taskbar branding (F-001). The two independently allocated T-105 IDs remain distinguished by title, not renumbered.
+- Fresh merged checks passed: 39 tests across seven directly affected/helper files, renderer build, syntax of the main process and both affected FSG modules, unchanged visually tested icon source, refreshed inventory and documentation/whitespace checks. Full module/application suites were intentionally not repeated. Build warnings, existing type/lint failures and owner UAT remain open; see the [publication handoff](SESSION_HANDOFF.md#t-105-branding-publication-and-main-synchronization-1-december-2026).
+- Merge publication and actual-remote synchronization verification are the remaining closeout steps.
+
 ## T-105 Windows taskbar ICAI branding (1 December 2026)
 
-- Owner reported the Electron atom on the Windows development taskbar; the initial metadata-only fix did not work after their restart. Continued T-105 (F-001) locally from `7cb740b`; uncommitted/not pushed, owner acceptance pending.
+- Owner reported the Electron atom on the Windows development taskbar; the initial metadata-only fix did not work after their restart. Continued T-105 (F-001) locally from `7cb740b`, preserved as `6c22038`; publication is tracked above, owner acceptance pending.
 - Reproduced through Computer Use: the initial fix displayed ICAI in the title bar but Electron on the taskbar. Windows development and the installed VERA application shared `com.icai-vera.app`. The corrected development process and window now both use `com.icai-vera.app.development`, with the existing ICAI relaunch icon/name/quoted command; production retains its original identity.
 - Visually verified the actual taskbar after restarting the isolated application: ICAI crest shown, not Electron. The test used the real main process and built login screen with a fresh synthetic profile; test windows were closed. Initial 5/5 shell-property checks are historical metadata evidence, not proof of the prior icon appearance. Electron syntax passed; no full application suites/build rerun.
 - Restart `npm run electron:dev` to load the corrected identity. No icon-cache deletion, Explorer restart, data-path, asset, installer or financial change. No installer/Task Manager executable-branding claim; exact evidence and limits are in the [handoff](SESSION_HANDOFF.md#t-105-windows-taskbar-icai-branding-1-december-2026).
+
+## T-105 Assignments user experience (1 December 2026)
+
+- Branch `VP` from `main` at `7cb740b`. F-002 / F-003. Owner's list `Interface_1.docx` (User Experience > Assignments), items agreed with the owner on 1 December 2026; item 7 (designation master) not required.
+- Built: new engagement selectable at once (the selector's list is refreshed after create); team members chosen in the Create Engagement form, with **New member** for an Admin; engagement name suggested from type and FY until the user types one; **Edit Engagement** (name, type, FY; client read-only) with a confirmation warning; client **Category** (was Industry) as tick boxes Manufacturer / Trader / Service Provider / Others (Specify), stored in `clients.industry`; Constitution adds Private Limited Company and Unlisted Public Company; a warning, not a block, when a new or edited client has the same name, PAN or CIN / LLPIN as another (CIN label now "CIN / LLPIN").
+- Checks: new Vitest 20 passed (plus Permanent File format 4); `npm run test:t003-authorization` 28/28 incl. build; typecheck 49 before and after; ESLint unchanged in edited files, new files clean. Owner hand check in the app not recorded.
+- Left unchanged on the owner's instruction: Tax Audit clause 5 shows the client constitution as stored, so the new options read `private_limited_company` / `unlisted_public_company` there.
 
 ## T-091 header publication and main synchronization (1 December 2026)
 
@@ -47,6 +61,7 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
+- T-106 built on `FSG-AM`, committed and pushed for a pull request: ledgers in Conflict / Discrepancy / Unmapped / Needs review with a known ALIE now appear as Uncategorised Assets / Equity and Liabilities / Income / Expenses instead of being left out, so the Balance Sheet tallies (TB 8: -0.03, was 2,32,50,199.76). Owner check pending.
 - T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
 - T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.
 - T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).

@@ -21,6 +21,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Users, Plus, Trash2, Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ENGAGEMENT_ROLES } from './engagementOptions';
 
 interface TeamAssignmentDialogProps {
   engagementId: string;
@@ -30,13 +31,6 @@ interface TeamAssignmentDialogProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-const ENGAGEMENT_ROLES = [
-  { value: 'partner', label: 'Partner' },
-  { value: 'manager', label: 'Manager' },
-  { value: 'senior', label: 'Senior' },
-  { value: 'staff', label: 'Staff' },
-  { value: 'reviewer', label: 'Reviewer' },
-];
 
 export function TeamAssignmentDialog({
   engagementId,
