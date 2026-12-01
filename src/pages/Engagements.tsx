@@ -29,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench } from 'lucide-react';
+import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench, Pencil } from 'lucide-react';
 import {
   Tooltip,
   TooltipContent,
@@ -43,8 +43,15 @@ import { toast } from 'sonner';
 import { TeamAssignmentDialog } from '@/components/engagements/TeamAssignmentDialog';
 import { ClientCombobox } from '@/components/engagements/ClientCombobox';
 import { CreateClientDialog } from '@/components/engagements/CreateClientDialog';
+import { NewEngagementTeamPicker, type PendingTeamMember } from '@/components/engagements/NewEngagementTeamPicker';
+import { EditEngagementDialog, type EngagementEdits } from '@/components/engagements/EditEngagementDialog';
+import { ENGAGEMENT_TYPES, suggestEngagementName } from '@/components/engagements/engagementOptions';
+import { useAuth } from '@/contexts/AuthContext';
+import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useNavigate } from 'react-router-dom';
 import { formatDisplayDate } from '@/utils/displayDate.js';
+
+const db = getSQLiteClient();
 
 export default function Engagements() {
   // State declarations
@@ -58,17 +65,30 @@ export default function Engagements() {
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [clientName, setClientName] = useState('');
   const [engagementName, setEngagementName] = useState('');
+  // True once the user types their own name; until then it follows type + FY.
+  const [nameEdited, setNameEdited] = useState(false);
   const [engagementType, setEngagementType] = useState('statutory');
   const [financialYear, setFinancialYear] = useState('');
+  const [pendingTeam, setPendingTeam] = useState<PendingTeamMember[]>([]);
   const [newEngagementId, setNewEngagementId] = useState<string | null>(null);
   const [newEngagementName, setNewEngagementName] = useState<string | null>(null);
   const [showTeamDialog, setShowTeamDialog] = useState(false);
+  const [editingEngagement, setEditingEngagement] = useState<Engagement | null>(null);
 
-  const { engagements, loading, createEngagement } = useEngagements();
+  const { engagements, loading, createEngagement, updateEngagement } = useEngagements();
   const { clients, refetch: refetchClients } = useClients();
   const { financialYears } = useFinancialYears();
-  const { currentEngagement, setCurrentEngagement } = useEngagement();
+  const { currentEngagement, setCurrentEngagement, refreshEngagements } = useEngagement();
+  const { user, role: currentUserRole } = useAuth();
+  const canAssignTeam = currentUserRole === 'partner' || currentUserRole === 'manager' || currentUserRole === 'admin';
   const navigate = useNavigate();
+
+  // Suggest the engagement name from type and FY until the user types their own.
+  useEffect(() => {
+    if (nameEdited) return;
+    const fy = financialYears.find((f) => f.year_code === financialYear);
+    setEngagementName(suggestEngagementName(engagementType, fy?.display_name));
+  }, [engagementType, financialYear, financialYears, nameEdited]);
   
   // Build a set of client IDs for detecting orphan engagements
   const clientIdsSet = useMemo(() => new Set(clients.map(c => c.id)), [clients]);
@@ -135,16 +155,47 @@ export default function Engagements() {
         notes: null,
       });
       
+      if (!newEngagement?.id) return;
+
+      // The engagement selector keeps its own list, loaded at login; refresh
+      // it so the new engagement can be selected without logging in again.
+      await refreshEngagements();
+
+      // Assign the team chosen in the form.
+      const team = pendingTeam;
+      let assigned = 0;
+      for (const member of team) {
+        const { error } = await db
+          .from('engagement_assignments')
+          .insert({
+            engagement_id: newEngagement.id,
+            user_id: member.user_id,
+            role: member.role,
+            assigned_by: user?.id,
+          })
+          .execute();
+        if (error) {
+          toast.error(`Could not assign ${member.full_name}: ${error.message || 'unknown error'}`);
+        } else {
+          assigned += 1;
+        }
+      }
+      if (assigned > 0) {
+        toast.success(`${assigned} team member${assigned === 1 ? '' : 's'} assigned`);
+      }
+
       // Reset form
       setClientName('');
       setSelectedClientId('');
       setEngagementName('');
+      setNameEdited(false);
       setEngagementType('statutory');
       setFinancialYear('');
+      setPendingTeam([]);
       setIsDialogOpen(false);
-      
-      // Open team assignment dialog for the new engagement
-      if (newEngagement?.id) {
+
+      // No team chosen in the form: open the team dialog, as before.
+      if (team.length === 0) {
         setNewEngagementId(newEngagement.id);
         setNewEngagementName(newEngagement.name || pendingEngagementName || 'New Engagement');
         setShowTeamDialog(true);
@@ -171,6 +222,12 @@ export default function Engagements() {
     setClientName(newClientName);
     setSelectedClientId(newClientId);
     refetchClients();
+  };
+
+  const handleSaveEngagementEdits = async (id: string, edits: EngagementEdits) => {
+    await updateEngagement(id, edits);
+    // Keep the selector and the active engagement's header in step.
+    await refreshEngagements();
   };
 
   const handleSelectEngagement = async (engagement: Engagement) => {
@@ -227,11 +284,15 @@ export default function Engagements() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="engagementName">Engagement Name</Label>
-                <Input 
-                  id="engagementName" 
-                  placeholder="e.g., Statutory Audit FY 2024-25"
+                <Input
+                  id="engagementName"
+                  placeholder="Filled in from the type and financial year"
                   value={engagementName}
-                  onChange={(e) => setEngagementName(e.target.value)}
+                  onChange={(e) => {
+                    setEngagementName(e.target.value);
+                    // Clearing the box goes back to the suggested name.
+                    setNameEdited(e.target.value.trim() !== '');
+                  }}
                 />
               </div>
               <div className="space-y-2">
@@ -241,10 +302,11 @@ export default function Engagements() {
                     <SelectValue placeholder="Select type" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="statutory">Statutory Audit</SelectItem>
-                    <SelectItem value="internal">Internal Audit</SelectItem>
-                    <SelectItem value="tax">Tax Audit</SelectItem>
-                    <SelectItem value="special">Special Audit</SelectItem>
+                    {ENGAGEMENT_TYPES.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -263,6 +325,13 @@ export default function Engagements() {
                   </SelectContent>
                 </Select>
               </div>
+              {canAssignTeam ? (
+                <NewEngagementTeamPicker value={pendingTeam} onChange={setPendingTeam} />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  A partner or manager can assign the team after the engagement is created.
+                </p>
+              )}
             </div>
             <div className="flex justify-end gap-3">
               <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
@@ -387,7 +456,11 @@ export default function Engagements() {
                         )}
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+                      <DropdownMenuItem onClick={() => setEditingEngagement(engagement)}>
+                        <Pencil className="h-4 w-4 mr-2" />
+                        Edit Engagement
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => handleExport(engagement)}>
                         <Download className="h-4 w-4 mr-2" />
                         Export PDF Report
@@ -475,6 +548,15 @@ export default function Engagements() {
         open={createClientOpen}
         onOpenChange={setCreateClientOpen}
         onClientCreated={handleClientCreated}
+      />
+
+      {/* Edit Engagement Dialog */}
+      <EditEngagementDialog
+        engagement={editingEngagement}
+        onOpenChange={(open) => {
+          if (!open) setEditingEngagement(null);
+        }}
+        onSave={handleSaveEngagementEdits}
       />
 
       {/* Team Assignment Dialog for newly created engagement */}

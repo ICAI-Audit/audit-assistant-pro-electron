@@ -6,6 +6,10 @@ Static inspection proves only the observed code path. Unit tests verify stated b
 
 ## Select checks by change
 
+Owner direction, 1 December 2026: use impact-scoped development checks. Labels/layout need the affected component and responsive scenarios; feature logic needs its tests and direct dependencies; shared helpers, database and IPC changes need broader impacted-path checks. For merges, inspect incoming and conflicting areas and select checks for that combined result. Reserve full application regression for releases or evidence of cross-cutting impact, not every commit. Do not rerun unchanged code solely because it is committed or pushed; documentation-only closeouts still run `npm run docs:check`. Record exactly what passed and what was not rerun.
+
+The current FSG UI harness is sequential and has no section-selection flag. A scoped manual/synthetic check must report its actual scenarios and cannot be described as a full `npm run test:fsg-ui` pass.
+
 | Change | Minimum relevant checks |
 | --- | --- |
 | Documentation only | npm run docs:check; inspect claims, links and handoff against source |

@@ -1,26 +1,48 @@
 # Current status
 
-## T-103 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
-- Task numbers: this branch built T-101, T-102 and T-103 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
+## T-108 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
+- Task numbers: this branch built T-106, T-107 and T-108 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
+- Renumbered again to T-106, T-107 and T-108 when main was merged a second time (main had taken T-101 to T-105).
 
-- Requested: fix the Form 3CA/3CB Word export and the short Tax Audit test, and fix all errors without asking. On `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-103 is provisional.
+- Requested: fix the Form 3CA/3CB Word export and the short Tax Audit test, and fix all errors without asking. On `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-108 is provisional.
 - Fixed: Word export for 3CA/3CB; CARO clause loading and question display; IFC report loading and saving; saved preview documents being dropped from memory after saving; console errors for documents not yet saved; 49 type errors (now 0); the sign-up race in the FSG UI test; the Tax Audit test.
 - Not included (protected files kept unchanged on the owner's instruction for the pull request): the start-up upgrade adding six missing columns. Until it is applied, CARO answers and the Main Report "holding company", "subsidiary" and "has associates" boxes still fail to save, as before. It is kept for review in `docs/proposals/t091-audit-report-columns-upgrade.patch`.
 - Not fixed: the CARO clause library has no content on a new installation (legal content, GAP for the domain owner); the repository's older ESLint findings were not addressed.
 
-## T-102 Tax Audit UI redesign (1 December 2026)
+## T-107 Tax Audit UI redesign (1 December 2026)
 
-- Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-102 is provisional. Form No. 26 was not changed.
+- Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-107 is provisional. Form No. 26 was not changed.
 - `test:fsg` 435/435; protected files unchanged from HEAD; type check 49 diagnostics; synthetic click-through 34/35.
 - `test:fsg-ui` stopped four times at its sign-up step ("clients: Authentication required", recorded as intermittent on 26 November); a scratch copy with only a longer start-up wait passed 149/149.
 - `test-tax-audit-ui.cjs --short` 19/26 (25/26 before): six checks compare the old page text.
 - Existing defect found: Form 3CA and 3CB Word export write no file. See the [parity record](../ui-refresh/tax-audit/feature-parity.md).
 
-## T-101 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
+## T-106 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
 
-- Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-101 is provisional.
+- Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-106 is provisional.
 - `npm run test:fsg` 435/435; `npm run test:fsg-ui` 149/149; type check 49 diagnostics. A synthetic click-through passed 42/44 (the two others are explained in the [handoff](SESSION_HANDOFF.md)). No page scroll on the 31 captured screens at 1280x720, 1366x768, 1536x864, 1920x1080 and 2560x1440.
 - Existing defects seen, not fixed: the CARO clause list cannot load on a fresh schema (`useCAROClauseLibrary` reads columns `is_active` and `sort_order` that `caro_clause_library` does not declare), and several report/letter document loads log errors.
+
+## T-105 Assignments user experience (1 December 2026)
+
+- Branch `VP` from `main` at `7cb740b`. F-002 / F-003. Owner's list `Interface_1.docx` (User Experience > Assignments), items agreed with the owner on 1 December 2026; item 7 (designation master) not required.
+- Built: new engagement selectable at once (the selector's list is refreshed after create); team members chosen in the Create Engagement form, with **New member** for an Admin; engagement name suggested from type and FY until the user types one; **Edit Engagement** (name, type, FY; client read-only) with a confirmation warning; client **Category** (was Industry) as tick boxes Manufacturer / Trader / Service Provider / Others (Specify), stored in `clients.industry`; Constitution adds Private Limited Company and Unlisted Public Company; a warning, not a block, when a new or edited client has the same name, PAN or CIN / LLPIN as another (CIN label now "CIN / LLPIN").
+- Checks: new Vitest 20 passed (plus Permanent File format 4); `npm run test:t003-authorization` 28/28 incl. build; typecheck 49 before and after; ESLint unchanged in edited files, new files clean. Owner hand check in the app not recorded.
+- Left unchanged on the owner's instruction: Tax Audit clause 5 shows the client constitution as stored, so the new options read `private_limited_company` / `unlisted_public_company` there.
+## T-091 header publication and main synchronization (1 December 2026)
+
+- Owner approved fetching/merging the latest Git changes and pushing all local work. Preserved the seven-path responsive-header follow-up as `703e672` on `main` from `a046d13`; merged fetched `origin/main` at `2b65e75` (eight incoming commits, PRs #132/#134). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No client data was touched.
+- Incoming T-100 account creation and T-101 through T-104 financial changes are included. The overlapping Actual TB component merged cleanly, retaining responsive headers and the separate uploaded/revised closing cards.
+- Published the combined merge as `e3d7340` with a normal `git push origin main`. Local HEAD, `origin/main` and the actual remote matched, divergence `0 0`, worktree clean. The server accepted the push while reporting its bypassed PR-only rule; no force push. This documentation-only closeout records that verification.
+- Fresh scoped checks passed: 12 financial-helper unit tests, 39 isolated synthetic checks covering Trial Balance and direct account-creation IPC, production renderer build, Electron syntax and FSR UI lint. Prior FSG 438/438 and full FSG UI 210/210 are historical evidence, not rerun results.
+- Full module/application suites were intentionally not repeated under the owner's impact-scoped testing instruction; baseline type/lint failures, live Tally, installer checks and owner UAT remain open. Final publication, documentation checks and the next step are in the [latest handoff](SESSION_HANDOFF.md#t-091-header-publication-and-main-synchronization-1-december-2026).
+
+## T-091 Responsive Trial Balance amount headers (1 December 2026)
+
+- Owner screenshot follow-up: prefer Opening Balance, Debit, Credit and Closing Balance, using OB/Dr/Cr/CB only where a full header cannot fit. Implemented as a presentation-only refinement on `main` from `a046d13`, preserved as `703e672`; publication is tracked above, owner UAT pending.
+- Each amount header measures its rendered font against the space left by native sort/filter indicators; resizing columns/windows or changing sort/filter refreshes the label. Full-name tooltips, five default fields, metadata toggle, row actions, figures and persistence remain unchanged. Feature F-007; no backend/schema/export change.
+- Validation and first executable next step are in the [latest handoff](SESSION_HANDOFF.md#t-091-responsive-trial-balance-amount-headers-1-december-2026).
+- Final checks passed: FSG 438/438, rebuilt FSG UI 210/210, FSR UI lint, inventory/docs and CRLF-aware whitespace checks. Full labels visually checked at 1280/1920; exact 120px/240px resize checks verify abbreviation/restoration without clipping or losing sorting. The existing materiality renderer error and type/lint baseline gaps remain open.
 
 ## T-100 Add Partner / Add Team Member roles (1 December 2026)
 
@@ -47,6 +69,8 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
+- T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
+- T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.
 - T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).
 - T-097 fixed on `FSG-AM`, committed (97efb3c): Opening Stock from Tally now shows in the Stock form's "Total as per Trial Balance" when the TB has an empty "Opening Stock" ledger; Tally's own P&L stock lines are now read at import. Owner check pending.
 - T-096 part 1 built on `FSG-AM`, committed (97efb3c): Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first); Mapping 4-7 can be filtered. `vite build` and `lint:fsr-ui` passed; owner check pending. Part 2 built, committed (97efb3c): unsaved rows stay on screen (amber) until saved; ticked-row changes wait for Save / Save All Changes; owner check pending.

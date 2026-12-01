@@ -19,7 +19,7 @@ import { taxLineNote } from '../../utils/deferredTaxNote'
 import { computeNonCorpPLLayout } from '../../utils/plStructureNonCorp'
 import { NC_AGEING_TITLE, NC_AGEING_BLOCKS, NC_AGEING_CATEGORIES, ncAgeingResolve } from '../../utils/tradeReceivablesNonCorp'
 import { DIRECTOR_LOANS_TITLE, DIRECTOR_LOANS_ROWS, directorLoansResolve, isLoansAdvancesNoteTitle } from '../../utils/directorLoans'
-import { getSubnoteGroups, UNCLASSIFIED_LABEL, plNoteLines, plNoteTotalLabel, subnoteGroupFigures, bsNoteFallbackLines, pyOnlySubnoteLines, annexureDisplayLabels } from '../../utils/annexureGrouping'
+import { getSubnoteGroups, UNCLASSIFIED_LABEL, plNoteLines, plNoteTotalLabel, subnoteGroupFigures, bsNoteFallbackLines, pyOnlySubnoteLines, annexureDisplayLabels, uncategorisedItems } from '../../utils/annexureGrouping'
 import { signatoryIdText, signedOnBehalfOf } from '../../utils/signatoryFormat'
 import { CASH_BANK_ITEMS } from '../Notes/CashBankDetailsForm'
 import { investmentKind, investmentTables } from '../../utils/investments'
@@ -2620,6 +2620,29 @@ function buildAnnexuresSheet(entity, activeTB, prevTB, data, { denomination, aud
     rows.push([])
   }
 
+  // T-101: ledgers still in an "Uncategorised …" bucket have no note, so no annexure of their own - listed here,
+  // one block per bucket, in the same columns (A-G), with the face figure as its total (uncategorisedItems).
+  const uncatTitleRows = []
+  for (const u of uncategorisedItems(data, { amount: rowAmt, hasSeparatePYTB: !!prevTB?.id })) {
+    trimToOneBlankRow(rows)
+    const startRow = rows.length
+    uncatTitleRows.push(startRow)
+    rows.push([`Uncategorised items (${u.statement}): ${u.heading}`])
+    const labels = statementColumnLabels(activeTB, prevTB, u.statement === 'Balance Sheet' ? 'bs' : 'pl')
+    perNoteHeaderRows.push(rows.length)
+    rows.push(['Ledger Name', 'Sub-note', 'Code', `${labels.cy} - Ledger`, `${labels.cy} - Sub-note Total`, `${labels.py} - Ledger`, `${labels.py} - Sub-note Total`, ''])
+    for (const l of u.ledgers) {
+      uncatRows.push(rows.length)
+      rows.push([l.name, 'Uncategorised', l.code, scale(l.cy), '', l.py !== null ? scale(l.py) : '', '', ''])
+    }
+    const totRowIdx = rows.length
+    totalRows.push(totRowIdx)
+    rows.push([`Total (as shown on the face of the ${u.statement})`, '', '', '', scale(u.total), '', scale(u.prevTotal)])
+    noteBlocks.push({ start: startRow, end: totRowIdx })
+    rows.push(['These ledgers are not yet categorised under a Schedule III head. Categorise them in Rectification / Recategorisation.'])
+    rows.push([])
+  }
+
   // Working of the ratio figure the General Notes use (Net Credit Purchases), below the annexures
   const ncpHeadRows = [], ncpTotalRows = []
   const ncp = data.generalNotes?.points?.length ? netCreditPurchasesWorking(data) : null
@@ -2683,6 +2706,14 @@ function buildAnnexuresSheet(entity, activeTB, prevTB, data, { denomination, aud
   // "Unclassified" sub-note rows — flagged red, same convention as Notes/BS
   for (const ur of uncatRows) {
     styleRowFull(ws, ur, [1], { font: { color: { rgb: 'B91C1C' }, bold: true } })
+  }
+  // T-101: Uncategorised items blocks — red title band
+  for (const utr of uncatTitleRows) {
+    styleRowFull(ws, utr, [0, 1, 2, 3, 4, 5, 6], {
+      font: { bold: true, sz: 11, color: { rgb: 'B91C1C' } },
+      fill: { patternType: 'solid', fgColor: { rgb: 'FEF2F2' } },
+      border: { bottom: { style: 'thin', color: { rgb: 'FCA5A5' } } },
+    })
   }
   // Sub-note group's last row — underlined ledger + subtotal cells
   for (const sr of subtotalRows) {

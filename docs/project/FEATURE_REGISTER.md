@@ -12,6 +12,19 @@ Publication reconciliation with PRs #129/#130: merged focused suite 68/68, FSG 4
 
 Published to `origin/main` as `b42ad48`, including the subsequent docs-only PR #131; owner UAT remains pending.
 
+Owner follow-up, T-091 (same day): Trial Balance amount headers now prefer their
+full names and abbreviate only when the measured label space is insufficient,
+including after manual column resizing and sort/filter changes. This refinement
+is preserved as `703e672` on `main` from `a046d13`; figures and grid actions are unchanged.
+Checks: [header-refinement handoff](SESSION_HANDOFF.md#t-091-responsive-trial-balance-amount-headers-1-december-2026).
+
+Latest reconciliation includes PRs #132/#134 (`2b65e75`), T-100 and T-101 through T-104.
+Fresh merge checks passed 12 financial-helper tests and 39 scoped synthetic UI/IPC checks,
+including responsive headers beside uploaded/revised closing totals and the new account-creation action.
+Published to `origin/main` as `e3d7340`; local/remote equality and a clean worktree verified.
+Full suites were not repeated; owner UAT remains pending. Publication:
+[current handoff](SESSION_HANDOFF.md#t-091-header-publication-and-main-synchronization-1-december-2026).
+
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
 Status: **Automated verified** on synthetic data only, on `feat/tax-audit-form-26` from `main` at `05e35db`, uncommitted (23 November 2026). Not owner-accepted. No UAT. The independent verification (build plan task 29) passed after fixes (two defects found and fixed, below). Still to come: the owner's hand check, and the commit on his word. Decisions: D-014 (what to build), D-015 (the build plan and the later rulings).
@@ -86,6 +99,10 @@ F-007/F-009 and shared shell, 27 November 2026 (T-088, branch `ui-redesign`, D-0
 F-009 updates, 23 November 2026, second list (on `FSG-AM`, pull request to main pending): T-075 Dr / Cr beside the amount in Rectification / Recategorisation. T-076 shareholding % on Excel upload over every Equity class, with promoters' % change. T-077 partners' share of profit divided by the share %. T-078 the P&L Deferred tax line points to the Balance Sheet Deferred tax note when it has a figure. T-079 Dep (Books) compares depreciation for the year with the P&L. Implemented; owner UAT pending.
 
 F-009 updates, 23 November 2026 (on `FSG-AM`, pull request to main pending): T-070 Tally Auto-Import reads the period chosen (dates and Financial Year compulsory; another year of the same company can be read; opening as at the From date). T-071 a year holds at most three Trial Balance versions per branch (_v1 to _v3). T-072 a new version can take the earlier version's manual work and, by choice, the Learned Ledger Rules. T-073 simple Excel format for Trial Balance and Groups. T-074 the manual ODBC-format upload is withdrawn. Implemented and integration-tested; live Tally and owner UAT pending.
+
+F-007 / F-009 update, 1 December 2026: T-103 Mapped TB Ledger Status and Trial Balance after-adjustments card; T-104 Previous Year only from a Previous Year TB or Manual PY (Cash Flow keeps the opening balances); built, committed (10492a1), owner check pending.
+
+F-009 update, 1 December 2026: T-101 PDF and Excel Annexures list the Uncategorised items; T-102 figures in '000; built, committed (10492a1), owner check pending.
 
 F-007 update, 1 December 2026: T-098 Tally Profit & Loss A/c opening imported; Stock tab entries posted through the Adjustment columns with opening stock once; built, committed on FSG-AM (97efb3c), owner check pending.
 
@@ -206,6 +223,8 @@ This is not owner UAT or proof of complete feature parity.
 ## Coverage limits
 
 F-007/F-009 update, 10 November 2026: [T-024](T024_LEVEL1_FALLBACKS.md) adds the five requested known-ALIE Level 1 fallback categories, master-linked low-confidence classification and canonical BS display/export labels, with an additive backup-backed upgrade. Integration 93/93, UI 54/54 and build passed, including actual PDF text/reopened Excel synthetic content checks. The unresolved non-corporate equity/profit-transfer case is recorded as GAP-18; no universal balancing or owner-acceptance claim.
+
+F-002/F-003 update, 1 December 2026 (branch `VP`): T-105 Assignments user experience: a new engagement is selectable without logging in again; the team (and, for an Admin, a new member) can be chosen in the Create Engagement form; the engagement name is suggested from type and FY; Edit Engagement changes name, type and FY after a warning; client Category (was Industry) is a multi-select; Private Limited Company and Unlisted Public Company constitutions; a possible duplicate client (same name, PAN or CIN / LLPIN) is warned, not blocked. Vitest and T-003 authorization passed; owner hand check pending. See the [handoff](SESSION_HANDOFF.md).
 
 F-002/F-024 update, 1 December 2026 (branch `VP`): T-100 Add Partner and Add Team Member now create accounts through an admin-only main-process action with one role, without switching the Admin's session; Add Partner on an existing user changes the role instead of adding a second role row. T-003 authorization 28/28; owner confirmed working in the app (1 December 2026). See the [handoff](SESSION_HANDOFF.md).
 

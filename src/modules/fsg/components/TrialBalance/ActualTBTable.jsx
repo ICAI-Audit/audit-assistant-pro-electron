@@ -12,10 +12,10 @@ const TB_COLUMNS = [
   { field: 'branch',            headerName: 'Branch',          width: 110 },
   { field: 'ledger_code',       headerName: 'Ledger Code',     width: 120 },
   { field: 'name',              headerName: 'Ledger Name',     pinned: 'left', width: 240, tooltipField: 'name' },
-  { field: 'opening_balance',   headerName: 'OB', headerTooltip: 'Opening Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'debit',             headerName: 'Dr', headerTooltip: 'Debit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'credit',            headerName: 'Cr', headerTooltip: 'Credit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'closing_balance',   headerName: 'CB', headerTooltip: 'Closing Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'opening_balance',   headerName: 'Opening Balance', headerTooltip: 'Opening Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'debit',             headerName: 'Debit', headerTooltip: 'Debit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'credit',            headerName: 'Credit', headerTooltip: 'Credit', width: 140, type: 'numericColumn', valueFormatter: numFmt },
+  { field: 'closing_balance',   headerName: 'Closing Balance', headerTooltip: 'Closing Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
   { field: 'is_revenue',        headerName: 'Is Revenue',      width: 100 },
   { field: 'is_deemed_positive',headerName: 'Deemed +ve',      width: 100 },
   { field: 'trail_balance',     headerName: 'Trail Balance',   width: 130, type: 'numericColumn', valueFormatter: numFmt },
@@ -39,6 +39,7 @@ function numFmt(p) {
 
 const NUM_FIELDS = ['opening_balance','debit','credit','closing_balance','trail_balance']
 const KEY_FIELDS = ['name', 'opening_balance', 'debit', 'credit', 'closing_balance']
+const SHORT_HEADERS = { opening_balance: 'OB', debit: 'Dr', credit: 'Cr', closing_balance: 'CB' }
 
 // `embedded` (T-088): drawn inside Upload Trial Balance, which supplies the padding.
 export default function ActualTBTable({ entity, activeTB, embedded = false }) {
@@ -54,14 +55,57 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const { get: getRemark, set: setRemark } = useRemarks(activeTB?.id)
   const onRemarkSaved = (scope, key, value) => setRemark(scope, key, value)
   const gridRef = useRef()
+  const gridContainerRef = useRef(null)
+  const headerMeasureRef = useRef(null)
+  const headerFrameRef = useRef(null)
+  const headerNamesRef = useRef({})
+
+  useEffect(() => () => cancelAnimationFrame(headerFrameRef.current), [])
+
+  const refreshAmountHeaders = ({ api, finished }) => {
+    if (finished === false) return
+    cancelAnimationFrame(headerFrameRef.current)
+    headerFrameRef.current = requestAnimationFrame(() => {
+      if (api.isDestroyed()) return
+      let changed = false
+      for (const { field, headerName } of TB_COLUMNS.filter(c => SHORT_HEADERS[c.field])) {
+        const label = gridContainerRef.current?.querySelector(`.ag-header-cell[col-id="${field}"] .ag-header-cell-label`)
+        const text = label?.querySelector('.ag-header-cell-text')
+        if (!text) continue
+        if (!headerMeasureRef.current) headerMeasureRef.current = document.createElement('canvas').getContext('2d')
+        const measure = headerMeasureRef.current
+        const style = getComputedStyle(text)
+        measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        // Measure before refreshHeader replaces the native header DOM.
+        const indicators = [...label.children].filter(child => child !== text).reduce((sum, child) => {
+          const css = getComputedStyle(child)
+          if (css.display === 'none') return sum
+          return sum + child.getBoundingClientRect().width + (parseFloat(css.marginLeft) || 0) + (parseFloat(css.marginRight) || 0)
+        }, 0)
+        const width = measure.measureText(headerName).width + (parseFloat(style.letterSpacing) || 0) * headerName.length
+        const name = Math.ceil(width) <= label.clientWidth - indicators ? headerName : SHORT_HEADERS[field]
+        headerNamesRef.current[field] = name
+        if (text.textContent !== name) changed = true
+      }
+      if (changed) api.refreshHeader()
+    })
+  }
+
+  const amountHeader = ({ colDef, location }) => (
+    (location === 'header' && headerNamesRef.current[colDef.field]) || colDef.headerName
+  )
 
   const totals = React.useMemo(() => {
     const sum = (field) => rows.reduce((acc, r) => acc + (parseFloat(r[field]) || 0), 0)
+    // T-103: the closing balance after the Adjustments - typed on the Mapped TB and posted by the Stock tab - is what
+    // the statements use. The typed Previous Year stock rows and the legacy reconciling row are not part of it.
+    const inRevised = rows.filter(r => r.upload_nature !== 'Stock Entry PY' && r.upload_nature !== 'Opening Stock (Manual)')
     return {
       opening_balance: sum('opening_balance'),
       debit:           sum('debit'),
       credit:          sum('credit'),
       closing_balance: sum('closing_balance'),
+      revised_closing: inRevised.reduce((acc, r) => acc + (parseFloat(r.revised_closing_balance ?? r.closing_balance) || 0), 0),
     }
   }, [rows])
 
@@ -115,6 +159,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       pinned: showAll ? c.pinned : null,
       flex: !showAll ? (c.field === 'name' ? 2 : 1) : 0,
       minWidth: c.field === 'name' ? 180 : 120,
+      ...(SHORT_HEADERS[c.field] ? { headerValueGetter: amountHeader } : {}),
       ...(c.field === 'period' ? {
         valueGetter: p => tbPeriodLabel(String(p.data?.period || '').trim() || activeTB?.period) || 'Not recorded',
         getQuickFilterText: p => `${p.value || ''} ${p.data?.period || ''} ${activeTB?.period || ''}`,
@@ -164,6 +209,21 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   // The Trial Balance as uploaded is shown here. Adjustments typed on the Mapped TB revise the
   // closing balance everywhere else (statements, notes, ratios, checks).
   const adjustedCount = rows.filter(r => r.adj_debit != null || r.adj_credit != null).length
+  // T-103: which of them the Stock tab posted (its own rows and the stock ledger it moves out) - from the database's
+  // own rule (shared/stockLedgers.js), via the Adjustment summary.
+  const [adjSummary, setAdjSummary] = useState(null)
+  useEffect(() => {
+    let live = true
+    setAdjSummary(null)
+    if (activeTB?.id && adjustedCount > 0) {
+      Promise.resolve(fsgApi?.getAdjustmentSummary(activeTB.id)).then(s => { if (live) setAdjSummary(s || null) }).catch(() => {})
+    }
+    return () => { live = false }
+  }, [activeTB?.id, adjustedCount])
+  const stockCount = adjSummary?.stock_rows_adjusted ?? 0
+  const typedCount = adjSummary ? adjSummary.rows_adjusted : adjustedCount
+  const hasAdjustments = adjustedCount > 0
+  const movement = totals.closing_balance - totals.revised_closing
 
   return (
     <div className={`flex flex-col h-full gap-3 ${embedded ? '' : 'p-4'}`}>
@@ -204,10 +264,12 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
 
       {error && <div className="text-red-500 text-sm bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>}
 
-      {adjustedCount > 0 && (
+      {hasAdjustments && (
         <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded px-3 py-2 shrink-0">
-          This is the Trial Balance <strong>as uploaded</strong>. {adjustedCount} ledger{adjustedCount === 1 ? ' carries' : 's carry'} adjustments
-          typed on the Mapped TB — the Balance Sheet, P&amp;L, notes and ratios use the revised closing balances (Mapped TB → Revised Clos Bal).
+          This is the Trial Balance <strong>as uploaded</strong>.
+          {stockCount > 0 && <> {stockCount} ledger{stockCount === 1 ? ' carries' : 's carry'} Stock tab entries (the stock movement Tally works out internally).</>}
+          {' '}{typedCount} ledger{typedCount === 1 ? ' carries' : 's carry'} adjustments typed on the Mapped TB.
+          {' '}The Balance Sheet, P&amp;L, notes and ratios use the revised closing balances (Mapped TB → Revised Clos Bal, Ledger Status "Updated").
         </div>
       )}
 
@@ -218,9 +280,14 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             { label: 'Opening Balance', value: totals.opening_balance },
             { label: 'Total Debit',     value: totals.debit },
             { label: 'Total Credit',    value: totals.credit },
-            { label: 'Closing Balance', value: totals.closing_balance },
-          ].map(({ label, value }) => (
-            <div key={label} className="summary-card flex-1 min-w-0 !border-slate-200 !rounded-xl !text-left">
+            { label: hasAdjustments ? 'Closing Balance (as uploaded)' : 'Closing Balance', value: totals.closing_balance,
+              hint: hasAdjustments && stockCount > 0 && Math.abs(movement) >= 0.005
+                ? `The difference as uploaded includes ${fmt(Math.abs(movement))} taken in by the Adjustments - with Stock tab entries, the change in inventories Tally works out internally.`
+                : '' },
+            ...(hasAdjustments ? [{ label: 'Closing Balance (after adjustments)', value: totals.revised_closing,
+              hint: 'Revised closing balance: as uploaded, plus the Adjustments typed on the Mapped TB and the Stock tab entries - the figures the statements use.' }] : []),
+          ].map(({ label, value, hint }) => (
+            <div key={label} title={hint || undefined} className="summary-card flex-1 min-w-0 !border-slate-200 !rounded-xl !text-left">
               <div className="text-xs text-gray-500">{label}</div>
               <div className={`text-sm font-semibold tabular-nums mt-0.5 ${value < 0 ? 'text-red-600' : 'text-slate-900'}`}>
                 {fmt(value)}
@@ -235,7 +302,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       )}
 
       {/* Grid */}
-      <div className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200" data-testid="actual-tb-grid">
+      <div ref={gridContainerRef} className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200" data-testid="actual-tb-grid">
         {loading ? (
           <div className="flex items-center justify-center h-full text-gray-400">Loading…</div>
         ) : !activeTB ? (
@@ -250,6 +317,11 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             ref={gridRef}
             rowData={rows}
             columnDefs={colDefs}
+            onFirstDataRendered={refreshAmountHeaders}
+            onColumnResized={refreshAmountHeaders}
+            onDisplayedColumnsChanged={refreshAmountHeaders}
+            onSortChanged={refreshAmountHeaders}
+            onFilterChanged={refreshAmountHeaders}
             quickFilterText={quickFilter}
             includeHiddenColumnsInQuickFilter={true}
             pagination={true}

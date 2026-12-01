@@ -25,7 +25,7 @@ import { EXPENSE_LINES, corpFaceTail, TAX_SECTION_RX } from '../../utils/plStruc
 import { taxLineNote } from '../../utils/deferredTaxNote'
 // Ledger → sub-note grouping — single source of truth shared with the live
 // Annexures UI and the Excel exporter.
-import { getSubnoteGroups, UNCLASSIFIED_LABEL, plNoteLines, plNoteTotalLabel, bsNoteFallbackLines, subnoteGroupFigures, pyOnlySubnoteLines, annexureDisplayLabels } from '../../utils/annexureGrouping'
+import { getSubnoteGroups, UNCLASSIFIED_LABEL, plNoteLines, plNoteTotalLabel, bsNoteFallbackLines, subnoteGroupFigures, pyOnlySubnoteLines, annexureDisplayLabels, uncategorisedItems } from '../../utils/annexureGrouping'
 import { CASH_BANK_ITEMS } from '../Notes/CashBankDetailsForm'
 import { investmentKind, investmentTables } from '../../utils/investments'
 import { missingAlieHTML, missingAlieLedgerHTML } from '../../utils/missingAlieExport'
@@ -2667,6 +2667,35 @@ function buildAnnexuresPages(entity, activeTB, data, auditor, signatories, signA
         </table>
         <template data-flow-cf>${carry('Carried forward to next page')}</template>
         <template data-flow-bf>${carry('Brought forward from previous page')}</template>
+      </div>`))
+  }
+  // T-101: ledgers still in an "Uncategorised …" bucket have no note, so no annexure of their own - listed here,
+  // one table per bucket, with the face figure as its total (utils/annexureGrouping.js, uncategorisedItems).
+  for (const u of uncategorisedItems(data, { amount: rowAmt, hasSeparatePYTB })) {
+    const labels = statementColumnLabels(activeTB, prevTB, u.statement === 'Balance Sheet' ? 'bs' : 'pl')
+    const trs = u.ledgers.map(l => `<tr class="note-unclassified">
+        <td class="indent-2">${esc(l.name)}</td>
+        <td>${esc(l.code)}</td>
+        <td class="right">${fmtINR(l.cy)}</td>
+        <td class="right">${fmtINR(l.py)}</td>
+      </tr>`).join('')
+    blocks.push(flowBlock('rows', `
+      <div class="note-block">
+        <div class="note-title note-unclassified" data-flow-title>Uncategorised items (${esc(u.statement)}): ${esc(u.heading)}</div>
+        <table class="fs-table annex-table" data-flow-table>
+          <thead>
+            <tr>
+              <th style="width:48%">Ledger Name</th>
+              <th style="width:12%">Code</th>
+              <th style="width:20%" class="right">${esc(labels.cy)}</th>
+              <th style="width:20%" class="right" data-py-col>${esc(labels.py)}</th>
+            </tr>
+          </thead>
+          <tbody>${trs}
+            <tr class="total-row"><td colspan="2">Total (as shown on the face of the ${esc(u.statement)})</td><td class="right">${fmtINR(u.total)}</td><td class="right">${fmtINR(u.prevTotal)}</td></tr>
+          </tbody>
+        </table>
+        <div style="font-size:9pt;margin-top:2mm;">These ledgers are not yet categorised under a Schedule III head. Categorise them in Rectification / Recategorisation.</div>
       </div>`))
   }
   // Working of the ratio figure the General Notes use (Net Credit Purchases), below the annexures
