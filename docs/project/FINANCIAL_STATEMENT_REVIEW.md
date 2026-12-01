@@ -12,6 +12,13 @@ confirmation. Template, workings download/upload, TB upload and TB deletion
 remain in the responsive top toolbar; the selected TB's original filename and
 row count are available in its tooltip.
 
+Header refinement (owner screenshot follow-up, 1 December 2026): use **Opening
+Balance, Debit, Credit, Closing Balance** wherever the individual column has
+room. Fall back to **OB, Dr, Cr, CB** only when the full label does not fit.
+The decision measures the rendered font and available label space, including
+sort/filter indicators, and updates on column/viewport resizing and grid actions.
+Full-name tooltips and AG Grid's existing sorting/filtering remain.
+
 Period is presentation-only: a nonblank row period takes precedence over the
 TB header period (Tally imports can have blank row periods). Complete April-March
 years display as `24-25`, complete months as `Apr 25`, and complete financial

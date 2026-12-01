@@ -12,6 +12,12 @@ Publication reconciliation with PRs #129/#130: merged focused suite 68/68, FSG 4
 
 Published to `origin/main` as `b42ad48`, including the subsequent docs-only PR #131; owner UAT remains pending.
 
+Owner follow-up, T-091 (same day): Trial Balance amount headers now prefer their
+full names and abbreviate only when the measured label space is insufficient,
+including after manual column resizing and sort/filter changes. This refinement
+is uncommitted on `main` from `a046d13`; figures and grid actions are unchanged.
+Checks: [header-refinement handoff](SESSION_HANDOFF.md#t-091-responsive-trial-balance-amount-headers-1-december-2026).
+
 ## F-032 Tax Audit Form No. 26 (T-067, 21 to 23 November 2026)
 
 Status: **Automated verified** on synthetic data only, on `feat/tax-audit-form-26` from `main` at `05e35db`, uncommitted (23 November 2026). Not owner-accepted. No UAT. The independent verification (build plan task 29) passed after fixes (two defects found and fixed, below). Still to come: the owner's hand check, and the commit on his word. Decisions: D-014 (what to build), D-015 (the build plan and the later rulings).

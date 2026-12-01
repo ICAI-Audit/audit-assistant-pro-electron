@@ -787,7 +787,7 @@ async function main() {
   const tbGrid = `document.querySelector('[data-testid="actual-tb-grid"]')`;
   const tbHeaders = `[...${tbGrid}.querySelectorAll('.ag-header-cell[col-id]')].map(e => e.getAttribute('col-id'))`;
   const beforeTBRows = JSON.stringify((await fsg('tb:rows', up.result.tb.id)).result);
-  check('T-091 TB defaults to Ledger Name, OB, Dr, Cr, CB and one actions column',
+  check('T-091 TB defaults to Ledger Name, opening/debit/credit/closing values and one actions column',
     await waitFor(`JSON.stringify(${tbHeaders}) === JSON.stringify(['name','opening_balance','debit','credit','closing_balance','actions'])`));
   check('T-091 TB selector formats dates and retains its source filename in a tooltip',
     await evaluate(`(() => { const s = document.querySelector('[aria-label="Trial Balance"] select'); return s?.selectedOptions[0].text.includes('01-Apr-24 to 31-Mar-25') && s.title.includes('synthetic-tb.xlsx') })()`));
@@ -799,12 +799,46 @@ async function main() {
       const v = g.querySelector('.ag-center-cols-viewport'), r = t.getBoundingClientRect();
       const controls = [...t.querySelectorAll('button, select')].map(e => e.getBoundingClientRect());
       return v && v.scrollWidth <= v.clientWidth + 1 && g.getBoundingClientRect().bottom <= innerHeight + 1
+        && [...g.querySelectorAll('.ag-header-cell-text')].every(e => e.scrollWidth <= e.clientWidth)
         && controls.every(c => c.left >= r.left - 1 && c.right <= r.right + 1)
         && Math.max(...controls.map(c => c.top)) - Math.min(...controls.map(c => c.top)) < 8;
     })()`, 5000);
     check(`T-091 TB fits key columns and one-row toolbar at ${width}x${height}`, fit,
       await evaluate(`(() => { const g = ${tbGrid}, t = document.querySelector('[role="toolbar"][aria-label="Trial Balance"]'); return { gridWidth: g?.clientWidth, toolbar: t?.getBoundingClientRect().height, headers: ${tbHeaders} } })()`));
     await screenshot(`t091-tb-${width}`);
+  }
+  check('T-091 wide TB headers use full amount names',
+    await waitFor(`JSON.stringify([...${tbGrid}.querySelectorAll('.ag-header-cell-text')].map(e => e.textContent.trim())) === JSON.stringify(['Ledger Name','Opening Balance','Debit','Credit','Closing Balance'])`));
+  const resizeTBHeader = async (field, width) => {
+    const r = await evaluate(`(() => {
+      const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]');
+      const handle = h.querySelector('.ag-header-cell-resize').getBoundingClientRect();
+      return { x: handle.x + 2, y: handle.y + handle.height / 2, width: h.getBoundingClientRect().width };
+    })()`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + width - r.width, y: r.y, button: 'left', buttons: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x + width - r.width, y: r.y, button: 'left', buttons: 0, clickCount: 1 });
+  };
+  await evaluate(`${tbGrid}.querySelector('.ag-header-cell[col-id="opening_balance"] .ag-header-cell-label').click()`);
+  for (const [field, short, full] of [['opening_balance', 'OB', 'Opening Balance'], ['closing_balance', 'CB', 'Closing Balance']]) {
+    await resizeTBHeader(field, 120);
+    check(`T-091 narrow ${full} header abbreviates without clipping or losing sorting`,
+      await waitFor(`(() => {
+        const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]'), t = h?.querySelector('.ag-header-cell-text');
+        return h?.clientWidth === 120 && t?.textContent === '${short}' && t.scrollWidth <= t.clientWidth
+          && ${tbGrid}.querySelector('.ag-header-cell[col-id="opening_balance"]').getAttribute('aria-sort') === 'ascending';
+      })()`), await evaluate(`(() => {
+        const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]'), t = h?.querySelector('.ag-header-cell-text');
+        return { width: h?.clientWidth, text: t?.textContent, textWidth: t?.clientWidth, scroll: t?.scrollWidth,
+          sort: ${tbGrid}.querySelector('.ag-header-cell[col-id="opening_balance"]')?.getAttribute('aria-sort') };
+      })()`));
+    await resizeTBHeader(field, 240);
+    check(`T-091 widening ${full} restores its full header`,
+      await waitFor(`(() => {
+        const h = ${tbGrid}.querySelector('.ag-header-cell[col-id="${field}"]'), t = h?.querySelector('.ag-header-cell-text');
+        return h?.clientWidth === 240 && t?.textContent === '${full}' && t.scrollWidth <= t.clientWidth;
+      })()`));
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
   await setInputValue('.fsg-root input[aria-label="Search trial balance"]', 'ABC Traders');

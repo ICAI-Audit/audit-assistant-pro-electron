@@ -1,5 +1,12 @@
 # Current status
 
+## T-091 Responsive Trial Balance amount headers (1 December 2026)
+
+- Owner screenshot follow-up: prefer Opening Balance, Debit, Credit and Closing Balance, using OB/Dr/Cr/CB only where a full header cannot fit. Implemented as a presentation-only refinement on `main` from `a046d13`; uncommitted, not pushed, owner UAT pending.
+- Each amount header measures its rendered font against the space left by native sort/filter indicators; resizing columns/windows or changing sort/filter refreshes the label. Full-name tooltips, five default fields, metadata toggle, row actions, figures and persistence remain unchanged. Feature F-007; no backend/schema/export change.
+- Validation and first executable next step are in the [latest handoff](SESSION_HANDOFF.md#t-091-responsive-trial-balance-amount-headers-1-december-2026).
+- Final checks passed: FSG 438/438, rebuilt FSG UI 210/210, FSR UI lint, inventory/docs and CRLF-aware whitespace checks. Full labels visually checked at 1280/1920; exact 120px/240px resize checks verify abbreviation/restoration without clipping or losing sorting. The existing materiality renderer error and type/lint baseline gaps remain open.
+
 ## T-091 Compact Trial Balance and screen dates (1 December 2026)
 
 - Implemented on `main` from `134c8c7`, preserved in `4087bb0`; the owner subsequently approved fetching/merging upstream and pushing the current work. Reconciled PRs #129/#130 at `acdd12d`, retaining their Related Parties, policy index, Guidance Notes and Tally/Stock changes. Merged checks passed: 68 focused tests, FSG 438/438, FSG UI 205/205 and CAAT UI 41/41, plus documentation and FSR UI lint. Publication outcome is recorded in the [latest handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026). Owner UAT remains pending. Primary feature F-007, with F-009 and shared screen-date presentation affected.
