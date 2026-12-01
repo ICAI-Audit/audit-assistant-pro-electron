@@ -21,6 +21,7 @@ Checks: [header-refinement handoff](SESSION_HANDOFF.md#t-091-responsive-trial-ba
 Latest reconciliation includes PRs #132/#134 (`2b65e75`), T-100 and T-101 through T-104.
 Fresh merge checks passed 12 financial-helper tests and 39 scoped synthetic UI/IPC checks,
 including responsive headers beside uploaded/revised closing totals and the new account-creation action.
+Published to `origin/main` as `e3d7340`; local/remote equality and a clean worktree verified.
 Full suites were not repeated; owner UAT remains pending. Publication:
 [current handoff](SESSION_HANDOFF.md#t-091-header-publication-and-main-synchronization-1-december-2026).
 
