@@ -129,14 +129,29 @@ function api(): ClientTallyApi {
 export const clientTallyAvailable = () =>
   Boolean((window as unknown as { electronAPI?: { clientTally?: ClientTallyApi } }).electronAPI?.clientTally);
 
+/**
+ * The renderer and preload reload with the window, the main process only when the app restarts.
+ * After an update the window can call a channel the running main process does not have yet.
+ */
+export const RESTART_MESSAGE = 'ICAI VERA was updated while it was open. Close and reopen the app, then try again.';
+async function invoke<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/No handler registered for/i.test(msg)) throw new Error(RESTART_MESSAGE);
+    throw e;
+  }
+}
+
 export async function listTallyCompanies(host: string, port: string): Promise<string[]> {
-  const res = await api().companies({ host, port });
+  const res = await invoke(() => api().companies({ host, port }));
   if (!res.success) throw new Error(res.error || 'Could not reach Tally');
   return (res.companies || []).map((c) => c.name);
 }
 
 export async function fetchTallyCompanyProfile(host: string, port: string, company: string): Promise<TallyCompanyProfile> {
-  const res = await api().companyProfile({ host, port, company });
+  const res = await invoke(() => api().companyProfile({ host, port, company }));
   if (!res.success || !res.profile) throw new Error(res.error || 'Could not read the company from Tally');
   return res.profile;
 }

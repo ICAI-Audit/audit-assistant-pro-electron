@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'module';
-import { applyTallyProfile, guessConstitution, matchState, type TallyCompanyProfile } from './clientTally';
+import { applyTallyProfile, fetchTallyCompanyProfile, guessConstitution, matchState, RESTART_MESSAGE, type TallyCompanyProfile } from './clientTally';
 
 const require = createRequire(import.meta.url);
 const tallyXml = require('../../electron/ledger-analysis/tally-xml.cjs');
@@ -78,5 +78,26 @@ describe('tally-xml parseCompanyProfile', () => {
       state: 'Maharashtra', pin: '411001', email: 'accounts@abc.example', phone: '020-1234567',
       gstin: '27AAACA1234F1Z5', pan: 'AAACA1234F', cin: 'U72200MH2015PTC123456',
     });
+  });
+});
+
+describe('fetchTallyCompanyProfile when the app was updated while open', () => {
+  const w = globalThis as unknown as { window?: unknown };
+  afterEach(() => { delete w.window; });
+
+  it('asks for a restart instead of showing the missing IPC handler', async () => {
+    w.window = { electronAPI: { clientTally: {
+      companies: async () => ({ success: true, companies: [] }),
+      companyProfile: async () => { throw new Error("Error invoking remote method 'clients:tally-company-profile': Error: No handler registered for 'clients:tally-company-profile'"); },
+    } } };
+    await expect(fetchTallyCompanyProfile('localhost', '9000', 'X')).rejects.toThrow(RESTART_MESSAGE);
+  });
+
+  it('passes other errors through unchanged', async () => {
+    w.window = { electronAPI: { clientTally: {
+      companies: async () => ({ success: true, companies: [] }),
+      companyProfile: async () => ({ success: false, error: 'Company "X" is not open in Tally. Open it and try again.' }),
+    } } };
+    await expect(fetchTallyCompanyProfile('localhost', '9000', 'X')).rejects.toThrow('is not open in Tally');
   });
 });
