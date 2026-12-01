@@ -1,0 +1,66 @@
+{
+ "login--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login-error--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup-error--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login-error--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup-error--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login--2560x1440": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login-error--2560x1440": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup--2560x1440": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup-error--2560x1440": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login--1000x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login-error--1000x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup--1000x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup-error--1000x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ }
+}
