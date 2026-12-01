@@ -37,6 +37,7 @@ const Annexures = lazy(() => import('./components/Annexures'))
 const ITR = lazy(() => import('./components/ITR'))
 const Ratio = lazy(() => import('./components/Ratio'))
 const Format = lazy(() => import('./components/Format'))
+const GuidanceNote = lazy(() => import('./components/GuidanceNote'))
 const GeneralNotes = lazy(() => import('./components/GeneralNotes'))
 const GenerateFinancials = lazy(() => import('./components/GenerateFinancials'))
 
@@ -82,11 +83,13 @@ const TAB_GROUPS = {
   // T-036: Dep (Comp) shown as Dep (Books), Dep (IT) as Dep (Income Tax); Dep (Old) removed.
   'Dep': ['Dep (Books)', 'Dep (Income Tax)'],
   // Features submenu with ITR, Ratio
-  'Features': ['ITR', 'Tax Computation', 'Deferred Tax', 'Ratio', 'Reco', 'Format'],
+  'Features': ['ITR', 'Tax Computation', 'Deferred Tax', 'Ratio', 'Reco', 'Format', 'ICAI Guidance Note'],
   // T-049: Ratio is a group of three screens (Form 3CD shown as Form 26 (Old Name - 3CD)).
   'Ratio': ['Ratio: Form 26 (Old Name - 3CD)', 'Ratio: Company Additional Disclosure Ratio', 'Ratio: Analytical Ratios'],
   // Blank Schedule III format (BS, P&L, notes, Fill Details) per constitution.
   'Format': ['Format: Proprietorship', 'Format: Partnership', 'Format: LLP', 'Format: Company'],
+  // T-093: ICAI Guidance Notes (PDF reference) per constitution.
+  'ICAI Guidance Note': ['GN: Guidance note FS of NCE', 'GN: Guidance Note on FS of LLP', 'GN: Guidance Note on FS of Corporate (Non Ind AS)'],
   // ITR-format BS/PL editable form (opens the layout matching the entity's
   // constitution — Individual/HUF/Proprietorship, Partnership/LLP, or Company).
   // Leaf labels are prefixed "ITR: " so they can't collide with the Schedule III
@@ -794,6 +797,10 @@ export default function App({ context, initialTab }) {
       case 'Format: LLP':
       case 'Format: Company':
         return <Format key={activeTab} kind={activeTab.replace(/^Format:\s*/, '')} />
+      case 'GN: Guidance note FS of NCE':
+      case 'GN: Guidance Note on FS of LLP':
+      case 'GN: Guidance Note on FS of Corporate (Non Ind AS)':
+        return <GuidanceNote key={activeTab} item={activeTab} />
       case 'Ratio':
       case 'Ratio: Form 26 (Old Name - 3CD)':
       case 'Ratio: Company Additional Disclosure Ratio':

@@ -4,6 +4,9 @@
  * Each rule re-declares a Tailwind utility the module uses, with its rem value multiplied by --fsr-scale (fsr-tokens.css:
  * 0.9375 up to 1366px, 1 by default, 1.0625 from 1920px, 1.125 from 2560px). Scoped to .fsg-root and its portal root, so
  * no other VERA module is affected, and <html> font-size is untouched. At scale 1 every rule equals the original value.
+ * 211 rules from 289 distinct utility classes in 81 files.
+ * Variants not handled (left unscaled): none.
+ */
  * 219 rules from 296 distinct utility classes in 82 files.
  * Variants not handled (left unscaled): none.
  */
@@ -167,6 +170,7 @@
 .fsg-root .pr-2 { padding-right: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .pr-2\.5 { padding-right: calc(0.625rem * var(--fsr-scale)); }
 .fsg-root .pr-3 { padding-right: calc(0.75rem * var(--fsr-scale)); }
+.fsg-root .pr-5 { padding-right: calc(1.25rem * var(--fsr-scale)); }
 .fsg-root .pr-6 { padding-right: calc(1.5rem * var(--fsr-scale)); }
 .fsg-root .pr-7 { padding-right: calc(1.75rem * var(--fsr-scale)); }
 .fsg-root .pr-8 { padding-right: calc(2rem * var(--fsr-scale)); }

@@ -1,5 +1,16 @@
 # Current status
 
+## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
+
+- T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).
+- T-097 fixed on `FSG-AM`, committed (97efb3c): Opening Stock from Tally now shows in the Stock form's "Total as per Trial Balance" when the TB has an empty "Opening Stock" ledger; Tally's own P&L stock lines are now read at import. Owner check pending.
+- T-096 part 1 built on `FSG-AM`, committed (97efb3c): Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first); Mapping 4-7 can be filtered. `vite build` and `lint:fsr-ui` passed; owner check pending. Part 2 built, committed (97efb3c): unsaved rows stay on screen (amber) until saved; ticked-row changes wait for Save / Save All Changes; owner check pending.
+- T-093 built on `FSG-AM`, committed (97efb3c): Features > ICAI Guidance Note opens the NCE, LLP and Division I (Non Ind AS) Guidance Notes read-only. `vite build` passed; the PDFs are not yet placed; no desktop check or owner acceptance.
+- T-094 built on `FSG-AM`, committed (97efb3c): the Format button on the Balance Sheet, P&L, Review Financials and each note opens the matching part of the ICAI Guidance Note for NCE and LLP entities, The PDFs are embedded and cut (52 pieces, each verified). `vite build` passed; no desktop check or owner acceptance.
+- T-092 proposed: system, firm and per-auditee default mapping rules with roll-back; awaiting the LAN choice.
+- T-091 investigating: a few Tally ledgers imported with wrong figures; awaiting the user's ledger data.
+
+## T-090 Related Parties working in A/c Policy (1 December 2026)
 ## T-092 A/c Policy index and search (1 December 2026)
 
 - Requested: the accounting policies in Financial Statement Review > A/c Policy indexed on the left and searchable by number or text, as the Tax Audit clauses are.

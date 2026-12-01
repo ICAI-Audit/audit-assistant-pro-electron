@@ -73,6 +73,14 @@ F-009 updates, 23 November 2026, second list (on `FSG-AM`, pull request to main 
 
 F-009 updates, 23 November 2026 (on `FSG-AM`, pull request to main pending): T-070 Tally Auto-Import reads the period chosen (dates and Financial Year compulsory; another year of the same company can be read; opening as at the From date). T-071 a year holds at most three Trial Balance versions per branch (_v1 to _v3). T-072 a new version can take the earlier version's manual work and, by choice, the Learned Ledger Rules. T-073 simple Excel format for Trial Balance and Groups. T-074 the manual ODBC-format upload is withdrawn. Implemented and integration-tested; live Tally and owner UAT pending.
 
+F-007 update, 1 December 2026: T-098 Tally Profit & Loss A/c opening imported; Stock tab entries posted through the Adjustment columns with opening stock once; built, committed on FSG-AM (97efb3c), owner check pending.
+
+F-008 update, 1 December 2026: T-097 Tally Opening Stock shown in the Stock form despite an empty "Opening Stock" ledger; Tally P&L stock lines read at import; fixed, committed on FSG-AM (97efb3c), owner check pending.
+
+F-007 update, 1 December 2026: T-096 Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first), Mapping 4-7 filterable; unsaved rows stay on screen until saved and ticked-row changes wait for Save / Save All Changes; built, committed on FSG-AM (97efb3c), owner check pending.
+
+F-009 update, 1 December 2026: T-093 Features > ICAI Guidance Note (NCE, LLP, Corporate Non Ind AS) shows the ICAI Guidance Note PDFs read-only; built, committed on FSG-AM (97efb3c), PDFs to be placed, owner check pending.
+
 F-009 updates, 16 November 2026: T-048 "Variance Analysis" on BS, PL and Notes shows Amount, Percentage and Reason of Change after the Previous Year (screen only; reasons saved per Trial Balance). T-049 Features > Ratio is a submenu: Form 26 (Old Name - 3CD), Company Additional Disclosure Ratio and Analytical Ratios. Integration 305/305, desktop 120/120; owner UAT pending. See [status](CURRENT_STATUS.md#t-048-and-t-049-variance-analysis-and-ratio-submenu-16-november-2026).
 
 F-007/F-009, 13 November 2026: owner confirmed the reviewed T-023 through T-028 source commit on RSF after typecheck-debt disclosure. No further feature changes or UAT acceptance; known gaps remain. Full scope and validation: [RSF review](RSF_PRE_COMMIT_REVIEW.md).
