@@ -408,11 +408,11 @@ export default function StockPage({ entity, activeTB, prevTB, onPrevTBChange }) 
   }
   const tbCurOpening = tbCheck ? tbCheck.embeddedOpening : null
   const tbCurClosing = tbCheck ? tbCheck.embeddedClosing : null
-  // With no separate PY TB selected, this TB's own embedded "Opening Stock"
-  // ledger IS last year's closing stock (this year's opening = last year's
-  // closing) — reuse it directly as the PY-Closing reconciliation figure.
+  // T-104 (owner, 1 December 2026): the Previous Year comes from a Previous Year TB or what is typed here (Manual
+  // PY) - this TB's own opening stock is not last year's figure, so with no Previous Year TB there is nothing to
+  // reconcile the Previous Year columns against ("—").
   const tbPyOpening  = pyTbCheck ? pyTbCheck.embeddedOpening : null
-  const tbPyClosing  = pyTbCheck ? pyTbCheck.embeddedClosing : (tbCheck ? tbCheck.embeddedOpening : null)
+  const tbPyClosing  = pyTbCheck ? pyTbCheck.embeddedClosing : null
   const diffCurOpening = diff(totOpening, tbCurOpening)
   const diffCurClosing = diff(totClosing, tbCurClosing)
   const diffPyOpening  = diff(totPyOpening, tbPyOpening)

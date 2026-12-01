@@ -12,6 +12,10 @@ export interface DatabaseManager {
   from: (table: string) => any;
   login: (email: string, password: string) => Promise<any>;
   signup: (email: string, password: string, fullName: string) => Promise<any>;
+  adminCreateUser: (email: string, password: string, fullName: string, role: string, phone?: string) => Promise<{
+    data: { id: string; user_id: string; email: string; full_name: string; role: string } | null;
+    error: { message: string } | null;
+  }>;
   logout: () => void;
   getCurrentUser: () => any;
 }
@@ -260,6 +264,11 @@ function createIPCClient(electronAPI: any): DatabaseManager {
     },
     signup: async (email: string, password: string, fullName: string) => {
       const result = await electronAPI.sqliteAuth?.({ action: 'signup', email, password, fullName });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    // Admin only: creates another user with one role; the Admin stays logged in.
+    adminCreateUser: async (email: string, password: string, fullName: string, role: string, phone?: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_create_user', email, password, fullName, role, phone });
       return { data: result?.data || null, error: result?.error || null };
     },
     logout: () => {

@@ -1,11 +1,24 @@
 # Current status
 
+## T-091 header publication and main synchronization (1 December 2026)
+
+- Owner approved fetching/merging the latest Git changes and pushing all local work. Preserved the seven-path responsive-header follow-up as `703e672` on `main` from `a046d13`; merged fetched `origin/main` at `2b65e75` (eight incoming commits, PRs #132/#134). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No client data was touched.
+- Incoming T-100 account creation and T-101 through T-104 financial changes are included. The overlapping Actual TB component merged cleanly, retaining responsive headers and the separate uploaded/revised closing cards.
+- Fresh scoped checks passed: 12 financial-helper unit tests, 39 isolated synthetic checks covering Trial Balance and direct account-creation IPC, production renderer build, Electron syntax and FSR UI lint. Prior FSG 438/438 and full FSG UI 210/210 are historical evidence, not rerun results.
+- Full module/application suites were intentionally not repeated under the owner's impact-scoped testing instruction; baseline type/lint failures, live Tally, installer checks and owner UAT remain open. Final publication, documentation checks and the next step are in the [latest handoff](SESSION_HANDOFF.md#t-091-header-publication-and-main-synchronization-1-december-2026).
+
 ## T-091 Responsive Trial Balance amount headers (1 December 2026)
 
-- Owner screenshot follow-up: prefer Opening Balance, Debit, Credit and Closing Balance, using OB/Dr/Cr/CB only where a full header cannot fit. Implemented as a presentation-only refinement on `main` from `a046d13`; uncommitted, not pushed, owner UAT pending.
+- Owner screenshot follow-up: prefer Opening Balance, Debit, Credit and Closing Balance, using OB/Dr/Cr/CB only where a full header cannot fit. Implemented as a presentation-only refinement on `main` from `a046d13`, preserved as `703e672`; publication is tracked above, owner UAT pending.
 - Each amount header measures its rendered font against the space left by native sort/filter indicators; resizing columns/windows or changing sort/filter refreshes the label. Full-name tooltips, five default fields, metadata toggle, row actions, figures and persistence remain unchanged. Feature F-007; no backend/schema/export change.
 - Validation and first executable next step are in the [latest handoff](SESSION_HANDOFF.md#t-091-responsive-trial-balance-amount-headers-1-december-2026).
 - Final checks passed: FSG 438/438, rebuilt FSG UI 210/210, FSR UI lint, inventory/docs and CRLF-aware whitespace checks. Full labels visually checked at 1280/1920; exact 120px/240px resize checks verify abbreviation/restoration without clipping or losing sorting. The existing materiality renderer error and type/lint baseline gaps remain open.
+
+## T-100 Add Partner / Add Team Member roles (1 December 2026)
+
+- Branch `VP` from `main` at `acdd12d`; committed for team-leader review. F-002 / F-024.
+- Fixed: Add Partner failed ("Failed to add") for a new email, and Add Team Member silently dropped the chosen role. Both used sign-up, which switched the main-process session to the new account (Staff), so the next step (adding the role) was refused and the Admin kept working as that Staff user. A new admin-only `sqlite-auth` action `admin_create_user` creates the account with exactly one role and the phone, in one transaction, without switching the session. Add Partner on an existing user now changes the role to Partner (Admin left as Admin) instead of adding a second role row; the renderer reads one role, so two rows showed "Team Member" and hid admin menus.
+- Checks: `npm run test:t003-authorization` 28/28 (with `npm run build`); typecheck 49 errors before and after, none in changed files; lint of changed files unchanged. Not run: an automated test of the new action. Owner confirmed it works in the app (1 December 2026).
 
 ## T-091 Compact Trial Balance and screen dates (1 December 2026)
 
@@ -26,6 +39,8 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
+- T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
+- T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.
 - T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).
 - T-097 fixed on `FSG-AM`, committed (97efb3c): Opening Stock from Tally now shows in the Stock form's "Total as per Trial Balance" when the TB has an empty "Opening Stock" ledger; Tally's own P&L stock lines are now read at import. Owner check pending.
 - T-096 part 1 built on `FSG-AM`, committed (97efb3c): Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first); Mapping 4-7 can be filtered. `vite build` and `lint:fsr-ui` passed; owner check pending. Part 2 built, committed (97efb3c): unsaved rows stay on screen (amber) until saved; ticked-row changes wait for Save / Save All Changes; owner check pending.
