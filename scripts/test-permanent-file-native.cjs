@@ -49,6 +49,16 @@ app.whenReady().then(async () => {
     assert.deepEqual(entity.data.entity.gstins, ['27AAACA1234A1Z5']);
     assert.deepEqual(entity.data.entity.unmatchedGstins, ['27BBBPF1234B1Z5']);
     assert.equal(db.prepare("SELECT client_name FROM engagements WHERE id = 'eng-a'").get().client_name, 'Updated A');
+    // Step 1.3 under the real driver: the ledger, and a pre-migration backup that verifies.
+    const { appliedVersion, LATEST } = require('../electron/permanent-file/migrations/index.cjs');
+    const { verifyBackup, createBackup } = require('../electron/backup/backup-service.cjs');
+    const readonly = (file) => new Database(file, { readonly: true });
+    assert.equal(appliedVersion(db), LATEST);
+    const [pre] = fs.readdirSync(path.join(dir, 'backup')).filter((name) => name.startsWith('vera-pre-paf-migration'));
+    assert.ok(pre, 'a pre-migration backup was written');
+    assert.equal(verifyBackup({ backupDir: path.join(dir, 'backup', pre), openDb: readonly }).ok, true);
+    const whole = createBackup({ db, filesRoot: path.join(dir, 'files'), destRoot: path.join(dir, 'whole'), openDb: readonly });
+    assert.equal(verifyBackup({ backupDir: whole.backupDir, openDb: readonly }).ok, true);
     console.log('Permanent-file synthetic native SQLite smoke passed.');
   } finally {
     db.close();

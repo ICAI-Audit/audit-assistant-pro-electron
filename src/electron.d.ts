@@ -5,7 +5,7 @@ declare global {
       permanentFile: {
         request: (payload: import('./modules/permanent-file/types').PermanentFileRequest) => Promise<
           { success: true; data: import('./modules/permanent-file/types').PermanentFileData }
-          | { success: false; error: string }
+          | { success: false; error: string; code?: string }
         >;
       };
       app?: {

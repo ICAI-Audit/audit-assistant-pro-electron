@@ -58,25 +58,6 @@ function rolesOf(context) {
   return roles;
 }
 
-function ensureGrantStorage(db) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS paf_user_grants (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      client_id TEXT REFERENCES clients(id),
-      capability TEXT NOT NULL CHECK (capability IN ('verify','review','approve','reopen','link','sensitive',
-        'export','legal_hold','dispose','assemble','configure')),
-      basis TEXT NOT NULL,
-      granted_by TEXT NOT NULL,
-      granted_at TEXT NOT NULL,
-      revoked_by TEXT,
-      revoked_at TEXT
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS ux_paf_grant_active
-      ON paf_user_grants(user_id, ifnull(client_id,''), capability) WHERE revoked_at IS NULL;
-  `);
-}
-
 function hasActiveGrant(db, userId, capability, clientId) {
   return Boolean(db.prepare(`
     SELECT 1 FROM paf_user_grants
@@ -84,6 +65,17 @@ function hasActiveGrant(db, userId, capability, clientId) {
       AND (client_id IS NULL OR client_id = ?)
     LIMIT 1
   `).get(userId, capability, clientId ?? null));
+}
+
+// For actions on the whole installation, not on one client (backup): by role
+// only, never by a grant, and only for the roles the matrix names.
+function requireGlobalCapability(context, capability) {
+  const rule = MATRIX[capability];
+  if (!rule) throw new TypeError(`Unknown permanent-file capability: ${capability}`);
+  const roles = rolesOf(context);
+  if (!context || typeof context.userId !== 'string' || !rule.by.some((role) => roles.has(role))) {
+    throw new PafError(DENIED_MESSAGE, 'DENIED');
+  }
 }
 
 // Throws PafError DENIED unless the user is signed in (context), may reach the
@@ -156,6 +148,6 @@ function listGrants(db, context, clientId) {
 }
 
 module.exports = {
-  DENIED_MESSAGE, GRANTABLE, MATRIX, PafError, ensureGrantStorage, giveGrant,
+  DENIED_MESSAGE, GRANTABLE, MATRIX, PafError, requireGlobalCapability, giveGrant,
   listGrants, requireCapability, revokeGrant, rolesOf,
 };

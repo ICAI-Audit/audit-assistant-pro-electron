@@ -1,14 +1,66 @@
 'use strict';
 
+const path = require('node:path');
 const { canAccessPermanentFile } = require('./authorization.cjs');
-const { PafError, DENIED_MESSAGE, ensureGrantStorage, giveGrant, listGrants, requireCapability, revokeGrant } = require('./guard.cjs');
+const { PafError, DENIED_MESSAGE, giveGrant, listGrants, requireCapability, requireGlobalCapability, revokeGrant } = require('./guard.cjs');
+const { runMigrations, appliedVersion } = require('./migrations/index.cjs');
+const { createBackup, restoreToFolder, verifyBackup } = require('../backup/backup-service.cjs');
 const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday, requireValidDate } = require('./domain.cjs');
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
 const { addHistory, readHistory, endHistory } = require('./records.cjs');
 const { readEntity, saveEntity, saveClientMaster } = require('./entities.cjs');
 
-function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }) {
+function defaultOpenReadonly(file) {
+  try {
+    const Database = require('better-sqlite3');
+    return new Database(file, { readonly: true });
+  } catch {
+    const { DatabaseSync } = require('node:sqlite');
+    return new DatabaseSync(file, { readOnly: true });
+  }
+}
+
+// Whole-installation backup actions (Admin only). Folders are chosen in a
+// main-process dialog (hooks.chooseDirectory); no path comes from or goes to
+// the renderer.
+async function backupAction(db, context, action, hooks, options) {
+  requireGlobalCapability(context, 'backup');
+  if (!hooks || typeof hooks.chooseDirectory !== 'function' || typeof hooks.dataRoot !== 'string') {
+    throw new PafError('Backup is not available.', 'NOT_FOUND');
+  }
+  const protectedDirs = hooks.protectedDirs ?? [];
+  const cancelled = { success: false, error: 'No folder was chosen.', code: 'CANCELLED' };
+  const report = (problems) => problems.map(({ type, path: relative }) => ({ type, path: relative }));
+  if (action === 'backup.create') {
+    const destRoot = await hooks.chooseDirectory('backup-destination');
+    if (!destRoot) return cancelled;
+    const rel = path.relative(path.resolve(hooks.dataRoot), path.resolve(destRoot));
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+      throw new PafError('Choose a folder outside the application data folder.', 'INVALID');
+    }
+    const made = createBackup({ db, filesRoot: hooks.dataRoot, destRoot, openDb: options.openDb,
+      appVersion: options.appVersion, migrationVersion: appliedVersion(db), scope: 'all', label: 'backup' });
+    return { success: true, data: { name: made.name, fileCount: made.fileCount, tableCount: made.tableCount, createdAt: made.createdAt } };
+  }
+  if (action === 'backup.verify') {
+    const source = await hooks.chooseDirectory('backup-source');
+    if (!source) return cancelled;
+    const result = verifyBackup({ backupDir: source, openDb: options.openDb });
+    return { success: true, data: { ok: result.ok, fileCount: result.fileCount, problems: report(result.problems) } };
+  }
+  if (action === 'backup.restoreToFolder') {
+    const source = await hooks.chooseDirectory('backup-source');
+    if (!source) return cancelled;
+    const targetDir = await hooks.chooseDirectory('restore-target');
+    if (!targetDir) return cancelled;
+    const result = restoreToFolder({ backupDir: source, targetDir, openDb: options.openDb, protectedDirs });
+    return { success: true, data: { ok: result.ok, fileCount: result.fileCount, problems: report(result.problems) } };
+  }
+  throw new Error('Unsupported permanent-file action.');
+}
+
+function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, openDb = defaultOpenReadonly, appVersion = null, backupHooks = null }) {
   return async (event, request) => {
     try {
       const db = getDb();
@@ -19,9 +71,10 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
       }
       const { action, clientId } = request;
       if (typeof action !== 'string') throw new TypeError('Invalid permanent-file request.');
+      if (action.startsWith('backup.')) return await backupAction(db, context, action, backupHooks, { openDb, appVersion });
       if (!canAccessPermanentFile(db, context, clientId)) throw new PafError(DENIED_MESSAGE, 'DENIED');
       upgradePermanentFile(db, backupDir);
-      ensureGrantStorage(db);
+      runMigrations(db, { backupDir, filesRoot: storageDir, openDb, appVersion });
       // Who may do what is decided here, from the session's roles and recorded
       // grants only. The request never supplies a user, role or grant.
       const need = (capability) => requireCapability(db, context, capability, clientId);
@@ -173,7 +226,7 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
       throw new Error('Unsupported permanent-file action.');
     } catch (error) {
       const failure = { success: false, error: error instanceof Error ? error.message : 'Permanent-file operation failed.' };
-      if (error instanceof PafError) failure.code = error.code;
+      if (error instanceof PafError || (error && error.code === 'MAINTENANCE') || (error && (error.name === 'BackupError'))) failure.code = error.code;
       return failure;
     }
   };

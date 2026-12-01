@@ -37,6 +37,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EngagementLetterTemplateManager } from '@/components/admin/EngagementLetterTemplateManager';
+import { BackupPanel } from '@/components/admin/BackupPanel';
 import {
   Settings,
   Building2,
@@ -1017,7 +1018,8 @@ export default function AdminSettings() {
         </TabsContent>
 
         {/* SECURITY TAB */}
-        <TabsContent value="security">
+        <TabsContent value="security" className="space-y-6">
+          <BackupPanel />
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

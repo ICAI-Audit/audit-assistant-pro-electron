@@ -861,6 +861,29 @@ function registerIpcHandlers() {
     getContext: getAuthorizedSession,
     backupDir: path.join(app.getPath('userData'), 'backups'),
     storageDir: path.join(app.getPath('userData'), 'files', 'permanent-file'),
+    appVersion: app.getVersion(),
+    openDb: (file) => {
+      const Database = require('better-sqlite3');
+      return new Database(file, { readonly: true });
+    },
+    // Whole-installation backup (Admin only). Folders are chosen here, in the
+    // main process; the page never sees or supplies a path.
+    backupHooks: {
+      dataRoot: path.join(app.getPath('userData'), 'files'),
+      protectedDirs: [app.getPath('userData')],
+      chooseDirectory: async (purpose) => {
+        const titles = {
+          'backup-destination': 'Choose the folder to save the backup in',
+          'backup-source': 'Choose the backup folder (the one that holds manifest.json)',
+          'restore-target': 'Choose an empty folder to restore into',
+        };
+        const result = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? undefined, {
+          title: titles[purpose] ?? 'Choose a folder',
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0];
+      },
+    },
   }));
 
   // --- SQLite AUTH & QUERY HANDLERS ---

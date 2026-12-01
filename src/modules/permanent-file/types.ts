@@ -29,7 +29,13 @@ export type PermanentFileRequest =
   | { action: 'saveEntity'; clientId: string; details: EntityDetails }
   | { action: 'addHistory'; clientId: string; entry: HistoryEntry }
   | { action: 'endHistory'; clientId: string; historyId: string; effectiveUntil: string }
-  | { action: 'compareHistory'; clientId: string; previousDate: string; currentDate: string };
+  | { action: 'compareHistory'; clientId: string; previousDate: string; currentDate: string }
+  | { action: 'backup.create' | 'backup.verify' | 'backup.restoreToFolder' };
+
+export type BackupProblem = { type: string; path: string };
+export type BackupData =
+  | { name: string; fileCount: number; tableCount: number; createdAt: string }
+  | { ok: boolean; fileCount: number; problems: BackupProblem[] };
 
 export type HistoryAttributes = { name: string; details: string; documentVersionId?: string };
 export type EntityDetails = {
@@ -64,6 +70,7 @@ export type PermanentFileData =
   | { ended: boolean }
   | { updated: boolean }
   | { entity: EntityData }
-  | { changes: HistoryChange[]; records: HistoryRecord[] };
+  | { changes: HistoryChange[]; records: HistoryRecord[] }
+  | BackupData;
 
 export type ListData = Extract<PermanentFileData, { documents: unknown }>;
