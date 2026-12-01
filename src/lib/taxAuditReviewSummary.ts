@@ -144,7 +144,7 @@ export const buildTaxAuditReviewSummaryRows = (
     const evidenceCount = clause ? evidenceCountByClauseId.get(clause.id) || 0 : 0;
     const hasAdditionalParticulars = hasRichTextContent(clause?.response_html);
     const hasInternalRemarks = hasRichTextContent(clause?.auditor_remarks_html);
-    const hasQualification = Boolean(clause && (clause.qualification_required === true || clause.qualification_required === 1 || clause.qualification_required === '1'));
+    const hasQualification = Boolean(clause && (clause.qualification_required === true || clause.qualification_required === 1 || (clause.qualification_required as unknown) === '1'));
     const hasObservation = hasQualification || hasRichTextContent(clause?.qualification_text_html);
     const hasStructuredData = Object.values(structured).some((value) => hasUsefulValue(value));
     const reviewStatus = clause?.review_status || 'draft';

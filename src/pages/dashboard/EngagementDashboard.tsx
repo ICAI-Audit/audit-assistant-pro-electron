@@ -1,8 +1,9 @@
-import { CheckCircle2, Circle, ClipboardCheck, FileCheck, FolderOpen } from 'lucide-react';
+import { Check, CheckCircle2, FileText, FolderOpen, MessageSquare, Play } from 'lucide-react';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { Chip, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
+import { StatTile } from '@/components/dashboard/StatTile';
 import { useEngagementDashboardData } from '@/hooks/useEngagementDashboardData';
 
 interface EngagementDashboardProps {
@@ -24,172 +25,148 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
 
   if (!engagementId && !loading) {
     return (
-      <div className="audit-card text-center text-muted-foreground py-10">
+      <Panel className="items-center px-5 py-10 text-center text-muted-foreground">
         Select an engagement to see its dashboard.
-      </div>
+      </Panel>
     );
   }
 
-  return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="space-y-6">
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <ClipboardCheck className="h-4 w-4" />
-              Readiness Checklist
-            </h3>
-            {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3, 4].map((index) => (
-                  <Skeleton key={index} className="h-4 w-full" />
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {data.readiness.map((item) => {
-                  const Icon = item.complete ? CheckCircle2 : Circle;
-                  return (
-                    <div key={item.label} className="flex items-start gap-2">
-                      <Icon
-                        className={cn(
-                          'h-4 w-4 mt-0.5',
-                          item.complete ? 'text-success' : 'text-muted-foreground'
-                        )}
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{item.label}</p>
-                        {item.detail && (
-                          <p className="text-xs text-muted-foreground">{item.detail}</p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+  const done = data.readiness.filter((item) => item.complete).length;
+  const { priorities, ageing } = data.reviewNotes;
 
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4">Financial Review Snapshot</h3>
-            {loading ? (
-              <div className="space-y-3">
-                {[1, 2].map((index) => (
-                  <Skeleton key={index} className="h-14 w-full" />
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {data.financialReview.map((period) => (
-                  <div key={period.periodType} className="rounded-lg border border-muted px-4 py-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold text-foreground">{period.periodType}</p>
-                      <span
-                        className={cn(
-                          'text-xs px-2 py-0.5 rounded-full',
-                          period.hasData ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'
-                        )}
-                      >
-                        {period.hasData ? 'TB loaded' : 'No TB'}
-                      </span>
-                    </div>
-                    <div className="mt-2 text-xs text-muted-foreground flex flex-wrap gap-3">
-                      <span>{period.totalLines} ledgers</span>
-                      <span>{period.classifiedLines} classified</span>
-                      <span>{period.unclassifiedLines} unclassified</span>
-                    </div>
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      {period.classificationComplete ? 'Classification complete' : 'Classification pending'}
-                    </div>
+  return (
+    <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto scrollbar-thin animate-fade-in lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+      <Panel className="lg:min-h-0">
+        <PanelHeader
+          icon={CheckCircle2}
+          tone="success"
+          title="Readiness Checklist"
+          actions={!loading && <Chip tone="success">{done} of {data.readiness.length} done</Chip>}
+        />
+        <PanelBody className="py-1">
+          {loading ? (
+            <div className="space-y-3 py-3">
+              {[1, 2, 3, 4].map((index) => (
+                <Skeleton key={index} className="h-4 w-full" />
+              ))}
+            </div>
+          ) : (
+            <ul className="divide-y">
+              {data.readiness.map((item) => (
+                <li key={item.label} className="flex items-center gap-3 py-2">
+                  {item.complete ? (
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-ink">
+                      <Check className="h-3 w-3" aria-label="Done" />
+                    </span>
+                  ) : (
+                    <span className="h-5 w-5 shrink-0 rounded-full border-2 border-input" role="img" aria-label="Pending" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium leading-5 text-foreground">{item.label}</p>
+                    {item.detail && <p className="text-xs text-muted-foreground">{item.detail}</p>}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </PanelBody>
+      </Panel>
+
+      <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
+        <div className="grid shrink-0 gap-4 md:grid-cols-2">
+          <Panel>
+            <PanelHeader icon={Play} title="Audit Execution Progress" className="py-2.5" />
+            <div className="px-5 py-3">
+              {loading ? (
+                <Skeleton className="h-8 w-full" />
+              ) : (
+                <>
+                  <div className="mb-3 flex items-center justify-between text-sm text-muted-foreground">
+                    <span>Completed</span>
+                    <span className="font-semibold text-foreground">
+                      {data.auditExecution.complete}/{data.auditExecution.total}
+                    </span>
+                  </div>
+                  <Progress value={executionProgress} className="h-2" />
+                </>
+              )}
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader icon={FolderOpen} tone="warning" title="Evidence Vault" className="py-2.5" />
+            <div className="px-5 py-3">
+              {loading ? (
+                <Skeleton className="h-14 w-full" />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <StatTile label="Files" value={data.evidence.totalFiles} />
+                  <StatTile label="Total size" value={formatFileSize(data.evidence.totalSize)} />
+                </div>
+              )}
+            </div>
+          </Panel>
         </div>
 
-        <div className="space-y-6">
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <FileCheck className="h-4 w-4" />
-              Audit Execution Progress
-            </h3>
-            {loading ? (
-              <Skeleton className="h-8 w-full" />
-            ) : (
-              <>
-                <div className="flex items-center justify-between text-sm text-muted-foreground mb-3">
-                  <span>Completed</span>
-                  <span className="font-medium text-foreground">
-                    {data.auditExecution.complete}/{data.auditExecution.total}
-                  </span>
-                </div>
-                <Progress value={executionProgress} className="h-2" />
-              </>
-            )}
-          </div>
-
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4">Review Notes</h3>
+        <Panel className="shrink-0">
+          <PanelHeader icon={MessageSquare} tone="primary" title="Review Notes" className="py-2.5" />
+          <div className="space-y-3 px-5 py-3">
             {loading ? (
               <Skeleton className="h-24 w-full" />
             ) : (
-              <div className="space-y-3 text-sm">
-                <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="rounded-lg bg-muted/30 px-3 py-2">
-                    <p className="text-xs text-muted-foreground">Open</p>
-                    <p className="text-lg font-semibold text-foreground">{data.reviewNotes.open}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted/30 px-3 py-2">
-                    <p className="text-xs text-muted-foreground">Responded</p>
-                    <p className="text-lg font-semibold text-foreground">{data.reviewNotes.responded}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted/30 px-3 py-2">
-                    <p className="text-xs text-muted-foreground">Cleared</p>
-                    <p className="text-lg font-semibold text-foreground">{data.reviewNotes.cleared}</p>
-                  </div>
+              <>
+                <div className="grid grid-cols-3 gap-3">
+                  <StatTile label="Open" value={data.reviewNotes.open} />
+                  <StatTile label="Responded" value={data.reviewNotes.responded} />
+                  <StatTile label="Cleared" value={data.reviewNotes.cleared} />
                 </div>
-                <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                  <span>High: {data.reviewNotes.priorities.high}</span>
-                  <span>Medium: {data.reviewNotes.priorities.medium}</span>
-                  <span>Low: {data.reviewNotes.priorities.low}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Chip tone="primary">High {priorities.high}</Chip>
+                  <Chip tone="warning">Medium {priorities.medium}</Chip>
+                  <Chip tone="success">Low {priorities.low}</Chip>
+                  <span className="mx-1 h-5 border-l" aria-hidden="true" />
+                  <span className="text-xs text-muted-foreground">Age</span>
+                  <Chip>0–7d: {ageing.lt7}</Chip>
+                  <Chip>8–30d: {ageing.lt30}</Chip>
+                  <Chip>30d+: {ageing.gt30}</Chip>
                 </div>
-                <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                  <span>Age 0-7d: {data.reviewNotes.ageing.lt7}</span>
-                  <span>8-30d: {data.reviewNotes.ageing.lt30}</span>
-                  <span>30d+: {data.reviewNotes.ageing.gt30}</span>
-                </div>
-              </div>
+              </>
             )}
           </div>
+        </Panel>
 
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <FolderOpen className="h-4 w-4" />
-              Evidence Vault
-            </h3>
+        <Panel className="shrink-0">
+          <PanelHeader icon={FileText} title="Financial Review Snapshot" className="py-2.5" />
+          <div className="grid gap-3 px-5 py-3 md:grid-cols-2">
             {loading ? (
-              <Skeleton className="h-16 w-full" />
+              [1, 2].map((index) => <Skeleton key={index} className="h-20 w-full" />)
             ) : (
-              <div className="grid grid-cols-2 gap-4 text-center">
-                <div className="rounded-lg bg-muted/30 px-3 py-3">
-                  <p className="text-xs text-muted-foreground">Files</p>
-                  <p className="text-xl font-semibold text-foreground">{data.evidence.totalFiles}</p>
-                </div>
-                <div className="rounded-lg bg-muted/30 px-3 py-3">
-                  <p className="text-xs text-muted-foreground">Total Size</p>
-                  <p className="text-xl font-semibold text-foreground">
-                    {formatFileSize(data.evidence.totalSize)}
+              data.financialReview.map((period) => (
+                <div key={period.periodType} className="rounded-[10px] border bg-muted/40 px-4 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-foreground">{period.periodType}</p>
+                    <Chip tone={period.hasData ? 'success' : 'neutral'}>{period.hasData ? 'TB loaded' : 'No TB'}</Chip>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-muted-foreground">
+                    <span><b className="text-foreground">{period.totalLines}</b> ledgers</span>
+                    <span><b className="text-foreground">{period.classifiedLines}</b> classified</span>
+                    <span><b className="text-foreground">{period.unclassifiedLines}</b> unclassified</span>
+                  </div>
+                  <Progress
+                    value={period.totalLines > 0 ? Math.round((period.classifiedLines / period.totalLines) * 100) : 0}
+                    className="mt-2 h-1.5"
+                    aria-label={`${period.periodType} classification progress`}
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {period.classificationComplete ? 'Classification complete' : 'Classification pending'}
                   </p>
                 </div>
-              </div>
+              ))
             )}
           </div>
-        </div>
+        </Panel>
 
-        <div className="space-y-6">
-          <RecentActivity events={data.recentActivity} loading={loading} />
-        </div>
+        <RecentActivity events={data.recentActivity} loading={loading} />
       </div>
     </div>
   );

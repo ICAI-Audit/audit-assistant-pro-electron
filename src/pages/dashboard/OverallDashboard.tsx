@@ -1,9 +1,12 @@
-import { AlertTriangle, Briefcase, CalendarClock, FolderOpen, TrendingUp } from 'lucide-react';
-import { formatDisplayDate } from '@/utils/displayDate.js';
+import { AlertTriangle, Briefcase, CalendarClock, FolderOpen, MessageSquare, TrendingUp } from 'lucide-react';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useOverallDashboardData } from '@/hooks/useOverallDashboardData';
+import { Panel, PanelHeader } from '@/components/vera/layout';
+import { formatDisplayDate } from '@/utils/displayDate.js';
+
+const column = 'flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin';
 
 const formatFileSize = (bytes: number) => {
   if (!bytes) return '0 MB';
@@ -15,14 +18,12 @@ export function OverallDashboard() {
   const { data, loading } = useOverallDashboardData();
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="space-y-6">
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Briefcase className="h-4 w-4" />
-              Engagement Pipeline
-            </h3>
+    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin animate-fade-in lg:overflow-hidden">
+      <div className="grid grid-cols-1 gap-4 lg:h-full lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)]">
+        <div className={column}>
+          <Panel className="shrink-0">
+            <PanelHeader icon={Briefcase} tone="info" title="Engagement Pipeline" className="py-2.5" />
+            <div className="px-5 py-3">
             {loading ? (
               <Skeleton className="h-24 w-full" />
             ) : (
@@ -43,13 +44,12 @@ export function OverallDashboard() {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          </Panel>
 
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <CalendarClock className="h-4 w-4" />
-              Due Soon
-            </h3>
+          <Panel className="shrink-0">
+            <PanelHeader icon={CalendarClock} tone="warning" title="Due Soon" className="py-2.5" />
+            <div className="px-5 py-3">
             {loading ? (
               <Skeleton className="h-24 w-full" />
             ) : (
@@ -87,15 +87,14 @@ export function OverallDashboard() {
                 ))}
               </div>
             )}
-          </div>
+            </div>
+          </Panel>
         </div>
 
-        <div className="space-y-6">
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4" />
-              Portfolio Risk Summary
-            </h3>
+        <div className={column}>
+          <Panel className="shrink-0">
+            <PanelHeader icon={AlertTriangle} tone="primary" title="Portfolio Risk Summary" className="py-2.5" />
+            <div className="px-5 py-3">
             {loading ? (
               <Skeleton className="h-24 w-full" />
             ) : (
@@ -116,13 +115,12 @@ export function OverallDashboard() {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          </Panel>
 
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <TrendingUp className="h-4 w-4" />
-              High Risk Engagements
-            </h3>
+          <Panel className="shrink-0">
+            <PanelHeader icon={TrendingUp} tone="violet" title="High Risk Engagements" className="py-2.5" />
+            <div className="px-5 py-3">
             {loading ? (
               <Skeleton className="h-24 w-full" />
             ) : data.topHighRisk.length === 0 ? (
@@ -142,24 +140,26 @@ export function OverallDashboard() {
                 ))}
               </div>
             )}
-          </div>
+            </div>
+          </Panel>
 
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4">Review Notes Summary</h3>
+          <Panel className="shrink-0">
+            <PanelHeader icon={MessageSquare} tone="primary" title="Review Notes Summary" className="py-2.5" />
+            <div className="px-5 py-3">
             {loading ? (
               <Skeleton className="h-20 w-full" />
             ) : (
               <div className="space-y-3 text-sm">
                 <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <div className="rounded-[10px] border bg-muted/40 px-3 py-2">
                     <p className="text-xs text-muted-foreground">Open</p>
                     <p className="text-lg font-semibold text-foreground">{data.reviewNotes.open}</p>
                   </div>
-                  <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <div className="rounded-[10px] border bg-muted/40 px-3 py-2">
                     <p className="text-xs text-muted-foreground">Responded</p>
                     <p className="text-lg font-semibold text-foreground">{data.reviewNotes.responded}</p>
                   </div>
-                  <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <div className="rounded-[10px] border bg-muted/40 px-3 py-2">
                     <p className="text-xs text-muted-foreground">Cleared</p>
                     <p className="text-lg font-semibold text-foreground">{data.reviewNotes.cleared}</p>
                   </div>
@@ -171,22 +171,21 @@ export function OverallDashboard() {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          </Panel>
 
-          <div className="audit-card">
-            <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <FolderOpen className="h-4 w-4" />
-              Evidence Vault
-            </h3>
+          <Panel className="shrink-0">
+            <PanelHeader icon={FolderOpen} tone="warning" title="Evidence Vault" className="py-2.5" />
+            <div className="px-5 py-3">
             {loading ? (
               <Skeleton className="h-16 w-full" />
             ) : (
               <div className="grid grid-cols-2 gap-4 text-center">
-                <div className="rounded-lg bg-muted/30 px-3 py-3">
+                <div className="rounded-[10px] border bg-muted/40 px-3 py-3">
                   <p className="text-xs text-muted-foreground">Files</p>
                   <p className="text-xl font-semibold text-foreground">{data.evidence.totalFiles}</p>
                 </div>
-                <div className="rounded-lg bg-muted/30 px-3 py-3">
+                <div className="rounded-[10px] border bg-muted/40 px-3 py-3">
                   <p className="text-xs text-muted-foreground">Total Size</p>
                   <p className="text-xl font-semibold text-foreground">
                     {formatFileSize(data.evidence.totalSize)}
@@ -194,10 +193,11 @@ export function OverallDashboard() {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          </Panel>
         </div>
 
-        <div className="space-y-6">
+        <div className={column}>
           <RecentActivity events={data.recentActivity} loading={loading} />
         </div>
       </div>

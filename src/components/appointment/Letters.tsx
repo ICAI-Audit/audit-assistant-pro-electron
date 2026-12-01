@@ -9,7 +9,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { AlertCircle, FileText, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, FileText, CheckCircle2, Loader2 } from 'lucide-react';
+import { Panel, PanelBody, PanelFooter, PanelHeader, railCaption, railColumn, railLayout, railList, railTrigger } from '@/components/vera/layout';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -29,6 +31,17 @@ interface LettersPageProps {
 }
 
 const SHOW_DUPLICATE_APPOINTMENT_FIELDS = false;
+
+const LETTER_STEPS = [
+  { value: 'letter-selection', label: 'Letter Type' },
+  { value: 'entity', label: 'Entity Info' },
+  { value: 'engagement', label: 'Engagement' },
+  { value: 'auditor', label: 'Auditor' },
+  { value: 'commercial', label: 'Commercial' },
+  { value: 'generate', label: 'Review & Generate' },
+];
+
+const stepContent = 'mt-0 min-h-0 min-w-0 flex-col data-[state=active]:flex';
 
 export function LettersPage({ engagementId }: LettersPageProps) {
   const { currentEngagement } = useEngagement();
@@ -505,39 +518,39 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5" />
-            Engagement Letters Generator
-          </CardTitle>
-          <CardDescription>
-            Create professional engagement letters for different audit engagement types. Fill in the master data below
-            and generate customized letters.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+  const stepIndex = LETTER_STEPS.findIndex((step) => step.value === activeTab);
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid w-full grid-cols-6">
-          <TabsTrigger value="letter-selection">Letter Type</TabsTrigger>
-          <TabsTrigger value="entity">Entity Info</TabsTrigger>
-          <TabsTrigger value="engagement">Engagement</TabsTrigger>
-          <TabsTrigger value="auditor">Auditor</TabsTrigger>
-          <TabsTrigger value="commercial">Commercial</TabsTrigger>
-          <TabsTrigger value="generate">Review & Generate</TabsTrigger>
-        </TabsList>
+  return (
+    <Panel className="min-h-0 flex-1 overflow-hidden">
+      <Tabs value={activeTab} onValueChange={setActiveTab} orientation="vertical" className={railLayout}>
+        <div className={railColumn}>
+          <p className={railCaption}>Engagement Letter</p>
+          <TabsList className={railList}>
+            {LETTER_STEPS.map((step, index) => (
+              <TabsTrigger key={step.value} value={step.value} className={cn(railTrigger, 'h-10 gap-3')}>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                    index === stepIndex
+                      ? 'bg-primary text-primary-foreground'
+                      : index < stepIndex
+                        ? 'bg-success-soft text-success-ink'
+                        : 'bg-muted text-muted-foreground'
+                  )}
+                >
+                  {index < stepIndex ? <Check className="h-3 w-3" /> : index + 1}
+                </span>
+                {step.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
         {/* Step 1: Letter Type Selection */}
-        <TabsContent value="letter-selection" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Select Letter Type</CardTitle>
-              <CardDescription>Choose the type of engagement letter to generate</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+        <TabsContent value="letter-selection" className={stepContent}>
+            <PanelHeader title="Select Letter Type" subtitle="Choose the type of engagement letter to generate" />
+            <PanelBody className="space-y-4">
               <div className="grid gap-3">
                 {[
                   {
@@ -566,19 +579,19 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                   <div
                     key={option.id}
                     onClick={() => (!option.disabled ? setLetterType(option.id) : null)}
-                    className={`rounded-lg border-2 p-4 transition-colors ${
+                    className={`rounded-[10px] border px-4 py-3 transition-colors ${
                       letterType === option.id
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-200 bg-white hover:border-gray-300'
+                        ? 'border-info bg-info-soft'
+                        : 'bg-card hover:border-muted-foreground/40'
                     } ${option.disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     <div className="flex items-start gap-3">
                       <div
                         className={`mt-1 h-5 w-5 rounded-full border-2 flex items-center justify-center ${
-                          letterType === option.id ? 'border-blue-500 bg-blue-500' : 'border-gray-300'
+                          letterType === option.id ? 'border-info bg-info' : 'border-input'
                         }`}
                       >
-                        {letterType === option.id && <CheckCircle2 className="h-4 w-4 text-white" />}
+                        {letterType === option.id && <CheckCircle2 className="h-4 w-4 text-info-foreground" />}
                       </div>
                       <div className="flex-1">
                         <p className="font-semibold text-sm">{option.label}</p>
@@ -594,32 +607,27 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 ))}
               </div>
 
-              <div className="flex justify-between gap-2 pt-4">
-                <Button variant="outline" onClick={handleSaveDraft}>
+            </PanelBody>
+            <PanelFooter className="justify-between bg-muted/30">
+                <Button variant="outline" size="sm" onClick={handleSaveDraft}>
                   Save changes
                 </Button>
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={handleGeneratePreview} disabled={!letterType}>
+                  <Button variant="outline" size="sm" onClick={handleGeneratePreview} disabled={!letterType}>
                     Preview
                   </Button>
-                  <Button onClick={() => setActiveTab('entity')} disabled={!letterType}>
+                  <Button size="sm" onClick={() => setActiveTab('entity')} disabled={!letterType}>
                     Continue
                   </Button>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </PanelFooter>
+          </TabsContent>
 
         {/* Step 2: Entity Information */}
-        <TabsContent value="entity" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Entity Information</CardTitle>
-              <CardDescription>Provide details about the client entity</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <TabsContent value="entity" className={stepContent}>
+            <PanelHeader title="Entity Information" subtitle="Provide details about the client entity" />
+            <PanelBody className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Entity Name *</Label>
                   <Input
@@ -711,34 +719,29 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 />
               </div>
 
-              <div className="flex justify-between gap-2 pt-4">
+            </PanelBody>
+            <PanelFooter className="justify-between bg-muted/30">
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setActiveTab('letter-selection')}>
+                  <Button variant="outline" size="sm" onClick={() => setActiveTab('letter-selection')}>
                     Back
                   </Button>
-                  <Button variant="outline" onClick={handleSaveDraft}>Save changes</Button>
+                  <Button variant="outline" size="sm" onClick={handleSaveDraft}>Save changes</Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={handleGeneratePreview}>Preview</Button>
-                  <Button onClick={() => setActiveTab('engagement')}>Continue</Button>
+                  <Button variant="outline" size="sm" onClick={handleGeneratePreview}>Preview</Button>
+                  <Button size="sm" onClick={() => setActiveTab('engagement')}>Continue</Button>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </PanelFooter>
+          </TabsContent>
 
         {/* Step 3: Engagement Period */}
-        <TabsContent value="engagement" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Engagement Period & Dates</CardTitle>
-              <CardDescription>Specify the audit engagement and financial year dates</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+        <TabsContent value="engagement" className={stepContent}>
+            <PanelHeader title="Engagement Period & Dates" subtitle="Specify the audit engagement and financial year dates" />
+            <PanelBody className="space-y-4">
               <div className="space-y-4">
                 <div>
                   <h4 className="font-semibold text-sm mb-3">Engagement Period</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div className="space-y-4">
                       {letterType.includes('statutory') && (
                         <div className="space-y-2">
@@ -802,7 +805,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
                 <div>
                   <h4 className="font-semibold text-sm mb-3">Engagement period coverage</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div className="space-y-2">
                       <Label>Engagement period FY Start Date</Label>
                       <Input
@@ -827,7 +830,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                     <Separator />
                     <div>
                       <h4 className="font-semibold text-sm mb-3">Tax Audit</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         <div className="space-y-2">
                           <Label>Assessment Year</Label>
                           <Input
@@ -843,33 +846,26 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
               </div>
 
-              <div className="flex justify-between gap-2 pt-4">
+            </PanelBody>
+            <PanelFooter className="justify-between bg-muted/30">
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setActiveTab('entity')}>
+                  <Button variant="outline" size="sm" onClick={() => setActiveTab('entity')}>
                     Back
                   </Button>
-                  <Button variant="outline" onClick={handleSaveDraft}>Save changes</Button>
+                  <Button variant="outline" size="sm" onClick={handleSaveDraft}>Save changes</Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={handleGeneratePreview}>Preview</Button>
-                  <Button onClick={() => setActiveTab('auditor')}>Continue</Button>
+                  <Button variant="outline" size="sm" onClick={handleGeneratePreview}>Preview</Button>
+                  <Button size="sm" onClick={() => setActiveTab('auditor')}>Continue</Button>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </PanelFooter>
+          </TabsContent>
 
         {/* Step 4: Auditor Details */}
-        <TabsContent value="auditor" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Auditor Details</CardTitle>
-              <CardDescription>
-                Firm details are prefilled from Admin Settings. Update partner information as needed.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <TabsContent value="auditor" className={stepContent}>
+            <PanelHeader title="Auditor Details" subtitle="Firm details are prefilled from Admin Settings. Update partner information as needed." />
+            <PanelBody className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Firm Name * <span className="text-xs text-amber-600">(from Admin Settings)</span></Label>
                   <Input
@@ -878,7 +874,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                     placeholder="e.g., XYZ Chartered Accountants"
                     disabled={!firmName ? false : true}
                   />
-                  <p className="text-xs text-muted-foreground">Edit from Admin Settings G�� Firm</p>
+                  <p className="text-xs text-muted-foreground">Edit from Admin Settings → Firm</p>
                 </div>
 
                 <div className="space-y-2">
@@ -926,42 +922,37 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </div>
               </div>
 
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex gap-2">
-                <AlertCircle className="h-4 w-4 text-blue-600 flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-blue-800">
+              <div className="flex gap-2 rounded-[10px] bg-info-soft p-3 text-info-ink">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <div className="text-xs">
                   <p><strong>Firm information is prefilled from Admin Settings.</strong></p>
-                  <p className="mt-1">To change firm name or address, go to Admin Settings G�� Firm tab.</p>
+                  <p className="mt-1">To change firm name or address, go to Admin Settings → Firm tab.</p>
                 </div>
               </div>
 
-              <div className="flex justify-between gap-2 pt-4">
+            </PanelBody>
+            <PanelFooter className="justify-between bg-muted/30">
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setActiveTab('engagement')}>
+                  <Button variant="outline" size="sm" onClick={() => setActiveTab('engagement')}>
                     Back
                   </Button>
-                  <Button variant="outline" onClick={handleSaveDraft}>Save changes</Button>
+                  <Button variant="outline" size="sm" onClick={handleSaveDraft}>Save changes</Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={handleGeneratePreview}>Preview</Button>
-                  <Button onClick={() => setActiveTab('commercial')}>Continue</Button>
+                  <Button variant="outline" size="sm" onClick={handleGeneratePreview}>Preview</Button>
+                  <Button size="sm" onClick={() => setActiveTab('commercial')}>Continue</Button>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </PanelFooter>
+          </TabsContent>
 
         {/* Step 5: Commercial Terms & Management Responsibility */}
-        <TabsContent value="commercial" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Commercial Terms & Management Responsibility</CardTitle>
-              <CardDescription>Specify fees and get management acknowledgments</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
+        <TabsContent value="commercial" className={stepContent}>
+            <PanelHeader title="Commercial Terms & Management Responsibility" subtitle="Specify fees and get management acknowledgments" />
+            <PanelBody className="space-y-3">
               {/* Commercial Terms */}
-              <div>
-                <h4 className="font-semibold text-sm mb-4">Commercial Terms</h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-[10px] border px-4 py-3">
+                <h4 className="mb-2 text-sm font-semibold">Commercial Terms</h4>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Professional Fees (INR) *</Label>
                     <Input
@@ -982,11 +973,9 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </div>
               </div>
 
-              <Separator />
-
               {/* Management Responsibility */}
-              <div>
-                <h4 className="font-semibold text-sm mb-4">Management Responsibility Acknowledgments</h4>
+              <div className="rounded-[10px] border px-4 py-3">
+                <h4 className="mb-2 text-sm font-semibold">Management Responsibility Acknowledgments</h4>
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
                     <Checkbox
@@ -1025,9 +1014,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
               {/* Conditional Sections based on Letter Type */}
               {letterType.includes('statutory') && (
                 <>
-                  <Separator />
-                  <div>
-                    <h4 className="font-semibold text-sm mb-4">Statutory Audit Configuration</h4>
+                  <div className="rounded-[10px] border px-4 py-3">
+                    <h4 className="mb-2 text-sm font-semibold">Statutory Audit Configuration</h4>
                     <div className="space-y-3">
                       {letterType === 'statutory-audit-company-ifc' && (
                         <div className="flex items-center gap-2">
@@ -1050,9 +1038,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
               {letterType.includes('tax-audit') && (
                 <>
-                  <Separator />
-                  <div>
-                    <h4 className="font-semibold text-sm mb-4">Tax Audit Configuration</h4>
+                  <div className="rounded-[10px] border px-4 py-3">
+                    <h4 className="mb-2 text-sm font-semibold">Tax Audit Configuration</h4>
                     <div className="space-y-3">
                       <div className="space-y-2">
                         <Label>Tax Audit Form *</Label>
@@ -1091,42 +1078,37 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </>
               )}
 
-              <div className="flex justify-between gap-2 pt-4">
+            </PanelBody>
+            <PanelFooter className="justify-between bg-muted/30">
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setActiveTab('auditor')}>
+                  <Button variant="outline" size="sm" onClick={() => setActiveTab('auditor')}>
                     Back
                   </Button>
-                  <Button variant="outline" onClick={handleSaveDraft}>Save changes</Button>
+                  <Button variant="outline" size="sm" onClick={handleSaveDraft}>Save changes</Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" onClick={handleGeneratePreview}>Preview</Button>
-                  <Button onClick={() => setActiveTab('generate')}>Review & Generate</Button>
+                  <Button variant="outline" size="sm" onClick={handleGeneratePreview}>Preview</Button>
+                  <Button size="sm" onClick={() => setActiveTab('generate')}>Review & Generate</Button>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </PanelFooter>
+          </TabsContent>
 
         {/* Step 6: Review & Generate */}
-        <TabsContent value="generate" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Review & Generate Letter</CardTitle>
-              <CardDescription>Review the information provided and generate the engagement letter</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <TabsContent value="generate" className={stepContent}>
+            <PanelHeader title="Review & Generate Letter" subtitle="Review the information provided and generate the engagement letter" />
+            <PanelBody className="space-y-3">
+              <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
                 {/* Left Column */}
-                <div className="space-y-4">
+                <div className="space-y-2">
                   <div>
-                    <h5 className="font-semibold text-sm text-muted-foreground mb-2">Letter Type</h5>
+                    <h5 className="font-semibold text-sm text-muted-foreground">Letter Type</h5>
                     <p className="text-sm">{getLetterTypeLabel(letterType)}</p>
                   </div>
 
                   <Separator />
 
                   <div>
-                    <h5 className="font-semibold text-sm text-muted-foreground mb-2">Entity</h5>
+                    <h5 className="font-semibold text-sm text-muted-foreground">Entity</h5>
                     <p className="text-sm font-medium">{entityName}</p>
                     {panNumber && <p className="text-xs text-muted-foreground">PAN: {panNumber}</p>}
                     {registrationNumber && (
@@ -1137,7 +1119,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                   <Separator />
 
                   <div>
-                    <h5 className="font-semibold text-sm text-muted-foreground mb-2">Auditor Firm</h5>
+                    <h5 className="font-semibold text-sm text-muted-foreground">Auditor Firm</h5>
                     <p className="text-sm font-medium">{firmName}</p>
                     <p className="text-sm">Partner: {partnerName}</p>
                   </div>
@@ -1145,7 +1127,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                   <Separator />
 
                   <div>
-                    <h5 className="font-semibold text-sm text-muted-foreground mb-2">Professional Fees</h5>
+                    <h5 className="font-semibold text-sm text-muted-foreground">Professional Fees</h5>
                     <p className="text-sm font-medium">
                       ₹{Number(professionalFees).toLocaleString('en-IN')}
                       {gstExtraApplicable && ' + GST extra'}
@@ -1154,9 +1136,9 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </div>
 
                 {/* Right Column */}
-                <div className="space-y-4">
+                <div className="space-y-2">
                   <div>
-                    <h5 className="font-semibold text-sm text-muted-foreground mb-2">Engagement Period Coverage</h5>
+                    <h5 className="font-semibold text-sm text-muted-foreground">Engagement Period Coverage</h5>
                     {financialYearStart && financialYearEnd ? (
                       <p className="text-sm">
                         {formatDisplayDate(financialYearStart)} to{' '}
@@ -1171,7 +1153,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
                   {letterType.includes('statutory') && (
                     <div>
-                      <h5 className="font-semibold text-sm text-muted-foreground mb-2">Reporting</h5>
+                      <h5 className="font-semibold text-sm text-muted-foreground">Reporting</h5>
                       <div className="space-y-1 text-sm">
                         {ifcApplicable && <p>✓ IFC Reporting</p>}
                         {caroApplicable && <p>✓ CARO 2020</p>}
@@ -1184,7 +1166,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
                   {letterType.includes('tax-audit') && (
                     <div>
-                      <h5 className="font-semibold text-sm text-muted-foreground mb-2">Tax Audit</h5>
+                      <h5 className="font-semibold text-sm text-muted-foreground">Tax Audit</h5>
                       <p className="text-sm">Form: {taxAuditForm}</p>
                       {auditedUnderOtherLaw && (
                         <p className="text-xs text-muted-foreground">Also audited under other law</p>
@@ -1194,9 +1176,9 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </div>
               </div>
 
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex gap-3">
-                <AlertCircle className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                <div className="text-sm text-blue-800">
+              <div className="flex gap-3 rounded-[10px] bg-info-soft px-4 py-3 text-info-ink">
+                <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0" />
+                <div className="text-sm">
                   <p className="font-semibold">Ready to generate?</p>
                   <p className="mt-1">
                     The engagement letter will be generated as a Word document (.docx) with all the information you
@@ -1205,11 +1187,13 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </div>
               </div>
 
-              <div className="flex justify-between gap-2 pt-4">
-                <Button variant="outline" onClick={() => setActiveTab('commercial')}>
+            </PanelBody>
+            <PanelFooter className="justify-between bg-muted/30">
+                <Button variant="outline" size="sm" onClick={() => setActiveTab('commercial')}>
                   Back
                 </Button>
                 <Button
+                  size="sm"
                   onClick={handleGeneratePreview}
                   disabled={generating}
                   className="gap-2"
@@ -1217,10 +1201,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                   {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
                   Preview Letter
                 </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </PanelFooter>
+          </TabsContent>
       </Tabs>
 
       {/* Preview Modal */}
@@ -1266,6 +1248,6 @@ export function LettersPage({ engagementId }: LettersPageProps) {
           </Card>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }

@@ -164,7 +164,7 @@ export function DataIntegrityPanel() {
 
       if (clientError) throw clientError;
 
-      const clientMap = new Map(clients?.map(c => [c.id, c]) || []);
+      const clientMap = new Map<string, any>((clients || []).map((c: any) => [c.id, c] as [string, any]));
       setAllClients(clients || []);
 
       // Categorize engagements

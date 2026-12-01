@@ -74,7 +74,7 @@
     --status-review: 280 68% 55%;
 
     /* Sidebar - professional navy/slate */
-    --sidebar-background: 222 47% 14%;
+    --sidebar-background: 220 61% 15%; /* #0F1E3D */
     --sidebar-foreground: 210 20% 90%;
     --sidebar-primary: 215 70% 55%;
     --sidebar-primary-foreground: 0 0% 100%;
@@ -86,7 +86,7 @@
     /* Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(215 70% 45%) 0%, hsl(215 70% 35%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 20% 98%) 100%);
-    --gradient-sidebar: linear-gradient(180deg, hsl(222 47% 14%) 0%, hsl(222 47% 11%) 100%);
+    --gradient-sidebar: linear-gradient(180deg, hsl(220 61% 15%) 0%, hsl(220 61% 15%) 100%);
 
     /* Shadows */
     --shadow-sm: 0 1px 2px 0 hsl(222 47% 11% / 0.05);
@@ -312,6 +312,104 @@
   .metric-label {
     @apply text-xs font-medium uppercase tracking-wider text-muted-foreground;
   }
+}
+
+/* Redesigned workflow pages (src/components/vera): crimson primary and 36px controls. The second
+   selector carries the same tokens into dialogs and menus, which are drawn outside the page. */
+.vera-page,
+body:has(.vera-page) > :not(#root) {
+  --primary: 343 80% 35%;
+  --ring: 343 80% 35%;
+}
+
+.vera-page input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.vera-page button[role='combobox'],
+.vera-page button.h-10 {
+  height: 2.25rem;
+}
+
+/* Tax Audit: equal-width figures and a text floor of 11.5px, also inside its dialogs and the shared
+   clause fields (which carry smaller utility sizes and sit in the application's 11px tables). */
+.tax-audit-ui {
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-audit-ui [class*='text-[10px]'],
+.tax-audit-ui [class*='text-[11px]'],
+body:has(.tax-audit-ui) > :not(#root) [class*='text-[10px]'],
+body:has(.tax-audit-ui) > :not(#root) [class*='text-[11px]'] {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.tax-audit-ui table th,
+.tax-audit-ui table td,
+.tax-audit-ui .table-dense th,
+.tax-audit-ui .table-dense td,
+body:has(.tax-audit-ui) > :not(#root) table th,
+body:has(.tax-audit-ui) > :not(#root) table td {
+  font-size: 11.5px !important;
+}
+
+/* White fields and secondary buttons with a visible edge, as in the mockups. */
+.vera-page,
+body:has(.vera-page) > :not(#root) {
+  --input: 214 20% 84%;
+}
+
+.vera-page input,
+.vera-page textarea,
+.vera-page button[role='combobox'],
+.vera-page button.border.bg-background {
+  background-color: hsl(var(--card));
+}
+
+.vera-page button.border.bg-background:hover:not(:disabled) {
+  background-color: hsl(var(--muted));
+}
+
+/* Buttons already space their icon. */
+.vera-page button > svg.mr-2 {
+  margin-right: 0;
+}
+
+/* Word-style editor that fills its panel; the sheet scrolls inside it. */
+.vera-page .vera-editor.vera-editor {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.vera-page .vera-editor.vera-editor > div:last-child {
+  min-height: 280px;
+  flex: 1;
+  overflow: auto;
+  background: hsl(var(--muted));
+  padding: 16px;
+}
+
+.vera-page .vera-editor.vera-editor [contenteditable] {
+  height: auto;
+  max-height: none;
+  min-height: 100%;
+  overflow: visible;
+  box-shadow: var(--shadow-md);
+}
+
+/* Tables on these pages read as forms, not as the application's dense data grids. */
+.vera-page table.vera-table th {
+  font-size: 12px !important;
+  padding: 8px 12px !important;
+  white-space: normal;
+}
+
+.vera-page table.vera-table td {
+  font-size: 13px !important;
+  padding: 6px 12px !important;
+  white-space: normal;
+  max-width: none;
+  line-height: 1.4;
 }
 
 @layer utilities {

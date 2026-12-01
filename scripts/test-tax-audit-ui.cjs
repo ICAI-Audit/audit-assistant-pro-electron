@@ -333,16 +333,26 @@ async function threeCdView(engagement) {
     await sleep(500);
   }
   const clausesText = await stableMainText();
+  await clickReal(`document.querySelector('button[aria-label="About this module"]')`);
+  const aboutText = await waitFor(`(() => { const p = document.querySelector('[data-radix-popper-content-wrapper]'); return p && p.innerText.includes('Rule') ? p.innerText : false; })()`, 8000) || '';
+  await press('Escape');
+  await waitFor(`!document.querySelector('[data-radix-popper-content-wrapper]')`, 5000);
   const tabs = await evaluate(`[...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\\s+/g, ' ').trim())`);
   await clickReal(byText('[role="tab"]', 'Overview'));
   await waitFor(`${byText('[role="tab"]', 'Overview')}?.getAttribute('data-state') === 'active'`, 5000);
+  // Two Overview cards start closed (T-090): open them so their figures stay part of the comparison.
+  for (const title of ['CA Workflow Snapshot', 'Pilot Diagnostics']) {
+    const card = `[...document.querySelectorAll('main button[data-state]')].find((el) => el.textContent.includes('${title}'))`;
+    await clickReal(card);
+    await waitFor(`${card}?.getAttribute('data-state') === 'open'`, 5000);
+  }
   const overviewText = await stableMainText();
   await clickReal(byText('[role="tab"]', '3CD Clause Workspace'));
   const db = sql({
     audits: [`SELECT statutory_version, form_type, financial_year, assessment_year, review_status FROM tax_audit_engagements WHERE engagement_id = ? ORDER BY statutory_version`, engagement.id],
     clauses: [`SELECT c.clause_key, c.clause_no, c.prefill_status, c.review_status, c.statutory_version FROM tax_audit_clause_responses c JOIN tax_audit_engagements a ON a.id = c.tax_audit_id WHERE a.engagement_id = ? ORDER BY c.clause_key`, engagement.id],
   });
-  return { opened: Boolean(opened), view: { tabs, clausesText, overviewText, audits: db.audits, clauses: db.clauses } };
+  return { opened: Boolean(opened), view: { tabs, clausesText, overviewText, aboutText, audits: db.audits, clauses: db.clauses } };
 }
 function firstDifference(a, b) {
   const x = String(a).split('\n'); const y = String(b).split('\n');
@@ -352,7 +362,7 @@ function firstDifference(a, b) {
 function compareThreeCd(label, snapshot, view) {
   if (!snapshot) { check(`${label}: a recorded snapshot exists`, false, snapshotPath); return; }
   check(`${label}: tabs as today`, JSON.stringify(view.tabs) === JSON.stringify(snapshot.tabs), { recorded: snapshot.tabs, now: view.tabs });
-  check(`${label}: badges "Income-tax Act, 1961" and "Rule 6G"`, /Income-tax Act, 1961/.test(view.clausesText) && /Rule 6G/.test(view.clausesText));
+  check(`${label}: "About this module" names "Income-tax Act, 1961" and "Rule 6G"`, /Income-tax Act, 1961/.test(view.aboutText) && /Rule 6G/.test(view.aboutText), view.aboutText);
   check(`${label}: Clauses tab text equals the snapshot`, view.clausesText === snapshot.clausesText, firstDifference(snapshot.clausesText, view.clausesText));
   check(`${label}: Overview tab text equals the snapshot`, view.overviewText === snapshot.overviewText, firstDifference(snapshot.overviewText, view.overviewText));
   check(`${label}: the audit row equals the snapshot (one row, the Form 3CD key)`, JSON.stringify(view.audits) === JSON.stringify(snapshot.audits) && view.audits.length === 1 && view.audits[0].statutory_version !== F26, { recorded: snapshot.audits, now: view.audits });
@@ -647,14 +657,20 @@ async function main() {
     check(`signed in for ${eng.financial_year}`, await open(eng));
     if (!RECORD && eng === e24) {
       // The start-up label (task 28): the header's box names this update.
-      const label = await evaluate(`document.querySelector('[data-testid="build-info-label"]')?.innerText.replace(/\\s+/g, ' ').trim() || ''`);
-      check('the start-up label reads "Update: Tax Audit: Form No. 26"', label.includes('Update: Tax Audit: Form No. 26'), label);
+      // The header's box is compact (version and date); it names the update in its tooltip.
+      const box = await evaluate(`(() => { const r = document.querySelector('[data-testid="build-info-label"]')?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+      if (box) await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+      const named = await waitFor(`(() => { const t = document.querySelector('[data-testid="build-details-tooltip"]'); return t ? t.textContent : false; })()`, 8000);
+      // The update's name changes with every merge: read it from the one place that holds it.
+      const updateNote = /updateNote:\s*'([^']*)'/.exec(fs.readFileSync(path.join(projectRoot, 'src', 'config', 'buildMessage.ts'), 'utf8'))?.[1];
+      check('the start-up label names the current update (src/config/buildMessage.ts)', Boolean(updateNote) && String(named).includes(updateNote), { updateNote, named });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 400 });
       await screenshot('startup-label');
     }
     const { opened, view } = await threeCdView(eng);
     check(`${eng.financial_year} opens the Form 3CD screens`, opened);
     await screenshot(`3cd-${eng.financial_year}`);
-    if (RECORD) recorded[eng.financial_year] = view;
+    if (RECORD) recorded[eng.financial_year] = (({ aboutText, ...kept }) => kept)(view);
     else compareThreeCd(`3CD ${eng.financial_year}`, recorded && recorded[eng.financial_year], view);
   }
   if (RECORD) {

@@ -78,7 +78,7 @@ export const normalizeTaxAuditProgramme = (value: unknown): TaxAuditProgrammeSta
   const programme = isPlainObject(value) ? value : {};
   const rawItems = isPlainObject(programme.items) ? programme.items : {};
   const items = TAX_AUDIT_PROGRAMME_CHECKLIST.reduce<Record<string, TaxAuditProgrammeItemState>>((result, checklistItem) => {
-    const rawItem = isPlainObject(rawItems[checklistItem.id]) ? rawItems[checklistItem.id] : {};
+    const rawItem = (isPlainObject(rawItems[checklistItem.id]) ? rawItems[checklistItem.id] : {}) as Record<string, unknown>;
     result[checklistItem.id] = {
       ...buildDefaultProgrammeItemState(),
       status: isTaxAuditProgrammeStatus(rawItem.status) ? rawItem.status : 'Not started',

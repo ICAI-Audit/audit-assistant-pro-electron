@@ -7,6 +7,31 @@
 - Changed: `electron/ledger-analysis/tally-xml.cjs` (`fetchCompanyProfile`, `parseCompanyProfile`), `electron/main.cjs` (`clients:tally-company-profile`, signed-in only; clients migration), `electron/preload.cjs` (`clientTally`), `sqlite/schema/01_core_tables.sql`, `src/lib/clientTally.ts`, `src/components/clients/TallyClientPrefill.tsx`, `src/components/engagements/CreateClientDialog.tsx`; tests `src/lib/clientTally.test.ts`, `scripts/test-client-tally-ui.cjs` (`npm run test:client-tally-ui`).
 - Not verified: a live TallyPrime / ERP 9 company (the extra GSTIN / CIN / mobile field names `GSTRegistrationNumber`, `CINNumber`, `CorporateIdentityNumber`, `MobileNo` are best effort and ignored if refused); the Admin Settings client edit dialog does not show or change the Tally consent; owner UAT.
 
+## T-111 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
+- Task numbers: this branch built T-109, T-110 and T-111 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
+- Renumbered again to T-106, T-107 and T-108 when main was merged a second time (main had taken T-101 to T-105).
+- Renumbered a third time to T-107, T-108 and T-109 when main was merged again at 8561beb (main had taken T-106).
+- Renumbered a fourth time to T-109, T-110 and T-111 when main was merged at 0ab9111 (main had taken T-107 and T-108 for Related Parties).
+
+- Requested: fix the Form 3CA/3CB Word export and the short Tax Audit test, and fix all errors without asking. On `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-111 is provisional.
+- Fixed: Word export for 3CA/3CB; CARO clause loading and question display; IFC report loading and saving; saved preview documents being dropped from memory after saving; console errors for documents not yet saved; 49 type errors (now 0); the sign-up race in the FSG UI test; the Tax Audit test.
+- Not included (protected files kept unchanged on the owner's instruction for the pull request): the start-up upgrade adding six missing columns. Until it is applied, CARO answers and the Main Report "holding company", "subsidiary" and "has associates" boxes still fail to save, as before. It is kept for review in `docs/proposals/t091-audit-report-columns-upgrade.patch`.
+- Not fixed: the CARO clause library has no content on a new installation (legal content, GAP for the domain owner); the repository's older ESLint findings were not addressed.
+
+## T-110 Tax Audit UI redesign (1 December 2026)
+
+- Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-110 is provisional. Form No. 26 was not changed.
+- `test:fsg` 435/435; protected files unchanged from HEAD; type check 49 diagnostics; synthetic click-through 34/35.
+- `test:fsg-ui` stopped four times at its sign-up step ("clients: Authentication required", recorded as intermittent on 26 November); a scratch copy with only a longer start-up wait passed 149/149.
+- `test-tax-audit-ui.cjs --short` 19/26 (25/26 before): six checks compare the old page text.
+- Existing defect found: Form 3CA and 3CB Word export write no file. See the [parity record](../ui-refresh/tax-audit/feature-parity.md).
+
+## T-109 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
+
+- Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-109 is provisional.
+- `npm run test:fsg` 435/435; `npm run test:fsg-ui` 149/149; type check 49 diagnostics. A synthetic click-through passed 42/44 (the two others are explained in the [handoff](SESSION_HANDOFF.md)). No page scroll on the 31 captured screens at 1280x720, 1366x768, 1536x864, 1920x1080 and 2560x1440.
+- Existing defects seen, not fixed: the CARO clause list cannot load on a fresh schema (`useCAROClauseLibrary` reads columns `is_active` and `sort_order` that `caro_clause_library` does not declare), and several report/letter document loads log errors.
+
 ## T-108 Related Party names; related-party vouchers kept, not fetched again (1 December 2026)
 
 - Related Parties worksheet: each party has a **Related Party name** (the ledger name to start with, editable) and a **Name to show in the note** that copies it automatically until edited (↺ restores the copy), beside the Nature of relationship; Transactions and year-end balances show the Related Party, the note name and the relationship beside each party's rows. The related-party vouchers fetched from Tally are saved with the year's working (`data.vouchers`, up to 100,000 lines) and not fetched again: entering step 2 fetches only ledgers newly marked (merged in, a voucher fetched again replaces its lines), unmarking drops that ledger's vouchers, and **Get from Tally** always fetches every marked ledger again.

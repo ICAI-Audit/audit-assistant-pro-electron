@@ -1,0 +1,255 @@
+diff --git a/electron/main.cjs b/electron/main.cjs
+index cba4388..043785a 100644
+--- a/electron/main.cjs
++++ b/electron/main.cjs
+@@ -26,6 +26,7 @@ const {
+ } = require('./sqlite-authorization.cjs');
+ const crypto = require('crypto');
+ const { ensureFirmPlace } = require('./firm-place-migration.cjs');
++const { ensureAuditReportColumns } = require('./audit-report-columns-migration.cjs');
+ let Database;
+ let bcrypt;
+ 
+@@ -97,6 +98,8 @@ function getSqliteDb() {
+         if (firmPlaceBackup) safeLog('Firm Place upgrade backup:', firmPlaceBackup);
+         runAuditReportSetupSchemaMigration(sqliteDb);
+         runAuditReportMainContentSchemaMigration(sqliteDb);
++        const reportColumnsBackup = ensureAuditReportColumns(sqliteDb, path.join(userDataPath, 'backups'));
++        if (reportColumnsBackup) safeLog('Audit report columns upgrade backup:', reportColumnsBackup);
+         runEngagementLetterTemplateTypeMigration(sqliteDb);
+         runLegacyTrialBalanceTableCleanup(sqliteDb, userDataPath);
+         safeLog('✅ All database tables initialized successfully!');
+diff --git a/package.json b/package.json
+index e03fdfc..6bb4465 100644
+--- a/package.json
++++ b/package.json
+@@ -25,6 +25,7 @@
+     "electron:build:linux": "npm run build && electron-builder --linux",
+     "test:native": "electron scripts/smoke-native-modules.cjs",
+     "test:fsg": "electron scripts/test-fsg-integration.mjs",
++    "test:audit-report-columns": "cross-env ELECTRON_RUN_AS_NODE=1 electron scripts/test-audit-report-columns.cjs",
+     "test:fsg-ui": "npm run build && node scripts/test-fsg-ui.cjs",
+     "test:caat-ui": "npm run build && node scripts/test-caat-ui.cjs",
+     "test:pdf-tools-ui": "npm run build && node scripts/test-pdf-tools-ui.cjs",
+diff --git a/sqlite/schema/04_audit_report_tables.sql b/sqlite/schema/04_audit_report_tables.sql
+index ba34da7..d7751c2 100644
+--- a/sqlite/schema/04_audit_report_tables.sql
++++ b/sqlite/schema/04_audit_report_tables.sql
+@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS audit_report_setup (
+     predecessor_auditor_name TEXT,
+     predecessor_report_date TEXT,
+     has_subsidiaries INTEGER DEFAULT 0,
++    is_holding_company INTEGER DEFAULT 0,
++    is_subsidiary INTEGER DEFAULT 0,
++    has_associates INTEGER DEFAULT 0,
+     paid_up_capital REAL DEFAULT 0,
+     reserves_surplus REAL DEFAULT 0,
+     borrowings_amount REAL DEFAULT 0,
+@@ -300,6 +303,9 @@ CREATE TABLE IF NOT EXISTS caro_clause_responses (
+     reviewed_at TEXT,
+     approved_by TEXT,
+     approved_at TEXT,
++    na_reason TEXT,
++    working_paper_refs TEXT, -- JSON array
++    version_number INTEGER NOT NULL DEFAULT 1,
+     created_by TEXT NOT NULL,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+diff --git a/electron/audit-report-columns-migration.cjs b/electron/audit-report-columns-migration.cjs
+new file mode 100644
+index 0000000..4a5d698
+--- /dev/null
++++ b/electron/audit-report-columns-migration.cjs
+@@ -0,0 +1,46 @@
++'use strict';
++
++const fs = require('node:fs');
++const path = require('node:path');
++
++// Columns the Audit Report screens save that the tables did not have, so those saves failed:
++// the CARO clause answers, and the "holding company", "subsidiary" and "has associates" boxes.
++// Additive and retryable: the whole database is backed up first, then the missing columns are
++// added in one transaction. Existing rows keep their values; new columns take their defaults.
++const COLUMNS = {
++  caro_clause_responses: [
++    ['na_reason', 'TEXT'],
++    ['working_paper_refs', 'TEXT'],
++    ['version_number', 'INTEGER NOT NULL DEFAULT 1'],
++  ],
++  audit_report_setup: [
++    ['is_holding_company', 'INTEGER DEFAULT 0'],
++    ['is_subsidiary', 'INTEGER DEFAULT 0'],
++    ['has_associates', 'INTEGER DEFAULT 0'],
++  ],
++};
++
++function missingColumns(db) {
++  return Object.entries(COLUMNS).flatMap(([table, columns]) => {
++    const existing = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
++    if (existing.length === 0) return [];
++    return columns.filter(([name]) => !existing.includes(name)).map(([name, definition]) => [table, name, definition]);
++  });
++}
++
++function ensureAuditReportColumns(db, backupDir) {
++  const missing = missingColumns(db);
++  if (missing.length === 0) return null;
++  let backupPath = null;
++  if (db.name !== ':memory:') {
++    fs.mkdirSync(backupDir, { recursive: true });
++    backupPath = path.join(backupDir, `audit_assistant-before-T091-audit-report-columns-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
++    db.prepare('VACUUM INTO ?').run(backupPath);
++  }
++  db.transaction(() => {
++    for (const [table, name, definition] of missing) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
++  })();
++  return backupPath;
++}
++
++module.exports = { ensureAuditReportColumns };
+diff --git a/scripts/test-audit-report-columns.cjs b/scripts/test-audit-report-columns.cjs
+new file mode 100644
+index 0000000..5acca97
+--- /dev/null
++++ b/scripts/test-audit-report-columns.cjs
+@@ -0,0 +1,140 @@
++// T-091: the upgrade that adds the columns the Audit Report screens save.
++//
++//   npm run test:audit-report-columns      (Electron as Node: better-sqlite3 is built for Electron)
++//
++// Fresh database, old database with rows, repeat start, failed upgrade then retry, and the backup
++// restored. Every database is a throw-away file in the temporary folder.
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const root = path.resolve(__dirname, '..');
++const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
++const { ensureAuditReportColumns } = require(path.join(root, 'electron', 'audit-report-columns-migration.cjs'));
++
++const NEW_COLUMNS = {
++  caro_clause_responses: ['na_reason', 'working_paper_refs', 'version_number'],
++  audit_report_setup: ['is_holding_company', 'is_subsidiary', 'has_associates'],
++};
++const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'icai-vera-t091-'));
++const backups = path.join(folder, 'backups');
++const columns = (db, table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
++const hasAll = (db) => Object.entries(NEW_COLUMNS).every(([table, names]) => names.every((name) => columns(db, table).includes(name)));
++const hasNone = (db) => Object.entries(NEW_COLUMNS).every(([table, names]) => names.every((name) => !columns(db, table).includes(name)));
++
++function open(name) {
++  const db = new Database(path.join(folder, name));
++  db.pragma('foreign_keys = ON');
++  return db;
++}
++
++function freshDatabase(name) {
++  const db = open(name);
++  const dir = path.join(root, 'sqlite', 'schema');
++  for (const file of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, file), 'utf8'));
++  return db;
++}
++
++// An installed database: today's schema without the new columns, holding one answer and one setup row.
++function oldDatabase(name) {
++  const db = freshDatabase(name);
++  for (const [table, names] of Object.entries(NEW_COLUMNS)) for (const column of names) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
++  db.exec(`
++    INSERT INTO clients (id, name) VALUES ('c1', 'Synthetic Client');
++    INSERT INTO engagements (id, name, client_id, client_name, financial_year, engagement_type, created_by)
++      VALUES ('e1', 'Synthetic', 'c1', 'Synthetic Client', '2025-26', 'statutory', 'u1');
++  `);
++  db.prepare("INSERT INTO audit_report_setup (engagement_id, company_type, report_city, created_by) VALUES ('e1', 'private_company', 'Bengaluru', 'u1')").run();
++  db.prepare("INSERT INTO caro_clause_responses (engagement_id, clause_id, conclusion_text, created_by) VALUES ('e1', '3(i)', 'Synthetic conclusion', 'u1')").run();
++  return db;
++}
++
++const rows = (db) => ({
++  setup: db.prepare('SELECT engagement_id, company_type, report_city FROM audit_report_setup').all(),
++  caro: db.prepare('SELECT engagement_id, clause_id, conclusion_text FROM caro_clause_responses').all(),
++});
++
++const checks = [];
++const check = (name, fn) => {
++  fn();
++  checks.push(name);
++  console.log(`ok   ${name}`);
++};
++
++try {
++  check('a new database already has the columns, so nothing is changed or backed up', () => {
++    const db = freshDatabase('fresh.db');
++    assert.ok(hasAll(db));
++    assert.equal(ensureAuditReportColumns(db, backups), null);
++    assert.ok(!fs.existsSync(backups));
++    db.close();
++  });
++
++  let backupPath;
++  check('an old database is backed up, gains the columns and keeps its rows', () => {
++    const db = oldDatabase('old.db');
++    assert.ok(hasNone(db));
++    const before = rows(db);
++    backupPath = ensureAuditReportColumns(db, backups);
++    assert.ok(backupPath && fs.existsSync(backupPath));
++    assert.ok(hasAll(db));
++    assert.deepEqual(rows(db), before);
++    assert.deepEqual(db.prepare('SELECT is_holding_company h, is_subsidiary s, has_associates a FROM audit_report_setup').get(), { h: 0, s: 0, a: 0 });
++    assert.equal(db.prepare('SELECT version_number FROM caro_clause_responses').get().version_number, 1);
++    assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
++    assert.equal(db.pragma('foreign_key_check').length, 0);
++    db.prepare("UPDATE caro_clause_responses SET na_reason = 'Synthetic', working_paper_refs = '[]', version_number = 2").run();
++    db.close();
++  });
++
++  check('a second start changes nothing and writes no further backup', () => {
++    const db = open('old.db');
++    const count = fs.readdirSync(backups).length;
++    assert.equal(ensureAuditReportColumns(db, backups), null);
++    assert.equal(fs.readdirSync(backups).length, count);
++    db.close();
++  });
++
++  check('the backup holds the database as it was before the upgrade', () => {
++    const copy = path.join(folder, 'restored.db');
++    fs.copyFileSync(backupPath, copy);
++    const db = open('restored.db');
++    assert.ok(hasNone(db));
++    assert.equal(rows(db).caro.length, 1);
++    assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
++    assert.ok(ensureAuditReportColumns(db, backups));
++    assert.ok(hasAll(db));
++    db.close();
++  });
++
++  check('a failed upgrade leaves no column behind and succeeds when tried again', () => {
++    const db = oldDatabase('failure.db');
++    const real = db.exec.bind(db);
++    let alters = 0;
++    db.exec = (sql) => {
++      if (sql.startsWith('ALTER TABLE') && (alters += 1) === 4) throw new Error('forced failure');
++      return real(sql);
++    };
++    assert.throws(() => ensureAuditReportColumns(db, backups), /forced failure/);
++    assert.ok(hasNone(db));
++    db.exec = real;
++    assert.ok(ensureAuditReportColumns(db, backups));
++    assert.ok(hasAll(db));
++    db.close();
++  });
++
++  check('a backup that cannot be written stops the upgrade', () => {
++    const db = oldDatabase('nobackup.db');
++    const blocked = path.join(folder, 'not-a-folder');
++    fs.writeFileSync(blocked, 'x');
++    assert.throws(() => ensureAuditReportColumns(db, blocked));
++    assert.ok(hasNone(db));
++    db.close();
++  });
++
++  console.log(`${checks.length}/${checks.length} checks passed`);
++} finally {
++  fs.rmSync(folder, { recursive: true, force: true });
++}
++process.exit(0);

@@ -29,14 +29,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Plus, Search, Calendar, Users, Building2, Loader2, MoreVertical, Download, UserPlus, AlertTriangle, Wrench, Pencil } from 'lucide-react';
+import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench, Pencil } from 'lucide-react';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { formatDisplayDate } from '@/utils/displayDate.js';
+import { Chip, IconTile, VeraPage } from '@/components/vera/layout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { generateEngagementReport } from '@/utils/generateEngagementReport';
 import { toast } from 'sonner';
@@ -49,6 +49,7 @@ import { ENGAGEMENT_TYPES, suggestEngagementName } from '@/components/engagement
 import { useAuth } from '@/contexts/AuthContext';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useNavigate } from 'react-router-dom';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const db = getSQLiteClient();
 
@@ -235,16 +236,16 @@ export default function Engagements() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <VeraPage className="animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Assignments</h1>
-          <p className="text-muted-foreground mt-1">Manage all Assurance Assignments</p>
+          <h1 className="text-2xl font-bold leading-8 text-foreground">Assignments</h1>
+          <p className="text-sm text-muted-foreground">Manage all Assurance Assignments</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="gap-2">
+            <Button size="sm" className="gap-2">
               <Plus className="h-4 w-4" />
               New Engagement
             </Button>
@@ -355,7 +356,7 @@ export default function Engagements() {
       </div>
 
       {/* Search */}
-      <div className="relative max-w-md">
+      <div className="relative w-full max-w-md shrink-0">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder="Search engagements..."
@@ -366,10 +367,10 @@ export default function Engagements() {
       </div>
 
       {/* Engagements Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-4 overflow-y-auto scrollbar-thin p-0.5 md:grid-cols-2 xl:grid-cols-3">
         {loading ? (
           Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="audit-card">
+            <div key={i} className="rounded-[10px] border bg-card p-5 shadow-sm">
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
                   <Skeleton className="h-10 w-10 rounded-lg" />
@@ -387,7 +388,7 @@ export default function Engagements() {
             </div>
           ))
         ) : filteredEngagements.length === 0 ? (
-          <div className="col-span-full audit-card text-center py-12">
+          <div className="col-span-full rounded-[10px] border bg-card py-12 text-center shadow-sm">
             <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground mb-4">No engagements found</p>
             <Button onClick={() => setIsDialogOpen(true)}>
@@ -401,7 +402,7 @@ export default function Engagements() {
             return (
             <div
               key={engagement.id}
-              className={`audit-card hover:border-primary/50 transition-all ${issue ? 'border-destructive/50' : ''} ${currentEngagement?.id === engagement.id ? 'border-primary/60 ring-1 ring-primary/20' : ''}`}
+              className={`flex cursor-pointer flex-col gap-3 rounded-[10px] border bg-card p-4 shadow-sm transition-colors hover:border-primary/50 ${issue ? 'border-destructive/50' : ''} ${currentEngagement?.id === engagement.id ? 'border-primary ring-1 ring-primary' : ''}`}
               role="button"
               tabIndex={0}
               onClick={() => handleSelectEngagement(engagement)}
@@ -412,14 +413,11 @@ export default function Engagements() {
                 }
               }}
             >
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-foreground">{engagement.client_name}</h3>
+              <div className="flex items-start gap-3">
+                <IconTile icon={Building2} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-foreground">{engagement.client_name}</h3>
                       {issue && (
                         <TooltipProvider>
                           <Tooltip>
@@ -439,31 +437,22 @@ export default function Engagements() {
                           </Tooltip>
                         </TooltipProvider>
                       )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">{engagement.name}</p>
                   </div>
+                  <p className="text-[13px] text-muted-foreground">{engagement.name}</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <StatusBadge variant={getStatusVariant(engagement.status)}>
-                    {engagement.status}
-                  </StatusBadge>
-                  {currentEngagement?.id === engagement.id && (
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-                      Active
-                    </span>
-                  )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label="Engagement actions"
                         className="h-8 w-8"
                         onClick={(event) => event.stopPropagation()}
                       >
                         {exportingId === engagement.id ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
-                          <MoreVertical className="h-4 w-4" />
+                          <MoreHorizontal className="h-4 w-4" />
                         )}
                       </Button>
                     </DropdownMenuTrigger>
@@ -492,6 +481,34 @@ export default function Engagements() {
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge variant={getStatusVariant(engagement.status)} className="capitalize">
+                  {engagement.status}
+                </StatusBadge>
+                {currentEngagement?.id === engagement.id && <Chip tone="success">Active</Chip>}
+              </div>
+
+              <div className="space-y-2 border-t pt-3">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="flex items-center gap-2 text-foreground">
+                    <Calendar className="h-4 w-4 text-muted-foreground" />
+                    FY {engagement.financial_year}
+                  </span>
+                  <span className="text-[13px] text-muted-foreground">
+                    {formatDisplayDate(engagement.created_at)}
+                  </span>
+                </div>
+                {engagement.partner && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <Users className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-muted-foreground">Partner:</span>
+                    <span className="text-foreground">{engagement.partner.full_name}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <Chip className="capitalize">{engagement.engagement_type}</Chip>
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -506,7 +523,7 @@ export default function Engagements() {
                                 className="h-8 gap-1.5"
                                 onClick={(event) => event.stopPropagation()}
                               >
-                                <UserPlus className="h-4 w-4" />
+                                <Users className="h-4 w-4" />
                                 <span className="text-xs">Team</span>
                               </Button>
                             }
@@ -518,33 +535,6 @@ export default function Engagements() {
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm">
-                  <Calendar className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-muted-foreground">FY:</span>
-                  <span className="text-foreground">{engagement.financial_year}</span>
-                </div>
-                {engagement.partner && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <Users className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-muted-foreground">Partner:</span>
-                    <span className="text-foreground">{engagement.partner.full_name}</span>
-                  </div>
-                )}
-
-                <div className="pt-3 border-t border-border flex items-center justify-between">
-                  <StatusBadge
-                    variant={engagement.engagement_type === 'statutory' ? 'info' : 'default'}
-                    dot={false}
-                  >
-                    {engagement.engagement_type}
-                  </StatusBadge>
-                  <span className="text-xs text-muted-foreground">
-                    {formatDisplayDate(engagement.created_at)}
-                  </span>
                 </div>
               </div>
             </div>
@@ -585,7 +575,6 @@ export default function Engagements() {
           }}
         />
       )}
-    </div>
+    </VeraPage>
   );
 }
-
