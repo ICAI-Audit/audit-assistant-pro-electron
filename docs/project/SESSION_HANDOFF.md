@@ -1,6 +1,6 @@
 # Latest session handoff
 
-## T-099 (provisional) Add Partner / Add Team Member roles on VP (1 December 2026)
+## T-100 Add Partner / Add Team Member roles on VP (1 December 2026)
 
 - Agent: Claude Code. Owner request: Add Partner showed "Failed to add"; fix it. Owner approved the code fix and the deletion of the half-made local account on 1 December 2026. Files read: AGENTS.md, CURRENT_STATUS.md, NEXT_TASKS.md, this file, FEATURE_REGISTER.md.
 - Branch `VP`, base `main` at `acdd12d` (fast-forwarded before the change). Committed on `VP` on the owner's word (1 December 2026). Changed: `electron/main.cjs` (new `admin_create_user` action in the `sqlite-auth` handler), `src/integrations/sqlite/client.ts` (`adminCreateUser`), `src/components/admin/PartnersTabContent.tsx`, `src/pages/Settings.tsx`, `src/pages/AdminSettings.tsx`, and these records.
@@ -9,7 +9,7 @@
 - Local data, owner's profile only (not in the repository): the extra `partner` role row on the owner's Admin account and the half-made account `partner@vikas.com` were deleted after `.backup` copies (`audit_assistant.backup-2026-12-01-before-role-fix.db`, `audit_assistant.backup-2026-12-01-before-partner1-delete.db` under the app's userData).
 - Checks: `npm run test:t003-authorization` 28/28, including `npm run build`; `npx tsc -p tsconfig.app.json --noEmit` 49 errors before and after, none in the changed files; ESLint findings in the four changed renderer files unchanged; `node --check electron/main.cjs` passed; desktop app started (macOS, `npm run electron:dev`). Owner confirmed the fix works in the app (1 December 2026). Not run: an automated test of `admin_create_user`.
 - Open: the renderer still reads a single role (`AuthContext.tsx` `.single()`), so any account with two role rows still loses its role in the UI; Admin is not treated as Partner by the evidence and review-note screens. Not changed here.
-- First executable next step: team leader reviews branch `VP` and merges it into `main` (renumber T-099 if `main` has taken it).
+- First executable next step: team leader reviews branch `VP` and merges it into `main`. Renumbered from T-099 (provisional) because `main` gave T-099 to Related Parties.
 
 ## T-091, T-092 and T-093 on FSG-AM (1 December 2026)
 
