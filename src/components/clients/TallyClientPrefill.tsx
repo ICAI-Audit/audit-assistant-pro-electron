@@ -28,7 +28,8 @@ export interface TallyAccessState {
 interface Props {
   value: TallyAccessState;
   onChange: (v: TallyAccessState) => void;
-  onProfile: (profile: TallyCompanyProfile) => void;
+  /** Fills the form; returns the labels of the details the Tally company leaves blank. */
+  onProfile: (profile: TallyCompanyProfile) => string[];
 }
 
 /**
@@ -41,6 +42,7 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
   const [busy, setBusy] = useState<'' | 'connect' | 'fetch'>('');
   const [error, setError] = useState('');
   const [fetchedFrom, setFetchedFrom] = useState('');
+  const [notInTally, setNotInTally] = useState<string[]>([]);
   const available = clientTallyAvailable();
 
   const connect = async () => {
@@ -66,10 +68,11 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
     if (!value.company) return;
     setBusy('fetch');
     setError('');
+    setNotInTally([]);
     try {
       const profile = await fetchTallyCompanyProfile(conn.host.trim() || 'localhost', conn.port.trim() || '9000', value.company);
       setFetchedFrom(value.company);
-      onProfile(profile);
+      setNotInTally(onProfile(profile));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -144,6 +147,12 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
           {fetchedFrom && !error && (
             <p className="text-xs text-muted-foreground">
               Details read from <span className="font-medium">{fetchedFrom}</span>. Check and edit them below before adding the client.
+            </p>
+          )}
+          {fetchedFrom && !error && notInTally.length > 0 && (
+            <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="tally-not-in-tally">
+              Not entered in Tally for this company: {notInTally.join(', ')}. Type them below, or add them in Tally
+              (Alt+F3 &gt; Alter company / GST registration) and fetch again.
             </p>
           )}
         </div>
