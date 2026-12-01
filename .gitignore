@@ -10,7 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-build
+/build/*
+!/build/icon.ico
+!/build/icon.png
 electron-dist
 *.local
 electron-dist

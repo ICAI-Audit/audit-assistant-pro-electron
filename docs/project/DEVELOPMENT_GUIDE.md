@@ -13,6 +13,14 @@ Electron native modules must match Electron's ABI. `postinstall` runs `electron-
 ## Windows development taskbar icon
 
 The running VERA window uses the existing ICAI crest in `build/icon.ico`.
+Both `build/icon.ico` and `build/icon.png` are required source assets: the Git
+ignore exceptions include these two files only, while other build output stays
+ignored. The ICO contains 16, 32, 64, 128 and 256px frames; the PNG is 512px.
+Do not substitute the single-frame `public/favicon.ico` for the desktop ICO.
+The existing runtime and electron-builder paths in `package.json` use these assets.
+The earlier T-105 local visual check missed that the build icons were ignored
+and therefore absent on other machines.
+
 For development launches, `electron/main.cjs` sets both its window icon and Windows `setAppDetails`
 (AppUserModelID, relaunch icon/name/command). The Windows development process and
 window both use `com.icai-vera.app.development`, separate from the installed
@@ -20,10 +28,21 @@ app's `com.icai-vera.app`, so an installed/cached taskbar group cannot supply
 the development icon. The quoted development relaunch command includes both
 Electron and the application path. Production and other-platform identity is unchanged.
 This does not change `app.name` or the database/userData location.
+If the resolved icon is missing, startup warns with its path and skips both the
+window icon and development `setAppDetails`; it must not register a missing file
+as a Windows relaunch icon. Restore the tracked assets rather than accepting
+the default/blank icon as a successful branding result.
 
-After changing main-process branding, stop/restart your development app; Vite's
+Focused regression: `node --test electron\taskbar-branding.test.cjs`. This checks
+the asset/configuration contract and window-creation logic with a stubbed window,
+including missing files, production fallback and non-Windows scope. It is not
+a visible taskbar or installer test. A versioned-files-only checkout must pass
+without borrowing ignored assets from a developer's working tree.
+
+After pulling the asset fix, confirm both build icons exist and stop/restart your
+development app; Vite's
 renderer refresh does not reload Electron's main process. If Windows retains an
-old Electron taskbar pin, unpin it, start VERA again, and pin the running VERA
+old Electron or blank taskbar pin, unpin it, start VERA again, and pin the running VERA
 window. Do not edit the installed `node_modules/electron` executable or clear
 application data to change an icon. Verify the visible taskbar, not only
 `setAppDetails` arguments or shell-property values: the first T-105 attempt

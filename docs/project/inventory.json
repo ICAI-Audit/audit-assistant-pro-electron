@@ -629,7 +629,8 @@
     "src/modules/permanent-file/format.test.ts",
     "src/modules/permanent-file/response.test.ts",
     "src/utils/displayDate.test.ts",
-    "electron/dev-user-data.test.cjs"
+    "electron/dev-user-data.test.cjs",
+    "electron/taskbar-branding.test.cjs"
   ],
   "sourcePaths": [
     "src/App.css",
@@ -1740,6 +1741,7 @@
     "electron/preload.cjs",
     "electron/run-electron.cjs",
     "electron/sqlite-authorization.cjs",
+    "electron/taskbar-branding.test.cjs",
     "sqlite/README.md",
     "sqlite/access-control.ts",
     "sqlite/database-manager.ts",
