@@ -1,5 +1,10 @@
 # Current status
 
+## T-099 (provisional) Add Partner / Add Team Member roles (1 December 2026)
+
+- Branch `VP` from `main` at `acdd12d`; committed for team-leader review. F-002 / F-024.
+- Fixed: Add Partner failed ("Failed to add") for a new email, and Add Team Member silently dropped the chosen role. Both used sign-up, which switched the main-process session to the new account (Staff), so the next step (adding the role) was refused and the Admin kept working as that Staff user. A new admin-only `sqlite-auth` action `admin_create_user` creates the account with exactly one role and the phone, in one transaction, without switching the session. Add Partner on an existing user now changes the role to Partner (Admin left as Admin) instead of adding a second role row; the renderer reads one role, so two rows showed "Team Member" and hid admin menus.
+- Checks: `npm run test:t003-authorization` 28/28 (with `npm run build`); typecheck 49 errors before and after, none in changed files; lint of changed files unchanged. Not run: an automated test of the new action. Owner confirmed it works in the app (1 December 2026).
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
 - T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).

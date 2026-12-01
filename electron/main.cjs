@@ -898,6 +898,47 @@ function registerIpcHandlers() {
         };
       }
 
+      // An Admin creates another user's account with exactly one role. Unlike
+      // 'signup', the session stays with the Admin (signup rebinds it to the
+      // new account, which then lacked the rights to finish adding a role).
+      if (action === 'admin_create_user') {
+        const context = getAuthorizedSession(db, event);
+        if (!context.isAdmin) {
+          return { data: null, error: { message: 'Only an Admin can create user accounts.' } };
+        }
+        const newRole = payload.role;
+        if (!['admin', 'partner', 'manager', 'senior', 'staff'].includes(newRole)) {
+          return { data: null, error: { message: 'A valid role is required.' } };
+        }
+        if (!email || !password) {
+          return { data: null, error: { message: 'Email and password are required.' } };
+        }
+        const existing = db.prepare('SELECT id FROM profiles WHERE email = ?').get(email);
+        if (existing) {
+          return { data: null, error: { message: 'This email is already registered.' } };
+        }
+
+        const id = crypto.randomBytes(16).toString('hex');
+        const name = fullName || email.split('@')[0];
+        const phone = typeof payload.phone === 'string' && payload.phone.trim() ? payload.phone.trim() : null;
+        const passwordHash = bcrypt.hashSync(password, 10);
+        db.transaction(() => {
+          db.prepare(`
+            INSERT INTO profiles (id, user_id, full_name, email, phone, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, 1)
+          `).run(id, id, name, email, phone, passwordHash);
+          db.prepare(`
+            INSERT INTO user_roles (id, user_id, role)
+            VALUES (?, ?, ?)
+          `).run(crypto.randomBytes(16).toString('hex'), id, newRole);
+        })();
+
+        return {
+          data: { id, user_id: id, email, full_name: name, role: newRole },
+          error: null,
+        };
+      }
+
       if (action === 'login') {
         if (!email || !password) {
           return { data: null, error: { message: 'Email and password are required.' } };
