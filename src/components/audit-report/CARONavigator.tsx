@@ -207,7 +207,7 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
     setSaving(true);
 
     try {
-      await saveResponse(selectedClauseId, {
+      const saved = await saveResponse(selectedClauseId, {
         is_applicable: isApplicable,
         na_reason: !isApplicable ? naReason : null,
         answers: currentAnswers,
@@ -215,7 +215,7 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
         working_paper_refs: [...legacyWpRefs, ...wpRefs],
         status: 'in_progress',
       });
-      toast.success('Response saved');
+      if (saved) toast.success('Response saved');
     } catch (error) {
       toast.error('Failed to save response');
     } finally {

@@ -61,7 +61,9 @@ export function useIFCReportContent(engagementId: string | undefined) {
       err.code === 'PGRST204' ||
       err.code === 'PGRST301' ||
       (message.includes('ifc_report_content') &&
-        (message.includes('does not exist') ||
+        (message.includes('unknown table') ||
+          message.includes('no such table') ||
+          message.includes('does not exist') ||
           message.includes('schema cache') ||
           message.includes('permission denied') ||
           message.includes('row-level security') ||
@@ -119,18 +121,26 @@ export function useIFCReportContent(engagementId: string | undefined) {
 
   const saveDocumentContent = async (nextContent: IFCReportContent) => {
     if (!engagementId) return false;
-    const { error } = await db
+    // audit_report_documents has no unique key on (engagement_id, section_name), so an upsert is
+    // rejected by SQLite: look for the row, then update or insert it.
+    const row = {
+      engagement_id: engagementId,
+      section_name: IFC_REPORT_CONTENT_SECTION,
+      section_title: IFC_REPORT_CONTENT_TITLE,
+      content_json: nextContent,
+      changed_by: user?.id || null,
+    };
+    const existing = await db
       .from('audit_report_documents')
-      .upsert(
-        {
-          engagement_id: engagementId,
-          section_name: IFC_REPORT_CONTENT_SECTION,
-          section_title: IFC_REPORT_CONTENT_TITLE,
-          content_json: nextContent,
-          changed_by: user?.id || null,
-        },
-        { onConflict: 'engagement_id,section_name' }
-      );
+      .select('id')
+      .eq('engagement_id', engagementId)
+      .eq('section_name', IFC_REPORT_CONTENT_SECTION)
+      .limit(1);
+    if (existing.error) throw existing.error;
+    const existingId = existing.data?.[0]?.id;
+    const { error } = existingId
+      ? await db.from('audit_report_documents').update(row).eq('id', existingId)
+      : await db.from('audit_report_documents').insert(row);
 
     if (error) throw error;
     setContent(nextContent);

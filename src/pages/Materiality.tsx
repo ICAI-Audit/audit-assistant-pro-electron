@@ -276,7 +276,7 @@ export default function Materiality() {
           .from('materiality_risk_assessment')
           .select('*')
           .eq('engagement_id', currentEngagement.id)
-          .single();
+          .maybeSingle();
 
         if (error) throw error;
         if (!data) return;

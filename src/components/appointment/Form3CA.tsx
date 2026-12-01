@@ -288,7 +288,7 @@ export const convertHtmlToDocxElements = (html: string) => {
     const isSubclause = element.classList.contains('subclause');
     const isResponsibility = element.classList.contains('responsibility');
 
-    let alignment = AlignmentType.LEFT;
+    let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
     if (isCenter) alignment = AlignmentType.CENTER;
     if (isRight) alignment = AlignmentType.RIGHT;
 
@@ -296,7 +296,7 @@ export const convertHtmlToDocxElements = (html: string) => {
     if (isSubclause || isResponsibility) {
       indent = {
         left: 720,
-        firstLine: -360,
+        hanging: 360,
       };
     } else if (isClause) {
       indent = {
@@ -371,7 +371,8 @@ export const convertHtmlToDocxElements = (html: string) => {
         return;
       }
 
-      if (child.tagName === 'DIV' || child.tagName === 'SECTION') {
+      // HEADER holds the form's title lines.
+      if (child.tagName === 'DIV' || child.tagName === 'SECTION' || child.tagName === 'HEADER') {
         processElements(child);
         return;
       }

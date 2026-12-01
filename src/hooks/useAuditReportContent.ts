@@ -225,7 +225,7 @@ export function useAuditReportContent(engagementId: string | undefined) {
         .from('audit_report_main_content')
         .select('*')
         .eq('engagement_id', engagementId)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       setContent(data ? normalizeRow(data) : null);

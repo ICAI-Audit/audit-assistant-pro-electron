@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
+import { parseStoredJson } from '@/lib/storedJson';
 
 const db = getSQLiteClient();
 
@@ -32,6 +33,17 @@ export interface CAROClauseResponse {
   updated_at: string;
 }
 
+/** SQLite returns JSON columns as text and booleans as 0 / 1. */
+export function prepareCAROResponse(row: any): CAROClauseResponse {
+  return {
+    ...row,
+    is_applicable: row.is_applicable === null || row.is_applicable === undefined ? row.is_applicable : Boolean(row.is_applicable),
+    answers: parseStoredJson(row.answers, {}),
+    table_data: parseStoredJson(row.table_data, row.table_data),
+    working_paper_refs: parseStoredJson(row.working_paper_refs, row.working_paper_refs),
+  };
+}
+
 export function useCAROClauseResponses(engagementId: string | undefined) {
   const [responses, setResponses] = useState<CAROClauseResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +63,7 @@ export function useCAROClauseResponses(engagementId: string | undefined) {
         .execute();
 
       if (error) throw error;
-      setResponses(data || []);
+      setResponses((data || []).map(prepareCAROResponse));
     } catch (error) {
       console.error('Error fetching CARO responses:', error);
     } finally {
@@ -85,7 +97,9 @@ export function useCAROClauseResponses(engagementId: string | undefined) {
           .single();
         
         if (updated) {
-          setResponses(prev => prev.map(r => r.id === updated.id ? updated : r));
+          const next = prepareCAROResponse(updated);
+          setResponses(prev => prev.map(r => r.id === next.id ? next : r));
+          return next;
         }
         return updated;
       } else {
@@ -94,6 +108,7 @@ export function useCAROClauseResponses(engagementId: string | undefined) {
           .insert({
             engagement_id: engagementId,
             clause_id: clauseId,
+            created_by: user.id,
             ...data,
           })
           .execute();
@@ -101,7 +116,9 @@ export function useCAROClauseResponses(engagementId: string | undefined) {
         if (error) throw error;
         const created = Array.isArray(insertedData) ? insertedData[0] : insertedData;
         if (created) {
-          setResponses(prev => [...prev, created]);
+          const next = prepareCAROResponse(created);
+          setResponses(prev => [...prev, next]);
+          return next;
         }
         return created;
       }

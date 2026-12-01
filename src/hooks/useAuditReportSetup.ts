@@ -22,6 +22,9 @@ const BOOLEAN_FIELDS = [
   'ifc_applicable',
   'is_listed_company',
   'has_subsidiaries',
+  'is_holding_company',
+  'is_subsidiary',
+  'has_associates',
   'setup_completed',
   'locked',
 ] as const;
@@ -85,6 +88,10 @@ export interface AuditReportSetup {
   ifc_applicable: boolean | null;
   is_listed_company: boolean | null;
   has_subsidiaries: boolean | null;
+  is_holding_company?: boolean | null;
+  is_subsidiary?: boolean | null;
+  has_associates?: boolean | null;
+  company_profit_or_loss?: 'profit' | 'loss' | string | null;
   caro_annexure_letter: string | null;
   ifc_annexure_letter: string | null;
 
