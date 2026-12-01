@@ -1,5 +1,22 @@
 # Latest session handoff
 
+## T-090 Startup label identifies latest origin/main (1 December 2026)
+
+- Requested outcome: update the startup/header label to identify the latest synchronized `origin/main` commit and push the changes to `main`. Selected task T-090; affected feature F-001. Workflow: session continuity and feature change. Preserve the existing T-090 sync documentation edits.
+- Base: branch `main` was at `4f8c536`, equal to `origin/main`. The existing uncommitted sync-record edits in `docs/project/CURRENT_STATUS.md` and `docs/project/SESSION_HANDOFF.md` were preserved and integrated. The login and header share `BuildInfoLabel`; it now identifies `origin/main` at `4f8c536` (1 December 2026) and the PR #127 CAAT Tools T-089 documentation update. The compact header date is synchronized. The tooltip retains the dynamically injected exact build commit. No application behavior or client data changed.
+- Changed paths: `src/config/buildMessage.ts`, `src/components/layout/BuildInfoLabel.tsx`, `src/lib/buildInfoLabel.test.ts`, `docs/project/CURRENT_STATUS.md`, `docs/project/FEATURE_REGISTER.md`, `docs/project/NEXT_TASKS.md`, and `docs/project/SESSION_HANDOFF.md`. `docs/project/inventory.json` was refreshed and reviewed; generated content was unchanged.
+- Checks: `npx vitest run src/lib/buildInfoLabel.test.ts` passed (1 file, 6 tests); its first run found and the change fixed a test assertion collision between the new sync hash and build commit. `npm run build` passed; warnings remain for stale Browserslist data, existing dynamic/static import chunking, and large bundles. `npm run docs:inventory` passed (33 routes, 11 schema files, 231 test files; no inventory content diff); `npm run docs:check` passed (31 required documents, local links, shared adapters and source inventory); `git diff --check` passed.
+- Commit and push verification: pending. No application, FSG, native, packaging or desktop UAT check was run.
+- Limits: the label is static build metadata, not a live Git check. Other installed copies will only display the new label after rebuild/distribution. Desktop visual fit and owner UAT are not verified.
+- First executable next step: review and commit only the listed paths with the required co-author trailer, push `main`, and record the resulting commit and remote alignment here.
+
+## Main sync to latest origin/main (1 December 2026)
+
+- Requested outcome: fetch the latest Git changes and merge them into `main`. Selected task: repository-sync follow-up to T-065; no feature IDs affected.
+- Branch/source state: local `main` started clean at `d2dd24d`; fetched `origin` and found it two commits ahead with no local-only commits. Fast-forwarded to `4f8c536` (`origin/main`, PR #127); no merge commit or conflicts. The incoming commits are `bdab372` (renumber CAAT Tools v0.10 to T-089) and `4f8c536` (PR #127 merge). Five project documentation files changed upstream: `CAAT_TOOLS.md`, `CURRENT_STATUS.md`, `FEATURE_REGISTER.md`, `NEXT_TASKS.md` and `SESSION_HANDOFF.md`. No application code changed.
+- Validation: `git merge --ff-only origin/main` succeeded. `npm run docs:check` passed (31 required documents, local links, shared adapters and source inventory). Post-sync checks: branch `main`; `HEAD` and `origin/main` both `4f8c536`; `git rev-list --left-right --count main...origin/main` returned `0 0`. `git status --short` shows only the intended edits to `docs/project/CURRENT_STATUS.md` and this handoff. No application, FSG, native, packaging or UAT checks were run or are indicated by this docs-only fast-forward.
+- First executable next step: continue T-088 owner review using the open decisions and next action recorded in its handoff; do not treat this repository sync as feature acceptance.
+
 ## Updated main desktop launch smoke test (30 November 2026)
 
 - Requested outcome: run the desktop application after syncing and pushing the latest `main`. Branch was clean at `d924bd2`; local and `origin/main` were both synchronized.

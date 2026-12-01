@@ -1,5 +1,17 @@
 # Current status
 
+## T-090 Startup label identifies latest origin/main (1 December 2026)
+
+- Requested outcome: show the latest synchronized main snapshot on the shared startup/header label and publish the local changes to `main`. Selected task T-090; affected feature F-001.
+- `main` is synchronized with `origin/main` at `4f8c536` (PR #127, 1 December 2026). The login and header label now displays that commit and date, plus "CAAT Tools task renumbered T-089 (PR #127)"; the compact header date is updated too. The build-details tooltip's `Commit:` remains the exact commit used to build the app.
+- This is static build information, not a live GitHub check. Existing installed builds will not change until rebuilt and distributed. Desktop visual fit and owner UAT are not verified.
+- Checks passed: focused label tests (6/6), production renderer build, source inventory refresh (33 routes, 11 schema files, 231 test files; no inventory content change), documentation checks (31 required documents), and `git diff --check`. The commit and push are pending; exact outcomes are in the [latest handoff](SESSION_HANDOFF.md).
+
+## Main sync to latest origin/main (1 December 2026)
+
+- At the user's request, fetched `origin` and fast-forwarded local `main` from `d2dd24d` to `4f8c536`, the fetched `origin/main` (PR #127). The two incoming commits update project records to renumber the CAAT Tools v0.10 work as T-089; no application code or feature behaviour changed.
+- The worktree was clean before the sync. No conflicts or merge commit were needed. The local `main` and `origin/main` now point to the same commit. This Git sync does not verify application behavior or owner UAT; see the [latest handoff](SESSION_HANDOFF.md).
+
 ## T-088 Financial Statement Review UI refresh (26 November 2026)
 
 - 27 November 2026, continued (D-016, branch `ui-redesign`): Master tab removed (Auditee button opens the page), full tab names, Auditee identity edits saved to the VERA client, Upload Trial Balance shows the existing TB, Compliance Applicability and Risk Assessment fit one screen. `test:fsg` 435/435, `test:fsg-ui` 149/149. See the [handoff](SESSION_HANDOFF.md).
