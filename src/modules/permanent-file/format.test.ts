@@ -4,13 +4,13 @@ import { formatConstitution, formatDisplayDate, groupCategories, kindLabel } fro
 import { MAX_UPLOAD_BYTES, uploadBlocker, validateOwnershipDates, validateUpload } from './validation';
 
 describe('formatDisplayDate', () => {
-  it('formats plain dates as dd MMM yyyy without changing the day', () => {
-    expect(formatDisplayDate('2022-04-01')).toBe('01 Apr 2022');
-    expect(formatDisplayDate('2024-03-31')).toBe('31 Mar 2024');
+  it('formats plain dates as DD-Mmm-YY without changing the day', () => {
+    expect(formatDisplayDate('2022-04-01')).toBe('01-Apr-22');
+    expect(formatDisplayDate('2024-03-31')).toBe('31-Mar-24');
   });
 
   it('treats SQLite timestamps as UTC and shows the local date', () => {
-    const expected = format(new Date(Date.UTC(2026, 10, 14, 10, 30, 0)), 'dd MMM yyyy');
+    const expected = format(new Date(Date.UTC(2026, 10, 14, 10, 30, 0)), 'dd-MMM-yy');
     expect(formatDisplayDate('2026-11-14 10:30:00')).toBe(expected);
   });
 

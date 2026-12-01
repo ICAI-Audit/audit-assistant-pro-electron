@@ -1,17 +1,7 @@
-import { format, isValid, parseISO } from 'date-fns';
 import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
+export { formatDisplayDate } from '@/utils/displayDate.js';
 
 type Tone = 'success' | 'warning' | 'info' | 'danger' | 'neutral' | 'violet';
-
-// SQLite stores timestamps as "YYYY-MM-DD HH:MM:SS" in UTC.
-const SQLITE_UTC = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/;
-
-/** dd MMM yyyy for display only; the stored value is never changed. Unparseable input is returned as is. */
-export function formatDisplayDate(value: string | null | undefined): string {
-  if (!value) return '';
-  const parsed = parseISO(SQLITE_UTC.test(value) ? `${value.replace(' ', 'T')}Z` : value);
-  return isValid(parsed) ? format(parsed, 'dd MMM yyyy') : value;
-}
 
 /** "company" -> "Company"; known constitutions use their registered label. */
 export function formatConstitution(value: string | null | undefined): string {

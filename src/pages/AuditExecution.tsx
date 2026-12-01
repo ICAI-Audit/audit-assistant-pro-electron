@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import ExcelJS from 'exceljs';
 import {
   Document,
@@ -2624,7 +2625,7 @@ export default function AuditExecution() {
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-1">
                               <span className="font-medium text-sm">{authorName}</span>
-                              <span className="text-xs text-muted-foreground">{new Date(note.created_at).toLocaleString()}</span>
+                              <span className="text-xs text-muted-foreground">{formatDisplayDate(note.created_at, { time: true })}</span>
                               {note.status === 'cleared' && (
                                 <Badge variant="outline" className="text-xs">Cleared</Badge>
                               )}

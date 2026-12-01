@@ -36,7 +36,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Skeleton } from '@/components/ui/skeleton';
 import { generateEngagementReport } from '@/utils/generateEngagementReport';
 import { toast } from 'sonner';
@@ -470,7 +470,7 @@ export default function Engagements() {
                     {engagement.engagement_type}
                   </StatusBadge>
                   <span className="text-xs text-muted-foreground">
-                    {format(new Date(engagement.created_at), 'dd MMM yyyy')}
+                    {formatDisplayDate(engagement.created_at)}
                   </span>
                 </div>
               </div>

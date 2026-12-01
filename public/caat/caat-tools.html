@@ -151,6 +151,8 @@ const fmt=n=>(n==null||n===''||isNaN(n))?'':Number(n).toLocaleString('en-IN',{mi
 const fmt0=n=>(n==null||isNaN(n))?'':Number(n).toLocaleString('en-IN',{maximumFractionDigits:0});
 const pct=x=>(x==null||isNaN(x))?'':(x*100).toFixed(2)+'%';
 const dmy=s=>s?s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4):'';
+const screenDmy=s=>s?s.slice(8,10)+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.slice(5,7)-1]+'-'+s.slice(2,4):'';
+const screenStamp=d=>screenDmy(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))+', '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
 const sumBy=(a,f)=>a.reduce((s,x)=>s+(f(x)||0),0);
 function groupBy(arr,f){const m=new Map();for(const x of arr){const k=f(x);let g=m.get(k);if(!g){g=[];m.set(k,g)}g.push(x)}return m}
 function quant(sorted,q){const p=(sorted.length-1)*q,b=Math.floor(p),r=p-b;return sorted[b+1]!==undefined?sorted[b]+r*(sorted[b+1]-sorted[b]):sorted[b]}
@@ -347,7 +349,7 @@ function viewOverview(){
   const fl=flagMap(),multi=fl.filter(x=>x._n>=2),F=findings();
   const ds=R.map(r=>r._date).filter(Boolean).sort();
   const dt=DTYPES[S.dtype]||DTYPES.general;
-  let L=`<div class="hdr"><div class="ht"><h1>Insights</h1><p class="sub">${esc(dt.label)} · ${fmt0(R.length)} rows${ds.length?' · '+dmy(ds[0])+' to '+dmy(ds[ds.length-1]):''} · ${testsRunText()}</p></div>
+  let L=`<div class="hdr"><div class="ht"><h1>Insights</h1><p class="sub">${esc(dt.label)} · ${fmt0(R.length)} rows${ds.length?' · '+screenDmy(ds[0])+' to '+screenDmy(ds[ds.length-1]):''} · ${testsRunText()}</p></div>
    <div class="acts"><button class="btn p" id="bPlan">Plan the sample</button><button class="btn" id="bAll">Run all again</button></div></div>
    <div class="cards">${[['Transactions flagged by any test',fmt0(fl.length),fl.length?'warn':'ok'],['Flagged by two or more',fmt0(multi.length),multi.length?'bad':'ok'],['Value of multi-flagged',fmt(sumBy(multi,x=>Math.abs(x._amt)))],['Total value',fmt(sumBy(V,x=>Math.abs(x._amt)))]].map(kpi).join('')}</div>
    <div class="help" style="margin-bottom:0"><b>Suggested next step:</b> ${multi.length?`check the <b>${fmt0(multi.length)}</b> transactions flagged by more than one test in full, and draw a sample from the rest.`:'no transaction is flagged by more than one test. Review the key findings, then draw a sample.'} The result of each test is shown against its name in the sidebar.</div>`;
@@ -538,7 +540,7 @@ function viewData(){
       ${cb('oAbs',S.abs,'Analyse absolute values (ignore sign)')}${am==='single'?cb('oCr',S.crNeg,'Treat amounts ending in "Cr" as negative'):''}</div>`;
   if(m.amount){const smp=S.raw.slice(0,8).map(o=>deriveRow(Object.assign({},o)));
     h+=`<div class="muted" style="margin:14px 0 4px"><b>Check:</b> how the tool reads the first rows with this mapping</div><div class="tw" style="max-height:250px"><table><thead><tr><th class="r">Row</th>${S.multi?'<th>Source</th>':''}${m.date?'<th>Date as in file</th><th>Date as read</th>':''}<th class="r">Amount as in file</th><th class="r">Amount as read</th>${m.party?'<th>Party</th>':''}${m.doc?'<th>Voucher</th>':''}</tr></thead><tbody>
-    ${smp.map(o=>`<tr><td class="r">${o._xr}</td>${S.multi?`<td>${esc(o._src)}</td>`:''}${m.date?`<td>${esc(o[m.date])}</td><td style="${o._date?'':'color:var(--red)'}">${o._date?dmy(o._date):'not read'}</td>`:''}<td class="r">${esc([o[m.amount],S.amtMode==='split'&&m.credit?o[m.credit]:'',S.amtMode==='ind'&&m.drcr?o[m.drcr]:''].filter(x=>x!==''&&x!=null).join(' | '))}</td><td class="r" style="${o._sAmt==null?'color:var(--red)':''}">${o._sAmt==null?'not read':fmt(o._sAmt)}</td>${m.party?`<td>${esc(o._party)}</td>`:''}${m.doc?`<td>${esc(o._doc)}</td>`:''}</tr>`).join('')}</tbody></table></div>`}
+    ${smp.map(o=>`<tr><td class="r">${o._xr}</td>${S.multi?`<td>${esc(o._src)}</td>`:''}${m.date?`<td>${esc(o[m.date])}</td><td style="${o._date?'':'color:var(--red)'}">${o._date?screenDmy(o._date):'not read'}</td>`:''}<td class="r">${esc([o[m.amount],S.amtMode==='split'&&m.credit?o[m.credit]:'',S.amtMode==='ind'&&m.drcr?o[m.drcr]:''].filter(x=>x!==''&&x!=null).join(' | '))}</td><td class="r" style="${o._sAmt==null?'color:var(--red)':''}">${o._sAmt==null?'not read':fmt(o._sAmt)}</td>${m.party?`<td>${esc(o._party)}</td>`:''}${m.doc?`<td>${esc(o._doc)}</td>`:''}</tr>`).join('')}</tbody></table></div>`}
   h+=`</div>`;
   h+=`<div class="card"><h3>6. Row filters <span class="muted" style="font-weight:400">(optional — keep only the rows you want to analyse)</span></h3>
     ${S.filters.map((f,i)=>`<div class="row" style="margin-bottom:8px"><select data-fc="${i}"><option value="">— column —</option>${S.headers.map(x=>`<option ${f.col===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
@@ -640,7 +642,7 @@ function txnCols(){const m=S.map,c=[{k:'_xr',h:'Row',t:'int'}];if(S.multi)c.push
   if(m.date)c.push({k:'_date',h:'Date',t:'date'});if(m.doc)c.push({k:'_doc',h:m.doc});if(m.ref)c.push({k:'_ref',h:m.ref});if(m.vtype)c.push({k:'_vtype',h:m.vtype});if(m.party)c.push({k:'_party',h:m.party});
   if(m.cat)c.push({k:'_cat',h:m.cat});c.push({k:'_amt',h:'Amount',t:'amt'});if(m.desc)c.push({k:'_desc',h:m.desc});return c}
 const T={amt:1,int:1,num:1,pct:1};
-function cell(v,t){if(t==='amt')return fmt(v);if(t==='int')return fmt0(v);if(t==='pct')return pct(v);if(t==='date')return dmy(v);
+function cell(v,t){if(t==='amt')return fmt(v);if(t==='int')return fmt0(v);if(t==='pct')return pct(v);if(t==='date')return screenDmy(v);
   if(t==='num')return v===Infinity?'∞':(v==null||isNaN(v)?'':Number(v).toFixed(2));return v??''}
 function xval(v,t){if(t==='amt')return v==null?'':Math.round(v*100)/100;if(t==='pct')return v==null?'':Math.round(v*1e6)/1e6;if(t==='date')return dmy(v);
   if(t==='num')return v===Infinity?'∞':(v==null||isNaN(v)?'':Math.round(v*1e4)/1e4);return v??''}
@@ -981,7 +983,7 @@ function viewTest(t){
   if(e)L+=`<div class="err">${esc(e)}</div>`;
   let R='';
   if(r){R+=`<div class="cards">${r.cards.map(kpi).join('')}</div>`;(r.notes||[]).forEach(n=>R+=`<div class="note">${esc(n)}</div>`);
-    R+=`<div class="runinfo">Run on ${r.at.toLocaleString('en-IN')} · ${esc(r.params)}</div>`;
+    R+=`<div class="runinfo">Run on ${screenStamp(r.at)} · ${esc(r.params)}</div>`;
     if(r.chart)R+=`<div class="card chart">${r.chart}</div>`;r.tables.forEach((tb,j)=>R+=`<div class="card" id="tb${j}"></div>`)}
   else R=`<div class="empty"><div style="font-size:30px">▶</div><div style="margin-top:8px">Choose the settings above and click <b>Run test</b>.<br>The exceptions will appear here.</div></div>`;
   $('#main').innerHTML=`<div class="split"><aside class="cp">${L}</aside><div class="res">${R}${footer()}</div></div>`;

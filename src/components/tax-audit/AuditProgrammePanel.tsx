@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { ArrowRight, CheckCircle2, ClipboardCheck, RefreshCw, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -335,7 +336,7 @@ export function AuditProgrammePanel({
                             Review Status
                             {state.reviewed_at ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <RefreshCw className="h-4 w-4 text-muted-foreground" />}
                           </span>
-                          {state.reviewed_at && <span className="text-xs text-muted-foreground">reviewed on {new Date(state.reviewed_at).toLocaleDateString('en-IN')}</span>}
+                          {state.reviewed_at && <span className="text-xs text-muted-foreground">reviewed on {formatDisplayDate(state.reviewed_at)}</span>}
                         </label>
                       </div>
                     );

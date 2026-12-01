@@ -3,9 +3,9 @@ import { elapsedText, nameEnds, shortDate, shortDateOfStored, unsavedLine, unsav
 import { soonLabel } from './toolRules';
 
 describe('wording shared by the screen (UX audit C9, C3.2, C2.2)', () => {
-  it('writes a date as the Evidence Vault does, "13 Nov 2026", whatever the locale', () => {
-    expect(shortDate(new Date(2026, 10, 13))).toBe('13 Nov 2026');
-    expect(shortDate(new Date(2026, 0, 3))).toBe('03 Jan 2026');
+  it('writes a date as the Evidence Vault does, "13-Nov-26", whatever the locale', () => {
+    expect(shortDate(new Date(2026, 10, 13))).toBe('13-Nov-26');
+    expect(shortDate(new Date(2026, 0, 3))).toBe('03-Jan-26');
     expect(shortDate(new Date('not a date'))).toBe('');
   });
 

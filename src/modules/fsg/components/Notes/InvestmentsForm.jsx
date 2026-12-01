@@ -45,7 +45,7 @@ export function InvestmentDisclosure({ details, kind, issues = [], periodLabels 
 }
 
 export default function InvestmentsForm({ activeTB, prevTB, note, onClose, onSaved }) {
-  const periodLabels = noteColumnLabels(activeTB, prevTB, note)
+  const periodLabels = noteColumnLabels(activeTB, prevTB, note, { short: true })
   const kind = investmentKind(note.title)
   const rows = note.investmentRows || note.rows || []
   const groups = investmentGroups(rows)

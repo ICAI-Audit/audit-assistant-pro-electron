@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -987,7 +988,7 @@ export function Form3CA({
           <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2">
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-900 truncate">{file.name}</p>
-              <p className="text-xs text-muted-foreground">{new Date(file.created_at).toLocaleDateString()}</p>
+              <p className="text-xs text-muted-foreground">{formatDisplayDate(file.created_at)}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => openCertificatePreview(file)}>

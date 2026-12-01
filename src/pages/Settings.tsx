@@ -132,41 +132,17 @@ export default function Settings() {
       // Create user with default password
       const defaultPassword = 'Welcome@123';
 
-      const { data: authData, error: authError } = await sqliteAuth.signUp({
-        email: teamForm.email.toLowerCase().trim(),
-        password: defaultPassword,
-        options: {
-          data: {
-            full_name: teamForm.full_name.trim()
-          }
-        }
-      });
+      // Admin-only create with the chosen role; the Admin stays logged in
+      // (signup switched the session to the new user and dropped the role).
+      const { error: authError } = await db.adminCreateUser(
+        teamForm.email.toLowerCase().trim(),
+        defaultPassword,
+        teamForm.full_name.trim(),
+        teamForm.role,
+        teamForm.phone.trim()
+      );
 
       if (authError) throw authError;
-
-      // Add phone if provided
-      if (teamForm.phone && authData?.user) {
-        await db
-          .from('profiles')
-          .update({ phone: teamForm.phone.trim() })
-          .eq('user_id', authData.user.user_id)
-          .execute();
-      }
-
-      // Create user role
-      if (authData?.user) {
-        const { error: roleError } = await db
-          .from('user_roles')
-          .insert({
-            user_id: authData.user.user_id,
-            role: teamForm.role
-          })
-          .execute();
-
-        if (roleError) {
-          console.error('Role creation error:', roleError);
-        }
-      }
 
       toast.success(
         `Team member added successfully!\nEmail: ${teamForm.email}\nPassword: ${defaultPassword}\n\nShare these credentials with the new member.`,

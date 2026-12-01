@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { useLocation, useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import PdfToolsMount from "@/components/pdf-tools/PdfToolsMount";
@@ -902,7 +903,7 @@ const GSTTools = () => {
                     <div className="flex items-center gap-3">
                       {editingGstinId !== gstin.id && (
                         <div className="text-xs text-muted-foreground">
-                          Added {new Date(gstin.created_at).toLocaleDateString()}
+                          Added {formatDisplayDate(gstin.created_at)}
                         </div>
                       )}
                       {editingGstinId !== gstin.id && (

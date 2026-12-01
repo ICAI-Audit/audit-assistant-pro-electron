@@ -334,12 +334,12 @@ export default function PL({ entity, activeTB, prevTB, activeRsId, onPrevTBChang
     fsgApi?.listManualFaceLines(tbId, 'tax-expense-noncorp').then(rows => setManualTaxLines(rows || [])).catch(() => setManualTaxLines([]))
   }, [isNonCorp1, tbId, manualTaxTick])
   const nonCorpLayout = isNonCorp1 && data ? computeNonCorpPLLayout(data, entity?.constitution_display, manualTaxLines) : null
-  const period = statementDates(activeTB).cy
+  const period = statementDates(activeTB, null, { short: true }).cy
   const subtitle = period ? `for the year ended ${period}` : ''
   // Previous Year not required for this Financial Year (PYModeSelect) - see BS/index.jsx.
   const pyOff = !!data?.pyMode && data.pyMode !== 'required'
   const pyOffTitle = 'Previous Year figures are switched off for this Financial Year (Previous Year figures: Required).'
-  const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB, 'pl')
+  const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB, 'pl', { short: true })
   const [changeOn, setChangeOn] = useAnalyseChangeToggle('pl')
 
   const incSections = data?.incomeSections || []

@@ -10,6 +10,33 @@ Official references: [Node.js release status](https://nodejs.org/en/about/previo
 
 Electron native modules must match Electron's ABI. `postinstall` runs `electron-rebuild -f -w better-sqlite3,bcrypt`. When a native module must be compiled from source on Windows, node-gyp requires Python and Visual C++ build tools; successful rebuild/load must be verified, not inferred from a Node.js import.
 
+## Screen date presentation
+
+T-091 (owner clarification, 1 December 2026) standardises structured read-only
+date fields as **DD-Mmm-YY**, for example `01-Apr-25`. Use
+`src/utils/displayDate.js` (`formatDisplayDate`; `{ time: true }` retains local
+24-hour time, and `formatDisplayDateRange` formats a stored `from To till`
+range). Date-only ISO values are parsed as local calendar dates, avoiding UTC
+day shifts. SQLite `YYYY-MM-DD HH:MM:SS` timestamps are interpreted as UTC;
+explicit ISO timezone offsets are respected. Missing values remain empty;
+unsupported/invalid strings remain visible as supplied, not invented dates.
+
+This is a renderer-only convention, not a storage migration or export rule.
+Do not pass it into date inputs, filenames, parsers, financial calculations,
+saved disclosure text or document builders. Report/document previews retain
+their output format. FSR's `statementDates.js` keeps its full export headings
+by default and uses `{ short: true }` only at screen call sites.
+
+The standalone CAAT iframe cannot import the bundled renderer helper: its local
+`screenDmy`/`screenStamp` functions follow the same presentation. Its `dmy`,
+`xval`, source-data preview, saved sampling descriptions and Excel/export
+formats remain unchanged. The CAAT application check asserts the different
+screen and export outputs. Focused formatter checks:
+
+```powershell
+npx vitest run src\utils\displayDate.test.ts src\modules\permanent-file\format.test.ts src\components\pdf-tools\format.test.ts src\lib\buildInfoLabel.test.ts
+```
+
 ## Commands and observed status
 
 | Purpose | Command | Baseline evidence |

@@ -320,7 +320,7 @@ async function main() {
   check('engagement context opened', ctx.ok && ctx.result.entity.name === client.name, ctx);
   const entityId = ctx.result.entity.id;
   const periodId = ctx.result.entityPeriodId;
-  const ledger = (name, parent, primary, closing) => ({ period: '2024-25', name, opening_balance: 0, debit: closing < 0 ? -closing : 0, credit: closing > 0 ? closing : 0, closing_balance: closing, parent, group_parent: primary, group_parent_1: primary });
+  const ledger = (name, parent, primary, closing) => ({ period: name === 'ABC Traders' ? '' : '2024-25', name, opening_balance: 0, debit: closing < 0 ? -closing : 0, credit: closing > 0 ? closing : 0, closing_balance: closing, parent, group_parent: primary, group_parent_1: primary });
   const up = await fsg('tb:uploadRealBooks', { entityId, entityPeriodId: periodId, period: '2024-04-01 To 2025-03-31', fileName: 'synthetic-tb.xlsx', tbRows: [
     ledger('Equity Share Capital', 'Capital Account', 'Capital Account', 500000),
     ledger('Plant and Machinery', 'Fixed Assets', 'Fixed Assets', -300000),
@@ -407,7 +407,7 @@ async function main() {
   const analyseChange = async (screen, reasonText) => {
     await evaluate(`(document.querySelector('.fsg-root [data-testid=analyse-change]')?.click(), true)`);
     check(`T-048 ${screen}: Variance Analysis shows the three change columns`, await waitFor(changeHeads, 10000));
-    check(`T-048 ${screen}: the change columns come right after the Previous Year column`, await evaluate(`(() => { const r = [...document.querySelectorAll('.fsg-root thead tr')].find(tr => [...tr.children].some(t => t.textContent.trim() === 'Amount of Variance')); const cells = [...r.children].map(t => t.textContent.trim()); const i = cells.indexOf('Amount of Variance'); return i > 0 && /2024|Mar 24/.test(cells[i - 1]) && cells[i + 1] === '% of Variance' && cells[i + 2] === 'Reason of Variance' })()`));
+    check(`T-048 ${screen}: the change columns come right after the Previous Year column`, await evaluate(`(() => { const r = [...document.querySelectorAll('.fsg-root thead tr')].find(tr => [...tr.children].some(t => t.textContent.trim() === 'Amount of Variance')); const cells = [...r.children].map(t => t.textContent.trim()); const i = cells.indexOf('Amount of Variance'); return i > 0 && cells[i - 1].endsWith('31-Mar-24') && cells[i + 1] === '% of Variance' && cells[i + 2] === 'Reason of Variance' })()`));
     check(`T-050 ${screen}: every column heading of that row sits on the bottom line`, await evaluate(`(() => { const r = [...document.querySelectorAll('.fsg-root thead tr')].find(tr => [...tr.children].some(t => t.textContent.trim() === 'Amount of Variance')); return [...r.children].every(t => getComputedStyle(t).verticalAlign === 'bottom') })()`));
     check(`T-048 ${screen}: amounts and percentages are filled in`, await evaluate(`[...document.querySelectorAll('.fsg-root td.fsg-change-col')].some(td => /%$|N\\.A\\./.test(td.textContent.trim()))`));
     const box = `document.querySelector('.fsg-root td.fsg-change-col input[type=text]')`;
@@ -428,8 +428,8 @@ async function main() {
   };
   check('BS tab can be opened', await clickFsgButton('BS'));
   const bs = await waitFor(`/Balance Sheet/i.test(document.querySelector('.fsg-root')?.innerText || '') && /Share capital|Shareholders/i.test(document.querySelector('.fsg-root').innerText)`, 30000);
-  check('T-027 Balance Sheet columns show reporting dates', await waitFor(`[...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='As at 31 Mar 25') && [...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='As at 31 Mar 24')`));
-  check('T-051 the Balance Sheet title keeps the full date while its columns use the short one', await evaluate(`/BALANCE SHEET AS AT 31 MARCH 2025/i.test(document.querySelector('.fsg-root h2')?.textContent || '') && ![...document.querySelectorAll('.fsg-root th')].some(t=>/31 March/.test(t.textContent))`));
+  check('T-027 Balance Sheet columns show reporting dates', await waitFor(`[...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='As at 31-Mar-25') && [...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='As at 31-Mar-24')`));
+  check('T-091 the Balance Sheet title and columns share DD-Mmm-YY dates', await evaluate(`/BALANCE SHEET AS AT 31-MAR-25/i.test(document.querySelector('.fsg-root h2')?.textContent || '') && ![...document.querySelectorAll('.fsg-root th')].some(t=>/31 March/.test(t.textContent))`));
   await screenshot('02-balance-sheet');
   check('Balance Sheet renders mapped figures', bs, (await evaluate(`document.querySelector('.fsg-root')?.innerText || ''`)).slice(0, 1200));
   await analyseChange('BS', 'Capital infusion of Rs 5 lakh in FY 2024-25');
@@ -440,14 +440,14 @@ async function main() {
   check('T-050 BS: (i)-(iv) under (a) sit one step right, inside Particulars', await evaluate(`[...document.querySelectorAll('.fsg-root td')].some(td => /^i\\s*Tangible assets/.test(td.textContent.trim()) && td.querySelector('span.inline-block'))`));
   check('PL tab can be opened', await clickFsgButton('PL'));
   const pl = await waitFor(`/Profit/i.test(document.querySelector('.fsg-root')?.innerText || '') && /Revenue from operations/i.test(document.querySelector('.fsg-root').innerText)`, 30000);
-  check('T-027 P&L columns show year-ended dates', await waitFor(`[...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='For the year ended 31 March 2025') && [...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='For the year ended 31 March 2024')`));
+  check('T-027 P&L columns show year-ended dates', await waitFor(`[...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='For the year ended 31-Mar-25') && [...document.querySelectorAll('th')].some(t=>t.textContent.trim()==='For the year ended 31-Mar-24')`));
   await screenshot('03-profit-and-loss');
   await analyseChange('PL', 'Sales up 12% - new dealer B2');
   check(`T-050 ${'PL'}: the toolbar is one line with every button in view`, await evaluate(`(() => { const t = document.querySelector('.fsg-root .fsg-stmt-toolbar'); const r = t && t.getBoundingClientRect(); return !!t && t.scrollWidth <= t.clientWidth + 1 && r.height < 48 && [...t.querySelectorAll('button, select')].every(b => { const x = b.getBoundingClientRect(); return x.height <= 32 && x.left >= r.left - 1 && x.right <= r.right + 1 }) })()`),
     await evaluate(`(() => { const t = document.querySelector('.fsg-root .fsg-stmt-toolbar'); return t ? { scroll: t.scrollWidth, client: t.clientWidth, height: t.getBoundingClientRect().height, window: window.innerWidth } : null })()`));
   check('T-060 PL: the toolbar no longer repeats "Profit & Loss"', await evaluate(`!document.querySelector('.fsg-root .fsg-stmt-title') && !/^(Balance Sheet|Profit & Loss|Cash Flow Statement)/.test((document.querySelector('.fsg-root .fsg-stmt-toolbar')?.innerText || '').trim())`));
   await clickFsgButton('Notes');
-  check('T-027 BS and PL notes show their respective dated column headings', await waitFor(`[...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.trim()==='As at 31 March 2025') && [...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.trim()==='For the year ended 31 March 2025') && ![...document.querySelectorAll('.fsg-root th')].some(t=>/^(Current Year|Previous Year)$/.test(t.textContent.trim()))`),
+  check('T-027 BS and PL notes show their respective dated column headings', await waitFor(`[...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.trim()==='As at 31-Mar-25') && [...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.trim()==='For the year ended 31-Mar-25') && ![...document.querySelectorAll('.fsg-root th')].some(t=>/^(Current Year|Previous Year)$/.test(t.textContent.trim()))`),
     await evaluate(`[...new Set([...document.querySelectorAll('.fsg-root th')].map(t=>t.textContent.trim()).filter(t=>/Year|As at|For the year/.test(t)))].slice(0, 20)`));
   await evaluate(`([...document.querySelectorAll('.fsg-root button')].find(b=>b.textContent.trim()==='Reviewed, Close')?.click(),true)`);
   await screenshot('03b-notes-dated');
@@ -466,7 +466,7 @@ async function main() {
   await waitFor(`document.querySelector('.fsg-root')?.innerText.includes('Each note with its individual ledger')`);
   check('T-045 Annex no longer shows the Trade Payables / Receivables reconciliation', await evaluate(`!/Books vs Balance Sheet Reconciliation/.test(document.querySelector('.fsg-root')?.innerText || '') && !document.querySelector('.fsg-root .fsg-reco')`));
   await evaluate(`([...document.querySelectorAll('.fsg-root button')].filter(b=>/^Note [0-9]+:/.test(b.textContent.trim())).forEach(b=>b.click()),true)`);
-  check('T-027 BS and PL ledger annexures show matching dates', await waitFor(`[...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.includes('As at 31 March 2025 - Ledger')) && [...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.includes('For the year ended 31 March 2025 - Ledger'))`));
+  check('T-027 BS and PL ledger annexures show matching dates', await waitFor(`[...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.includes('As at 31-Mar-25 - Ledger')) && [...document.querySelectorAll('.fsg-root th')].some(t=>t.textContent.includes('For the year ended 31-Mar-25 - Ledger'))`));
   check('T-027 long dated annexure headings stay within their note card', await evaluate(`(document.querySelectorAll('.fsg-root table.table-fixed').length>0 && [...document.querySelectorAll('.fsg-root table.table-fixed')].every(t=>t.getBoundingClientRect().right<=t.parentElement.getBoundingClientRect().right+1 && [...t.querySelectorAll('th.fsg-dated-heading')].every(h=>getComputedStyle(h).whiteSpace==='normal' && h.scrollWidth<=h.clientWidth+1)))`));
   await screenshot('03c-annexures-dated');
 
@@ -562,7 +562,7 @@ async function main() {
       await waitFor(`${rpBox}.querySelector('.fsg-rp-tally-error')?.innerText.includes('Open Tally')`, 20000)
         && await evaluate(`!/Error invoking remote method|No handler registered/.test(${rpBox}.innerText) && !${rpBox}.innerText.includes('Ledger Analysis has')`),
       await evaluate(`${rpBox}?.innerText.slice(0, 1200)`));
-    check('RP step 2 offers Get from Tally with the Trial Balance year', await evaluate(`[...${rpBox}.querySelectorAll('button')].some(b => b.textContent.trim() === 'Get from Tally') && ${rpBox}.innerText.includes('01-04-2024 to 31-03-2025')`),
+    check('RP step 2 offers Get from Tally with the Trial Balance year', await evaluate(`[...${rpBox}.querySelectorAll('button')].some(b => b.textContent.trim() === 'Get from Tally') && ${rpBox}.innerText.includes('01-Apr-24 to 31-Mar-25')`),
       await evaluate(`${rpBox}?.innerText.slice(0, 800)`));
     await screenshot('rp-summary-tally');
     check('RP Next builds the worksheet by itself, with the TB year-end balance', await rpClick('Next: Worksheet')
@@ -783,6 +783,65 @@ async function main() {
   await waitFor(`document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]').length > 0`, 5000);
   await evaluate(`(document.querySelector('.fsg-root [role=menu] [role=menuitem][data-key="Upload TB"]')?.click(), true)`);
   check('T-044 Upload TB offers Download all workings and Upload all workings', await waitFor(`!!document.querySelector('.fsg-root .fsg-workings-download') && !!document.querySelector('.fsg-root .fsg-workings-upload')`, 10000));
+
+  const tbGrid = `document.querySelector('[data-testid="actual-tb-grid"]')`;
+  const tbHeaders = `[...${tbGrid}.querySelectorAll('.ag-header-cell[col-id]')].map(e => e.getAttribute('col-id'))`;
+  const beforeTBRows = JSON.stringify((await fsg('tb:rows', up.result.tb.id)).result);
+  check('T-091 TB defaults to Ledger Name, OB, Dr, Cr, CB and one actions column',
+    await waitFor(`JSON.stringify(${tbHeaders}) === JSON.stringify(['name','opening_balance','debit','credit','closing_balance','actions'])`));
+  check('T-091 TB selector formats dates and retains its source filename in a tooltip',
+    await evaluate(`(() => { const s = document.querySelector('[aria-label="Trial Balance"] select'); return s?.selectedOptions[0].text.includes('01-Apr-24 to 31-Mar-25') && s.title.includes('synthetic-tb.xlsx') })()`));
+  for (const [width, height] of [[1280, 720], [1536, 864], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const fit = await waitFor(`(() => {
+      const g = ${tbGrid}, t = document.querySelector('[role="toolbar"][aria-label="Trial Balance"]');
+      if (!g || !t) return false;
+      const v = g.querySelector('.ag-center-cols-viewport'), r = t.getBoundingClientRect();
+      const controls = [...t.querySelectorAll('button, select')].map(e => e.getBoundingClientRect());
+      return v && v.scrollWidth <= v.clientWidth + 1 && g.getBoundingClientRect().bottom <= innerHeight + 1
+        && controls.every(c => c.left >= r.left - 1 && c.right <= r.right + 1)
+        && Math.max(...controls.map(c => c.top)) - Math.min(...controls.map(c => c.top)) < 8;
+    })()`, 5000);
+    check(`T-091 TB fits key columns and one-row toolbar at ${width}x${height}`, fit,
+      await evaluate(`(() => { const g = ${tbGrid}, t = document.querySelector('[role="toolbar"][aria-label="Trial Balance"]'); return { gridWidth: g?.clientWidth, toolbar: t?.getBoundingClientRect().height, headers: ${tbHeaders} } })()`));
+    await screenshot(`t091-tb-${width}`);
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  await setInputValue('.fsg-root input[aria-label="Search trial balance"]', 'ABC Traders');
+  await clickFsgButton('Show all');
+  check('T-091 Show all reveals Period and metadata without clearing search',
+    await waitFor(`${tbHeaders}.includes('period') && document.querySelector('.fsg-root input[aria-label="Search trial balance"]').value === 'ABC Traders'`));
+  check('T-091 a blank imported row period displays the TB header financial year',
+    await waitFor(`[...${tbGrid}.querySelectorAll('.ag-cell[col-id="period"]')].some(e => e.textContent.trim() === '24-25')`));
+  await clickFsgButton('Show key fields');
+  check('T-091 compact mode restores five fields and keeps row icons accessible',
+    await waitFor(`!${tbHeaders}.includes('period') && !!${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]') && !!${tbGrid}.querySelector('button[aria-label="Delete ABC Traders"]')`));
+  await evaluate(`${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]').click()`);
+  check('T-091 compact remark icon opens the existing editor', await waitFor(`!!document.querySelector('.fsg-root .modal-backdrop textarea')`));
+  await clickFsgButton('Cancel');
+  await evaluate(`${tbGrid}.querySelector('button[aria-label="Delete ABC Traders"]').click()`);
+  check('T-091 compact delete icon still requires confirmation', await waitFor(`document.querySelector('.fsg-root .modal-backdrop')?.innerText.includes('Delete Row?')`));
+  await clickFsgButton('Cancel');
+  await setInputValue('.fsg-root input[aria-label="Search trial balance"]', '');
+  await evaluate(`${tbGrid}.querySelector('button[aria-label="Add Trial Balance row"]').click()`);
+  check('T-091 grid plus opens the existing Add Manual Row dialog',
+    await waitFor(`document.querySelector('.fsg-root .modal-backdrop')?.innerText.includes('Add Manual Row')`));
+  await clickFsgButton('Cancel');
+  check('T-091 toggling columns and cancelling actions leaves original rows unchanged',
+    JSON.stringify((await fsg('tb:rows', up.result.tb.id)).result) === beforeTBRows);
+  await evaluate(`${tbGrid}.querySelector('button[aria-label="Add Trial Balance row"]').click()`);
+  await waitFor(`!!document.querySelector('.fsg-root .modal-backdrop input')`);
+  await evaluate(`window.__t.fill('Ledger Name', 'Synthetic T091 row')`);
+  await clickFsgButton('Add Row');
+  check('T-091 grid plus saves a manual row through the existing IPC',
+    await waitFor(`!!${tbGrid}.querySelector('button[aria-label="Delete Synthetic T091 row"]')`)
+      && (await fsg('tb:rows', up.result.tb.id)).result.some(r => r.name === 'Synthetic T091 row'));
+  await evaluate(`${tbGrid}.querySelector('button[aria-label="Delete Synthetic T091 row"]').click()`);
+  await waitFor(`!!document.querySelector('.fsg-root .modal-backdrop')`);
+  await clickFsgButton('Yes, Delete');
+  check('T-091 confirmed icon deletion removes only the added synthetic row',
+    await waitFor(`!${tbGrid}.querySelector('button[aria-label="Delete Synthetic T091 row"]')`)
+      && JSON.stringify((await fsg('tb:rows', up.result.tb.id)).result) === beforeTBRows);
 
   check('Statement of Profit and Loss renders', pl, (await evaluate(`document.querySelector('.fsg-root')?.innerText || ''`)).slice(0, 1200));
   check('T-055 the Exception report is shown as Check Control', await clickFsgButton('Check Control') && await waitFor(`/Check Control/.test(document.querySelector('.fsg-root h2')?.textContent || '') && !/variance/i.test(document.querySelector('.fsg-root')?.innerText || '')`, 15000));

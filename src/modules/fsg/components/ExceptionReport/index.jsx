@@ -18,6 +18,7 @@ import { resolveGroup, todayLocal, figuresOf, buildTaxInput, loadDepIT, loadTaxC
 import { computeDeferredTax } from '../../utils/deferredTax'
 import { loadDepSources, bsDeferredTax, buildDeferredInput } from '../../utils/deferredTaxIO'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 
 const num = (v) => parseFloat(v) || 0
 // A figure that is missing (a row with no Previous Year comparison) is nil, not a difference.
@@ -521,7 +522,7 @@ export default function ExceptionReport({ entity, activeTB, prevTB, activeRsId, 
         <div className="flex items-center gap-3 px-5 py-3 border-b border-blue-100 shrink-0 bg-white flex-wrap">
           <div>
             <h2 className="font-bold text-blue-900 text-sm">Check Control</h2>
-            {entity && <p className="text-xs text-gray-500">{entity.name}{period ? ` | ${period}` : ''}</p>}
+            {entity && <p className="text-xs text-gray-500">{entity.name}{period ? ` | ${formatDisplayDateRange(period)}` : ''}</p>}
           </div>
           <div className="ml-auto flex items-center gap-3">
             <PYTBSelector entity={entity} currentTBId={activeTB?.id} prevTB={prevTB} onChange={onPrevTBChange} />
