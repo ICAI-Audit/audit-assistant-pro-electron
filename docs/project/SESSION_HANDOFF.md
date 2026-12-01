@@ -1,5 +1,26 @@
 # Latest session handoff
 
+## Local main synchronization: PRs #133/#137 (1 December 2026)
+
+- Request/scope: owner requested fetching latest Git changes and merging into local `main`. Selected a synchronization follow-up, not a new feature task; incoming tasks T-107/T-108 (Related Parties) and T-109/T-110/T-111 (UI, reports and types). Session-continuity and the existing impact-scoped testing policy apply. The preceding copy-number discussion remains a design proposal, not implementation approval. No push requested/performed.
+- Branch/base: clean `main` at `3898d3d`; `git fetch origin --prune` found 19 incoming commits. `git merge --ff-only --quiet origin/main` advanced to `af237dacda94d702f7d810b6f3d96215ef1e5b90`, including PRs #137/#133. Verified HEAD/tracking equality and divergence `0 0` immediately after fast-forward; no conflicts or manual source resolution.
+- Changed paths: upstream's 752-path delta `3898d3d..af237da` (including responsive screenshots, UI/export/type changes, Related Parties/Tally modules and tests); exact list via `git diff --name-only 3898d3d..af237da`. Only additional local edits are CURRENT_STATUS, NEXT_TASKS and this handoff. No dependency installation, package/lock/schema change, reset, stash, force push, user process shutdown or client-data operation.
+
+| Exact check | Fresh local outcome |
+| --- | --- |
+| `npx vitest run src\modules\fsg\utils\relatedParties.test.js src\modules\ledger-analysis\ledgerAnalysis.test.ts` | Passed 2 files / 46 tests; Vite plugin optimizeDeps deprecation warning |
+| `npm run build` | Passed once; existing Browserslist age, dynamic/static import and bundle-size warnings; log `%TEMP%\vera-main-sync-build.txt` |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed with zero diagnostics; supersedes the former 49-diagnostic baseline |
+| `node --check electron\fsg\ipc\related-parties.js`; `node --check electron\ledger-analysis\tally-xml.cjs`; `node --check scripts\test-fsg-ui.cjs`; `node --check scripts\test-tax-audit-ui.cjs` | All passed |
+| `git diff --exit-code 3898d3d -- .gitignore electron\main.cjs electron\taskbar-branding.test.cjs build\icon.ico build\icon.png` | Passed; tracked icon assets and the missing-icon guard are unchanged |
+| `npm run docs:inventory` | Refreshed/reviewed: 33 routes, 11 schema files, 241 test files; no content diff |
+| `npm run docs:check` | Passed: 31 required documents, local links/adapters/inventory; repeated after this local record |
+| `git -c core.whitespace=cr-at-eol diff --check`; `git -c core.whitespace=cr-at-eol diff --cached --check` | Passed for the three-document local record |
+
+- Limits: no full Vitest/FSG/FSG UI/CAAT/Tax Audit UI/native/installer suites or broad lint rerun; upstream's broader results below are provenance, not fresh local results. No owner UAT or live Tally acceptance. Upstream explicitly left the audit-report missing-column upgrade as `docs/proposals/t091-audit-report-columns-upgrade.patch`; recorded CARO/config save gaps remain open, not silently repaired during synchronization. No fresh validation failures.
+- Local closeout: documentation-only commit for these three records, with docs/whitespace checks and no repeated application tests; intentionally not pushed. Local `main` therefore contains the fetched source plus one local documentation commit. No application-source work is left uncommitted.
+- First executable next step: start/restart the development application to inspect the incoming redesigned pages and Related Parties workflow with synthetic data; keep upgrade/UAT decisions open. Push the local documentation record only if requested. No copy-number code was added.
+
 ## Gemini VS Code setup (1 December 2026)
 
 - Requested: run Gemini alongside another VS Code agent; the user selected an organization account. No application feature or backlog task was selected. Workflow: session-continuity. Read the project index, product context, current status, next tasks, workflow index, shared instructions and this handoff.

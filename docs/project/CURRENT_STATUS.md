@@ -1,5 +1,12 @@
 # Current status
 
+## Local main synchronization: PRs #133/#137 (1 December 2026)
+
+- Owner requested latest Git changes merged into local `main`, not a push or implementation of the copy-number design proposal. Clean `main` at `3898d3d` fast-forwarded to fetched `origin/main` at `af237da`: 19 incoming commits, 752 paths, no conflicts or local application-source edits. Includes Related Parties T-107/T-108 and UI/report/type work T-109/T-110/T-111; original branch-only statements below are provenance, not outstanding merge requests.
+- Fresh scoped checks passed: 46 tests across Related Parties and Ledger Analysis, renderer build, application typecheck with **zero diagnostics**, syntax of two changed Electron modules and two UI-test runners, inventory/docs and unchanged branding-source/assets comparison. The former 49-diagnostic typecheck baseline is no longer current. Full application/module UI suites were not rerun.
+- Existing build/plugin warnings, lint backlog, owner UAT and live Tally/installer checks remain open. The upstream proposed audit-report column upgrade remains a review-only patch, not an applied schema change. No package/dependency/data-path changes or application-data operations.
+- A local documentation-only sync record updates this file, NEXT_TASKS and the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-133137-1-december-2026). No push requested/performed; the documentation commit is intentionally local. Next: review the incoming screens in the running application.
+
 ## T-111 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
 - Task numbers: this branch built T-109, T-110 and T-111 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
 - Renumbered again to T-106, T-107 and T-108 when main was merged a second time (main had taken T-101 to T-105).
