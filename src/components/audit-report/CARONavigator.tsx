@@ -34,6 +34,7 @@ import {
   CARO_REPORT_PREVIEW_SECTION,
   CARO_REPORT_PREVIEW_TITLE,
 } from '@/data/auditReportPreviewSections';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface CARONavigatorProps {
   engagementId: string;
@@ -546,7 +547,7 @@ export function CARONavigator({ engagementId, caroApplicableStatus, isStandalone
                               <div className="min-w-0">
                                 <p className="text-sm font-medium text-slate-900 truncate">{file.name}</p>
                                 <p className="text-xs text-muted-foreground">
-                                  {new Date(file.created_at).toLocaleDateString()}
+                                  {formatDisplayDate(file.created_at)}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2">

@@ -295,7 +295,7 @@ async function main() {
   // every role, and reads still work.
   const frozenTables = ['tb_rows', 'mapped_tb', 'note_details', 'note_disclosures', 'remarks', 'dep_schedules', 'dep_it_schedules',
     'dep_comp_schedules', 'cash_flow_entries', 'general_notes', 'tax_computations', 'deferred_tax_computations', 'form_3cd',
-    'ppe_ledgers', 'manual_py_entries', 'manual_face_lines', 'ratio_gp_selection', 'trial_balances']
+    'related_party_workings', 'ppe_ledgers', 'manual_py_entries', 'manual_face_lines', 'ratio_gp_selection', 'trial_balances']
   const snapshotFrozen = () => JSON.stringify(frozenTables.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()))
   const lockedWrites = [
     ['noteDetails:save', { tbId, noteNum: 1, noteTitle: 'Share Capital', data: { x: 1 } }],
@@ -308,6 +308,7 @@ async function main() {
     ['generalNotes:save', entityId, periodId, { points: [] }],
     ['taxComputation:save', entityId, periodId, {}],
     ['deferredTax:save', entityId, periodId, {}],
+    ['relatedParties:save', entityId, periodId, { rpLedgers: [{ name: 'Locked RP' }] }],
     ['saveForm3CD', entityId, periodId, {}],
     ['ratio:saveGPSelection', entityId, periodId, []],
     ['savePPELedgers', entityId, periodId, []],
@@ -355,6 +356,24 @@ async function main() {
   r = await staff('generalNotes:save', entityId, periodId, [{ id: 's1', noteNum: 1, header: 'Corporate information', contentHtml: '<p>Synthetic</p>' }])
   r = await staff('generalNotes:get', entityId, periodId)
   check('general notes round-trip as an array', r.ok && Array.isArray(r.result) && r.result[0].header === 'Corporate information', r)
+
+  // Related Parties working: saved cleaned, extracted figures and the CA's adjustment kept side by side.
+  r = await staff('relatedParties:save', entityId, periodId, {
+    rpLedgers: [{ name: 'Synthetic Director Loan', parent: 'Loans (Liability)' }, { name: '' }],
+    summary: { capturedAt: '2026-12-01T00:00:00.000Z', source: { company: 'Synthetic Co', from: '2025-04-01', to: '2026-03-31' },
+      rows: [{ ledger: 'Synthetic Director Loan', voucherType: 'Receipt', count: '3', debit: 0, credit: '150,000' }] },
+    worksheet: { builtAt: '2026-12-01T00:00:00.000Z', parties: [{ id: 'p1', ledger: 'Synthetic Director Loan', name: 'A. Director', relation: 'Director (KMP)' }],
+      rows: [{ id: 'r1', partyId: 'p1', kind: 'txn', voucherType: 'Receipt', nature: 'Loan taken', extracted: 150000, adjustment: '-5000', basis: 'Synthetic basis', hidden: true }],
+      editedAt: '2026-12-01T00:05:00.000Z' },
+    promptDeclinedAt: '2026-12-01T00:05:00.000Z',
+  })
+  check('related parties working saves', r.ok, r)
+  r = await staff('relatedParties:get', entityId, periodId)
+  const rp = r.result
+  check('related parties working round-trips cleaned',
+    r.ok && rp && rp.rpLedgers.length === 1 && rp.summary.rows[0].count === 3 && rp.summary.rows[0].credit === 150000
+      && rp.worksheet.rows[0].extracted === 150000 && rp.worksheet.rows[0].adjustment === -5000 && rp.worksheet.rows[0].basis === 'Synthetic basis' && rp.worksheet.rows[0].hidden === true
+      && rp.worksheet.editedAt === '2026-12-01T00:05:00.000Z' && rp.promptDeclinedAt === '2026-12-01T00:05:00.000Z', r)
 
   // ── Adapter: concurrent transactions are serialised ──────────────────────
   const client = await import(pathToFileURL(join(root, 'electron', 'fsg', 'db', 'client.js')).href)

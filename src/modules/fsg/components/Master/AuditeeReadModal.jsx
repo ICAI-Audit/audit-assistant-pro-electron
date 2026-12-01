@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import UnlockConfirmModal from '../shared/UnlockConfirmModal'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 
 export default function AuditeeReadModal({ entity, onClose }) {
   const [periods, setPeriods] = useState([])
@@ -52,7 +53,7 @@ export default function AuditeeReadModal({ entity, onClose }) {
           <ul className="space-y-1.5">
             {periods.map(ep => (
               <li key={ep.id} className="flex items-center justify-between text-xs bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5">
-                <span className="text-gray-700">{ep.year_label} ({ep.date_from} To {ep.date_till})</span>
+                <span className="text-gray-700">{ep.year_label} ({formatDisplayDate(ep.date_from)} to {formatDisplayDate(ep.date_till)})</span>
                 {ep.locked ? (
                   <div className="flex items-center gap-2">
                     <span className="text-red-600 font-medium">🔒 Locked</span>
@@ -71,7 +72,7 @@ export default function AuditeeReadModal({ entity, onClose }) {
 
       {unlockTarget && (
         <UnlockConfirmModal
-          periodLabel={`${unlockTarget.year_label} (${unlockTarget.date_from} To ${unlockTarget.date_till})`}
+          periodLabel={`${unlockTarget.year_label} (${formatDisplayDate(unlockTarget.date_from)} to ${formatDisplayDate(unlockTarget.date_till)})`}
           onConfirm={() => doUnlock(unlockTarget)}
           onClose={() => setUnlockTarget(null)}
         />

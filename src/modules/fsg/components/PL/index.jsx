@@ -8,7 +8,7 @@ import PYModeSelect from '../shared/PYModeSelect'
 import FsrMore from '../shared/FsrMore'
 import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import { AnalyseChangeButton, AnalyseChangeProvider, useAnalyseChangeToggle, ChangeCells, ChangeHeads, useChangeSpan } from '../shared/AnalyseChange'
-import { FormatRefButton, SCHEDULE3_SECTIONS } from '../shared/FormatReference'
+import { FormatRefButton } from '../shared/FormatReference'
 import { computeNonCorpPLLayout } from '../../utils/plStructureNonCorp'
 import { fixFilterWith } from '../../utils/fixTargets'
 import MissingAlieWarning from '../shared/MissingAlieWarning'
@@ -334,12 +334,12 @@ export default function PL({ entity, activeTB, prevTB, activeRsId, onPrevTBChang
     fsgApi?.listManualFaceLines(tbId, 'tax-expense-noncorp').then(rows => setManualTaxLines(rows || [])).catch(() => setManualTaxLines([]))
   }, [isNonCorp1, tbId, manualTaxTick])
   const nonCorpLayout = isNonCorp1 && data ? computeNonCorpPLLayout(data, entity?.constitution_display, manualTaxLines) : null
-  const period = statementDates(activeTB).cy
+  const period = statementDates(activeTB, null, { short: true }).cy
   const subtitle = period ? `for the year ended ${period}` : ''
   // Previous Year not required for this Financial Year (PYModeSelect) - see BS/index.jsx.
   const pyOff = !!data?.pyMode && data.pyMode !== 'required'
   const pyOffTitle = 'Previous Year figures are switched off for this Financial Year (Previous Year figures: Required).'
-  const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB, 'pl')
+  const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB, 'pl', { short: true })
   const [changeOn, setChangeOn] = useAnalyseChangeToggle('pl')
 
   const incSections = data?.incomeSections || []
@@ -397,7 +397,7 @@ export default function PL({ entity, activeTB, prevTB, activeRsId, onPrevTBChang
     <div className="flex flex-col h-full overflow-hidden">
       {/* T-050: one-line toolbar, same layout as the Balance Sheet (T-060: no repeated title). */}
       <div className="fsg-stmt-toolbar px-5 py-1.5 border-b border-blue-100 bg-gray-50 shrink-0">
-        <FormatRefButton entity={entity} url={SCHEDULE3_SECTIONS.PL.url} label={SCHEDULE3_SECTIONS.PL.label} />
+        <FormatRefButton entity={entity} section="PL" />
         <div className="ml-auto flex items-center gap-2">
           <AnalyseChangeButton on={changeOn && !pyOff} onToggle={setChangeOn} disabled={pyOff} disabledTitle={pyOffTitle} />
           <div className="fsg-stmt-group">

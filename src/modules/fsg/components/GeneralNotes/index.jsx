@@ -9,6 +9,7 @@ import TableRow from '@tiptap/extension-table-row'
 import TableHeader from '@tiptap/extension-table-header'
 import TableCell from '@tiptap/extension-table-cell'
 import { fsgApi } from '../../api.js'
+import { formatDisplayDate } from '../../../../utils/displayDate.js'
 
 // TableCell's default schema has no attribute for a `style="..."` on the
 // <td> itself, so a plain background-color tint (used to mark which
@@ -38,6 +39,9 @@ import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, 
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { pointLabel } from '../../utils/pointLabel'
+import PolicyIndex from './PolicyIndex'
+import { useModalKeys } from '../../hooks/useModalKeys'
+import { preparedTable, relatedPartyTarget, withRelatedPartyTable, friendlyError, fmtAmt } from '../../utils/relatedParties'
 
 let _ptId = 0
 const newPointId = () => `pt_${Date.now()}_${_ptId++}`
@@ -379,12 +383,86 @@ function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast,
 // A Company's General Notes carries the Additional Regulatory Information too, and its heading says so
 const defaultTitleFor = (entity) => (entityNouns(entity).isCompany ? GN_TITLE_COMPANY : GN_TITLE_OLD)
 
+// The standard template, as this screen seeds it the first time it opens.
+// VERA Tools > Related Parties uses it when it posts to a year whose General
+// Notes were never opened, so the other points are not lost; the Financial
+// Ratios table is filled in when this screen next opens (refreshRatiosInNote).
+export function defaultGeneralNote(entity) {
+  const ratios = computeRatios(null)
+  return { title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, ratios), ratioAutoSnapshot: buildRatioSnapshot(ratios) }
+}
+
+const fmtWhen = (iso) => formatDisplayDate(iso, { time: true })
+
+// Copy from VERA Tools: the Related Party table prepared in VERA Tools >
+// Related Parties, brought into this note's Related Party point after an
+// on-screen confirmation.
+function RelatedPartiesCopyDialog({ state, onCopy, onClose }) {
+  const ref = useModalKeys({ onClose })
+  const { stage, table, target, error } = state
+  const btn = 'px-3 py-1.5 border border-gray-300 text-gray-700 rounded bg-white hover:bg-gray-50 text-xs font-medium'
+  const primary = 'fsr-primary px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 text-xs font-medium'
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div ref={ref} className="modal-box max-w-lg fsg-rp-copy-dialog" role="dialog" aria-modal="true" aria-labelledby="rp-copy-title" onClick={(e) => e.stopPropagation()}>
+        {stage === 'none' && (
+          <>
+            <h3 id="rp-copy-title" className="text-sm font-bold text-gray-900">Nothing to copy yet</h3>
+            <p className="mt-2 text-xs text-gray-600">No Related Parties table has been prepared for this year. Prepare it in <strong>VERA Tools &gt; Related Parties</strong> (mark the ledgers, get the summary from Tally, complete the worksheet), then copy it here.</p>
+            <div className="mt-4 flex justify-end"><button className={btn} onClick={onClose}>OK</button></div>
+          </>
+        )}
+        {stage === 'confirm' && (
+          <>
+            <h3 id="rp-copy-title" className="text-sm font-bold text-gray-900">Copy the Related Party table from VERA Tools?</h3>
+            <p className="mt-2 text-xs text-gray-600">
+              {target.exists
+                ? <>This replaces the content of point <strong>{target.label} &ldquo;{target.header}&rdquo;</strong>. Its heading and position stay; anything typed in that point is replaced.</>
+                : <>There is no Related Party point yet, so a new point <strong>&ldquo;{target.header}&rdquo;</strong> is added at the end.</>}
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+              <dt className="text-gray-500">Related parties</dt><dd className="text-right font-semibold tabular-nums">{table.parties}</dd>
+              <dt className="text-gray-500">Rows</dt><dd className="text-right font-semibold tabular-nums">{table.rows}</dd>
+              <dt className="text-gray-500">Total of final amounts</dt><dd className="text-right font-semibold tabular-nums">&#8377; {fmtAmt(table.total)}</dd>
+              <dt className="text-gray-500">Prepared in VERA Tools</dt><dd className="text-right tabular-nums">{fmtWhen(table.editedAt)}</dd>
+            </dl>
+            <div className="mt-4 flex justify-end gap-2">
+              <button className={btn} onClick={onClose}>Cancel</button>
+              <button className={primary} onClick={onCopy}>Copy into A/c Policy</button>
+            </div>
+          </>
+        )}
+        {stage === 'done' && (
+          <>
+            <h3 id="rp-copy-title" className="text-sm font-bold text-emerald-700">&#10003; Copied from VERA Tools</h3>
+            <p className="mt-2 text-xs text-gray-700">Point <strong>{target.label} &ldquo;{target.header}&rdquo;</strong> now shows {table.parties} related part{table.parties === 1 ? 'y' : 'ies'} and {table.rows} row{table.rows === 1 ? '' : 's'}, total &#8377; {fmtAmt(table.total)}.</p>
+            <div className="mt-4 flex justify-end"><button className={primary} onClick={onClose}>OK</button></div>
+          </>
+        )}
+        {stage === 'failed' && (
+          <>
+            <h3 id="rp-copy-title" className="text-sm font-bold text-red-700">Not copied</h3>
+            <p className="mt-2 text-xs text-gray-700">{error}</p>
+            <div className="mt-4 flex justify-end"><button className={btn} onClick={onClose}>Close</button></div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   const [note, setNote] = useState(null) // { title, points: [...] }
   const [saveStatus, setSaveStatus] = useState('')
   const [auditors, setAuditors] = useState([])
   const [signatories, setSignatories] = useState([])
   const saveTimer = useRef(null)
+  // The index on the left (PolicyIndex): its search, the point in view, and the scroll pane it follows.
+  const [indexQuery, setIndexQuery] = useState('')
+  const [activePointId, setActivePointId] = useState(null)
+  const pointsPaneRef = useRef(null)
+  const indexSearchRef = useRef(null)
+  const scrollLock = useRef(0)
 
   const entityPeriodId = activeTB?.entity_period_id
   // Only Company's default template has a ratios table, but the hook itself
@@ -434,6 +512,8 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       setNote({ title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, initialRatios), ratioAutoSnapshot: buildRatioSnapshot(initialRatios) })
     })
   }, [entity?.id, entityPeriodId, finLoading, finData])
+
+  const [rpCopy, setRpCopy] = useState(null)   // Copy from VERA Tools dialog
 
   const persist = useCallback((next) => {
     setNote(next)
@@ -599,7 +679,78 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
   }
 
+  // The index: choosing an entry brings its point to the top of the editor pane;
+  // scrolling the editor marks the point in view in the index.
+  const selectPoint = useCallback((id) => {
+    const pane = pointsPaneRef.current
+    const el = pane?.querySelector(`[data-point-id="${id}"]`)
+    if (!pane || !el) return
+    setActivePointId(id)
+    scrollLock.current = Date.now() + 600   // the scroll that follows is ours: do not let it re-mark another point
+    pane.scrollTop = el.offsetTop - 8   // the pane is `relative`, so offsetTop is measured from it
+    el.classList.add('fsg-policy-flash')
+    setTimeout(() => el.classList.remove('fsg-policy-flash'), 1200)
+  }, [])
+
+  const onPointsScroll = useCallback(() => {
+    if (Date.now() < scrollLock.current) return
+    const pane = pointsPaneRef.current
+    if (!pane) return
+    const nodes = pane.querySelectorAll('[data-point-id]')
+    if (!nodes.length) return
+    const line = pane.scrollTop + 24
+    let current = nodes[0]
+    for (const node of nodes) { if (node.offsetTop <= line) current = node; else break }
+    // At the very bottom the last point is the one in view, even when it is short.
+    if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) current = nodes[nodes.length - 1]
+    setActivePointId(current.dataset.pointId)
+  }, [])
+
+  // "/" opens the index search, as in the Tax Audit clause list; never while typing somewhere.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (!indexSearchRef.current) return
+      e.preventDefault()
+      indexSearchRef.current.focus()
+      indexSearchRef.current.select()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
   if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
+  // VERA Tools > Related Parties prepares the Related Party table; this brings
+  // it into the Related Party point here (asks first, on screen). The time is
+  // recorded on the working, so Financial Statement Review does not offer it again.
+  const isCompanyNote = entityNouns(entity).isCompany
+  const openRelatedPartiesCopy = async () => {
+    try {
+      const rp = await fsgApi?.getRelatedParties(entity.id, entityPeriodId)
+      const table = preparedTable(rp, { isCompany: isCompanyNote })
+      setRpCopy(table ? { stage: 'confirm', table, rp, target: relatedPartyTarget(note, { isCompany: isCompanyNote }) } : { stage: 'none' })
+    } catch (err) {
+      setRpCopy({ stage: 'failed', error: friendlyError(err) })
+    }
+  }
+  const copyRelatedParties = async () => {
+    const { table, rp } = rpCopy
+    const { note: next, target } = withRelatedPartyTable(note, table.html, { isCompany: isCompanyNote })
+    try {
+      if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
+      await fsgApi?.saveGeneralNotes(entity.id, entityPeriodId, next)
+      setNote(next)
+      setSaveStatus('Saved')
+    } catch (err) {
+      setRpCopy({ stage: 'failed', error: friendlyError(err) })
+      return
+    }
+    try { await fsgApi?.saveRelatedParties(entity.id, entityPeriodId, { ...rp, sentAt: new Date().toISOString() }) } catch { /* copied; only the reminder may repeat */ }
+    setRpCopy({ stage: 'done', table, target })
+  }
+
   if (!note) return <div className="flex items-center justify-center h-full text-gray-400">Loading...</div>
 
   const primaryAuditor = auditors[0]
@@ -682,6 +833,14 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
               >⬆ Upload</button>
             </div>
           )}
+          <div className="flex flex-wrap items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5">
+            <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Related Parties</span>
+            <button
+              onClick={openRelatedPartiesCopy}
+              title="Bring the Related Party table prepared in VERA Tools > Related Parties into the Related Party point (asks first)"
+              className={`fsg-rp-copy ${toolBtn}`}
+            >&#11015; Copy from VERA Tools</button>
+          </div>
           <button
             onClick={resetToDefault}
             title="Discard every point below and reload the tool's current standard template for this constitution"
@@ -711,10 +870,19 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex flex-1 min-h-0">
+      <PolicyIndex
+        points={note.points}
+        activeId={activePointId ?? note.points[0]?.id}
+        onSelect={selectPoint}
+        query={indexQuery}
+        onQuery={setIndexQuery}
+        searchRef={indexSearchRef}
+      />
+      <div ref={pointsPaneRef} onScroll={onPointsScroll} className="fsg-policy-points relative flex-1 min-w-0 overflow-y-auto p-6">
         {note.points.map((pt, idx) => (
+          <div key={pt.id} data-point-id={pt.id} className="rounded-lg transition-shadow">
           <Point
-            key={pt.id}
             point={pt}
             displayNum={pointLabel(idx)}
             onChange={(updated) => updatePoint(idx, updated)}
@@ -724,11 +892,14 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
             isLast={idx === note.points.length - 1}
             quickInsert={quickInsert}
           />
+          </div>
         ))}
         {note.points.length === 0 && (
           <div className="text-center text-gray-400 text-sm py-10">No points yet — click "+ Add Point" to start.</div>
         )}
       </div>
+      </div>
+      {rpCopy && <RelatedPartiesCopyDialog state={rpCopy} onCopy={copyRelatedParties} onClose={() => setRpCopy(null)} />}
     </div>
   )
 }

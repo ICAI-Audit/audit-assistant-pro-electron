@@ -1,25 +1,83 @@
 # Current status
 
-## T-091 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
+## T-103 Error fixes: report exports, audit report saves, tests and type check (1 December 2026)
+- Task numbers: this branch built T-101, T-102 and T-103 under the numbers T-089, T-090 and T-091, which main had meanwhile given to other work; they were renumbered when main was merged on 1 December 2026. The pushed commit messages keep the old numbers.
 
-- Requested: fix the Form 3CA/3CB Word export and the short Tax Audit test, and fix all errors without asking. On `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-091 is provisional.
+- Requested: fix the Form 3CA/3CB Word export and the short Tax Audit test, and fix all errors without asking. On `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-103 is provisional.
 - Fixed: Word export for 3CA/3CB; CARO clause loading and question display; IFC report loading and saving; saved preview documents being dropped from memory after saving; console errors for documents not yet saved; 49 type errors (now 0); the sign-up race in the FSG UI test; the Tax Audit test.
 - Not included (protected files kept unchanged on the owner's instruction for the pull request): the start-up upgrade adding six missing columns. Until it is applied, CARO answers and the Main Report "holding company", "subsidiary" and "has associates" boxes still fail to save, as before. It is kept for review in `docs/proposals/t091-audit-report-columns-upgrade.patch`.
 - Not fixed: the CARO clause library has no content on a new installation (legal content, GAP for the domain owner); the repository's older ESLint findings were not addressed.
 
-## T-090 Tax Audit UI redesign (1 December 2026)
+## T-102 Tax Audit UI redesign (1 December 2026)
 
-- Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-090 is provisional. Form No. 26 was not changed.
+- Presentation-only redesign of the Form 3CA/3CB/3CD workspace and the Create New Audit Execution dialog on `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-102 is provisional. Form No. 26 was not changed.
 - `test:fsg` 435/435; protected files unchanged from HEAD; type check 49 diagnostics; synthetic click-through 34/35.
 - `test:fsg-ui` stopped four times at its sign-up step ("clients: Authentication required", recorded as intermittent on 26 November); a scratch copy with only a longer start-up wait passed 149/149.
 - `test-tax-audit-ui.cjs --short` 19/26 (25/26 before): six checks compare the old page text.
 - Existing defect found: Form 3CA and 3CB Word export write no file. See the [parity record](../ui-refresh/tax-audit/feature-parity.md).
 
-## T-089 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
+## T-101 Audit Report, Dashboard, Assignments and Appointment UI redesign (1 December 2026)
 
-- Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; uncommitted, not owner-accepted, no UAT. T-089 is provisional.
+- Presentation-only redesign of Audit Report (F-018), Dashboard, Assignments (F-003) and Appointment & Engagement (F-004, F-005) on branch `ui-redesign`, base `5004bcf`; committed and pushed on `ui-redesign` (pull request to `main` open), not owner-accepted, no UAT. T-101 is provisional.
 - `npm run test:fsg` 435/435; `npm run test:fsg-ui` 149/149; type check 49 diagnostics. A synthetic click-through passed 42/44 (the two others are explained in the [handoff](SESSION_HANDOFF.md)). No page scroll on the 31 captured screens at 1280x720, 1366x768, 1536x864, 1920x1080 and 2560x1440.
 - Existing defects seen, not fixed: the CARO clause list cannot load on a fresh schema (`useCAROClauseLibrary` reads columns `is_active` and `sort_order` that `caro_clause_library` does not declare), and several report/letter document loads log errors.
+
+## T-100 Add Partner / Add Team Member roles (1 December 2026)
+
+- Branch `VP` from `main` at `acdd12d`; committed for team-leader review. F-002 / F-024.
+- Fixed: Add Partner failed ("Failed to add") for a new email, and Add Team Member silently dropped the chosen role. Both used sign-up, which switched the main-process session to the new account (Staff), so the next step (adding the role) was refused and the Admin kept working as that Staff user. A new admin-only `sqlite-auth` action `admin_create_user` creates the account with exactly one role and the phone, in one transaction, without switching the session. Add Partner on an existing user now changes the role to Partner (Admin left as Admin) instead of adding a second role row; the renderer reads one role, so two rows showed "Team Member" and hid admin menus.
+- Checks: `npm run test:t003-authorization` 28/28 (with `npm run build`); typecheck 49 errors before and after, none in changed files; lint of changed files unchanged. Not run: an automated test of the new action. Owner confirmed it works in the app (1 December 2026).
+
+## T-091 Compact Trial Balance and screen dates (1 December 2026)
+
+- Implemented on `main` from `134c8c7`, preserved in `4087bb0`; the owner subsequently approved fetching/merging upstream and pushing the current work. Reconciled PRs #129/#130 at `acdd12d`, retaining their Related Parties, policy index, Guidance Notes and Tally/Stock changes. Merged checks passed: 68 focused tests, FSG 438/438, FSG UI 205/205 and CAAT UI 41/41, plus documentation and FSR UI lint. Publication outcome is recorded in the [latest handoff](SESSION_HANDOFF.md#t-091-synchronization-and-publication-1-december-2026). Owner UAT remains pending. Primary feature F-007, with F-009 and shared screen-date presentation affected.
+- Task-ID collision: T-091 still identifies both this compact-TB work and upstream Tally figures; T-092 identifies mapping defaults and the policy index. PR #131 explicitly renames Related Parties to T-099 (older commits used T-090/T-091). Other existing IDs are preserved and distinguished by title, not silently renumbered.
+- Published: merged the concurrent docs-only PR #131 (`b026973`) and pushed combined `main` as `b42ad48`. Remote equality and a clean worktree were verified at that checkpoint. The server accepted the normal push while reporting its bypassed PR-only rule; no force push was used. This documentation closeout follows that publication.
+- Owner clarifications: default TB fields are Ledger Name, OB, Dr, Cr and CB; **Show all** reveals the remaining columns in the same grid, including Period and Branch. Period labels use recorded row/header metadata: yearly `24-25`, monthly `Apr 25`, and April-March quarters such as `Q1-2526`. Missing metadata is not inferred from filenames.
+- The upload toolbar is compact, remark/delete actions are icon-only, and a grid-header `+` opens the existing manual-row dialog. Read-only structured dates use `DD-Mmm-YY` (timestamps retain time); inputs, storage, financial values/signs, exports, saved free text and document previews retain their contracts.
+- Checks passed: focused Vitest 47/47, repeated with `TZ=America/Los_Angeles`; FSG integration 437/437; final FSG UI 175/175; CAAT UI 41/41; FSR scale generation and UI lint. Synthetic TB toolbar/grid bounds passed at 1280x720, 1536x864 and 1920x1080; add/delete round trip preserved the original rows.
+- Existing failures remain: TypeScript 49 diagnostics; configured changed-TS ESLint 68 errors/16 warnings, unchanged against `HEAD`; materiality risk-assessment renderer error during FSG UI. No packaged launch, live Tally, full screen-by-screen visual coverage or owner acceptance is established. Exact checks and next action: [latest handoff](SESSION_HANDOFF.md#t-091-compact-trial-balance-and-screen-dates-1-december-2026).
+
+## Main sync to latest origin/main (1 December 2026, PR #128)
+
+- At the user's request, fetched `origin` and fast-forwarded local `main` from `437f83f` to `134c8c7` (PR #128). The checkout was clean, `origin/main` was four commits ahead, and there were no local-only commits. No conflict or merge commit was needed.
+- Incoming work includes the CAAT Tools tab move into VERA Tools and FSG Related Parties working in A/c Policy. Related Parties is merged but owner UAT remains pending; do not treat the merge or automated tests as owner acceptance.
+- The merged records use T-090 both for Related Parties (F-009) and the earlier startup-label refresh (F-001). This task-ID collision is recorded and left unchanged.
+- Validation: `npm run docs:inventory` (33 routes, 11 schema files, 232 test files; refreshed inventory content matched the committed inventory), `npm run docs:check`, `npm run test:fsg` (437/437), `npm run test:fsg-ui` (161/161), `npm run test:caat-ui` (40/40), and `git diff --check` passed. Final branch alignment and handoff are in the [latest handoff](SESSION_HANDOFF.md).
+
+## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
+
+- T-098 built on `FSG-AM`, committed (97efb3c): Tally's Profit & Loss A/c opening is imported (Reserves and surplus > Opening Profit & Loss); Stock tab entries go through the Adjustment columns, opening stock in the opening column once, Tally's stock ledger moved out by adjustment. Checked on database copies; owner check pending (re-import, re-save Stock tab).
+- T-097 fixed on `FSG-AM`, committed (97efb3c): Opening Stock from Tally now shows in the Stock form's "Total as per Trial Balance" when the TB has an empty "Opening Stock" ledger; Tally's own P&L stock lines are now read at import. Owner check pending.
+- T-096 part 1 built on `FSG-AM`, committed (97efb3c): Rectification / Recategorisation column filters suggest the column's values as you type (contains, starts-with first); Mapping 4-7 can be filtered. `vite build` and `lint:fsr-ui` passed; owner check pending. Part 2 built, committed (97efb3c): unsaved rows stay on screen (amber) until saved; ticked-row changes wait for Save / Save All Changes; owner check pending.
+- T-093 built on `FSG-AM`, committed (97efb3c): Features > ICAI Guidance Note opens the NCE, LLP and Division I (Non Ind AS) Guidance Notes read-only. `vite build` passed; the PDFs are not yet placed; no desktop check or owner acceptance.
+- T-094 built on `FSG-AM`, committed (97efb3c): the Format button on the Balance Sheet, P&L, Review Financials and each note opens the matching part of the ICAI Guidance Note for NCE and LLP entities, The PDFs are embedded and cut (52 pieces, each verified). `vite build` passed; no desktop check or owner acceptance.
+- T-092 proposed: system, firm and per-auditee default mapping rules with roll-back; awaiting the LAN choice.
+- T-091 investigating: a few Tally ledgers imported with wrong figures; awaiting the user's ledger data.
+
+## T-092 A/c Policy index and search (1 December 2026)
+
+- Requested: the accounting policies in Financial Statement Review > A/c Policy indexed on the left and searchable by number or text, as the Tax Audit clauses are.
+- Merged to `main` in PR #129 (source `acdd12d` also includes PR #130): `GeneralNotes/PolicyIndex.jsx` (left pane), `utils/policyIndex.js` (entries and search), `GeneralNotes/index.jsx` (two-pane layout, scroll to point, point-in-view marking, `/` shortcut), `fsg.css` (outline on the chosen point), regenerated `fsr-scale.css`. Display only; the saved note, PDF and Excel are unchanged. Checks in the [handoff](SESSION_HANDOFF.md). Owner UAT pending.
+
+## T-099 Related Parties in VERA Tools (1 December 2026)
+
+- Requested: a Related Parties report: list all Trial Balance ledgers, move ledgers to Related Parties, summarise them by voucher type (count and value), an editable worksheet (nature of relationship, increase / decrease, other changes), and the final table in the Related Party note. Owner decisions in this session: voucher types come from VERA Tools > Ledger Analysis (the Trial Balance has none); the screen opens from General Notes (A/c Policy).
+- Original Related Parties working merged in PR #128 at `134c8c7`; PR #129 supersedes its location and Ledger Analysis sharing with the VERA Tools flow below. Owner UAT remains pending.
+- Committed on branch `caat_tools` (fast-forwarded to `bdab372`, then the CAAT Tools tab move and this work; pushed to `origin/caat_tools`). New table `related_party_workings` (additive `CREATE TABLE IF NOT EXISTS`, no reset), `relatedParties:get/save` with year-lock enforcement, `RelatedPartiesWorking.jsx` and `RelatedPartiesTool.jsx` (VERA Tools), `utils/relatedParties.js`. Checks and limits are in the [handoff](SESSION_HANDOFF.md). Owner UAT pending; live Tally not exercised.
+- Moved (same day, owner): Related Parties is now the 2nd tab of **VERA Tools** (`/audit-tools?tab=related-parties`, Ctrl+2; CAAT Tools Ctrl+3 and later tabs shift), no longer inside A/c Policy. It opens the engagement's Auditee, year and Trial Balance as Financial Statement Review does (`fsg:context:open`; a year with several Trial Balances offers a chooser). Step 2 is **Get from Tally**: Ledger Analysis' Tally fetch (`fetchFromTally`) for exactly the Trial Balance year, host / port / company remembered on this computer, the day book kept in memory while VERA is open; entering step 2 fetches and summarises by itself. Post to Notes writes the Related Party point of that year's A/c Policy (the standard template is created first if A/c Policy was never opened) and offers Open A/c Policy (`/financial-statement-review?tab=policy`). The four messages the owner reported are gone or explained: raw IPC errors are shown in plain words (a missing handler says to restart VERA), the period mismatch cannot arise, the Ledger Analysis notice is removed, and RP ledgers with no voucher in the period are named as information (ledger names now match ignoring case, spacing, punctuation and &/and). Ledger Analysis is back to its original code (`sharedDataset.ts` removed). Renumbered T-099: T-090 was taken by the start-up label update and T-099 to T-098 by the FSG-AM tasks, both merged to `main`; earlier Related Parties commits say T-090 or T-099.
+- Copy into A/c Policy (same day, owner): the table prepared in VERA Tools can reach A/c Policy three ways, all writing the Related Party point: Post to Notes (VERA Tools), **Copy from VERA Tools** (new A/c Policy toolbar group "Related Parties", on-screen confirmation and result), and a prompt when Financial Statement Review opens and the prepared table changed after it last reached A/c Policy: **Yes** copies it (an open A/c Policy reloads), **No** records the declined version (`promptDeclinedAt`) and is not asked again until the table changes, **Maybe later** is asked again the next time VERA is started. The worksheet records `editedAt` on every change; `sentAt` is set by all three routes. Nothing is copied without the CA's choice. New `components/RelatedParties/RelatedPartiesPrompt.jsx`; `utils/relatedParties.js` `preparedTable`, `shouldPromptCopy`, `withRelatedPartyTable`, `relatedPartyTarget` (shared by all three routes); `GeneralNotes/index.jsx` (Copy from VERA Tools and its dialog); `App.jsx` (prompt, A/c Policy reload key); handler keeps `worksheet.editedAt` and `promptDeclinedAt`.
+## T-090 Startup label identifies latest origin/main (1 December 2026)
+
+- Requested outcome: show the latest synchronized main snapshot on the shared startup/header label and publish the local changes to `main`. Selected task T-090; affected feature F-001.
+- The label was updated when `main` was at `4f8c536` (PR #127, 1 December 2026); it displays that commit and date, plus "CAAT Tools task renumbered T-089 (PR #127)". The compact header date is updated too, and the build-details tooltip's `Commit:` remains the exact commit used to build the app. PR #128 has since advanced `main` to `134c8c7`, so the static sync line now identifies the prior snapshot.
+- This is static build information, not a live GitHub check. Existing installed builds will not change until rebuilt and distributed. Desktop visual fit and owner UAT are not verified.
+- Checks passed: focused label tests (6/6), production renderer build, source inventory refresh (33 routes, 11 schema files, 231 test files; no inventory content change), documentation checks (31 required documents), and `git diff --check`. Pushed to `origin/main` as `286f059`; exact outcomes are in the [latest handoff](SESSION_HANDOFF.md).
+
+## Main sync to latest origin/main (1 December 2026)
+
+- At the user's request, fetched `origin` and fast-forwarded local `main` from `d2dd24d` to `4f8c536`, the fetched `origin/main` (PR #127). The two incoming commits update project records to renumber the CAAT Tools v0.10 work as T-089; no application code or feature behaviour changed.
+- The worktree was clean before the sync. No conflicts or merge commit were needed. The local `main` and `origin/main` now point to the same commit. This Git sync does not verify application behavior or owner UAT; see the [latest handoff](SESSION_HANDOFF.md).
 
 ## T-088 Financial Statement Review UI refresh (26 November 2026)
 
@@ -127,7 +185,7 @@
 - Measured on the old base `8dc2165` only, not repeated on `1df122c`: the UX-4 repeat runs, the six-page A4 timing, the screenshots; none of the 34 files that changed under the branch is a PDF Tools file.
 - Not verified: the owner's judgement of the reworked output and of the scan picture being left out of the Word page (the lanes opened results in Word and Excel and compared them with their source pages; scans were proven on 8 invented scans only; the first build's results were read back with exceljs and by unzipping only); the reports and searchable results in Adobe Acrobat Reader, Microsoft Edge or Google Chrome; real client documents and real scans; a screen-reader pass; the installed package; a Mac (the owner asked on 18 November 2026; the application has been built and tested on Windows only); the owner's hand check ([PDF_TOOLS.md section 9](PDF_TOOLS.md#9-testing)); owner UAT.
 
-## T-053 CAAT Tools v0.10 (17 November 2026)
+## T-089 CAAT Tools v0.10 (17 November 2026)
 
 On `caat_tools`, the embedded CAAT Tools was replaced by the owner-supplied v0.10 (new sidebar layout, data-type detection, Insights, export dialog, tests run on Apply mapping) and restyled with the VERA colours, type and components. The approved large-ledger loop fix and sampling wording fix were re-applied; SheetJS stays 0.20.3. Eight logic findings from the code review were fixed on the owner's instruction (see [CAAT_TOOLS.md](CAAT_TOOLS.md)). `npm run test:caat-ui` 38/38; owner UAT pending.
 ## T-087 Branch Master and branch versions (24 November 2026)

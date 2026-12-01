@@ -12,6 +12,7 @@ import { fsgApi } from '../../api.js'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { workingsExcelSpec } from '../../utils/tbExcelSpecs'
 import { checkTbVersionRoom, tbDisplayName } from '../../utils/tbVersions'
+import { formatDisplayDate, formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import SimpleTbUploadModal, { downloadSimpleTbTemplate } from './SimpleTbUploadModal'
 
 // Every TB is compulsorily tied to a real Financial Period. T-071: each upload
@@ -333,7 +334,7 @@ function TallyUploadModal({ entity, entityId, hasBranches, onUploaded, onCancel 
 // company open in Tally, whatever period is set on Tally's own screen (for
 // example 2024-25 while 2025-26 is open), provided the year's entries are in
 // the same company. The company being read is shown throughout.
-const showIso = (iso) => (iso ? String(iso).split('-').reverse().join('-') : '')
+const showIso = formatDisplayDate
 const isIsoDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''))
 
 function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel }) {
@@ -361,6 +362,9 @@ function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel })
       // only reliable way to scope the export.
       let coms = []
       try { coms = await fsgApi?.listTallyCompanies() || [] } catch (_) {}
+      // T-091: the check above already read every company; use that list when
+      // the separate request returns nothing (e.g. Tally slow to answer twice).
+      if (!coms.length && Array.isArray(result.companies)) coms = result.companies
       if (!coms.length && detected) coms = [detected]
 
       setCompanies(coms)
@@ -702,7 +706,7 @@ function RealBooksUploadModal({ entity, entityId, hasBranches, onUploaded, onCan
           <div>
             <FinancialPeriodPicker entity={entity} value={periodPick} onChange={setPeriodPick} allowCustom={false} />
             {period && !periodPick && (
-              <p className="text-[10px] text-gray-400 mt-1">File suggests period: <strong>{period}</strong> — still requires selecting a real Financial Period above.</p>
+              <p className="text-[10px] text-gray-400 mt-1">File suggests period: <strong>{formatDisplayDateRange(period)}</strong> — still requires selecting a real Financial Period above.</p>
             )}
           </div>
           {hasBranches && <BranchSelect entityId={entityId} value={branchName} onChange={setBranchName} />}
@@ -1208,32 +1212,32 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
           template, workings, upload (the primary action) and delete set apart at the end. */}
       <div className="flex items-center gap-2 flex-wrap shrink-0" role="toolbar" aria-label="Trial Balance">
         {tbList.length > 0 && (
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-            Trial Balance
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-600 min-w-0 flex-1 basis-56">
+            <span className="sr-only">Trial Balance</span>
             <select
               value={selectedTBId}
               onChange={handleTBSelect}
-              className="border border-gray-300 rounded px-3 py-1.5 text-sm font-normal text-slate-900 max-w-[28rem] focus:ring-2 focus:ring-blue-400 focus:outline-none"
+              title={activeTB ? `${tbDisplayName(activeTB)} — ${activeTB.filename} (${activeTB.row_count} rows)` : 'Select Trial Balance'}
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm font-normal text-slate-900 w-full min-w-0 focus:ring-2 focus:ring-blue-400 focus:outline-none"
             >
               <option value="">— Select Trial Balance —</option>
               {tbList.map(t => (
-                <option key={t.id} value={t.id}>
-                  {tbDisplayName(t)} — {t.filename} ({t.row_count} rows)
+                <option key={t.id} value={t.id} title={`${t.filename} (${t.row_count} rows)`}>
+                  {tbDisplayName(t)}
                 </option>
               ))}
             </select>
           </label>
         )}
 
-        <span className="ml-auto" />
-
         <button
           onClick={handleDownloadTemplate}
           className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50 transition"
           title="The blank simple Trial Balance format"
+          aria-label="Download Template"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-          Download Template
+          Template
         </button>
 
         {activeTB && Number.isInteger(Number(activeTB.id)) && (
@@ -1242,12 +1246,14 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
               onClick={handleDownloadWorkings}
               className="fsg-workings-download fsr-keep flex items-center gap-1.5 px-3 py-1.5 bg-white text-gray-700 text-sm hover:bg-gray-50 transition"
               title="One Excel file with every working of this Trial Balance: Fill Details, depreciation, Stock, manual PY, remarks, adjustments, journal entries and the client's learned ledger rules"
-            >⬇ Download all workings</button>
+              aria-label="Download all workings"
+            >⬇ Workings</button>
             <button
               onClick={handleUploadWorkings}
               className="fsg-workings-upload fsr-keep flex items-center gap-1.5 px-3 py-1.5 bg-white text-gray-700 text-sm border-l border-gray-300 hover:bg-gray-50 transition"
               title="Bring workings back from a 'Download all workings' file into this Trial Balance - you choose what"
-            >⬆ Upload all workings</button>
+              aria-label="Upload all workings"
+            >⬆ Workings</button>
           </div>
         )}
 
@@ -1267,9 +1273,9 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
             disabled={deleting}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-red-300 text-red-600 text-sm rounded hover:bg-red-50 disabled:opacity-40 transition"
             title="Delete this Trial Balance and all its mappings"
+            aria-label="Delete Trial Balance"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-            Delete TB
           </button>
         )}
       </div>

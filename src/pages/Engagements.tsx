@@ -36,7 +36,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { format } from 'date-fns';
 import { Chip, IconTile, VeraPage } from '@/components/vera/layout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { generateEngagementReport } from '@/utils/generateEngagementReport';
@@ -45,6 +44,7 @@ import { TeamAssignmentDialog } from '@/components/engagements/TeamAssignmentDia
 import { ClientCombobox } from '@/components/engagements/ClientCombobox';
 import { CreateClientDialog } from '@/components/engagements/CreateClientDialog';
 import { useNavigate } from 'react-router-dom';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 export default function Engagements() {
   // State declarations
@@ -424,7 +424,7 @@ export default function Engagements() {
                     FY {engagement.financial_year}
                   </span>
                   <span className="text-[13px] text-muted-foreground">
-                    {format(new Date(engagement.created_at), 'dd MMM yyyy')}
+                    {formatDisplayDate(engagement.created_at)}
                   </span>
                 </div>
                 {engagement.partner && (

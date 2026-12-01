@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, Info, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +9,7 @@ import type { ResultTableData } from "./types";
 
 const PAGE = 100;
 const fmtAmt = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtDate = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : iso);
+const fmtDate = formatDisplayDate;
 
 type Row = ResultTableData["rows"][number];
 

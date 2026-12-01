@@ -32,6 +32,7 @@ import { registerPPEHandlers } from './ipc/ppe.js'
 import { registerRatioHandlers } from './ipc/ratio.js'
 import { registerGeneralNotesHandlers } from './ipc/general-notes.js'
 import { registerCfsHandlers } from './ipc/cfs.js'
+import { registerRelatedPartiesHandlers } from './ipc/related-parties.js'
 import { registerInvestmentHandlers } from './ipc/investments.js'
 import { registerWorkingsHandlers } from './ipc/workings.js'
 import { summarizeEngagement } from './engagement-summary.js'
@@ -262,6 +263,7 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
   registerRatioHandlers()
   registerGeneralNotesHandlers()
   registerCfsHandlers()
+  registerRelatedPartiesHandlers()
   registerInvestmentHandlers()
   registerWorkingsHandlers()
 

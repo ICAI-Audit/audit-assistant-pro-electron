@@ -1,11 +1,17 @@
 # CAAT Tools (T-024)
 
-CAAT Tools adds data analytics tests and SA 530 audit sampling to VERA at `/caat-tools` (sidebar: **CAAT Tools**, after VERA Tools). It embeds the owner-supplied standalone tool, now `CAAT_Tools3.html` (v0.10, T-053, 17 November 2026; previously `CAAT_Tools2.html` Prototype v0.6) and saves its work per engagement in the VERA database.
+CAAT Tools adds data analytics tests and SA 530 audit sampling to VERA as the **CAAT Tools** tab of VERA Tools (`/audit-tools?tab=caat`, after Ledger Analysis and Related Parties, Ctrl+3; owner requests, 1 December 2026). It no longer has its own sidebar entry, and the old `/caat-tools` link redirects to the tab. It embeds the owner-supplied standalone tool, now `CAAT_Tools3.html` (v0.10, T-089, 17 November 2026; previously `CAAT_Tools2.html` Prototype v0.6) and saves its work per engagement in the VERA database.
 
 Approval source: the owner's instruction of 11 November 2026, given after reviewing the findings below: fix the large-ledger crash, upgrade the bundled SheetJS if possible, save values in the database, fix the sampling wording, leave the disclaimer as it is, and leave statutory limits as user-configured settings.
 
 ## What the tool does
 
+- T-091 (1 December 2026, shared screen-date request): structured date cells,
+  interpreted mapping-preview dates, the Insights period heading and run
+  timestamps use DD-Mmm-YY (timestamps retain time). Source dates, saved
+  sampling descriptions, parsing, `dmy`/`xval`, copied/exported dates and
+  working-paper preparation dates are unchanged. The standalone iframe uses
+  local screen-only formatters rather than importing a bundled React helper.
 - **Data & Mapping:** loads CSV/TXT/TSV and Excel files; combines files and sheets; skips totals, opening/closing balance rows and repeated headings; fills down blank cells; turns period columns into rows; reads Dr/Cr and split debit/credit layouts and Indian or comma-decimal numbers; row filters; reusable mapping profiles.
 - **11 tests:** Relative Size Factor, Check missing (document number gaps and duplicates, blank cells), Check duplicates, Round numbers, Repetitive odd numbers, Classification & Stratification, Single transactions, Isolated outliers (IQR / Z-score), Benford's Law (first, second, first-two digits), GSTIN / PAN format check (including the GSTIN check digit), Entries just under a threshold (including split transactions).
 - **Audit sampling (SA 530):** tests of details (MUS formula, own number or fixed interval) and tests of controls (SIA 5 frequency table, attribute formula or own number); MUS, random, systematic, stratified and random-period selection with a recorded seed; evaluation (projected misstatement, MUS upper misstatement limit, deviation rate and upper deviation limit).
@@ -21,7 +27,7 @@ Thresholds, limits, confidence levels and the SIA 5 table values are shown as de
 | Spreadsheet library | `public/caat/xlsx-0.20.3.core.min.js`, `public/caat/SHEETJS-LICENSE.txt` | SheetJS Community Edition 0.20.3 core build from the official `cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (tarball SHA-256 `8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8`), Apache-2.0. Used only by CAAT Tools; the rest of VERA still uses the npm `xlsx` 0.18.5. |
 | Theme | `public/caat/caat-vera-theme.css` | Loaded after the tool's own styles: VERA colours, Inter type, buttons, inputs, tables, cards, navigation, dialog and toast. Restyling only. |
 | Bridge | `public/caat/caat-bridge.js` | Loaded after the tool's script inside the frame. Saves and restores the workspace through the host page with `postMessage`. Does nothing when the HTML is opened on its own. |
-| Page | `src/pages/CaatTools.tsx` | Hosts the frame (`MainLayout fullBleed`, `ProtectedEngagementRoute`), loads and writes the workspace through the generic SQLite client and shows the save status. |
+| Page | `src/pages/CaatTools.tsx` | Hosts the frame inside the VERA Tools tab (lazy-loaded, kept mounted while other tabs are open so state and pending autosave survive tab switches), loads and writes the workspace through the generic SQLite client and shows the save status. |
 | Schema | `sqlite/schema/11_caat_tables.sql` | `caat_workspaces` (one row per engagement, JSON `state`) and `caat_source_files` (source files as base64, unique per engagement and file key). Applied by `electron/main.cjs` with the other schema files (`CREATE ... IF NOT EXISTS`). |
 | Access | `electron/sqlite-authorization.cjs` | Both tables are engagement tables: users reach only engagements they may access. |
 | Test | `scripts/test-caat-ui.cjs`, `npm run test:caat-ui` | Synthetic end-to-end check in the production main process on a throw-away profile. |
@@ -37,7 +43,7 @@ Only these changes were made to the tested HTML; no test, sampling or export log
 
 The disclaimer was left unchanged at the owner's instruction.
 
-## v0.10 update (T-053, 17 November 2026; called T-030 in its first two commits)
+## v0.10 update (T-089, 17 November 2026; called T-030 in its first two commits and T-053 until 1 December 2026)
 
 Owner instruction of 17 November 2026: add the revised version to CAAT Tools with the same UI/UX as the application, review the code, merge to `caat_tools` and push after a pull.
 

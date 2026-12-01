@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import { AlignmentType, Document, Packer, Paragraph, TextRun } from 'docx';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 type DeclarationType = 'audit' | 'assurance';
 
@@ -157,7 +158,7 @@ export function IndependenceDeclaration() {
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
               <p className="text-xs text-muted-foreground">
-                {new Date(item.created_at).toLocaleDateString()}
+                {formatDisplayDate(item.created_at)}
               </p>
             </div>
             <div className="flex items-center gap-2">

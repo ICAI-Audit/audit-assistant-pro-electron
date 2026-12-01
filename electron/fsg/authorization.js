@@ -257,6 +257,8 @@ export const CHANNEL_POLICY = {
   'taxComputation:save': { access: 'auth', write: true, scopes: [R('entity'), R('entityPeriod', 1)] },
   'generalNotes:get': { access: 'auth', scopes: [R('entity'), R('entityPeriod', 1)] },
   'generalNotes:save': { access: 'auth', write: true, scopes: [R('entity'), R('entityPeriod', 1)] },
+  'relatedParties:get': { access: 'auth', scopes: [R('entity'), R('entityPeriod', 1)] },
+  'relatedParties:save': { access: 'auth', write: true, scopes: [R('entity'), R('entityPeriod', 1)] },
   'getForm3CD': { access: 'auth', scopes: [R('entity'), R('entityPeriod', 1)] },
   'saveForm3CD': { access: 'auth', write: true, scopes: [R('entity'), R('entityPeriod', 1)] },
   'ratio:getGPSelection': { access: 'auth', scopes: [R('entity'), R('entityPeriod', 1)] },

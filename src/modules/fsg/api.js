@@ -214,6 +214,8 @@ export const fsgApi = {
   // General Notes (narrative Notes to Accounts — replaces Tally tab slot)
   getGeneralNotes:       (entityId, entityPeriodId)  => call('generalNotes:get', entityId, entityPeriodId),
   saveGeneralNotes:      (entityId, entityPeriodId, segments) => call('generalNotes:save', entityId, entityPeriodId, segments),
+  getRelatedParties:     (entityId, entityPeriodId)  => call('relatedParties:get', entityId, entityPeriodId),
+  saveRelatedParties:    (entityId, entityPeriodId, data) => call('relatedParties:save', entityId, entityPeriodId, data),
 
   // Cash Flow Statement (CFS tab): the Previous Year column, typed Current Year overrides, include-in-PDF flag
   getCfs:                (entityId, entityPeriodId)  => call('cfs:get', entityId, entityPeriodId),

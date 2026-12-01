@@ -1,0 +1,215 @@
+import { describe, it, expect } from 'vitest'
+import {
+  tbLedgers, summariseByVoucherType, totalsByVoucherType, buildWorksheet, finalAmount,
+  buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
+  captureSummary, summaryNeedsPull, worksheetNeedsBuild, matchKey, periodDates, friendlyError, isCompanyEntity,
+  preparedTable, shouldPromptCopy, withRelatedPartyTable, relatedPartyTarget,
+} from './relatedParties'
+
+// Synthetic data only.
+const tbRows = [
+  { name: 'Director A Loan', parent: 'Unsecured Loans', group_parent: 'Loans (Liability)', opening_balance: 100000, debit: 20000, credit: 50000, closing_balance: 130000 },
+  { name: 'Sister Concern Pvt Ltd', parent: 'Sundry Debtors', opening_balance: 0, debit: 59000, credit: 9000, closing_balance: -50000 },
+  { name: 'Cash', parent: 'Cash-in-Hand', opening_balance: -1000, debit: 0, credit: 0, closing_balance: -1000 },
+]
+// Ledger Analysis lines: Dr positive.
+const lines = [
+  { voucherId: 'v1', date: '2025-05-01', voucherType: 'Sales', ledger: 'Sister Concern Pvt Ltd', amount: 59000 },
+  { voucherId: 'v1', date: '2025-05-01', voucherType: 'Sales', ledger: 'Sales', amount: -59000 },
+  { voucherId: 'v2', date: '2025-06-01', voucherType: 'Receipt', ledger: 'sister concern pvt  ltd', amount: -9000 },
+  { voucherId: 'v3', date: '2025-07-01', voucherType: 'Receipt', ledger: 'Director A Loan', amount: -30000 },
+  { voucherId: 'v4', date: '2025-08-01', voucherType: 'Receipt', ledger: 'Director A Loan', amount: -20000 },
+  { voucherId: 'v5', date: '2025-09-01', voucherType: 'Payment', ledger: 'Director A Loan', amount: 20000 },
+]
+const rp = [{ name: 'Director A Loan' }, { name: 'Sister Concern Pvt Ltd' }, { name: 'Not In Day Book' }]
+
+describe('related parties', () => {
+  it('lists TB ledgers with FSG signs', () => {
+    const l = tbLedgers(tbRows)
+    expect(l.map((x) => x.name)).toEqual(['Cash', 'Director A Loan', 'Sister Concern Pvt Ltd'])
+    expect(fmtDrCr(-50000)).toBe('50,000.00 Dr')
+    expect(fmtDrCr(130000)).toBe('1,30,000.00 Cr')
+  })
+
+  it('summarises RP ledgers by voucher type with distinct voucher counts', () => {
+    const { rows, unmatched } = summariseByVoucherType(lines, rp)
+    expect(unmatched).toEqual(['Not In Day Book'])
+    expect(rows).toEqual([
+      { ledger: 'Director A Loan', voucherType: 'Payment', count: 1, debit: 20000, credit: 0 },
+      { ledger: 'Director A Loan', voucherType: 'Receipt', count: 2, debit: 0, credit: 50000 },
+      { ledger: 'Sister Concern Pvt Ltd', voucherType: 'Receipt', count: 1, debit: 0, credit: 9000 },
+      { ledger: 'Sister Concern Pvt Ltd', voucherType: 'Sales', count: 1, debit: 59000, credit: 0 },
+    ])
+    const t = totalsByVoucherType(rows)
+    expect(t.find((x) => x.voucherType === 'Receipt')).toEqual({ voucherType: 'Receipt', count: 3, debit: 0, credit: 59000 })
+  })
+
+  it('builds the worksheet with year-end balances and keeps edits on rebuild', () => {
+    const ledgers = tbLedgers(tbRows)
+    const { rows: summaryRows } = summariseByVoucherType(lines, rp)
+    const ws = buildWorksheet({ rpLedgers: rp.slice(0, 2), summaryRows, ledgers })
+    expect(ws.parties).toHaveLength(2)
+    const dir = ws.parties[0]
+    const dirRows = ws.rows.filter((r) => r.partyId === dir.id)
+    expect(dirRows.map((r) => [r.kind, r.voucherType, r.side, r.extracted, r.nature])).toEqual([
+      ['txn', 'Payment', 'Dr', 20000, 'Amount paid'],
+      ['txn', 'Receipt', 'Cr', 50000, 'Amount received'],
+      ['balance', '', 'Cr', 130000, 'Balance payable at year end'],
+    ])
+
+    // CA edits, adds a manual row, then rebuilds from a changed summary.
+    dir.name = 'Mr. A (Director)'; dir.relation = 'Director'
+    dirRows[1].adjustment = -5000; dirRows[1].basis = 'Contra entry reversed'; dirRows[1].nature = 'Loan taken'
+    ws.rows.push({ id: 'm1', partyId: dir.id, kind: 'txn', voucherType: '', side: '', nature: 'Guarantee given', extracted: 0, adjustment: 100000, basis: 'Board minutes', manual: true })
+    const changed = summaryRows.map((r) => (r.voucherType === 'Receipt' && r.ledger === 'Director A Loan' ? { ...r, credit: 60000 } : r))
+    const ws2 = buildWorksheet({ rpLedgers: rp.slice(0, 2), summaryRows: changed, ledgers, previous: ws })
+    const p2 = ws2.parties[0]
+    expect(p2).toMatchObject({ id: dir.id, name: 'Mr. A (Director)', relation: 'Director' })
+    const receipt = ws2.rows.find((r) => r.partyId === p2.id && r.voucherType === 'Receipt')
+    expect(receipt).toMatchObject({ extracted: 60000, adjustment: -5000, basis: 'Contra entry reversed', nature: 'Loan taken' })
+    expect(finalAmount(receipt)).toBe(55000)
+    expect(ws2.rows.find((r) => r.id === 'm1')).toBeTruthy()
+
+    // A row unticked by the CA stays unticked after a refresh.
+    ws2.rows.find((r) => r.partyId === p2.id && r.voucherType === 'Payment').hidden = true
+    const ws3 = buildWorksheet({ rpLedgers: rp.slice(0, 2), summaryRows: changed, ledgers, previous: ws2 })
+    expect(ws3.rows.find((r) => r.partyId === p2.id && r.voucherType === 'Payment').hidden).toBe(true)
+    expect(ws3.rows.find((r) => r.partyId === p2.id && r.voucherType === 'Receipt').hidden).toBe(false)
+  })
+
+  it('writes the note with final figures, leaving out nil rows and escaping text', () => {
+    const ws = {
+      parties: [{ id: 'p1', name: 'A & Sons <Pvt>', relation: 'Associate' }, { id: 'p2', name: 'Nil party', relation: 'Other' }],
+      rows: [
+        { id: 'r1', partyId: 'p1', kind: 'balance', nature: 'Balance payable at year end', extracted: 1000, adjustment: 0 },
+        { id: 'r2', partyId: 'p1', kind: 'txn', nature: 'Sale of goods / services', extracted: 250000, adjustment: -50000 },
+        { id: 'r3', partyId: 'p2', kind: 'txn', nature: 'x', extracted: 100, adjustment: -100 },
+      ],
+    }
+    const html = buildRelatedPartyNoteHtml(ws, { isCompany: true })
+    expect(html).toContain('A &amp; Sons &lt;Pvt&gt;')
+    expect(html).not.toContain('Nil party')
+    expect(html.indexOf('Sale of goods')).toBeLessThan(html.indexOf('Balance payable'))
+    expect(html).toContain('2,00,000.00')
+    expect(buildRelatedPartyNoteHtml(ws, { isCompany: false })).toContain('Transaction with Related Party')
+    expect(buildRelatedPartyNoteHtml({ parties: [], rows: [] }, { isCompany: true })).toContain('Nil')
+
+    // Unticked rows are left out; a party with every row unticked drops out of table A too.
+    const hiddenWs = { ...ws, rows: ws.rows.map((r) => (r.id === 'r2' ? { ...r, hidden: true } : r)) }
+    const h1 = buildRelatedPartyNoteHtml(hiddenWs, { isCompany: true })
+    expect(h1).not.toContain('Sale of goods')
+    expect(h1).toContain('Balance payable')
+    const allHidden = { ...ws, rows: ws.rows.map((r) => ({ ...r, hidden: true })) }
+    expect(buildRelatedPartyNoteHtml(allHidden, { isCompany: true })).not.toContain('A &amp; Sons')
+  })
+
+  it('finds the RP point and names natures', () => {
+    expect(findRelatedPartyPoint([{ header: 'Revenue' }, { header: 'Related Party Disclosure' }])).toBe(1)
+    expect(findRelatedPartyPoint([{ header: 'Related Party Transaction' }])).toBe(0)
+    expect(findRelatedPartyPoint([{ header: 'Revenue' }])).toBe(-1)
+    expect(defaultNature('Journal', 'Dr')).toBe('Journal entry (debited to party)')
+    expect(defaultNature('Credit Note', 'Cr')).toBe('Sales return / credit note')
+  })
+})
+
+describe('moving between steps', () => {
+  const ds = { company: 'Synthetic Co', from: '2025-04-01', to: '2026-03-31', lines }
+  const two = rp.slice(0, 2)
+
+  it('remakes the summary only when it is missing or the marked ledgers changed', () => {
+    expect(summaryNeedsPull({ rpLedgers: two, summary: null })).toBe(true)
+    expect(summaryNeedsPull({ rpLedgers: [], summary: null })).toBe(false)
+    const summary = captureSummary(ds, '2026-12-01T09:00:00.000Z', rp)
+    expect(summary).toMatchObject({ ledgers: ['Director A Loan', 'Sister Concern Pvt Ltd', 'Not In Day Book'], datasetLoadedAt: '2026-12-01T09:00:00.000Z', source: { company: 'Synthetic Co' }, unmatched: ['Not In Day Book'] })
+    expect(summary.rows).toHaveLength(4)
+    expect(summaryNeedsPull({ rpLedgers: rp, summary })).toBe(false)
+    expect(summaryNeedsPull({ rpLedgers: [...rp].reverse(), summary })).toBe(false) // order does not matter
+    expect(summaryNeedsPull({ rpLedgers: two, summary })).toBe(true) // a ledger removed since
+  })
+
+  it('builds or refreshes the worksheet only when needed', () => {
+    const summary = { ...captureSummary(ds, null, two), capturedAt: '2026-12-01T10:00:00.000Z' }
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet: null })).toBe(true)
+    const worksheet = { ...buildWorksheet({ rpLedgers: two, summaryRows: summary.rows, ledgers: tbLedgers(tbRows) }), builtAt: '2026-12-01T10:05:00.000Z' }
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet })).toBe(false)
+    expect(worksheetNeedsBuild({ rpLedgers: two, summary: { ...summary, capturedAt: '2026-12-01T11:00:00.000Z' }, worksheet })).toBe(true)
+    expect(worksheetNeedsBuild({ rpLedgers: rp.slice(0, 1), summary, worksheet })).toBe(true)
+    expect(worksheetNeedsBuild({ rpLedgers: [], summary, worksheet })).toBe(false)
+  })
+})
+
+describe('Tally and display helpers', () => {
+  it('matches a TB ledger to the Tally ledger despite case, spacing and punctuation', () => {
+    expect(matchKey('M/s. A & B Pvt. Ltd.')).toBe(matchKey('M/S A AND B PVT LTD'))
+    const { rows, unmatched } = summariseByVoucherType(
+      [{ voucherId: 'x1', voucherType: 'Sales', ledger: 'M/S A AND B PVT LTD', amount: 500 }],
+      [{ name: 'M/s. A & B Pvt. Ltd.' }])
+    expect(unmatched).toEqual([])
+    expect(rows[0]).toMatchObject({ ledger: 'M/s. A & B Pvt. Ltd.', voucherType: 'Sales', count: 1, debit: 500 })
+  })
+
+  it('takes the financial year from the FSG period, else from the TB period text', () => {
+    expect(periodDates({ date_from: '2026-04-01', date_till: '2027-03-31' }, '')).toEqual({ from: '2026-04-01', to: '2027-03-31' })
+    expect(periodDates(null, '2026-04-01 To 2027-03-31')).toEqual({ from: '2026-04-01', to: '2027-03-31' })
+    expect(periodDates(null, '')).toEqual({ from: '', to: '' })
+  })
+
+  it('turns IPC and Tally errors into plain words', () => {
+    expect(friendlyError(new Error("Error invoking remote method 'fsg:relatedParties:save': Error: No handler registered for 'fsg:relatedParties:save'")))
+      .toMatch(/Close VERA and open it again/)
+    expect(friendlyError(new Error("Error invoking remote method 'fsg:relatedParties:save': Error: This Financial Year is locked or final.")))
+      .toBe('This Financial Year is locked or final.')
+    expect(friendlyError(new Error('connect ECONNREFUSED 127.0.0.1:9000'), { tally: true })).toMatch(/Could not reach Tally/)
+    // Ledger Analysis' own plain message is kept as it is
+    expect(friendlyError(new Error('Nothing is listening on localhost:9000. Open Tally with the company loaded (F1 Help > Settings > Connectivity).'), { tally: true }))
+      .toMatch(/^Nothing is listening on localhost:9000/)
+  })
+
+  it('knows a company from a firm, LLP or proprietorship', () => {
+    expect(isCompanyEntity({ constitution_display: 'Private Limited Company' })).toBe(true)
+    expect(isCompanyEntity({ constitution_display: 'Partnership Firm' })).toBe(false)
+    expect(isCompanyEntity({ constitution_display: 'LLP' })).toBe(false)
+    expect(isCompanyEntity({ constitution_display: 'Proprietorship' })).toBe(false)
+  })
+})
+
+describe('bringing the prepared table into A/c Policy', () => {
+  const ws = {
+    builtAt: '2026-12-01T10:00:00.000Z',
+    editedAt: '2026-12-01T10:30:00.000Z',
+    parties: [{ id: 'p1', name: 'Mr. A', relation: 'Director' }],
+    rows: [
+      { id: 'r1', partyId: 'p1', kind: 'txn', nature: 'Loan taken', extracted: 50000, adjustment: 0 },
+      { id: 'r2', partyId: 'p1', kind: 'txn', nature: 'Hidden', extracted: 9, adjustment: 0, hidden: true },
+    ],
+  }
+
+  it('describes the prepared table, or nothing when no row goes into the note', () => {
+    expect(preparedTable({ worksheet: ws }, { isCompany: true })).toMatchObject({ parties: 1, rows: 1, total: 50000, editedAt: '2026-12-01T10:30:00.000Z' })
+    expect(preparedTable({ worksheet: { ...ws, rows: [ws.rows[1]] } })).toBeNull()
+    expect(preparedTable({ worksheet: null })).toBeNull()
+  })
+
+  it('asks only for a table newer than A/c Policy, not declined and not snoozed', () => {
+    const at = { entityPeriodId: 7, snoozed: new Set() }
+    expect(shouldPromptCopy({ worksheet: ws }, at)).toBe(true)
+    expect(shouldPromptCopy({ worksheet: ws, sentAt: '2026-12-01T11:00:00.000Z' }, at)).toBe(false) // posted after the last edit
+    expect(shouldPromptCopy({ worksheet: ws, sentAt: '2026-12-01T10:00:00.000Z' }, at)).toBe(true) // edited after posting
+    expect(shouldPromptCopy({ worksheet: ws, promptDeclinedAt: ws.editedAt }, at)).toBe(false) // No for this version
+    expect(shouldPromptCopy({ worksheet: { ...ws, editedAt: '2026-12-01T12:00:00.000Z' }, promptDeclinedAt: ws.editedAt }, at)).toBe(true) // changed since No
+    expect(shouldPromptCopy({ worksheet: ws }, { entityPeriodId: 7, snoozed: new Set([`7|${ws.editedAt}`]) })).toBe(false) // Maybe later
+    expect(shouldPromptCopy({ worksheet: { ...ws, rows: [ws.rows[1]] } }, at)).toBe(false) // nothing to copy
+  })
+
+  it('places the table in the Related Party point, or adds the point', () => {
+    const note = { title: 'Policy', points: [{ id: 'a', header: 'Revenue', contentHtml: '<p>x</p>' }, { id: 'b', header: 'Related Party Disclosure', contentHtml: '<p>old</p>' }] }
+    const r1 = withRelatedPartyTable(note, '<p>new</p>', { isCompany: true })
+    expect(r1.target).toEqual({ exists: true, label: '(b)', header: 'Related Party Disclosure' })
+    expect(r1.note.points.map((p) => p.contentHtml)).toEqual(['<p>x</p>', '<p>new</p>'])
+    expect(note.points[1].contentHtml).toBe('<p>old</p>') // the original note is not changed
+    const r2 = withRelatedPartyTable({ points: [note.points[0]] }, '<p>new</p>', { isCompany: false })
+    expect(r2.target).toMatchObject({ exists: false, label: '(b)', header: 'Related Party Transaction' })
+    expect(r2.note.points[1]).toMatchObject({ header: 'Related Party Transaction', contentHtml: '<p>new</p>' })
+    expect(relatedPartyTarget(note, { isCompany: true })).toEqual(r1.target)
+  })
+})

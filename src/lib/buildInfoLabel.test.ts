@@ -13,7 +13,7 @@ describe('build information label', () => {
     for (const line of BUILD_MESSAGE.lines) expect(html).toContain(line);
     expect(html).toContain('Update:');
     expect(html).toContain(BUILD_MESSAGE.updateNote);
-    expect(html).not.toContain(__BUILD_COMMIT__);
+    expect(html).not.toContain(`Commit: ${__BUILD_COMMIT__}`);
     expect(html).toContain('border-2 border-solid border-red-600');
     expect(__BUILD_COMMIT__).toMatch(/^([0-9a-f]{7,}|unknown)$/);
   });
@@ -31,14 +31,14 @@ describe('build information label', () => {
   it('uses a compact neutral badge in the header', () => {
     const compact = renderToStaticMarkup(createElement(BuildInfoLabel, { compact: true }));
     expect(compact).toContain('v0.9.1');
-    expect(compact).toContain('Updated 22 Nov 2026');
+    expect(compact).toContain('Updated 01-Dec-26');
     expect(compact).toContain('border-slate-200');
     expect(compact).not.toContain('border-red-600');
   });
 
   it('identifies the latest pulled main updates on the startup label', () => {
-    expect(html).toContain('Repository sync: origin/main (22 November 2026)');
-    expect(html).toContain('Update: Tax Audit: Form No. 26');
+    expect(html).toContain('Repository sync: origin/main at 4f8c536 (1 December 2026)');
+    expect(html).toContain('Update: CAAT Tools task renumbered T-089 (PR #127)');
     expect(html).not.toContain('Initial developer handover');
     expect(buildDetailLines()).toContain('Source branch: main');
   });

@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { AlignmentType, Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 type ConfidentialityFormState = {
   clientName: string;
@@ -130,7 +131,7 @@ export function ConfidentialityDeclaration() {
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
               <p className="text-xs text-muted-foreground">
-                {new Date(item.created_at).toLocaleDateString()}
+                {formatDisplayDate(item.created_at)}
               </p>
             </div>
             <div className="flex items-center gap-2">

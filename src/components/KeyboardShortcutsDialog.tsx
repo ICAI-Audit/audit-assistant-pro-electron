@@ -137,11 +137,13 @@ export function KeyboardShortcutsDialog() {
             </h3>
             <div className="bg-muted/30 rounded-lg p-4">
               <ShortcutRow keys={[modKey, '1']} description="Ledger Analysis" />
-              <ShortcutRow keys={[modKey, '2']} description="GST Related" />
-              <ShortcutRow keys={[modKey, '3']} description="MCA Data" />
-              <ShortcutRow keys={[modKey, '4']} description="Income Tax" />
-              <ShortcutRow keys={[modKey, '5']} description="PDF Tools" />
-              <ShortcutRow keys={[modKey, '6']} description="Analytics" />
+              <ShortcutRow keys={[modKey, '2']} description="Related Parties" />
+              <ShortcutRow keys={[modKey, '3']} description="CAAT Tools" />
+              <ShortcutRow keys={[modKey, '4']} description="GST Related" />
+              <ShortcutRow keys={[modKey, '5']} description="MCA Data" />
+              <ShortcutRow keys={[modKey, '6']} description="Income Tax" />
+              <ShortcutRow keys={[modKey, '7']} description="PDF Tools" />
+              <ShortcutRow keys={[modKey, '8']} description="Analytics" />
             </div>
           </div>
 

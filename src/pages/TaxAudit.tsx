@@ -125,6 +125,7 @@ import {
 import { getTaxAuditStatutoryVersionWarning, TAX_AUDIT_STATUTORY_SCOPE_LABEL } from '@/lib/taxAuditStatutoryVersion';
 import { resolveTaxAuditReportFormState } from '@/lib/taxAuditReportFormSelection';
 import { TaxAuditFormChooser } from '@/components/tax-audit/form26/TaxAuditFormChooser';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const parseJson = <T,>(value: string | null | undefined, fallback: T): T => {
   if (!value) return fallback;
@@ -1917,13 +1918,13 @@ function AcceptanceChecklistPanel({
               <div className="space-y-1">
                 <Label>Reviewed by</Label>
                 <Input value={reviewedBy} onChange={(event) => setReviewedBy(event.target.value)} placeholder="Reviewer name" />
-                {reviewedAt && <p className="text-xs text-muted-foreground">Reviewed at {new Date(reviewedAt).toLocaleString()}</p>}
+                {reviewedAt && <p className="text-xs text-muted-foreground">Reviewed at {formatDisplayDate(reviewedAt, { time: true })}</p>}
               </div>
 
               <div className="space-y-1">
                 <Label>Approved by</Label>
                 <Input value={approvedBy} onChange={(event) => setApprovedBy(event.target.value)} placeholder="Approver name" />
-                {approvedAt && <p className="text-xs text-muted-foreground">Approved at {new Date(approvedAt).toLocaleString()}</p>}
+                {approvedAt && <p className="text-xs text-muted-foreground">Approved at {formatDisplayDate(approvedAt, { time: true })}</p>}
               </div>
           </PanelBody>
         </Panel>
@@ -3042,7 +3043,7 @@ function ReviewSummaryPanel({
               </p>
               {reportPackGeneratedAt && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Last generated: {new Date(reportPackGeneratedAt).toLocaleString('en-IN')}
+                  Last generated: {formatDisplayDate(reportPackGeneratedAt, { time: true })}
                 </p>
               )}
             </div>
@@ -3094,7 +3095,7 @@ function ReviewSummaryPanel({
               </p>
               {form3CDGeneratedAt && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Last generated: {new Date(form3CDGeneratedAt).toLocaleString('en-IN')}
+                  Last generated: {formatDisplayDate(form3CDGeneratedAt, { time: true })}
                 </p>
               )}
             </div>

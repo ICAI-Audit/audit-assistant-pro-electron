@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useOverallDashboardData } from '@/hooks/useOverallDashboardData';
 import { Panel, PanelHeader } from '@/components/vera/layout';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const column = 'flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin';
 
@@ -71,7 +72,7 @@ export function OverallDashboard() {
                               <p className="text-xs text-muted-foreground">{item.name}</p>
                             </div>
                             <span className="text-xs text-muted-foreground">
-                              {new Date(item.end_date).toLocaleDateString()}
+                              {formatDisplayDate(item.end_date)}
                             </span>
                           </div>
                         ))}

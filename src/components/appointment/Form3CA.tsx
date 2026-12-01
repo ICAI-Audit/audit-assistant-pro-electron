@@ -18,6 +18,7 @@ import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { useForm3CADocument } from '@/hooks/useForm3CADocument';
 import { FORM_3CA_TEMPLATE_VERSION, form3caTemplate } from '@/data/form3caTemplate';
 import type { TaxAuditReportObservation } from '@/types/taxAuditReportObservation';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const FIELD_PLACEHOLDERS = {
   i_or_we: 'I/We',
@@ -987,7 +988,7 @@ export function Form3CA({
           <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
-              <p className="text-xs text-muted-foreground">{new Date(file.created_at).toLocaleDateString()}</p>
+              <p className="text-xs text-muted-foreground">{formatDisplayDate(file.created_at)}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => openCertificatePreview(file)}>

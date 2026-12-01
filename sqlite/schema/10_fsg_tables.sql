@@ -552,6 +552,19 @@ CREATE TABLE IF NOT EXISTS tax_computations (
     UNIQUE (entity_id, entity_period_id)
 );
 
+-- Related Parties (General Notes > Related Parties): one JSON document per
+-- (entity, financial year): the ledgers marked as related parties, the
+-- voucher-type summary captured from Ledger Analysis, and the CA's worksheet
+-- (party relationships, adjustments and their basis) sent to the RP note.
+CREATE TABLE IF NOT EXISTS related_party_workings (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_id        INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+    entity_period_id INTEGER NOT NULL REFERENCES entity_periods(id) ON DELETE CASCADE,
+    data             TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data)),
+    updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (entity_id, entity_period_id)
+);
+
 CREATE TABLE IF NOT EXISTS cash_flow_entries (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     entity_id        INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,

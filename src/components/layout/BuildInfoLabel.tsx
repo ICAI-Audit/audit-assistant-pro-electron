@@ -20,7 +20,7 @@ export function BuildInfoLabel({ className, compact = false }: BuildInfoLabelPro
               className,
             )}
           >
-            {compact ? <div>v0.9.1 · Updated 22 Nov 2026</div> : <>{BUILD_MESSAGE.lines.map((line) => (
+            {compact ? <div>v0.9.1 · Updated 01-Dec-26</div> : <>{BUILD_MESSAGE.lines.map((line) => (
               <div key={line}>{line}</div>
             ))}
             <div>Update: {BUILD_MESSAGE.updateNote}</div></>}

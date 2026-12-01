@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Lock, Unlock, AlertTriangle, CheckCircle, FileOutput, Shield } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 export default function Completion() {
   const [isLockDialogOpen, setIsLockDialogOpen] = useState(false);
@@ -164,7 +164,7 @@ export default function Completion() {
                           <p className="text-xs text-muted-foreground mt-1">
                             Completed by {item.completedBy}
                             {item.completedAt &&
-                              ` on ${format(new Date(item.completedAt), 'dd MMM yyyy')}`}
+                              ` on ${formatDisplayDate(item.completedAt)}`}
                           </p>
                         )}
                         {item.status === 'na' && (

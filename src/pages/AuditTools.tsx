@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { useLocation, useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import PdfToolsMount from "@/components/pdf-tools/PdfToolsMount";
@@ -30,6 +31,8 @@ const db = getSQLiteClient();
 import DeferredTax from "@/components/audit/DeferredTax";
 import DeferredTaxCalculator from "@/components/audit/DeferredTaxCalculator";
 const LedgerAnalysisTool = lazy(() => import("@/modules/ledger-analysis/LedgerAnalysisTool"));
+const CaatTools = lazy(() => import("@/pages/CaatTools"));
+const RelatedPartiesTool = lazy(() => import("@/modules/fsg/components/RelatedParties/RelatedPartiesTool"));
 import {
   FileSpreadsheet,
   Building2,
@@ -50,6 +53,7 @@ import {
   Calculator,
   Loader2,
   Scale,
+  ScanSearch,
 } from "lucide-react";
 
 interface ToolCardProps {
@@ -899,7 +903,7 @@ const GSTTools = () => {
                     <div className="flex items-center gap-3">
                       {editingGstinId !== gstin.id && (
                         <div className="text-xs text-muted-foreground">
-                          Added {new Date(gstin.created_at).toLocaleDateString()}
+                          Added {formatDisplayDate(gstin.created_at)}
                         </div>
                       )}
                       {editingGstinId !== gstin.id && (
@@ -1154,12 +1158,15 @@ const AnalyticsTools = () => {
 
 // The Tally Tools tab and its code were removed at the owner's request (T-033): Ledger Analysis replaces them
 // (Tally / Busy / Zoho / Excel data; fetching lives in electron/ledger-analysis). Old ?tab=tally links open Ledger Analysis.
-const AUDIT_TOOLS_TABS = ['ledger', 'gst', 'mca', 'incometax', 'pdf', 'analytics'];
+// Related Parties is the 2nd tab and CAAT Tools the 3rd (owner requests, 1 Dec 2026); the old /caat-tools route
+// redirects to ?tab=caat.
+const AUDIT_TOOLS_TABS = ['ledger', 'related-parties', 'caat', 'gst', 'mca', 'incometax', 'pdf', 'analytics'];
 const tabFromQuery = (q: string | null) => (q === 'tally' ? 'ledger' : q && AUDIT_TOOLS_TABS.includes(q) ? q : null);
 
 export default function AuditTools() {
   const { currentEngagement } = useEngagement();
   const location = useLocation();
+  const navigate = useNavigate();
   const queryTab = new URLSearchParams(location.search).get('tab');
   const [activeTab, setActiveTab] = useState(tabFromQuery(queryTab) || 'ledger');
 
@@ -1169,7 +1176,7 @@ export default function AuditTools() {
     if (t) setActiveTab(t);
   }, [queryTab]);
 
-  // Enable tab keyboard shortcuts (Ctrl+1-6, Alt+Arrow)
+  // Enable tab keyboard shortcuts (Ctrl+1-8, Alt+Arrow)
   useTabShortcuts(AUDIT_TOOLS_TABS, activeTab, setActiveTab);
 
   if (!currentEngagement) {
@@ -1208,6 +1215,20 @@ export default function AuditTools() {
           >
             <Scale className="h-4 w-4" />
             Ledger Analysis
+          </TabsTrigger>
+          <TabsTrigger
+            value="related-parties"
+            className="flex items-center gap-2"
+          >
+            <Users className="h-4 w-4" />
+            Related Parties
+          </TabsTrigger>
+          <TabsTrigger
+            value="caat"
+            className="flex items-center gap-2"
+          >
+            <ScanSearch className="h-4 w-4" />
+            CAAT Tools
           </TabsTrigger>
           <TabsTrigger
             value="gst"
@@ -1250,6 +1271,29 @@ export default function AuditTools() {
           <Suspense fallback={<div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading Ledger Analysis...</div>}>
             <LedgerAnalysisTool />
           </Suspense>
+        </TabsContent>
+
+        {/* Related Parties: TB ledgers marked as RP, a voucher-type summary from Tally, an editable worksheet and Post to Notes
+            (Financial Statement Review > A/c Policy). Saves as it goes and when the tab is left. */}
+        <TabsContent value="related-parties">
+          <div className="h-[calc(100vh-13rem)] min-h-[560px] overflow-hidden rounded-md border bg-white">
+            <Suspense fallback={<div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading Related Parties...</div>}>
+              <RelatedPartiesTool
+                key={currentEngagement.id}
+                engagementId={currentEngagement.id}
+                onOpenNotes={() => navigate("/financial-statement-review?tab=policy")}
+              />
+            </Suspense>
+          </div>
+        </TabsContent>
+
+        {/* Kept mounted (hidden when inactive) so the embedded tool keeps its state and pending autosave across tab switches. */}
+        <TabsContent value="caat" forceMount className="data-[state=inactive]:hidden">
+          <div className="h-[calc(100vh-13rem)] min-h-[560px] overflow-hidden rounded-md border">
+            <Suspense fallback={<div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading CAAT Tools...</div>}>
+              <CaatTools />
+            </Suspense>
+          </div>
         </TabsContent>
 
         <TabsContent value="gst">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Button } from '@/components/ui/button';
 import { Chip, EmptyUploads, HeaderActions, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -716,7 +717,7 @@ export function EligibilityCertificate() {
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
               <p className="text-xs text-muted-foreground">
-                {new Date(file.created_at).toLocaleDateString()}
+                {formatDisplayDate(file.created_at)}
               </p>
             </div>
             <div className="flex items-center gap-2">

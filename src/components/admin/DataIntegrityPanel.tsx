@@ -63,7 +63,7 @@ import {
   Unlink
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface ProblemEngagement {
   id: string;
@@ -531,7 +531,7 @@ export function DataIntegrityPanel() {
                 </Badge>
               </TableCell>
               <TableCell className="text-muted-foreground text-sm">
-                {format(new Date(item.created_at), 'dd MMM yyyy')}
+                {formatDisplayDate(item.created_at)}
               </TableCell>
               <TableCell>
                 <div className="flex items-center gap-1">

@@ -17,6 +17,7 @@ import { IndependenceDeclaration } from '@/components/appointment/IndependenceDe
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { PreviousAuditorCommunication } from '@/components/appointment/PreviousAuditorCommunication';
 import { EligibilityCertificate } from '@/components/appointment/EligibilityCertificate';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 export default function Appointment() {
   const { currentEngagement } = useEngagement();
@@ -139,7 +140,7 @@ export default function Appointment() {
           <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
-              <p className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleDateString()}</p>
+              <p className="text-xs text-muted-foreground">{formatDisplayDate(item.created_at)}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={() => openFilePreview(item)}>
@@ -170,7 +171,7 @@ export default function Appointment() {
           <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
-              <p className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleDateString()}</p>
+              <p className="text-xs text-muted-foreground">{formatDisplayDate(item.created_at)}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => openFilePreview(item)}>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -1138,8 +1139,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                     <h5 className="font-semibold text-sm text-muted-foreground">Engagement Period Coverage</h5>
                     {financialYearStart && financialYearEnd ? (
                       <p className="text-sm">
-                        {new Date(financialYearStart).toLocaleDateString()} to{' '}
-                        {new Date(financialYearEnd).toLocaleDateString()}
+                        {formatDisplayDate(financialYearStart)} to{' '}
+                        {formatDisplayDate(financialYearEnd)}
                       </p>
                     ) : (
                       <p className="text-xs text-amber-600">Coverage dates not fully specified</p>

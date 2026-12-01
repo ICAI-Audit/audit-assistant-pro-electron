@@ -10,7 +10,7 @@ import PlClosedToCapitalButton from '../shared/PlClosedToCapitalButton'
 import FsrMore from '../shared/FsrMore'
 import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import { AnalyseChangeButton, AnalyseChangeProvider, useAnalyseChangeToggle, ChangeCells, ChangeCols, ChangeHeads, useChangeSpan } from '../shared/AnalyseChange'
-import { FormatRefButton, SCHEDULE3_SECTIONS } from '../shared/FormatReference'
+import { FormatRefButton } from '../shared/FormatReference'
 import {
   computeDynamicBSLayout, BS_STRUCTURE, matchToBuckets, buildUncatBuckets, elGroupOf, assetGroupOf, tradePayablesSplit } from '../../utils/bsStructure'
 
@@ -479,7 +479,7 @@ export default function BS({ entity, activeTB, prevTB, activeRsId, onPrevTBChang
   const isCompany = parseInt(entity?.constitution) === 3
   // T-051 (owner): the column headings read "As at 31 Mar 26"; the title above keeps the full date.
   const { cy: cyLabel, py: pyLabel } = statementColumnLabels(activeTB, prevTB, 'bs', { short: true })
-  const subtitle  = statementDates(activeTB).cy ? `Balance Sheet as at ${statementDates(activeTB).cy}` : 'Balance Sheet'
+  const subtitle  = statementDates(activeTB, null, { short: true }).cy ? `Balance Sheet as at ${statementDates(activeTB, null, { short: true }).cy}` : 'Balance Sheet'
   // Previous Year not required for this Financial Year (PYModeSelect): nothing to pick or type, and - when the CA
   // asked for it - no Previous Year column ('hide-py' hides every .py-col below).
   const pyOff = !!data?.pyMode && data.pyMode !== 'required'
@@ -492,7 +492,7 @@ export default function BS({ entity, activeTB, prevTB, activeRsId, onPrevTBChang
       {/* T-050: one-line toolbar - Format, then Variance Analysis, the Previous Year group and P&L closed to capital.
           T-060: no "Balance Sheet" title here: the statement's own heading below already says it. */}
       <div className="fsg-stmt-toolbar px-5 py-1.5 border-b border-blue-100 bg-gray-50 shrink-0">
-        <FormatRefButton entity={entity} url={SCHEDULE3_SECTIONS.BS.url} label={SCHEDULE3_SECTIONS.BS.label} />
+        <FormatRefButton entity={entity} section="BS" />
         <div className="ml-auto flex items-center gap-2">
           <AnalyseChangeButton on={changeOn && !pyOff} onToggle={setChangeOn} disabled={pyOff} disabledTitle={pyOffTitle} />
           <div className="fsg-stmt-group">

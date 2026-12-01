@@ -661,7 +661,9 @@ async function main() {
       const box = await evaluate(`(() => { const r = document.querySelector('[data-testid="build-info-label"]')?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
       if (box) await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
       const named = await waitFor(`(() => { const t = document.querySelector('[data-testid="build-details-tooltip"]'); return t ? t.textContent : false; })()`, 8000);
-      check('the start-up label names the update "Tax Audit: Form No. 26"', String(named).includes('Tax Audit: Form No. 26'), named);
+      // The update's name changes with every merge: read it from the one place that holds it.
+      const updateNote = /updateNote:\s*'([^']*)'/.exec(fs.readFileSync(path.join(projectRoot, 'src', 'config', 'buildMessage.ts'), 'utf8'))?.[1];
+      check('the start-up label names the current update (src/config/buildMessage.ts)', Boolean(updateNote) && String(named).includes(updateNote), { updateNote, named });
       await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 400 });
       await screenshot('startup-label');
     }

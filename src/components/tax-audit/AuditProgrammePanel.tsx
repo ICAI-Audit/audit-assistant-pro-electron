@@ -26,6 +26,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Chip, IconTile, Panel, PanelHeader } from '@/components/vera/layout';
 import { SectionButton } from './SectionButton';
 import { TaxAuditSetup } from '@/types/taxAudit';
+import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const parseJson = <T,>(value: string | null | undefined, fallback: T): T => {
   if (!value) return fallback;
@@ -350,7 +351,7 @@ export function AuditProgrammePanel({
                                 <Input aria-label="Due date" type="date" className="min-w-0 px-2" value={state.due_date} onChange={(event) => updateItem(checklistItem.id, { due_date: event.target.value })} />
                                 <label
                                   className="flex flex-col items-center gap-0.5"
-                                  title={state.reviewed_at ? `Review Status: reviewed on ${new Date(state.reviewed_at).toLocaleDateString('en-IN')}` : 'Review Status'}
+                                  title={state.reviewed_at ? `Review Status: reviewed on ${formatDisplayDate(state.reviewed_at)}` : 'Review Status'}
                                 >
                                   <Checkbox
                                     aria-label="Review Status"
@@ -400,7 +401,7 @@ export function AuditProgrammePanel({
                                   </div>
                                   {state.reviewed_at && (
                                     <p className="text-xs text-muted-foreground lg:col-span-2">
-                                      reviewed on {new Date(state.reviewed_at).toLocaleDateString('en-IN')}
+                                      reviewed on {formatDisplayDate(state.reviewed_at)}
                                     </p>
                                   )}
                                 </div>
