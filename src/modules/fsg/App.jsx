@@ -12,6 +12,7 @@ import { undo as undoCategorisation, redo as redoCategorisation, canUndo as canU
 import { fsgApi } from './api.js'
 import { tbDisplayName } from './utils/tbVersions'
 import { getPortalRoot } from './portalRoot.js'
+import RelatedPartiesPrompt from './components/RelatedParties/RelatedPartiesPrompt'
 
 // Each screen is loaded when it is first opened, so opening the module does not wait for all of them.
 const Master = lazy(() => import('./components/Master'))
@@ -99,9 +100,12 @@ const TAB_GROUPS = {
 // pop-outs, PostgreSQL connection gate and window-title handling are not used.
 // `context` comes from fsg:context:open for the selected VERA engagement:
 // { entity, entityPeriodId, engagement, client, financialPeriod }.
-export default function App({ context }) {
-  const [activeTab, setActiveTab]     = useState('Upload TB')
+export default function App({ context, initialTab }) {
+  // initialTab: ICAI VERA can open a given tab (?tab=policy opens A/c Policy).
+  const [activeTab, setActiveTab]     = useState(initialTab || 'Upload TB')
   const [entity, setEntity]           = useState(null)
+  // Bumped when the Related Parties prompt copies into A/c Policy, so an open A/c Policy reloads the note.
+  const [policyKey, setPolicyKey]     = useState(0)
   const [activeTB, setActiveTB]       = useState(null)
   const [prevTB, setPrevTB]           = useState(null)   // previous year TB
   const [highlightNote, setHighlightNote] = useState(null) // note number to jump to in Notes tab
@@ -855,6 +859,7 @@ export default function App({ context }) {
               </div>
             )}
             <GeneralNotes
+              key={policyKey}
               entity={entity}
               activeTB={activeTBForDisplay}
               prevTB={(fsMode === 'consolidated' || isBranchEntity) ? null : prevTB}
@@ -955,6 +960,16 @@ export default function App({ context }) {
 
       {showSettings && (
         <SettingsModal onClose={() => setShowSettings(false)} />
+      )}
+
+      {/* VERA Tools > Related Parties: offer to copy a prepared table that A/c Policy does not have yet (Yes / No / Maybe later). */}
+      {entity && currentEntityPeriodId && (
+        <RelatedPartiesPrompt
+          entity={entity}
+          entityPeriodId={currentEntityPeriodId}
+          onCopied={() => setPolicyKey((k) => k + 1)}
+          onOpenPolicy={() => setActiveTab('A/c Policy')}
+        />
       )}
     </div>
     </ConsolidationContext.Provider>
