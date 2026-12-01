@@ -1,6 +1,6 @@
 # CAAT Tools (T-024)
 
-CAAT Tools adds data analytics tests and SA 530 audit sampling to VERA as the **CAAT Tools** tab of VERA Tools (`/audit-tools?tab=caat`, right after Ledger Analysis; owner request, 1 December 2026). It no longer has its own sidebar entry, and the old `/caat-tools` link redirects to the tab. It embeds the owner-supplied standalone tool, now `CAAT_Tools3.html` (v0.10, T-089, 17 November 2026; previously `CAAT_Tools2.html` Prototype v0.6) and saves its work per engagement in the VERA database.
+CAAT Tools adds data analytics tests and SA 530 audit sampling to VERA as the **CAAT Tools** tab of VERA Tools (`/audit-tools?tab=caat`, after Ledger Analysis and Related Parties, Ctrl+3; owner requests, 1 December 2026). It no longer has its own sidebar entry, and the old `/caat-tools` link redirects to the tab. It embeds the owner-supplied standalone tool, now `CAAT_Tools3.html` (v0.10, T-089, 17 November 2026; previously `CAAT_Tools2.html` Prototype v0.6) and saves its work per engagement in the VERA database.
 
 Approval source: the owner's instruction of 11 November 2026, given after reviewing the findings below: fix the large-ledger crash, upgrade the bundled SheetJS if possible, save values in the database, fix the sampling wording, leave the disclaimer as it is, and leave statutory limits as user-configured settings.
 

@@ -374,3 +374,6 @@
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: 'tnum' 1, 'lnum' 1, 'zero' 0;
 }
+
+/* A/c Policy index: the point chosen in the left index is outlined for a moment in the editor. */
+.fsg-root .fsg-policy-flash { box-shadow: 0 0 0 2px #3b82f6; }

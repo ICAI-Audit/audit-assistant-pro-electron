@@ -4,14 +4,19 @@
  * Each rule re-declares a Tailwind utility the module uses, with its rem value multiplied by --fsr-scale (fsr-tokens.css:
  * 0.9375 up to 1366px, 1 by default, 1.0625 from 1920px, 1.125 from 2560px). Scoped to .fsg-root and its portal root, so
  * no other VERA module is affected, and <html> font-size is untouched. At scale 1 every rule equals the original value.
- * 209 rules from 286 distinct utility classes in 79 files.
+ * 219 rules from 296 distinct utility classes in 82 files.
  * Variants not handled (left unscaled): none.
  */
+.fsg-root .top-1 { top: calc(0.25rem * var(--fsr-scale)); }
+.fsg-root .top-1\.5 { top: calc(0.375rem * var(--fsr-scale)); }
+.fsg-root .right-1 { right: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .right-1\.5 { right: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .right-2 { right: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .right-4 { right: calc(1rem * var(--fsr-scale)); }
 .fsg-root .bottom-4 { bottom: calc(1rem * var(--fsr-scale)); }
+.fsg-root .left-2 { left: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .left-2\.5 { left: calc(0.625rem * var(--fsr-scale)); }
+.fsg-root .m-4 { margin: calc(1rem * var(--fsr-scale)); }
 .fsg-root .-mx-2 { margin-left: calc(-0.5rem * var(--fsr-scale)); margin-right: calc(-0.5rem * var(--fsr-scale)); }
 .fsg-root .mx-1 { margin-left: calc(0.25rem * var(--fsr-scale)); margin-right: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .mx-2 { margin-left: calc(0.5rem * var(--fsr-scale)); margin-right: calc(0.5rem * var(--fsr-scale)); }
@@ -91,6 +96,7 @@
 .fsg-root .w-56 { width: calc(14rem * var(--fsr-scale)); }
 .fsg-root .w-6 { width: calc(1.5rem * var(--fsr-scale)); }
 .fsg-root .w-60 { width: calc(15rem * var(--fsr-scale)); }
+.fsg-root .w-64 { width: calc(16rem * var(--fsr-scale)); }
 .fsg-root .w-72 { width: calc(18rem * var(--fsr-scale)); }
 .fsg-root .w-8 { width: calc(2rem * var(--fsr-scale)); }
 .fsg-root .w-9 { width: calc(2.25rem * var(--fsr-scale)); }
@@ -122,6 +128,7 @@
 .fsg-root .p-1 { padding: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .p-1\.5 { padding: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .p-2 { padding: calc(0.5rem * var(--fsr-scale)); }
+.fsg-root .p-2\.5 { padding: calc(0.625rem * var(--fsr-scale)); }
 .fsg-root .p-3 { padding: calc(0.75rem * var(--fsr-scale)); }
 .fsg-root .p-4 { padding: calc(1rem * var(--fsr-scale)); }
 .fsg-root .p-5 { padding: calc(1.25rem * var(--fsr-scale)); }
@@ -158,8 +165,10 @@
 .fsg-root .pt-6 { padding-top: calc(1.5rem * var(--fsr-scale)); }
 .fsg-root .pr-1 { padding-right: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .pr-2 { padding-right: calc(0.5rem * var(--fsr-scale)); }
+.fsg-root .pr-2\.5 { padding-right: calc(0.625rem * var(--fsr-scale)); }
 .fsg-root .pr-3 { padding-right: calc(0.75rem * var(--fsr-scale)); }
 .fsg-root .pr-6 { padding-right: calc(1.5rem * var(--fsr-scale)); }
+.fsg-root .pr-7 { padding-right: calc(1.75rem * var(--fsr-scale)); }
 .fsg-root .pr-8 { padding-right: calc(2rem * var(--fsr-scale)); }
 .fsg-root .pb-1 { padding-bottom: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .pb-1\.5 { padding-bottom: calc(0.375rem * var(--fsr-scale)); }
@@ -192,6 +201,7 @@
 .fsg-root .text-sm { font-size: var(--fsr-text-md); line-height: calc(1.25rem * var(--fsr-scale)); }
 .fsg-root .text-xl { font-size: var(--fsr-text-xl); line-height: calc(1.75rem * var(--fsr-scale)); }
 .fsg-root .text-xs { font-size: var(--fsr-text-sm); line-height: calc(1rem * var(--fsr-scale)); }
+.fsg-root .leading-4 { line-height: calc(1rem * var(--fsr-scale)); }
 .fsg-root .leading-5 { line-height: calc(1.25rem * var(--fsr-scale)); }
 .fsg-root .gap-0\.5 { gap: calc(0.125rem * var(--fsr-scale)); }
 .fsg-root .gap-1 { gap: calc(0.25rem * var(--fsr-scale)); }
