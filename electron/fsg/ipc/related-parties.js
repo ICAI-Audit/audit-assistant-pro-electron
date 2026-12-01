@@ -1,13 +1,13 @@
 import { ipcMain } from '../ipc-registry.js'
 import { query } from '../db/client.js'
 
-// Related Parties (General Notes > Related Parties): one JSON document per
+// Related Parties (VERA Tools > Related Parties): one JSON document per
 // (entity, financial year), stored in related_party_workings.
 //
 //   rpLedgers  ledgers from the Trial Balance the CA marked as related parties
 //   summary    count and value by voucher type for those ledgers, captured
-//              from Ledger Analysis (its data lives only in memory, so the
-//              captured figures are kept here with their source and time)
+//              from the day book fetched from Tally (kept only in memory, so
+//              the captured figures are kept here with their source and time)
 //   worksheet  the CA's editable working: each party's display name and
 //              relationship, and transaction rows (extracted amount,
 //              increase/decrease and the basis for the change)
@@ -48,10 +48,12 @@ export function cleanRelatedParties(data) {
         from: str(s.source?.from, 20),
         to: str(s.source?.to, 20),
       },
-      // The RP ledgers the summary was pulled for, and which Ledger Analysis
-      // load it came from: the screen re-pulls when either has changed.
+      // The RP ledgers the summary was made for (it is remade when they
+      // change) and when the day book it came from was fetched from Tally.
       ledgers: arr(s.ledgers).map((n) => str(n)).filter(Boolean),
       datasetLoadedAt: isoOrNull(s.datasetLoadedAt),
+      // RP ledgers with no voucher in the fetched day book (balance only).
+      unmatched: arr(s.unmatched).map((n) => str(n)).filter(Boolean),
       rows: arr(s.rows).map((r) => ({
         ledger: str(r?.ledger),
         voucherType: str(r?.voucherType, 120),

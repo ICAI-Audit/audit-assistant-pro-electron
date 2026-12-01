@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -26,6 +27,8 @@ type LoadState =
 export default function FinancialStatementReview() {
   const { currentEngagement } = useEngagement();
   const engagementId = currentEngagement?.id;
+  // ?tab=policy opens A/c Policy (VERA Tools > Related Parties links here after posting).
+  const initialTab = new URLSearchParams(useLocation().search).get('tab') === 'policy' ? 'A/c Policy' : undefined;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -76,7 +79,7 @@ export default function FinancialStatementReview() {
   return (
     <div className="h-full">
       <FsgErrorBoundary>
-        <FsgApp key={engagementId} context={state.context} />
+        <FsgApp key={engagementId} context={state.context} initialTab={initialTab} />
       </FsgErrorBoundary>
     </div>
   );

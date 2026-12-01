@@ -500,26 +500,73 @@ async function main() {
     await evaluate(`[...document.querySelectorAll('.fsg-root button.tab-active')].map(b => b.textContent.trim())`));
   check('T-043 Policy offers the blank / filled Excel format and its upload', await waitFor(`!!document.querySelector('.fsg-root .fsg-policy-blank') && !!document.querySelector('.fsg-root .fsg-policy-filled') && !!document.querySelector('.fsg-root .fsg-policy-upload')`, 10000));
 
-  // ── Related Parties (General Notes > Related Parties): mark a TB ledger, summary without Ledger Analysis data,
-  // worksheet with the year-end balance, relationship and a decrease with its basis, then Send to Notes. ──────────
+  // ── A/c Policy index (left pane, as the Tax Audit clause list): one entry per point, search by letter, number or text,
+  // choosing an entry brings its point into view. ──────────────────────────────────────────────────────────────────────
   {
-    const rpBox = `document.querySelector('.fsg-root .fsg-rp-modal')`;
+    const idx = `document.querySelector('.fsg-root .fsg-policy-index')`;
+    const entries = `[...${idx}.querySelectorAll('[data-policy-entry]')]`;
+    const setSearch = (value) => evaluate(`(() => { const el = ${idx}.querySelector('input.fsg-policy-search'); if (!el) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
+    check('PI the index lists every policy point, lettered as printed',
+      await waitFor(`!!${idx} && ${entries}.length > 3 && ${entries}.length === document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length && ${entries}[2].innerText.startsWith('(c)')`, 10000),
+      await evaluate(`${idx} ? ${entries}.slice(0, 4).map(e => e.innerText.replace(/\\s+/g, ' ')) : 'no index'`));
+    await setSearch('(c)');
+    check('PI "(c)" finds only point (c)', await waitFor(`${entries}.length === 1 && ${entries}[0].innerText.startsWith('(c)')`, 3000), await evaluate(`${entries}.map(e => e.innerText)`));
+    await setSearch('4');
+    check('PI "4" finds the fourth point first', await waitFor(`${entries}.length >= 1 && ${entries}[0].innerText.startsWith('(d)')`, 3000), await evaluate(`${entries}.map(e => e.innerText)`));
+    const secondHeading = await evaluate(`(() => { const h = document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]')[1]?.querySelector('input[type=text]')?.value || ''; return h.split(/\\s+/).filter(w => w.length > 3)[0] || h })()`);
+    await setSearch(String(secondHeading).toUpperCase());
+    check('PI text search matches headings case-insensitively', await waitFor(`${entries}.some(e => e.innerText.startsWith('(b)'))`, 3000), { secondHeading, got: await evaluate(`${entries}.map(e => e.innerText)`) });
+    await setSearch('zzqq no such policy');
+    check('PI a search with no match says so', await waitFor(`${entries}.length === 0 && ${idx}.innerText.includes('No policy matches')`, 3000));
+    await setSearch('');
+    check('PI clearing the search lists every point again', await waitFor(`${entries}.length === document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length`, 3000));
+    const lastId = await evaluate(`${entries}.at(-1)?.dataset.policyEntry`);
+    await evaluate(`(${entries}.at(-1)?.click(), true)`);
+    check('PI choosing an entry marks it and brings its point into view',
+      await waitFor(`(() => { const pane = document.querySelector('.fsg-root .fsg-policy-points'); const el = pane?.querySelector('[data-point-id="${lastId}"]');
+        if (!el) return false; const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect();
+        return r.top < p.bottom && r.bottom > p.top && ${idx}.querySelector('[aria-current="true"]')?.dataset.policyEntry === '${lastId}' })()`, 3000));
+    await screenshot('policy-index');
+    await evaluate(`(document.activeElement?.blur?.(), document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })), true)`);
+    check('PI "/" opens the index search', await waitFor(`document.activeElement?.classList.contains('fsg-policy-search')`, 2000));
+    await evaluate(`(document.activeElement?.blur?.(), true)`);
+  }
+
+  // ── Related Parties (VERA Tools > Related Parties, 2nd tab): mark a TB ledger; step 2 gets the day book from Tally by
+  // itself (pointed at a closed port here, so it fails in plain words without touching any real Tally); worksheet with
+  // the year-end balance, relationship and a decrease with its basis; Post to Notes into A/c Policy. ──────────────────
+  {
+    check('RP is no longer inside A/c Policy', await evaluate(`!document.querySelector('.fsg-root .fsg-rp-open')`));
+    // Port 1 has no Tally: the automatic fetch must fail fast and be explained, never reach a real company.
+    await evaluate(`(localStorage.setItem('vera-rp-tally', JSON.stringify({ host: '127.0.0.1', port: '1', company: '' })), true)`);
+    await goto('#/audit-tools?tab=related-parties');
+    const rpBox = `document.querySelector('.fsg-rp-working')`;
     const rpClick = (text) => evaluate(`(() => { const b = [...${rpBox}.querySelectorAll('button')].find(x => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(text)})); if (b && !b.disabled) { b.click(); return true } return false })()`);
     const rpSet = (selector, value) => evaluate(`(() => { const el = ${rpBox}.querySelector(${JSON.stringify(selector)}); if (!el) return false;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
     // The flow must not need a browser confirm() any more: count any that appear.
     await evaluate(`(window.__rpConfirm = window.confirm, window.__rpConfirmCalls = 0, window.confirm = () => { window.__rpConfirmCalls++; return true }, true)`);
-    check('RP the Policy toolbar opens the Related Parties working', await evaluate(`(document.querySelector('.fsg-root .fsg-policy-toolbar .fsg-rp-open')?.click(), true)`) && await waitFor(`!!${rpBox}`, 10000));
-    check('RP step 1 lists every Trial Balance ledger', await waitFor(`${rpBox}.innerText.includes('ABC Traders') && ${rpBox}.innerText.includes('Office Rent')`, 10000));
+    const vtTabs = await evaluate(`[...document.querySelectorAll('[role="tab"]')].map((t) => ({ name: t.textContent.trim(), active: t.getAttribute('data-state') === 'active' }))`);
+    check('RP is the 2nd VERA Tools tab, right after Ledger Analysis, and opens from ?tab=related-parties',
+      vtTabs[0]?.name === 'Ledger Analysis' && vtTabs[1]?.name === 'Related Parties' && vtTabs[1]?.active && vtTabs[2]?.name === 'CAAT Tools', vtTabs);
+    check('RP step 1 lists every Trial Balance ledger', await waitFor(`${rpBox}?.innerText.includes('ABC Traders') && ${rpBox}.innerText.includes('Office Rent')`, 15000),
+      await evaluate(`document.querySelector('main')?.innerText.slice(0, 600)`));
     await rpSet('input[aria-label="Search ledgers"]', 'ABC');
     await sleep(300);
     await evaluate(`(${rpBox}.querySelector('input[aria-label="Select ABC Traders"]')?.click(), true)`);
     check('RP a selected ledger moves to Related Parties', await rpClick('Move to RP') && await waitFor(`${rpBox}.innerText.includes('Related Parties (1)')`, 5000));
     await screenshot('rp-ledgers');
     await rpClick('Next: Summary');
-    check('RP the summary says when Ledger Analysis has nothing loaded', await waitFor(`${rpBox}.innerText.includes('Nothing is loaded in Ledger Analysis')`, 5000));
+    check('RP step 2 tries Tally by itself and explains in plain words when Tally is not reachable',
+      await waitFor(`${rpBox}.querySelector('.fsg-rp-tally-error')?.innerText.includes('Open Tally')`, 20000)
+        && await evaluate(`!/Error invoking remote method|No handler registered/.test(${rpBox}.innerText) && !${rpBox}.innerText.includes('Ledger Analysis has')`),
+      await evaluate(`${rpBox}?.innerText.slice(0, 1200)`));
+    check('RP step 2 offers Get from Tally with the Trial Balance year', await evaluate(`[...${rpBox}.querySelectorAll('button')].some(b => b.textContent.trim() === 'Get from Tally') && ${rpBox}.innerText.includes('01-04-2024 to 31-03-2025')`),
+      await evaluate(`${rpBox}?.innerText.slice(0, 800)`));
+    await screenshot('rp-summary-tally');
     check('RP Next builds the worksheet by itself, with the TB year-end balance', await rpClick('Next: Worksheet')
-      && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 5000)
+      && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 20000)
       && await waitFor(`${rpBox}.querySelector('.fsg-rp-notice')?.innerText.includes('Worksheet built')`, 3000),
       await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
     await rpSet('input[aria-label="Relationship of ABC Traders"]', 'Associate');
@@ -532,12 +579,11 @@ async function main() {
     await screenshot('rp-worksheet');
     await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
     check('RP an unticked row is left out of the total', await waitFor(`${rpBox}.innerText.includes('1 row hidden')`, 5000));
-    await screenshot('rp-worksheet-hidden');
     await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
     check('RP ticking it again brings it back', await waitFor(`!${rpBox}.innerText.includes('row hidden')`, 5000));
     const rpDlg = `${rpBox}.querySelector('.fsg-rp-dialog')`;
     check('RP Post to Notes asks on screen with what will be posted', await rpClick('Post to Notes')
-      && await waitFor(`${rpDlg}?.innerText.includes('Post to Notes?') && ${rpDlg}.innerText.includes('1,50,000.00')`, 5000),
+      && await waitFor(`${rpDlg}?.innerText.includes('Post to Notes?') && ${rpDlg}.innerText.includes('1,50,000.00') && ${rpDlg}.innerText.includes('A/c Policy')`, 8000),
       await evaluate(`${rpDlg}?.innerText`));
     await screenshot('rp-post-confirm');
     await evaluate(`([...${rpDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Post to Notes').click(), true)`);
@@ -550,13 +596,16 @@ async function main() {
     check('RP the working is saved with the extracted figure, the decrease and its basis',
       saved?.ok && saved.result.rpLedgers.length === 1 && ws?.parties[0]?.relation === 'Associate'
         && ws.rows[0].extracted === 160000 && ws.rows[0].adjustment === -10000 && /advance adjusted/.test(ws.rows[0].basis) && !!saved.result.sentAt, saved);
-    await evaluate(`([...${rpDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Close and view Notes').click(), true)`);
-    check('RP Close and view Notes closes the working', await waitFor(`!${rpBox}`, 5000));
     const gn = await fsg('generalNotes:get', entityId, periodId);
     const rpPoint = (gn?.result?.points || []).find((p) => /related part/i.test(p.header || ''));
     check('RP the Related Party point carries the final table', !!rpPoint && rpPoint.contentHtml.includes('ABC Traders (Associate concern)')
       && rpPoint.contentHtml.includes('1,50,000.00') && rpPoint.contentHtml.includes('Associate'), rpPoint);
-    await evaluate(`(window.confirm = window.__rpConfirm, true)`);
+    check('RP the other A/c Policy points are kept', (gn?.result?.points || []).length > 5, (gn?.result?.points || []).length);
+    await evaluate(`([...${rpDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Open A/c Policy').click(), true)`);
+    check('RP Open A/c Policy goes to Financial Statement Review on A/c Policy',
+      await waitFor(`location.hash.includes('/financial-statement-review') && [...document.querySelectorAll('.fsg-root button.tab-active')].some(b => b.textContent.replace(/[\\u25b4\\u25be\\s]+/g, ' ').trim() === 'A/c Policy')`, 20000),
+      await evaluate('location.hash'));
+    await evaluate(`(window.confirm = window.__rpConfirm, localStorage.removeItem('vera-rp-tally'), true)`);
   }
 
   // ── T-088 (owner request, 27 Nov 2026): the Auditee page, every action clicked through the screen ──────────────────

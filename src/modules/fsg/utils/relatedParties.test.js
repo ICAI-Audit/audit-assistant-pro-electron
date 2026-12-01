@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   tbLedgers, summariseByVoucherType, totalsByVoucherType, buildWorksheet, finalAmount,
   buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
-  captureSummary, summaryNeedsPull, worksheetNeedsBuild,
+  captureSummary, summaryNeedsPull, worksheetNeedsBuild, matchKey, periodDates, friendlyError, isCompanyEntity,
 } from './relatedParties'
 
 // Synthetic data only.
@@ -115,27 +115,59 @@ describe('moving between steps', () => {
   const ds = { company: 'Synthetic Co', from: '2025-04-01', to: '2026-03-31', lines }
   const two = rp.slice(0, 2)
 
-  it('pulls the summary only when it is missing or out of date', () => {
-    const opts = { hasLines: true, loadedAt: 'L1' }
-    expect(summaryNeedsPull({ rpLedgers: two, summary: null }, opts)).toBe(true)
-    expect(summaryNeedsPull({ rpLedgers: two, summary: null }, { hasLines: false, loadedAt: 'L1' })).toBe(false)
-    expect(summaryNeedsPull({ rpLedgers: [], summary: null }, opts)).toBe(false)
-    const summary = captureSummary(ds, 'L1', two)
-    expect(summary).toMatchObject({ ledgers: ['Director A Loan', 'Sister Concern Pvt Ltd'], datasetLoadedAt: 'L1', source: { company: 'Synthetic Co' } })
+  it('remakes the summary only when it is missing or the marked ledgers changed', () => {
+    expect(summaryNeedsPull({ rpLedgers: two, summary: null })).toBe(true)
+    expect(summaryNeedsPull({ rpLedgers: [], summary: null })).toBe(false)
+    const summary = captureSummary(ds, '2026-12-01T09:00:00.000Z', rp)
+    expect(summary).toMatchObject({ ledgers: ['Director A Loan', 'Sister Concern Pvt Ltd', 'Not In Day Book'], datasetLoadedAt: '2026-12-01T09:00:00.000Z', source: { company: 'Synthetic Co' }, unmatched: ['Not In Day Book'] })
     expect(summary.rows).toHaveLength(4)
-    expect(summaryNeedsPull({ rpLedgers: two, summary }, opts)).toBe(false)
-    expect(summaryNeedsPull({ rpLedgers: [...two].reverse(), summary }, opts)).toBe(false) // order does not matter
-    expect(summaryNeedsPull({ rpLedgers: rp, summary }, opts)).toBe(true) // a ledger marked since
-    expect(summaryNeedsPull({ rpLedgers: two, summary }, { hasLines: true, loadedAt: 'L2' })).toBe(true) // Ledger Analysis loaded again
+    expect(summaryNeedsPull({ rpLedgers: rp, summary })).toBe(false)
+    expect(summaryNeedsPull({ rpLedgers: [...rp].reverse(), summary })).toBe(false) // order does not matter
+    expect(summaryNeedsPull({ rpLedgers: two, summary })).toBe(true) // a ledger removed since
   })
 
   it('builds or refreshes the worksheet only when needed', () => {
-    const summary = { ...captureSummary(ds, 'L1', two), capturedAt: '2026-12-01T10:00:00.000Z' }
+    const summary = { ...captureSummary(ds, null, two), capturedAt: '2026-12-01T10:00:00.000Z' }
     expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet: null })).toBe(true)
     const worksheet = { ...buildWorksheet({ rpLedgers: two, summaryRows: summary.rows, ledgers: tbLedgers(tbRows) }), builtAt: '2026-12-01T10:05:00.000Z' }
     expect(worksheetNeedsBuild({ rpLedgers: two, summary, worksheet })).toBe(false)
     expect(worksheetNeedsBuild({ rpLedgers: two, summary: { ...summary, capturedAt: '2026-12-01T11:00:00.000Z' }, worksheet })).toBe(true)
     expect(worksheetNeedsBuild({ rpLedgers: rp.slice(0, 1), summary, worksheet })).toBe(true)
     expect(worksheetNeedsBuild({ rpLedgers: [], summary, worksheet })).toBe(false)
+  })
+})
+
+describe('Tally and display helpers', () => {
+  it('matches a TB ledger to the Tally ledger despite case, spacing and punctuation', () => {
+    expect(matchKey('M/s. A & B Pvt. Ltd.')).toBe(matchKey('M/S A AND B PVT LTD'))
+    const { rows, unmatched } = summariseByVoucherType(
+      [{ voucherId: 'x1', voucherType: 'Sales', ledger: 'M/S A AND B PVT LTD', amount: 500 }],
+      [{ name: 'M/s. A & B Pvt. Ltd.' }])
+    expect(unmatched).toEqual([])
+    expect(rows[0]).toMatchObject({ ledger: 'M/s. A & B Pvt. Ltd.', voucherType: 'Sales', count: 1, debit: 500 })
+  })
+
+  it('takes the financial year from the FSG period, else from the TB period text', () => {
+    expect(periodDates({ date_from: '2026-04-01', date_till: '2027-03-31' }, '')).toEqual({ from: '2026-04-01', to: '2027-03-31' })
+    expect(periodDates(null, '2026-04-01 To 2027-03-31')).toEqual({ from: '2026-04-01', to: '2027-03-31' })
+    expect(periodDates(null, '')).toEqual({ from: '', to: '' })
+  })
+
+  it('turns IPC and Tally errors into plain words', () => {
+    expect(friendlyError(new Error("Error invoking remote method 'fsg:relatedParties:save': Error: No handler registered for 'fsg:relatedParties:save'")))
+      .toMatch(/Close VERA and open it again/)
+    expect(friendlyError(new Error("Error invoking remote method 'fsg:relatedParties:save': Error: This Financial Year is locked or final.")))
+      .toBe('This Financial Year is locked or final.')
+    expect(friendlyError(new Error('connect ECONNREFUSED 127.0.0.1:9000'), { tally: true })).toMatch(/Could not reach Tally/)
+    // Ledger Analysis' own plain message is kept as it is
+    expect(friendlyError(new Error('Nothing is listening on localhost:9000. Open Tally with the company loaded (F1 Help > Settings > Connectivity).'), { tally: true }))
+      .toMatch(/^Nothing is listening on localhost:9000/)
+  })
+
+  it('knows a company from a firm, LLP or proprietorship', () => {
+    expect(isCompanyEntity({ constitution_display: 'Private Limited Company' })).toBe(true)
+    expect(isCompanyEntity({ constitution_display: 'Partnership Firm' })).toBe(false)
+    expect(isCompanyEntity({ constitution_display: 'LLP' })).toBe(false)
+    expect(isCompanyEntity({ constitution_display: 'Proprietorship' })).toBe(false)
   })
 })

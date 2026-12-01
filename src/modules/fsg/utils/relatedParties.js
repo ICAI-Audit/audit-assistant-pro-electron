@@ -4,8 +4,8 @@
 //   1. Ledgers      every ledger of the Trial Balance; the CA marks some as
 //                   related parties (RP).
 //   2. Summary      for the RP ledgers, the count of vouchers and their value
-//                   by voucher type, read from the day book loaded in
-//                   VERA Tools > Ledger Analysis. Extracted figures only.
+//                   by voucher type, from the day book fetched from Tally
+//                   (Ledger Analysis' Tally fetch). Extracted figures only.
 //   3. Worksheet    editable working built from the summary: each party's
 //                   name and relationship, the nature of each transaction,
 //                   the extracted amount, an increase / decrease and its
@@ -13,7 +13,8 @@
 //
 // Sign conventions:
 //   FSG tb_rows        Debit = negative, Credit = positive (Tally convention)
-//   Ledger Analysis    Debit = positive, Credit = negative (types.ts)
+//   Tally day book     Debit = positive, Credit = negative (as Ledger
+//                      Analysis' fetchFromTally returns it, types.ts)
 // Summary and worksheet amounts are positive, with the side (Dr / Cr) kept
 // separately.
 
@@ -35,6 +36,13 @@ export const RELATIONSHIPS = [
 ]
 
 export const normName = (s) => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim()
+
+/**
+ * Looser key used only to match a Trial Balance ledger to the same ledger in
+ * the Tally day book: case, spaces, punctuation and "&" / "and" are ignored
+ * ("M/s. A & B Pvt. Ltd." matches "M/S A AND B PVT LTD").
+ */
+export const matchKey = (s) => normName(s).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '')
 
 const toNum = (v) => {
   if (v === null || v === undefined || v === '') return 0
@@ -83,21 +91,21 @@ export function fmtAmt(n) {
   return v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-// ── Stage 2: voucher-type summary from Ledger Analysis ─────────────────────
+// ── Stage 2: voucher-type summary from the Tally day book ──────────────────
 
 /**
- * @param lines      Ledger Analysis DayBookLine[] (amount Dr positive)
+ * @param lines      day-book lines (Ledger Analysis DayBookLine[], amount Dr positive)
  * @param rpLedgers  [{ name }] marked in stage 1
  * @returns { rows: [{ ledger, voucherType, count, debit, credit }], unmatched: [name] }
  *          ledger is the TB spelling; count is the number of distinct vouchers.
  */
 export function summariseByVoucherType(lines, rpLedgers) {
   const wanted = new Map()
-  for (const l of rpLedgers || []) if (l?.name) wanted.set(normName(l.name), l.name)
+  for (const l of rpLedgers || []) if (l?.name) wanted.set(matchKey(l.name), l.name)
   const groups = new Map()
   const seen = new Set()
   for (const ln of Array.isArray(lines) ? lines : []) {
-    const key = normName(ln?.ledger)
+    const key = matchKey(ln?.ledger)
     const tbName = wanted.get(key)
     if (!tbName) continue
     seen.add(key)
@@ -132,29 +140,66 @@ export function totalsByVoucherType(rows) {
 
 const ledgerKey = (names) => (names || []).map(normName).sort().join('\u0001')
 
-/** The summary as captured now from a Ledger Analysis dataset. */
-export function captureSummary(dataset, loadedAt, rpLedgers) {
-  const { rows } = summariseByVoucherType(dataset?.lines || [], rpLedgers)
+/**
+ * The summary as captured now from a day book fetched from Tally.
+ * `fetchedAt` is when that day book was fetched; `unmatched` lists the RP
+ * ledgers that have no voucher in it (balance only in the period).
+ */
+export function captureSummary(dataset, fetchedAt, rpLedgers) {
+  const { rows, unmatched } = summariseByVoucherType(dataset?.lines || [], rpLedgers)
   return {
     capturedAt: new Date().toISOString(),
     source: { company: dataset?.company || '', from: dataset?.from || '', to: dataset?.to || '' },
     ledgers: (rpLedgers || []).map((l) => l.name),
-    datasetLoadedAt: loadedAt || null,
+    datasetLoadedAt: fetchedAt || null,
+    unmatched,
     rows,
   }
 }
 
 /**
- * True when the summary should be pulled again on entering step 2: Ledger
- * Analysis has day-book lines, and either nothing was pulled yet, the RP
- * ledgers changed since, or Ledger Analysis was loaded again since.
+ * True when the summary must be (re)made on entering step 2: there are RP
+ * ledgers and either nothing was summarised yet or the RP ledgers changed
+ * since. A day book already fetched is reused; otherwise it is fetched from
+ * Tally.
  */
-export function summaryNeedsPull(data, { hasLines, loadedAt }) {
-  if (!hasLines || !data?.rpLedgers?.length) return false
+export function summaryNeedsPull(data) {
+  if (!data?.rpLedgers?.length) return false
   const s = data.summary
   if (!s) return true
-  if (ledgerKey(s.ledgers) !== ledgerKey(data.rpLedgers.map((l) => l.name))) return true
-  return (s.datasetLoadedAt || null) !== (loadedAt || null)
+  return ledgerKey(s.ledgers) !== ledgerKey(data.rpLedgers.map((l) => l.name))
+}
+
+/** From / To (yyyy-mm-dd) of the financial year: the FSG period, else the TB period text "2026-04-01 To 2027-03-31". */
+export function periodDates(financialPeriod, tbPeriodText) {
+  if (financialPeriod?.date_from && financialPeriod?.date_till) return { from: financialPeriod.date_from.slice(0, 10), to: financialPeriod.date_till.slice(0, 10) }
+  const m = String(tbPeriodText || '').match(/(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})/)
+  return m ? { from: m[1], to: m[2] } : { from: '', to: '' }
+}
+
+/** Company constitution (same test as General Notes' template choice). */
+export function isCompanyEntity(entity) {
+  const disp = String(entity?.constitution_display || '').toLowerCase()
+  return !(disp.includes('partnership') || disp.includes('llp') || disp.includes('propriet'))
+}
+
+/**
+ * A message a user can act on, from an IPC or Tally error. Electron wraps
+ * main-process errors as "Error invoking remote method 'x': Error: ..."; that
+ * prefix is dropped, and the known cases are explained in plain words.
+ */
+export function friendlyError(err, { tally } = {}) {
+  const raw = String(err?.message || err || '').trim()
+  if (/No handler registered/i.test(raw)) {
+    return 'VERA was updated while it was open. Close VERA and open it again to finish the update.'
+  }
+  const msg = raw.replace(/^Error invoking remote method '[^']*':\s*/i, '').replace(/^(Error:\s*)+/i, '').trim()
+  // Ledger Analysis' Tally fetch already explains the usual failures in plain
+  // words; only a raw socket error code is reworded here.
+  if (tally && /\b(ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENOTFOUND|ETIMEDOUT)\b|socket hang up/i.test(msg)) {
+    return 'Could not reach Tally. Open Tally with this company loaded and its server enabled on the port shown (Help > Settings > Connectivity), then choose Get from Tally.'
+  }
+  return msg || 'Something went wrong.'
 }
 
 /**

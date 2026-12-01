@@ -38,8 +38,7 @@ import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, 
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { pointLabel } from '../../utils/pointLabel'
-import { findRelatedPartyPoint } from '../../utils/relatedParties'
-import RelatedPartiesModal from './RelatedPartiesModal'
+import PolicyIndex from './PolicyIndex'
 
 let _ptId = 0
 const newPointId = () => `pt_${Date.now()}_${_ptId++}`
@@ -325,7 +324,7 @@ let _commentId = 0
 const newCommentId = () => `c_${Date.now()}_${_commentId++}`
 const isRatiosPoint = (point) => (point?.header || '').trim().toLowerCase() === 'financial ratios'
 
-function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast, quickInsert, onOpenRelatedParties }) {
+function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast, quickInsert }) {
   const comments = point.comments || []
   const setComments = (next) => onChange({ ...point, comments: next })
   const removeComment = (i) => {
@@ -347,9 +346,6 @@ function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast,
           placeholder="Topic (e.g. Method of Accounting)"
           className="flex-1 px-2 py-1 text-xs font-semibold border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400"
         />
-        {onOpenRelatedParties && (
-          <button onClick={onOpenRelatedParties} title="Mark related-party ledgers, summarise them by voucher type and work out this table" className="fsg-rp-open text-xs px-2 py-0.5 border border-blue-300 text-blue-700 rounded hover:bg-blue-50 shrink-0">Related Parties working</button>
-        )}
         <button onClick={() => onMove(-1)} disabled={isFirst} title="Move up" className="text-gray-400 hover:text-gray-700 disabled:opacity-20 text-xs px-1">▲</button>
         <button onClick={() => onMove(1)} disabled={isLast} title="Move down" className="text-gray-400 hover:text-gray-700 disabled:opacity-20 text-xs px-1">▼</button>
         <button onClick={onRemove} title="Remove this point" className="text-red-400 hover:text-red-600 text-xs px-1.5">✕ Remove</button>
@@ -384,13 +380,27 @@ function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast,
 // A Company's General Notes carries the Additional Regulatory Information too, and its heading says so
 const defaultTitleFor = (entity) => (entityNouns(entity).isCompany ? GN_TITLE_COMPANY : GN_TITLE_OLD)
 
+// The standard template, as this screen seeds it the first time it opens.
+// VERA Tools > Related Parties uses it when it posts to a year whose General
+// Notes were never opened, so the other points are not lost; the Financial
+// Ratios table is filled in when this screen next opens (refreshRatiosInNote).
+export function defaultGeneralNote(entity) {
+  const ratios = computeRatios(null)
+  return { title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, ratios), ratioAutoSnapshot: buildRatioSnapshot(ratios) }
+}
+
 export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   const [note, setNote] = useState(null) // { title, points: [...] }
   const [saveStatus, setSaveStatus] = useState('')
   const [auditors, setAuditors] = useState([])
   const [signatories, setSignatories] = useState([])
-  const [showRp, setShowRp] = useState(false)
   const saveTimer = useRef(null)
+  // The index on the left (PolicyIndex): its search, the point in view, and the scroll pane it follows.
+  const [indexQuery, setIndexQuery] = useState('')
+  const [activePointId, setActivePointId] = useState(null)
+  const pointsPaneRef = useRef(null)
+  const indexSearchRef = useRef(null)
+  const scrollLock = useRef(0)
 
   const entityPeriodId = activeTB?.entity_period_id
   // Only Company's default template has a ratios table, but the hook itself
@@ -605,39 +615,47 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
   }
 
-  // General Notes > Related Parties: the worked-out table replaces the body of
-  // the Related Party point (its heading and position stay); with no such
-  // point, one is added at the end. The Related Parties screen asks on screen
-  // first (relatedPartyTarget says what will change); the save happens at
-  // once so the screen can say whether it worked.
-  const relatedPartyTarget = () => {
-    const idx = note ? findRelatedPartyPoint(note.points) : -1
-    if (idx >= 0) return { exists: true, label: pointLabel(idx), header: note.points[idx].header }
-    return {
-      exists: false,
-      label: pointLabel(note?.points?.length || 0),
-      header: entityNouns(entity).isCompany ? 'Related Party Disclosure' : 'Related Party Transaction',
+  // The index: choosing an entry brings its point to the top of the editor pane;
+  // scrolling the editor marks the point in view in the index.
+  const selectPoint = useCallback((id) => {
+    const pane = pointsPaneRef.current
+    const el = pane?.querySelector(`[data-point-id="${id}"]`)
+    if (!pane || !el) return
+    setActivePointId(id)
+    scrollLock.current = Date.now() + 600   // the scroll that follows is ours: do not let it re-mark another point
+    pane.scrollTop = el.offsetTop - 8   // the pane is `relative`, so offsetTop is measured from it
+    el.classList.add('fsg-policy-flash')
+    setTimeout(() => el.classList.remove('fsg-policy-flash'), 1200)
+  }, [])
+
+  const onPointsScroll = useCallback(() => {
+    if (Date.now() < scrollLock.current) return
+    const pane = pointsPaneRef.current
+    if (!pane) return
+    const nodes = pane.querySelectorAll('[data-point-id]')
+    if (!nodes.length) return
+    const line = pane.scrollTop + 24
+    let current = nodes[0]
+    for (const node of nodes) { if (node.offsetTop <= line) current = node; else break }
+    // At the very bottom the last point is the one in view, even when it is short.
+    if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) current = nodes[nodes.length - 1]
+    setActivePointId(current.dataset.pointId)
+  }, [])
+
+  // "/" opens the index search, as in the Tax Audit clause list; never while typing somewhere.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (!indexSearchRef.current) return
+      e.preventDefault()
+      indexSearchRef.current.focus()
+      indexSearchRef.current.select()
     }
-  }
-  const sendRelatedPartiesToNote = async (html) => {
-    if (!note || !entity?.id || !entityPeriodId) return { ok: false, error: 'General Notes are not loaded for this year.' }
-    const target = relatedPartyTarget()
-    const idx = findRelatedPartyPoint(note.points)
-    const next = idx === -1
-      ? { ...note, points: [...note.points, { id: newPointId(), header: target.header, contentHtml: html }] }
-      : { ...note, points: note.points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) }
-    // `next` already carries any edit still waiting in the debounce.
-    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null }
-    try {
-      await fsgApi.saveGeneralNotes(entity.id, entityPeriodId, next)
-      setNote(next)
-      setSaveStatus('Saved')
-      return { ok: true, ...target }
-    } catch (err) {
-      console.error('Failed to post Related Parties to General Notes:', err)
-      return { ok: false, error: err?.message || 'General Notes could not be saved.' }
-    }
-  }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
   if (!note) return <div className="flex items-center justify-center h-full text-gray-400">Loading...</div>
@@ -722,14 +740,6 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
               >⬆ Upload</button>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5">
-            <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Related Parties</span>
-            <button
-              onClick={() => setShowRp(true)}
-              title="Mark related-party ledgers from the Trial Balance, summarise them by voucher type from Ledger Analysis, work out the table and send it to the Related Party point"
-              className={`fsg-rp-open ${toolBtn}`}
-            >Open working</button>
-          </div>
           <button
             onClick={resetToDefault}
             title="Discard every point below and reload the tool's current standard template for this constitution"
@@ -759,10 +769,19 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex flex-1 min-h-0">
+      <PolicyIndex
+        points={note.points}
+        activeId={activePointId ?? note.points[0]?.id}
+        onSelect={selectPoint}
+        query={indexQuery}
+        onQuery={setIndexQuery}
+        searchRef={indexSearchRef}
+      />
+      <div ref={pointsPaneRef} onScroll={onPointsScroll} className="fsg-policy-points relative flex-1 min-w-0 overflow-y-auto p-6">
         {note.points.map((pt, idx) => (
+          <div key={pt.id} data-point-id={pt.id} className="rounded-lg transition-shadow">
           <Point
-            key={pt.id}
             point={pt}
             displayNum={pointLabel(idx)}
             onChange={(updated) => updatePoint(idx, updated)}
@@ -771,23 +790,14 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
             isFirst={idx === 0}
             isLast={idx === note.points.length - 1}
             quickInsert={quickInsert}
-            onOpenRelatedParties={/related\s+part(y|ies)/i.test(pt.header || '') ? () => setShowRp(true) : undefined}
           />
+          </div>
         ))}
         {note.points.length === 0 && (
           <div className="text-center text-gray-400 text-sm py-10">No points yet — click "+ Add Point" to start.</div>
         )}
       </div>
-      {showRp && (
-        <RelatedPartiesModal
-          entity={entity}
-          activeTB={activeTB}
-          isCompany={entityNouns(entity).isCompany}
-          onClose={() => setShowRp(false)}
-          onSendToNote={sendRelatedPartiesToNote}
-          getNoteTarget={relatedPartyTarget}
-        />
-      )}
+      </div>
     </div>
   )
 }

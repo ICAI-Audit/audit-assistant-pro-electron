@@ -96,8 +96,9 @@ const TAB_GROUPS = {
 // pop-outs, PostgreSQL connection gate and window-title handling are not used.
 // `context` comes from fsg:context:open for the selected VERA engagement:
 // { entity, entityPeriodId, engagement, client, financialPeriod }.
-export default function App({ context }) {
-  const [activeTab, setActiveTab]     = useState('Upload TB')
+export default function App({ context, initialTab }) {
+  // initialTab: ICAI VERA can open a given tab (?tab=policy opens A/c Policy).
+  const [activeTab, setActiveTab]     = useState(initialTab || 'Upload TB')
   const [entity, setEntity]           = useState(null)
   const [activeTB, setActiveTB]       = useState(null)
   const [prevTB, setPrevTB]           = useState(null)   // previous year TB
