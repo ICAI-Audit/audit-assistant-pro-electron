@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { canAccessPermanentFile } = require('./authorization.cjs');
 const { CATEGORIES, documentReference } = require('./domain.cjs');
+const { checkUploadType } = require('./file-type.cjs');
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -29,6 +30,7 @@ function uploadVersion({ db, root, context, clientId, documentId, category, name
   if (safeFileName.includes('/') || safeFileName.includes('\\') || safeFileName === '.' || safeFileName === '..') {
     throw new TypeError('File name must not contain a path.');
   }
+  checkUploadType(safeFileName, bytes);
   if (!Array.isArray(engagementIds) || engagementIds.some((id) => typeof id !== 'string' || !id)) {
     throw new TypeError('Engagement IDs must be a list of IDs.');
   }

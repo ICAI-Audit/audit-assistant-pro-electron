@@ -62,7 +62,7 @@ function MetadataDialog({ clientId, document, engagements, request, onSaved, onC
       </NativeSelect>}</Field>
       <Field label="Document year">{(c) => <Input {...c} placeholder="e.g. 2024" value={form.year} onChange={(e) => patch({ year: e.target.value })} />}</Field>
       <Field label="Reviewed date">{(c) => <Input {...c} type="date" max={todayLocal()} value={form.reviewed} onChange={(e) => patch({ reviewed: e.target.value })} />}</Field>
-      <Field label="Expiry date">{(c) => <Input {...c} type="date" max={todayLocal()} value={form.expiry} onChange={(e) => patch({ expiry: e.target.value })} />}</Field>
+      <Field label="Expiry date">{(c) => <Input {...c} type="date" value={form.expiry} onChange={(e) => patch({ expiry: e.target.value })} />}</Field>
     </div>
     <Field label="Keywords">{(c) => <Input {...c} value={form.keywords} onChange={(e) => patch({ keywords: e.target.value })} />}</Field>
     <fieldset className="space-y-2">

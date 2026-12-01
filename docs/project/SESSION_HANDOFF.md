@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## T-114 PAF implementation, step 1.2 dates and constitutions (2 December 2026)
+
+- Built: BD-03 an expiry date may be in the future (only a real calendar date is required; review and verification dates still cannot be future); BD-10 `private_limited_company` and `unlisted_public_company` can be saved from Permanent File and follow every company rule (CIN format, PAN holder type C); BD-11 server-side upload check, `electron/permanent-file/file-type.cjs` (extension allow-list; executables refused; content that declares another type refused). The page's expiry field no longer has `max` today.
+- Existing test changed, as approved (OD-18): `test-permanent-file-ipc.cjs`, the one assertion that required rejection of a future expiry now requires acceptance. No other assertion was changed.
+- **BD-04 not done (needs the owner).** Allowing future planned appointments, admissions and scheduled end dates means changing existing assertions that require rejection of a future `effectiveFrom` / `effectiveUntil` (`test-permanent-file-ipc.cjs` addHistory and endHistory lines; `src/modules/permanent-file/format.test.ts` "rejects future dates"). The instruction was to change only the expiry assertion, so the rule and those tests are untouched. To finish: owner approves changing those assertions, then drop the future check in `records.cjs`, `validation.ts` and `History.tsx` and show "Planned".
+- Limits: BD-11 accepts content with no recognisable signature under an allowed extension (existing tests store such bytes), so it is not a malware scan or a strict content proof. TC-DAT-04 (non-expiring registration) needs the registration register (step 3.4) and was not run.
+- Checks run: `npm run test:permanent-file` 48 of 48 plus native smoke (new `test-permanent-file-dates.cjs`: TC-DAT-01, 02, 03, 05 with child processes at TZ `Etc/GMT+12`, `Asia/Kolkata`, `Pacific/Kiritimati`; BD-10; BD-11); `npx vitest run src/modules/permanent-file` 15 of 15; `npx tsc -p tsconfig.app.json --noEmit` no output; `test-t003-authorization.cjs` 28 of 28 (against the existing build). Not run: UI suites, a hand check of the expiry field.
+- Next: step 1.3.
+
 ## T-113 Engagement and client access fix (1 December 2026, provisional; committed 2 December 2026 as PAF step 1.1)
 
 - Request/approval: "Yes, fix them" (BD-01, BD-02 of the uncommitted Permanent File specification package in the main checkout, `docs/project/paf/`). Workflows: security-review, session-continuity.

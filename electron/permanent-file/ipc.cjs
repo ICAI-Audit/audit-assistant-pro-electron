@@ -2,7 +2,7 @@
 
 const { canAccessPermanentFile } = require('./authorization.cjs');
 const { PafError, DENIED_MESSAGE, ensureGrantStorage, giveGrant, listGrants, requireCapability, revokeGrant } = require('./guard.cjs');
-const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday } = require('./domain.cjs');
+const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday, requireValidDate } = require('./domain.cjs');
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
 const { addHistory, readHistory, endHistory } = require('./records.cjs');
@@ -88,11 +88,13 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
         need('edit');
         const { versionId, verificationStatus, reviewedDate, expiryDate, documentYear, keywords, engagementIds } = request;
         if (!['unverified', 'verified', 'rejected'].includes(verificationStatus)) throw new TypeError('Invalid verification status.');
-        for (const [label, date] of [['Reviewed date', reviewedDate], ['Expiry date', expiryDate]]) {
-          if (date) {
-            requirePastOrToday(date, label);
-          } else if (date !== null) throw new TypeError(`${label} must be a date or null.`);
-        }
+        // A review is something that has happened, so it cannot be dated ahead.
+        // An expiry is a deadline and is normally in the future (BD-03); it only
+        // has to be a real calendar date.
+        if (reviewedDate) requirePastOrToday(reviewedDate, 'Reviewed date');
+        else if (reviewedDate !== null) throw new TypeError('Reviewed date must be a date or null.');
+        if (expiryDate) requireValidDate(expiryDate, 'Expiry date');
+        else if (expiryDate !== null) throw new TypeError('Expiry date must be a date or null.');
         if (documentYear !== null && (typeof documentYear !== 'string' || documentYear.length > 30)) throw new TypeError('Invalid document year.');
         if (keywords !== null && (typeof keywords !== 'string' || keywords.length > 1000)) throw new TypeError('Invalid keywords.');
         if (!Array.isArray(engagementIds) || engagementIds.some((id) => typeof id !== 'string' || !id)) throw new TypeError('Invalid engagement list.');
