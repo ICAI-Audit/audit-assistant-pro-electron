@@ -329,15 +329,49 @@ function dayBookReportEnvelope(from, to, company) {
 </ENVELOPE>`;
 }
 
+/**
+ * Looser ledger-name key (same as matchKey in src/modules/fsg/utils/relatedParties.js):
+ * case, spaces, punctuation and "&" / "and" are ignored.
+ */
+const ledgerKey = (s) => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '');
+
+/** Tally names usable inside a TDL string literal (a name with a double quote cannot be written there). */
+const tdlSafeNames = (names) => (names || []).filter((n) => n && !n.includes('"'));
+const MAX_TDL_LEDGERS = 150;
+
+/**
+ * Only the vouchers that post to one of `ledgers` (exact Tally names). Tally compares strings without regard to case.
+ * Returns '' when the list cannot be expressed in TDL; the caller then filters the parsed lines instead.
+ */
+function ledgerFilterTdl(ledgers) {
+  const names = tdlSafeNames(ledgers);
+  if (!names.length || names.length !== ledgers.length || names.length > MAX_TDL_LEDGERS) return '';
+  const anyOf = (field) => names.map((n) => `${field} = "${xmlEscape(n)}"`).join(' OR ');
+  return `
+      <SYSTEM TYPE="Formulae" NAME="VeraLAOnlyLedgers">${anyOf('$PartyLedgerName')} OR $$FilterCount:AllLedgerEntries:VeraLAEntryLedger &gt; 0 OR $$FilterCount:LedgerEntries:VeraLAEntryLedger &gt; 0</SYSTEM>
+      <SYSTEM TYPE="Formulae" NAME="VeraLAEntryLedger">${anyOf('$LedgerName')}</SYSTEM>`;
+}
+
 function collectionEnvelope(c, opts) {
+  const only = opts.onlyLedgers && opts.onlyLedgers.length ? ledgerFilterTdl(opts.onlyLedgers) : '';
   return envelope('VERA LA DayBook', `
       <COLLECTION NAME="VERA LA DayBook" ISMODIFY="No">
         <TYPE>Voucher</TYPE>
         <FETCH>Date,VoucherTypeName,VoucherNumber,Reference,PartyLedgerName,PartyGSTIN,Narration,MasterID,IsOptional,IsCancelled,IsPostDated,AllLedgerEntries,LedgerEntries,AllInventoryEntries</FETCH>
-        <FILTERS>VeraLAInPeriod</FILTERS>
+        <FILTERS>VeraLAInPeriod${only ? ',VeraLAOnlyLedgers' : ''}</FILTERS>
       </COLLECTION>
-      <SYSTEM TYPE="Formulae" NAME="VeraLAInPeriod">$Date &gt;= $$Date:"${tallyDate(c.from)}" AND $Date &lt;= $$Date:"${tallyDate(c.to)}"</SYSTEM>`,
+      <SYSTEM TYPE="Formulae" NAME="VeraLAInPeriod">$Date &gt;= $$Date:"${tallyDate(c.from)}" AND $Date &lt;= $$Date:"${tallyDate(c.to)}"</SYSTEM>${only}`,
   { ...opts, from: c.from, to: c.to });
+}
+
+/**
+ * Keeps every line of the vouchers that post to one of the wanted ledgers (by ledgerKey), so a voucher
+ * stays whole (its other side is still there) and vouchers of other parties are dropped.
+ */
+function keepVouchersOf(lines, keys) {
+  const hit = new Set();
+  for (const ln of lines) if (keys.has(ledgerKey(ln.ledger))) hit.add(ln.voucherId);
+  return lines.filter((ln) => hit.has(ln.voucherId));
 }
 
 const MONTH_TIMEOUT_MS = 5 * 60 * 1000;
@@ -418,7 +452,9 @@ async function fetchDayBook(host, port, opts, onProgress) {
       }
       text = cleanXml(text);
       checkTallyError(text);
-      const parsed = parseVouchers(text, c.from, c.to, stats, nonAccounting);
+      let parsed = parseVouchers(text, c.from, c.to, stats, nonAccounting);
+      // The Day Book report cannot be narrowed in Tally, and the TDL filter is checked here too.
+      if (opts.onlyKeys) parsed = keepVouchersOf(parsed, opts.onlyKeys);
       if (how === 'report' && c.from !== c.to && parsed.length && new Set(parsed.map((x) => x.date)).size === 1) {
         oneDayMonths.push(`${c.from} to ${c.to}`);
       }
@@ -430,7 +466,10 @@ async function fetchDayBook(host, port, opts, onProgress) {
     for (const how of order) {
       try {
         rows = await tryOne(how);
-        if (rows.length || how === order[order.length - 1]) { used[how]++; break; }
+        // A month with no voucher of the selected ledgers is empty by design: do not fetch the whole
+        // Day Book report for it.
+        const filteredInTally = how === 'collection' && !!opts.onlyLedgers?.length && !!ledgerFilterTdl(opts.onlyLedgers);
+        if (rows.length || filteredInTally || how === order[order.length - 1]) { used[how]++; break; }
       } catch (e) {
         if (/Nothing is listening|closed the connection|not found|reach/i.test(e.message)) throw new Error(`Tally disconnected while fetching ${c.from} to ${c.to}. Keep Tally open and try again. (${e.message})`);
         lastErr = e;
@@ -459,8 +498,12 @@ async function fetchDayBook(host, port, opts, onProgress) {
   return { lines: all, warnings, skipped };
 }
 
-/** Everything the Ledger Analysis tool needs, in one call. */
-async function fetchAll({ host, port, from, to, company, includeDayBook = true, method = 'auto' }, onProgress) {
+/**
+ * Everything the Ledger Analysis tool needs, in one call.
+ * onlyLedgers (optional, e.g. the Related Parties marked in VERA Tools): fetch only the vouchers that post to
+ * these ledgers. Names are matched to the Tally ledger masters ignoring case, spacing, punctuation and &/and.
+ */
+async function fetchAll({ host, port, from, to, company, includeDayBook = true, method = 'auto', onlyLedgers = null }, onProgress) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '') || from > to) {
     throw new Error('Give a valid period (from date not after to date).');
   }
@@ -479,7 +522,18 @@ async function fetchAll({ host, port, from, to, company, includeDayBook = true, 
   const masters = await fetchMasters(host, port, opts);
   if (!masters.ledgers.length) throw new Error('Tally answered but returned no ledgers. Check that the company is open (and the company name, if given).');
   let lines = [];
-  if (includeDayBook) {
+  let selection = null;
+  if (Array.isArray(onlyLedgers)) {
+    const keys = new Set(onlyLedgers.map(ledgerKey).filter(Boolean));
+    const tallyNames = masters.ledgers.filter((l) => keys.has(ledgerKey(l.name))).map((l) => l.name);
+    const found = new Set(tallyNames.map(ledgerKey));
+    const notFound = onlyLedgers.filter((n) => n && !found.has(ledgerKey(n)));
+    selection = { asked: onlyLedgers.length, found: tallyNames.length, notFound };
+    if (notFound.length) warnings.push(`Not found in Tally: ${notFound.slice(0, 8).join(', ')}${notFound.length > 8 ? ` and ${notFound.length - 8} more` : ''}.`);
+    opts.onlyLedgers = tallyNames;
+    opts.onlyKeys = keys;
+  }
+  if (includeDayBook && !(selection && !selection.found)) {
     const d = await fetchDayBook(host, port, opts, onProgress);
     lines = d.lines;
     warnings.push(...d.warnings);
@@ -492,7 +546,8 @@ async function fetchAll({ host, port, from, to, company, includeDayBook = true, 
     groups: masters.groups,
     lines,
     warnings,
+    selection,
   };
 }
 
-module.exports = { fetchAll, fetchCompanies, _internal: { parseVouchers, blocks, stripLists, num, monthChunks, xmlUnescape, cleanXml, dayBookReportEnvelope, fetchDayBook, fetchNonAccountingTypes } };
+module.exports = { fetchAll, fetchCompanies, _internal: { ledgerKey, ledgerFilterTdl, keepVouchersOf, collectionEnvelope, parseVouchers, blocks, stripLists, num, monthChunks, xmlUnescape, cleanXml, dayBookReportEnvelope, fetchDayBook, fetchNonAccountingTypes } };

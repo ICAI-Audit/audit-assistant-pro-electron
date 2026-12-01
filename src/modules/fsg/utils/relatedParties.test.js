@@ -4,6 +4,7 @@ import {
   buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
   captureSummary, summaryNeedsPull, worksheetNeedsBuild, matchKey, periodDates, friendlyError, isCompanyEntity,
   preparedTable, shouldPromptCopy, withRelatedPartyTable, relatedPartyTarget,
+  storedVouchers, ledgersToFetch, mergeVouchers, pruneVouchers, vouchersDataset,
 } from './relatedParties'
 
 // Synthetic data only.
@@ -211,5 +212,57 @@ describe('bringing the prepared table into A/c Policy', () => {
     expect(r2.target).toMatchObject({ exists: false, label: '(b)', header: 'Related Party Transaction' })
     expect(r2.note.points[1]).toMatchObject({ header: 'Related Party Transaction', contentHtml: '<p>new</p>' })
     expect(relatedPartyTarget(note, { isCompany: true })).toEqual(r1.target)
+  })
+})
+
+describe('Related Party name and the name shown in the note', () => {
+  const rp = [{ name: 'Director A Loan' }]
+  it('a new party copies the ledger into both names, linked', () => {
+    const ws = buildWorksheet({ rpLedgers: rp, summaryRows: [], ledgers: [] })
+    expect(ws.parties[0]).toMatchObject({ ledger: 'Director A Loan', rpName: 'Director A Loan', name: 'Director A Loan', nameLinked: true })
+  })
+  it('a note name changed by hand is kept on rebuild; a linked one follows the Related Party name', () => {
+    const prev = buildWorksheet({ rpLedgers: rp, summaryRows: [], ledgers: [] })
+    const edited = { ...prev, parties: [{ ...prev.parties[0], rpName: 'Mr A', name: 'Mr A (Director)', nameLinked: false }] }
+    expect(buildWorksheet({ rpLedgers: rp, summaryRows: [], ledgers: [], previous: edited }).parties[0]).toMatchObject({ rpName: 'Mr A', name: 'Mr A (Director)', nameLinked: false })
+    const linked = { ...prev, parties: [{ ...prev.parties[0], rpName: 'Mr A', name: 'Mr A', nameLinked: true }] }
+    expect(buildWorksheet({ rpLedgers: rp, summaryRows: [], ledgers: [], previous: linked }).parties[0]).toMatchObject({ rpName: 'Mr A', name: 'Mr A', nameLinked: true })
+  })
+  it('a working saved before rpName existed keeps its one name for both', () => {
+    const old = { parties: [{ id: 'p1', ledger: 'Director A Loan', name: 'Mr A', relation: 'Director' }], rows: [] }
+    expect(buildWorksheet({ rpLedgers: rp, summaryRows: [], ledgers: [], previous: old }).parties[0]).toMatchObject({ id: 'p1', rpName: 'Mr A', name: 'Mr A', nameLinked: true, relation: 'Director' })
+  })
+})
+
+describe('vouchers kept from Tally', () => {
+  const L = (voucherId, ledger, amount, voucherType = 'Payment') => ({ voucherId, date: '2025-05-01', voucherType, voucherNo: '1', ledger, amount })
+  const period = { from: '2025-04-01', to: '2026-03-31' }
+  const ds1 = { company: 'Synthetic', from: period.from, to: period.to, lines: [L('V1', 'Mr A', 100), L('V1', 'Cash', -100), L('V2', 'Mr A', 50), L('V2', 'Mr B', -50)] }
+  it('asks Tally only for ledgers never fetched, and keeps the ones Tally did not have', () => {
+    const v = mergeVouchers(null, ds1, ['Mr A', 'Ghost'])
+    expect(ledgersToFetch([{ name: 'Mr A' }, { name: 'Ghost' }], v)).toEqual([])
+    expect(ledgersToFetch([{ name: 'mr  a' }, { name: 'Mr B' }], v)).toEqual(['Mr B'])
+  })
+  it('merges a later fetch, replacing a voucher fetched again rather than counting it twice', () => {
+    const v1 = mergeVouchers(null, ds1, ['Mr A'])
+    const v2 = mergeVouchers(v1, { ...ds1, lines: [L('V2', 'Mr A', 50), L('V2', 'Mr B', -50), L('V3', 'Mr B', 10), L('V3', 'Cash', -10)] }, ['Mr B'])
+    expect(v2.lines.filter((l) => l.voucherId === 'V2')).toHaveLength(2)
+    expect(new Set(v2.lines.map((l) => l.voucherId))).toEqual(new Set(['V1', 'V2', 'V3']))
+    expect(v2.ledgers.map((l) => l.name)).toEqual(['Mr A', 'Mr B'])
+    const s = captureSummary(vouchersDataset(v2), v2.fetchedAt, [{ name: 'Mr A' }, { name: 'Mr B' }])
+    expect(s.rows.find((r) => r.ledger === 'Mr B' && r.voucherType === 'Payment')).toMatchObject({ count: 2 })
+    expect(mergeVouchers(v2, { ...ds1, lines: [L('V9', 'Mr A', 1)] }, ['Mr A'], { replace: true }).lines.map((l) => l.voucherId)).toEqual(['V9'])
+  })
+  it('drops an unmarked ledger and the vouchers that touch no marked ledger', () => {
+    const v = mergeVouchers(null, ds1, ['Mr A', 'Mr B'])
+    const p = pruneVouchers(v, [{ name: 'Mr B' }])
+    expect(p.ledgers.map((l) => l.name)).toEqual(['Mr B'])
+    expect(new Set(p.lines.map((l) => l.voucherId))).toEqual(new Set(['V2']))
+  })
+  it('belongs to its financial year only', () => {
+    const v = mergeVouchers(null, ds1, ['Mr A'])
+    expect(storedVouchers({ vouchers: v }, period)).toBe(v)
+    expect(storedVouchers({ vouchers: v }, { from: '2024-04-01', to: '2025-03-31' })).toBeNull()
+    expect(storedVouchers({}, period)).toBeNull()
   })
 })

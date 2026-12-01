@@ -304,6 +304,20 @@ describe("Tally fetch rules and dormant ledgers (T-024 follow-up)", () => {
     expect(stats.skippedTypes).toEqual({ "Purchase Order": 1 });
   });
 
+  it("Related Parties: fetches only the vouchers of the selected ledgers (TDL filter, then checked again)", async () => {
+    const { _internal: T } = await import("../../../electron/ledger-analysis/tally-xml.cjs");
+    const env = T.collectionEnvelope({ from: "2026-01-01", to: "2026-01-31" }, { onlyLedgers: ["A & B Pvt Ltd", "Director X"] });
+    expect(env).toContain("<FILTERS>VeraLAInPeriod,VeraLAOnlyLedgers</FILTERS>");
+    expect(env).toContain('$LedgerName = "A &amp; B Pvt Ltd" OR $LedgerName = "Director X"');
+    expect(env).toContain("$$FilterCount:AllLedgerEntries:VeraLAEntryLedger");
+    expect(T.collectionEnvelope({ from: "2026-01-01", to: "2026-01-31" }, {})).toContain("<FILTERS>VeraLAInPeriod</FILTERS>");
+    // a name Tally's string literal cannot hold: no TDL filter, the parsed lines are filtered instead
+    expect(T.ledgerFilterTdl(['Say "Hi" Ltd'])).toBe("");
+    const ln = (voucherId: string, ledger: string) => ({ voucherId, ledger });
+    const kept = T.keepVouchersOf([ln("V1", "Cash"), ln("V1", "a and b pvt. ltd."), ln("V2", "Cash"), ln("V2", "Other Party")], new Set([T.ledgerKey("A & B Pvt Ltd")]));
+    expect(kept.map((x: { voucherId: string; ledger: string }) => `${x.voucherId}|${x.ledger}`)).toEqual(["V1|Cash", "V1|a and b pvt. ltd."]);
+  });
+
   it("dormant = nil opening, no transactions, nil closing; a carried balance is the separate unchanged check", () => {
     const L = (name: string, parent: string, opening: number, closing: number) => ({ name, parent, opening, closing, gstin: "", pan: "", gstRegistrationType: "", hasBalances: true });
     const ds = buildDataset({

@@ -3,10 +3,13 @@
 // text in the heading or wording), then one entry per point. Labels wrap,
 // never cut. One Tab stop: the arrow keys, Home and End move among the entries;
 // Enter or Space opens one (the editor on the right scrolls to it).
+// Beside each entry, ▲ / ▼ move that point up or down in A/c Policy (the same
+// move as the arrows on the point itself; Alt+Up / Alt+Down on a focused
+// entry); the numbering follows the new order.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { policyIndexEntries, searchPolicyIndex } from '../../utils/policyIndex'
 
-export default function PolicyIndex({ points, activeId, onSelect, query, onQuery, searchRef }) {
+export default function PolicyIndex({ points, activeId, onSelect, onMove, query, onQuery, searchRef }) {
   const entries = useMemo(() => policyIndexEntries(points), [points])
   const shown = useMemo(() => searchPolicyIndex(entries, query), [entries, query])
   const navRef = useRef(null)
@@ -28,6 +31,14 @@ export default function PolicyIndex({ points, activeId, onSelect, query, onQuery
 
   const onKeyDown = (event) => {
     const from = event.target.closest?.('[data-policy-entry]')?.dataset.policyEntry
+    // Alt+Up / Alt+Down move the focused point (as its ▲ / ▼ buttons do).
+    if (from && onMove && event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      const entry = entries.find((e) => e.id === from)
+      const dir = event.key === 'ArrowUp' ? -1 : 1
+      event.preventDefault()
+      if (entry && entry.index + dir >= 0 && entry.index + dir < entries.length) onMove(entry.index, dir, entry.id)
+      return
+    }
     if (!from || event.altKey || event.ctrlKey || event.metaKey) return
     const i = shownIds.indexOf(from)
     let target = null
@@ -87,7 +98,7 @@ export default function PolicyIndex({ points, activeId, onSelect, query, onQuery
           {shown.map((entry) => {
             const selected = entry.id === activeId
             return (
-              <li key={entry.id}>
+              <li key={entry.id} className={`group flex items-stretch ${selected ? 'bg-blue-50' : ''}`}>
                 <button
                   type="button"
                   data-policy-entry={entry.id}
@@ -95,13 +106,37 @@ export default function PolicyIndex({ points, activeId, onSelect, query, onQuery
                   aria-current={selected ? 'true' : undefined}
                   onFocus={() => setFocusId(entry.id)}
                   onClick={() => onSelect(entry.id)}
-                  className={`flex w-full items-start gap-2 border-l-2 py-1 pl-2.5 pr-2.5 text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 ${selected ? 'border-blue-600 bg-blue-50' : 'border-transparent'}`}
+                  className={`flex min-w-0 flex-1 items-start gap-2 border-l-2 py-1 pl-2.5 pr-1 text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 ${selected ? 'border-blue-600 bg-blue-50' : 'border-transparent'}`}
                 >
                   <span className={`w-9 shrink-0 font-mono text-[11px] leading-4 ${selected ? 'font-semibold text-blue-700' : 'text-gray-500'}`}>{entry.no}</span>
                   <span className={`min-w-0 flex-1 break-words text-xs leading-4 ${selected ? 'font-medium text-gray-900' : 'text-gray-700'} ${entry.label ? '' : 'italic text-gray-400'}`}>
                     {entry.label || 'Untitled point'}
                   </span>
                 </button>
+                {onMove && (
+                  <span className="fsg-policy-move flex shrink-0 flex-col justify-center pr-1">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-policy-move="up"
+                      disabled={entry.index === 0}
+                      onClick={() => onMove(entry.index, -1, entry.id)}
+                      title={`Move ${entry.no} up`}
+                      aria-label={`Move ${entry.label || 'point'} up`}
+                      className="h-4 w-5 rounded text-[9px] leading-4 text-gray-400 hover:bg-gray-200 hover:text-gray-800 disabled:opacity-20 disabled:hover:bg-transparent"
+                    >▲</button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-policy-move="down"
+                      disabled={entry.index === entries.length - 1}
+                      onClick={() => onMove(entry.index, 1, entry.id)}
+                      title={`Move ${entry.no} down`}
+                      aria-label={`Move ${entry.label || 'point'} down`}
+                      className="h-4 w-5 rounded text-[9px] leading-4 text-gray-400 hover:bg-gray-200 hover:text-gray-800 disabled:opacity-20 disabled:hover:bg-transparent"
+                    >▼</button>
+                  </span>
+                )}
               </li>
             )
           })}

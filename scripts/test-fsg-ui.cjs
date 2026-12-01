@@ -529,6 +529,21 @@ async function main() {
       await waitFor(`(() => { const pane = document.querySelector('.fsg-root .fsg-policy-points'); const el = pane?.querySelector('[data-point-id="${lastId}"]');
         if (!el) return false; const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect();
         return r.top < p.bottom && r.bottom > p.top && ${idx}.querySelector('[aria-current="true"]')?.dataset.policyEntry === '${lastId}' })()`, 3000));
+    // ▲ / ▼ beside an entry move that point in A/c Policy; the index and the points follow the new order.
+    const order = `[...document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]')].map(e => e.dataset.pointId)`;
+    const before = await evaluate(order);
+    check('PI each entry has move up / move down, up disabled on the first and down on the last',
+      await evaluate(`(() => { const ups = [...${idx}.querySelectorAll('[data-policy-move="up"]')], downs = [...${idx}.querySelectorAll('[data-policy-move="down"]')];
+        return ups.length === ${entries}.length && downs.length === ups.length && ups[0].disabled && !ups[1].disabled && downs.at(-1).disabled && !downs[0].disabled })()`));
+    await evaluate(`(${idx}.querySelectorAll('[data-policy-move="down"]')[0].click(), true)`);
+    check('PI ▼ moves the first point down: index and points swap the first two',
+      await waitFor(`(() => { const o = ${order}; const e = ${entries}.map(x => x.dataset.policyEntry); return o[0] === ${JSON.stringify(before[1])} && o[1] === ${JSON.stringify(before[0])} && e.join() === o.join() && ${entries}[0].innerText.startsWith('(a)') })()`, 5000),
+      await evaluate(order));
+    await evaluate(`(${idx}.querySelectorAll('[data-policy-move="up"]')[1].click(), true)`);
+    check('PI ▲ moves it back up', await waitFor(`${order}.join() === ${JSON.stringify(before.join())}`, 5000), await evaluate(order));
+    await sleep(800);
+    const savedOrder = await fsg('generalNotes:get', entityId, periodId);
+    check('PI the order is saved', (savedOrder?.result?.points || []).map((x) => x.id).join() === before.join(), (savedOrder?.result?.points || []).map((x) => x.header));
     await screenshot('policy-index');
     await evaluate(`(document.activeElement?.blur?.(), document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })), true)`);
     check('PI "/" opens the index search', await waitFor(`document.activeElement?.classList.contains('fsg-policy-search')`, 2000));
@@ -571,8 +586,19 @@ async function main() {
       && await waitFor(`${rpBox}.innerText.includes('TB closing (Dr)') && ${rpBox}.innerText.includes('1,60,000.00')`, 20000)
       && await waitFor(`${rpBox}.querySelector('.fsg-rp-notice')?.innerText.includes('Worksheet built')`, 3000),
       await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+    // Related Party name: the note name copies it until it is changed by hand.
+    const val = (label) => evaluate(`${rpBox}.querySelector('input[aria-label=${JSON.stringify(label)}]')?.value`);
+    await rpSet('input[aria-label="Related Party name for ABC Traders"]', 'ABC Traders LLP');
+    check('RP the note name copies the Related Party name', await waitFor(`${rpBox}.querySelector('input[aria-label="Name for ABC Traders"]')?.value === 'ABC Traders LLP'`, 3000),
+      await val('Name for ABC Traders'));
     await rpSet('input[aria-label="Relationship of ABC Traders"]', 'Associate');
     await rpSet('input[aria-label="Name for ABC Traders"]', 'ABC Traders (Associate concern)');
+    await rpSet('input[aria-label="Related Party name for ABC Traders"]', 'ABC Traders Limited Liability Partnership');
+    check('RP a note name changed by hand stays when the Related Party name changes', await waitFor(`${rpBox}.querySelector('input[aria-label="Name for ABC Traders"]')?.value === 'ABC Traders (Associate concern)'`, 3000),
+      await val('Name for ABC Traders'));
+    check('RP Transactions and year-end balances show the Related Party, the note name and the relationship',
+      await waitFor(`(() => { const t = ${rpBox}.querySelector('.fsg-rp-party')?.innerText || ''; return t.includes('ABC Traders Limited Liability Partnership') && t.includes('In note: ABC Traders (Associate concern)') && t.includes('Associate') })()`, 3000),
+      await evaluate(`${rpBox}.querySelector('.fsg-rp-party')?.innerText`));
     await evaluate(`(() => { const el = ${rpBox}.querySelector('input[aria-label="Increase or decrease"]'); el.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '-10000'); el.dispatchEvent(new Event('input', { bubbles: true })); el.blur(); return true })()`);
     await sleep(300);
@@ -583,6 +609,15 @@ async function main() {
     check('RP an unticked row is left out of the total', await waitFor(`${rpBox}.innerText.includes('1 row hidden')`, 5000));
     await evaluate(`(${rpBox}.querySelector('input[aria-label="Show in the note"]').click(), true)`);
     check('RP ticking it again brings it back', await waitFor(`!${rpBox}.innerText.includes('row hidden')`, 5000));
+    // 4. Reports: the Related Party point as Post to Notes writes it into A/c Policy.
+    check('RP 4th step Reports shows the report as it goes to A/c Policy', await rpClick('Next: Reports')
+      && await waitFor(`(() => { const r = ${rpBox}.querySelector('.fsg-rp-report'); return !!r && r.querySelectorAll('table').length === 2 && r.innerText.includes('ABC Traders (Associate concern)') && r.innerText.includes('1,50,000.00') && r.innerText.includes('Associate') })()`, 8000)
+      && await evaluate(`[...${rpBox}.querySelectorAll('[role="tab"]')].map(t => t.textContent.trim()).join('|') === '1. Ledgers|2. Summary by voucher type|3. Worksheet|4. Reports'`),
+      await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+    check('RP Reports names the A/c Policy point it goes to', await waitFor(`/Related Part/i.test(${rpBox}.querySelector('.fsg-rp-report')?.innerText || '')`, 5000));
+    await screenshot('rp-reports');
+    await evaluate(`([...${rpBox}.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes('Worksheet'))?.click(), true)`);
+    await waitFor(`!!${rpBox}.querySelector('input[aria-label="Nature of transaction"]')`, 5000);
     const rpDlg = `${rpBox}.querySelector('.fsg-rp-dialog')`;
     check('RP Post to Notes asks on screen with what will be posted', await rpClick('Post to Notes')
       && await waitFor(`${rpDlg}?.innerText.includes('Post to Notes?') && ${rpDlg}.innerText.includes('1,50,000.00') && ${rpDlg}.innerText.includes('A/c Policy')`, 8000),
@@ -668,6 +703,29 @@ async function main() {
     await openFsr();
     check('RP once copied it is not asked again', (await sleep(2500), await evaluate(`!${prompt}`)));
     check('RP no browser confirm() in the copy flows', await evaluate('window.__rpConfirmCalls') === 0, await evaluate('window.__rpConfirmCalls'));
+    // Vouchers kept with the working: step 2 uses them without asking Tally (still pointed at a closed port here).
+    {
+      const cur = (await fsg('relatedParties:get', entityId, periodId))?.result || {};
+      const line = (voucherId, ledger, amount) => ({ voucherId, date: '2024-06-10', voucherType: 'Sales', voucherNo: '7', party: 'ABC Traders', ledger, amount, narration: 'Synthetic' });
+      await fsg('relatedParties:save', entityId, periodId, { ...cur, summary: null, vouchers: {
+        source: { company: 'Synthetic', from: '2024-04-01', to: '2025-03-31' }, fetchedAt: new Date().toISOString(),
+        ledgers: [{ key: 'abctraders', name: 'ABC Traders', fetchedAt: new Date().toISOString() }],
+        lines: [line('TV1', 'ABC Traders', 25000), line('TV1', 'Sales Account', -25000)] } });
+      await goto('#/audit-tools?tab=ledger');
+      await goto('#/audit-tools?tab=related-parties');
+      await waitFor(`!!${rpBox}?.querySelector('[role="tab"]')`, 15000);
+      await evaluate(`([...${rpBox}.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes('Summary'))?.click(), true)`);
+      check('RP kept vouchers are summarised without asking Tally again',
+        await waitFor(`${rpBox}.querySelector('.fsg-rp-notice')?.innerText.includes('Tally not asked again') && ${rpBox}.innerText.includes('25,000.00') && !!${rpBox}.querySelector('.fsg-rp-kept')`, 10000)
+          && await evaluate(`!${rpBox}.querySelector('.fsg-rp-tally-error')`),
+        await evaluate(`${rpBox}?.innerText.slice(0, 1500)`));
+      await screenshot('rp-kept-vouchers');
+      // the summary is saved half a second after it changes
+      let after = null;
+      for (let i = 0; i < 20 && !after?.summary?.rows?.length; i++) { await sleep(250); after = (await fsg('relatedParties:get', entityId, periodId))?.result; }
+      check('RP the kept vouchers stay saved with the working', after?.vouchers?.lines?.length === 2 && after?.summary?.rows?.some((r) => r.voucherType === 'Sales'), after?.vouchers);
+    }
+    await openFsr();   // the next section starts in Financial Statement Review
     await evaluate(`(window.confirm = window.__rpConfirm, localStorage.removeItem('vera-rp-tally'), true)`);
   }
 

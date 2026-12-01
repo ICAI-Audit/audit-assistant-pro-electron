@@ -875,6 +875,11 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         points={note.points}
         activeId={activePointId ?? note.points[0]?.id}
         onSelect={selectPoint}
+        onMove={(idx, dir, id) => {
+          movePoint(idx, dir)
+          // The moved point stays the active one and the editor follows it to its new place.
+          setTimeout(() => selectPoint(id), 0)
+        }}
         query={indexQuery}
         onQuery={setIndexQuery}
         searchRef={indexSearchRef}

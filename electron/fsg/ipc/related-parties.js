@@ -6,10 +6,12 @@ import { query } from '../db/client.js'
 //
 //   rpLedgers  ledgers from the Trial Balance the CA marked as related parties
 //   summary    count and value by voucher type for those ledgers, captured
-//              from the day book fetched from Tally (kept only in memory, so
-//              the captured figures are kept here with their source and time)
-//   worksheet  the CA's editable working: each party's display name and
-//              relationship, and transaction rows (extracted amount,
+//              from the related-party vouchers fetched from Tally, with their
+//              source and time
+//   vouchers   the related-party vouchers fetched from Tally (not fetched
+//              again; a newly marked ledger is fetched and merged in)
+//   worksheet  the CA's editable working: each party's name, the name shown
+//              in the note (a copy of it until edited) and relationship, and transaction rows (extracted amount,
 //              increase/decrease and the basis for the change)
 //   sentAt     when the table last reached the Related Party note of A/c Policy
 //
@@ -23,6 +25,7 @@ function parseJsonColumn(v) {
 }
 
 const MAX_ROWS = 5000
+const MAX_VOUCHER_LINES = 100000
 const str = (v, max = 300) => String(v == null ? '' : v).slice(0, max)
 const num = (v) => {
   if (v === null || v === undefined || v === '') return 0
@@ -75,7 +78,9 @@ export function cleanRelatedParties(data) {
       parties: arr(w.parties).map((p) => ({
         id: str(p?.id, 60),
         ledger: str(p?.ledger),
+        rpName: str(p?.rpName),
         name: str(p?.name),
+        nameLinked: p?.nameLinked !== false,
         relation: str(p?.relation, 200),
       })).filter((p) => p.id),
       rows: arr(w.rows).map((r) => ({
@@ -94,10 +99,27 @@ export function cleanRelatedParties(data) {
     }
   }
 
+  // vouchers: the related-party vouchers fetched from Tally for this year (only
+  // those ledgers' vouchers), kept so they are not fetched again; a newly marked
+  // ledger is fetched and merged in. Too many lines: not kept (fetched again).
+  let vouchers = null
+  const v = d.vouchers
+  if (v && typeof v === 'object' && Array.isArray(v.lines) && Array.isArray(v.ledgers) && v.lines.length <= MAX_VOUCHER_LINES) {
+    vouchers = {
+      source: { company: str(v.source?.company, 200), from: str(v.source?.from, 20), to: str(v.source?.to, 20) },
+      fetchedAt: isoOrNull(v.fetchedAt),
+      ledgers: v.ledgers.slice(0, MAX_ROWS).map((l) => ({ key: str(l?.key), name: str(l?.name), fetchedAt: isoOrNull(l?.fetchedAt) })).filter((l) => l.key),
+      lines: v.lines.map((l) => ({
+        voucherId: str(l?.voucherId, 120), date: str(l?.date, 10), voucherType: str(l?.voucherType, 120), voucherNo: str(l?.voucherNo, 60),
+        party: str(l?.party), ledger: str(l?.ledger), amount: num(l?.amount), narration: str(l?.narration, 200),
+      })).filter((l) => l.ledger),
+    }
+  }
+
   // sentAt: last time the table reached A/c Policy (posted, copied, or Yes on
   // the prompt). promptDeclinedAt: the worksheet version (editedAt) the CA
   // answered No for, so that version is not offered again.
-  return { version: 1, rpLedgers, summary, worksheet, sentAt: isoOrNull(d.sentAt), promptDeclinedAt: isoOrNull(d.promptDeclinedAt) }
+  return { version: 1, rpLedgers, summary, worksheet, vouchers, sentAt: isoOrNull(d.sentAt), promptDeclinedAt: isoOrNull(d.promptDeclinedAt) }
 }
 
 export async function getRelatedParties(entityId, entityPeriodId) {
