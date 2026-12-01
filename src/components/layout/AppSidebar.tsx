@@ -5,7 +5,6 @@ import {
   Building2,
   FileSpreadsheet,
   Calculator,
-  AlertTriangle,
   FileCheck,
   MessageSquare,
   Lock,
@@ -20,19 +19,21 @@ import {
   FileText,
   FileSignature,
   Landmark,
+  Search,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { reservedShortcutKeys } from '@/hooks/useKeyboardShortcuts';
+import './sidebar.css';
 
 type SidebarItem = {
   name: string;
   href: string;
   icon: any;
   requiresEngagement?: boolean;
+  adminOnly?: boolean;
   children?: SidebarItem[];
 };
 
@@ -58,20 +59,34 @@ const navItems: SidebarItem[] = [
   { name: 'Feedback', href: '/feedback', icon: MessageSquare, requiresEngagement: true },
 ];
 
-const secondaryNavItems = [
+const secondaryNavItems: SidebarItem[] = [
   { name: 'Audit Trail', href: '/audit-trail', icon: History, requiresEngagement: true },
   { name: 'Completion', href: '/completion', icon: Lock, requiresEngagement: true },
   { name: 'Admin', href: '/admin', icon: Shield, adminOnly: true },
   { name: 'Admin Settings', href: '/admin/settings', icon: Settings, adminOnly: true },
 ];
 
-// T-088 (owner, 27 Nov 2026): the menu fills the sidebar from the brand to the Collapse button, without scrolling and
-// without an empty band below it. Each row's vertical padding is shared out from the window height: the fixed parts
-// (brand 52px, Collapse bar, section labels and gaps: about 13.5rem) and 1.5rem per row (20px icon + 4px gap) are taken
-// off, and the rest is split between the rows (--nav-rows, set on <aside>), between 2px and 8px. Very short windows scroll.
-const SHORT_ROW = '';
-const ROW_PAD_VALUE = 'clamp(2px, calc((100vh - 13.5rem - var(--nav-rows, 19) * 1.5rem) / (var(--nav-rows, 19) * 2)), 8px)';
-const ROW_PAD = { paddingTop: ROW_PAD_VALUE, paddingBottom: ROW_PAD_VALUE };
+// The menu is shown in colour-coded stages. Items keep their order and links; only the grouping and colours are new.
+const GROUPS: { id: string; label: string; color: string; items: string[] }[] = [
+  { id: 'setup', label: 'Setup', color: '#60A5FA', items: ['Dashboard', 'Assignments', 'Permanent File', 'Appointment & Engagement'] },
+  { id: 'plan', label: 'Plan', color: '#A78BFA', items: ['Compliance Applicability', 'Materiality & Risk Assessment'] },
+  { id: 'execute', label: 'Execute', color: '#FBBF24', items: ['Audit Execution', 'Financial Statement Review'] },
+  { id: 'report', label: 'Report', color: '#34D399', items: ['Audit Report', 'Tax Audit'] },
+  { id: 'support', label: 'Support', color: '#94A3B8', items: ['Review Notes', 'Evidence Vault', 'VERA Tools', 'Feedback'] },
+  { id: 'admin', label: 'Administration', color: '#F472B6', items: ['Audit Trail', 'Completion', 'Admin', 'Admin Settings'] },
+];
+
+/**
+ * STATIC PLACEHOLDERS. The app has no ready count of pending review notes or flag of evidence needing attention, and
+ * this redesign adds no data fetching. Both stay hidden (0 and false). To preview them set `reviewNotes` above 0 or
+ * `evidenceAttention` to true; to make them live, feed them from the review-notes and evidence queries.
+ */
+const SIDEBAR_PLACEHOLDERS: { reviewNotes: number; evidenceAttention: boolean } = { reviewNotes: 0, evidenceAttention: false };
+
+const initialsOf = (name: string) => {
+  const parts = name.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
+};
 
 export function AppSidebar() {
   // Collapsed to the icon rail by the user's choice, or automatically below 1440px wide. The Collapse button always wins.
@@ -81,10 +96,15 @@ export function AppSidebar() {
   const [altHeld, setAltHeld] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { role, user } = useAuth();
-  const { currentEngagement } = useEngagement();
+  const { role, user, profile } = useAuth();
+  const { currentEngagement, engagements } = useEngagement();
   const isAdmin = role === 'partner' || role === 'manager' || role === 'admin';
   const hasEngagement = !!currentEngagement;
+
+  // Existing data: assignments that are not completed.
+  const openAssignments = (engagements ?? []).filter((e) => e.status !== 'completion' && e.status !== 'archived').length;
+  const badgeFor = (name: string): number => (name === 'Assignments' ? openAssignments : name === 'Review Notes' ? SIDEBAR_PLACEHOLDERS.reviewNotes : 0);
+  const dotFor = (name: string) => name === 'Evidence Vault' && SIDEBAR_PLACEHOLDERS.evidenceAttention;
 
   useEffect(() => {
     setManualCollapsed(null);
@@ -138,224 +158,124 @@ export function AppSidebar() {
     );
   };
 
-  const NavItem = ({ item, disabled = false }: { item: SidebarItem; disabled?: boolean }) => {
-    const isActive = location.pathname === item.href || Boolean(item.children?.some(child => location.pathname === child.href));
-    
+  const renderItem = (item: SidebarItem, color: string) => {
+    const isActive = location.pathname === item.href || Boolean(item.children?.some((child) => location.pathname === child.href));
+    const disabled = Boolean(item.requiresEngagement && !hasEngagement);
+    const count = badgeFor(item.name);
+    const dot = dotFor(item.name);
+    const style = { ['--g' as string]: color };
+    const tile = <span className="sb-tile" aria-hidden="true"><item.icon /></span>;
+    const badges = (
+      <>
+        {count > 0 && <span className="sb-badge" aria-label={`${count} ${item.name === 'Assignments' ? 'open' : 'pending'}`}>{count}</span>}
+        {dot && <span className="sb-dot" aria-label="Needs attention" />}
+      </>
+    );
+
+    let row: JSX.Element;
     if (disabled) {
-      const content = (
-        <div
-          className={cn(
-            'nav-link group relative cursor-not-allowed gap-2.5 px-2.5 py-1.5 text-[13px] opacity-50'+SHORT_ROW,
-          )}
-          style={ROW_PAD}
-        >
-          <item.icon className="h-5 w-5 shrink-0 text-muted-foreground" />
-          {!collapsed ? (
-            <span className="min-w-0 break-words leading-tight text-muted-foreground">
-              {renderName(item.name)}
-            </span>
-          ) : (
-            <span className="sr-only" aria-hidden="true">{item.name}</span>
-          )}
+      row = (
+        <div className="sb-item sb-disabled" style={style} aria-disabled="true" title={collapsed ? undefined : `${item.name} - select an engagement first`}>
+          {tile}
+          {collapsed ? <span className="sr-only">{item.name}</span> : <span className="sb-name">{renderName(item.name)}</span>}
         </div>
       );
-
-      if (collapsed) {
-        return (
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>{content}</TooltipTrigger>
-              <TooltipContent side="right">
-                <p>{item.name} - Select an engagement first</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        );
-      }
-
-      return content;
+    } else {
+      row = (
+        <NavLink to={item.href} title={collapsed ? undefined : item.name} aria-label={item.name} style={style} className={cn('sb-item', isActive && 'active')}>
+          {tile}
+          {collapsed ? <span className="sr-only" aria-hidden="true">{item.name}</span> : <span className="sb-name">{renderName(item.name)}</span>}
+        </NavLink>
+      );
     }
-    
-    return (
-      <NavLink
-        to={item.href}
-        title={item.name}
-        aria-label={item.name}
-        style={ROW_PAD}
-        className={cn(
-          'nav-link group relative gap-2.5 px-2.5 py-1.5 text-[13px]'+SHORT_ROW,
-          collapsed && 'justify-center',
-          isActive && 'active bg-white/10'
-        )}
-      >
-        <item.icon className={cn(
-          'h-5 w-5 shrink-0 transition-colors',
-          isActive ? 'text-white' : 'text-muted-foreground group-hover:text-foreground'
-        )} />
-        {!collapsed ? (
-          <span className={cn(
-            'min-w-0 break-words leading-tight transition-colors',
-            isActive ? 'font-semibold text-white' : ''
-          )}>
-            {renderName(item.name)}
-          </span>
-        ) : (
-          <span className="sr-only" aria-hidden="true">{item.name}</span>
-        )}
-        {isActive && (
-          <div className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r bg-brand" />
-        )}
-      </NavLink>
-    );
-  };
 
-  const renderChildItems = (children: SidebarItem[] | undefined) => {
-    if (!children || children.length === 0 || collapsed) return null;
-
-    return (
-      <div className="ml-6 mt-1 space-y-1">
-        {children.map((child) => {
-          const isChildActive = location.pathname === child.href;
-          const isChildDisabled = child.requiresEngagement && !hasEngagement;
-
-          if (isChildDisabled) {
-            return (
-              <div
-                key={child.name}
-                className={cn('nav-link cursor-not-allowed opacity-50 py-1.5 text-xs')}
-              >
-                <child.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 break-words leading-tight text-muted-foreground">
-                  {renderName(child.name)}
-                </span>
-              </div>
-            );
-          }
-
-          return (
-            <NavLink
-              key={child.name}
-              to={child.href}
-              className={cn('nav-link group py-1.5 text-xs', isChildActive && 'active')}
-            >
-              <child.icon className={cn(
-                'h-4 w-4 shrink-0 transition-colors',
-                isChildActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
-              )} />
-              <span className={cn('min-w-0 break-words leading-tight transition-colors', isChildActive && 'text-primary font-medium')}>
-                {renderName(child.name)}
-              </span>
-            </NavLink>
-          );
-        })}
+    const wrapped = (
+      <div className="sb-row" key={item.name}>
+        {row}
+        {badges}
       </div>
     );
+    if (!collapsed) return wrapped;
+    return (
+      <Tooltip key={item.name}>
+        <TooltipTrigger asChild>{wrapped}</TooltipTrigger>
+        <TooltipContent side="right" sideOffset={14} className="sb-tooltip">
+          {item.name}{disabled ? ' - select an engagement first' : ''}
+        </TooltipContent>
+      </Tooltip>
+    );
   };
+
+  const all = [...navItems, ...secondaryNavItems.filter((item) => (item.adminOnly ? isAdmin : true))];
+  const displayName = profile?.full_name || user?.email || 'Signed in';
+  const roleLabel = role ? role.charAt(0).toUpperCase() + role.slice(1) : '';
 
   return (
-    <aside
-      data-shell="sidebar"
-      className={cn(
-        'flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 ease-in-out',
-        collapsed ? 'w-16' : 'w-64'
-      )}
-      style={{
-        background: 'var(--gradient-sidebar)',
-        // rows shown, for the fluid row padding (ROW_PAD); the Administration list depends on the role
-        ['--nav-rows' as string]: navItems.length + secondaryNavItems.filter(item => (item.adminOnly ? isAdmin : ('staffOnly' in item && item.staffOnly) ? !isAdmin : true)).length,
-      }}
-    >
-      {/* Header */}
-      <div className={cn(
-        'flex items-center border-b border-sidebar-border h-[52px] px-4',
-        collapsed ? 'justify-center' : 'justify-between'
-      )}>
+    <TooltipProvider delayDuration={100}>
+      <aside data-shell="sidebar" data-collapsed={collapsed ? 'true' : 'false'} className="vera-sidebar">
+        {/* Brand */}
+        <div className="sb-brand">
+          <button type="button" onClick={handleLogoClick} aria-label={collapsed ? 'Go to dashboard' : undefined} className="sb-brand-button">
+            <span className="sb-logo" aria-hidden="true"><Building2 /></span>
+            {!collapsed && (
+              <span className="sb-brand-text">
+                <span className="sb-brand-name">AuditPro</span>
+                <span className="sb-brand-sub">Audit Management</span>
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Search: visual only (there is no global search yet) */}
         {!collapsed && (
-          <button
-            onClick={handleLogoClick}
-            className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
-          >
-            <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">
-              <Building2 className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <div className="text-left">
-              <h1 className="text-sm font-semibold leading-tight text-white">AuditPro</h1>
-              <p className="text-xs leading-tight text-slate-300">Audit Management</p>
-            </div>
-          </button>
+          <div className="sb-search" role="presentation">
+            <Search aria-hidden="true" />
+            <span className="sb-search-text">Search anything…</span>
+            <kbd>Ctrl K</kbd>
+          </div>
         )}
-        {collapsed && (
+
+        {/* Menu */}
+        <nav className="sb-nav" aria-label="Main">
+          {GROUPS.map((group) => {
+            const items = group.items.map((n) => all.find((i) => i.name === n)).filter(Boolean) as SidebarItem[];
+            if (items.length === 0) return null;
+            return (
+              <div className="sb-group" key={group.id} style={{ ['--g' as string]: group.color }}>
+                {collapsed ? <div className="sb-divider" aria-hidden="true" /> : (
+                  <p className="sb-label"><span className="sb-label-dot" aria-hidden="true" />{group.label}</p>
+                )}
+                {items.map((item) => renderItem(item, group.color))}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Profile and collapse */}
+        <div className="sb-footer">
+          <div className="sb-profile">
+            <span className="sb-avatar" aria-hidden="true">{initialsOf(displayName)}<i className="sb-online" /></span>
+            {!collapsed && (
+              <>
+                <span className="sb-profile-text">
+                  <span className="sb-profile-name">{displayName}</span>
+                  {roleLabel && <span className="sb-profile-role">{roleLabel}</span>}
+                </span>
+                <NavLink to="/settings" aria-label="Settings" title="Settings" className="sb-gear"><Settings aria-hidden="true" /></NavLink>
+              </>
+            )}
+          </div>
           <button
-            onClick={handleLogoClick}
-            aria-label="Go to dashboard"
-            className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center hover:opacity-80 transition-opacity cursor-pointer"
+            type="button"
+            onClick={() => setManualCollapsed(!collapsed)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="sb-collapse"
           >
-            <Building2 className="h-5 w-5 text-primary-foreground" />
+            {collapsed ? <ChevronRight aria-hidden="true" /> : <><ChevronLeft aria-hidden="true" /><span>Collapse</span></>}
           </button>
-        )}
-      </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin p-2 space-y-1">
-        <div className="space-y-1">
-          {!collapsed && (
-            <p className="px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Audit Workflow
-            </p>
-          )}
-          {navItems.map((item) => (
-            <div key={item.name}>
-              <NavItem item={item} disabled={item.requiresEngagement && !hasEngagement} />
-              {renderChildItems(item.children)}
-            </div>
-          ))}
         </div>
-
-        <div className="pt-4 space-y-1">
-          {!collapsed && (
-            <p className="px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Administration
-            </p>
-          )}
-          {secondaryNavItems
-            .filter(item => {
-              if (item.adminOnly) return isAdmin;
-              if ('staffOnly' in item && item.staffOnly) return !isAdmin;
-              return true;
-            })
-            .map((item) => (
-              <NavItem 
-                key={item.name} 
-                item={item} 
-                disabled={item.requiresEngagement && !hasEngagement} 
-              />
-          ))}
-        </div>
-      </nav>
-
-      {/* Collapse Toggle */}
-      <div className="border-t border-sidebar-border p-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setManualCollapsed(!collapsed)}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={cn(
-            'w-full justify-center text-muted-foreground hover:text-foreground hover:bg-sidebar-accent',
-            !collapsed && 'justify-start'
-          )}
-        >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <>
-              <ChevronLeft className="h-4 w-4 mr-2" />
-              <span>Collapse</span>
-            </>
-          )}
-        </Button>
-      </div>
-    </aside>
+      </aside>
+    </TooltipProvider>
   );
 }

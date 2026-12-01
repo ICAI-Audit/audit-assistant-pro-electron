@@ -719,6 +719,7 @@
     "src/components/layout/BuildInfoLabel.tsx",
     "src/components/layout/Header.tsx",
     "src/components/layout/MainLayout.tsx",
+    "src/components/layout/sidebar.css",
     "src/components/pdf-tools/BookmarkList.tsx",
     "src/components/pdf-tools/FileList.tsx",
     "src/components/pdf-tools/HintButton.tsx",
