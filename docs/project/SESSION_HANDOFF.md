@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## T-112 Create Client: allow access to Tally (1 December 2026)
+
+- Requested outcome (owner): when creating a client for an engagement, allow it access to Tally and, on yes, fetch from Tally the details Create Client asks for. Features F-002 / F-003 / F-008, task T-112. Branch `feat/client-tally-prefill` from `caat_tools` at `d4c381d`; committed and pushed for a pull request into `main`.
+- Changed paths: `electron/ledger-analysis/tally-xml.cjs`, `electron/main.cjs`, `electron/preload.cjs`, `sqlite/schema/01_core_tables.sql`, `src/lib/clientTally.ts`, `src/lib/clientTally.test.ts`, `src/components/clients/TallyClientPrefill.tsx`, `src/components/engagements/CreateClientDialog.tsx`, `scripts/test-client-tally-ui.cjs`, `package.json` (`test:client-tally-ui`), project docs.
+- Checks: `npx vitest run src/lib/clientTally.test.ts src/lib/clientDuplicates.test.ts` 9/9 passed; `node scripts/test-client-tally-ui.cjs` 16/16 passed (real app, throw-away profile, fake Tally on a free port: consent off sends nothing, connection error shown, fill and save with `tally_access = 1`, client without Tally keeps 0, only Export requests); migration run twice on an old-schema in-memory database adds the columns once and keeps rows; `npm run build` passed; eslint on changed files: one pre-existing `no-explicit-any` in `CreateClientDialog.tsx` (`catch (error: any)`), not introduced here.
+- Not done: live Tally run (extra field names are best effort); Admin Settings client edit does not show the Tally consent; owner UAT.
+- First next step: open Assignments > New Engagement > Add new client against a real Tally company with the XML server on, and compare the filled values with the company master.
+
 ## Merge of `origin/main` into `caat_tools` for the pull request (1 December 2026)
 
 - Owner approved resolving the conflicts and opening a pull request. Merged `origin/main` at `8561beb` into `caat_tools` (`8a8646d`), then again at `3898d3d` (ICAI icon assets) when `main` moved while the pull request was opened. Program code merged without conflict; the conflicts were the new top sections of `CURRENT_STATUS`, `NEXT_TASKS` and this handoff (both kept, `caat_tools` first) and the generated `fsr-scale.css` (regenerated with `npm run gen:fsr-scale`).

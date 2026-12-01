@@ -96,6 +96,7 @@ function getSqliteDb() {
         const firmPlaceBackup = ensureFirmPlace(sqliteDb, path.join(userDataPath, 'backups'));
         if (firmPlaceBackup) safeLog('Firm Place upgrade backup:', firmPlaceBackup);
         runAuditReportSetupSchemaMigration(sqliteDb);
+        runClientTallyAccessMigration(sqliteDb);
         runAuditReportMainContentSchemaMigration(sqliteDb);
         runEngagementLetterTemplateTypeMigration(sqliteDb);
         runLegacyTrialBalanceTableCleanup(sqliteDb, userDataPath);
@@ -384,6 +385,21 @@ function runLegacyTrialBalanceTableCleanup(db, userDataPath) {
     }
   })();
   safeLog(`   Legacy trial balance tables removed (${present.join(', ')}); backup: ${backupPath}`);
+}
+
+// Create Client > "Allow access to Tally": records the user's consent and the linked Tally company on the client.
+// Additive only (two nullable columns); existing rows keep tally_access = 0.
+function runClientTallyAccessMigration(db) {
+  const tableExists = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name = 'clients'").get();
+  if (!tableExists) return;
+  const existing = new Set(db.prepare('PRAGMA table_info(clients)').all().map((c) => c.name));
+  const added = [];
+  for (const [col, def] of [['tally_access', 'INTEGER NOT NULL DEFAULT 0'], ['tally_company', 'TEXT']]) {
+    if (existing.has(col)) continue;
+    db.exec(`ALTER TABLE clients ADD COLUMN "${col}" ${def}`);
+    added.push(col);
+  }
+  if (added.length) safeLog(`   Clients schema migration added: ${added.join(', ')}`);
 }
 
 function runAuditReportSetupSchemaMigration(db) {
@@ -2398,6 +2414,17 @@ function registerIpcHandlers() {
       if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
       const companies = await ledgerAnalysisTally.fetchCompanies(host, port);
       return { success: true, companies };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+  // Create Client: read the chosen Tally company's own master details (name, address, PAN, ...) to pre-fill the form.
+  // Runs only after the user switches on "Allow access to Tally" in the dialog; export only.
+  ipcMain.handle('clients:tally-company-profile', async (event, { host, port, company } = {}) => {
+    try {
+      if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
+      const profile = await ledgerAnalysisTally.fetchCompanyProfile(host, port, company);
+      return { success: true, profile };
     } catch (error) {
       return { success: false, error: error.message };
     }

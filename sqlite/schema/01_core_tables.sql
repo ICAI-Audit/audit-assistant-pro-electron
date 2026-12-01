@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS clients (
     contact_person TEXT,
     contact_email TEXT,
     contact_phone TEXT,
+    tally_access INTEGER NOT NULL DEFAULT 0,
+    tally_company TEXT,
     status TEXT NOT NULL DEFAULT 'active',
     notes TEXT,
     created_by TEXT DEFAULT 'system',
