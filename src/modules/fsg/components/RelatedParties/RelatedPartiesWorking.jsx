@@ -139,7 +139,11 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
   // State changes are computed from the latest data held in a ref (not inside
   // a setState updater), so the value to save is known at once.
   const update = useCallback((fn, { now = false, doneStatus } = {}) => {
-    const next = fn(dataRef.current || EMPTY)
+    const prev = dataRef.current || EMPTY
+    let next = fn(prev)
+    // Any change to the worksheet is stamped, so Financial Statement Review
+    // knows the prepared table is newer than what A/c Policy holds.
+    if (next.worksheet && next.worksheet !== prev.worksheet) next = { ...next, worksheet: { ...next.worksheet, editedAt: new Date().toISOString() } }
     dataRef.current = next
     setData(next)
     pending.current = next

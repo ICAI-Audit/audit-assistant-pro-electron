@@ -11,7 +11,7 @@ import { query } from '../db/client.js'
 //   worksheet  the CA's editable working: each party's display name and
 //              relationship, and transaction rows (extracted amount,
 //              increase/decrease and the basis for the change)
-//   sentAt     when the worksheet was last sent to the Related Party note
+//   sentAt     when the table last reached the Related Party note of A/c Policy
 //
 // Extracted figures are kept as captured; the CA's changes are stored beside
 // them (adjustment + basis), never written over them.
@@ -69,6 +69,9 @@ export function cleanRelatedParties(data) {
     const w = d.worksheet
     worksheet = {
       builtAt: isoOrNull(w.builtAt),
+      // Last change to the worksheet: Financial Statement Review offers to copy
+      // the table into A/c Policy when this is later than sentAt.
+      editedAt: isoOrNull(w.editedAt),
       parties: arr(w.parties).map((p) => ({
         id: str(p?.id, 60),
         ledger: str(p?.ledger),
@@ -91,7 +94,10 @@ export function cleanRelatedParties(data) {
     }
   }
 
-  return { version: 1, rpLedgers, summary, worksheet, sentAt: isoOrNull(d.sentAt) }
+  // sentAt: last time the table reached A/c Policy (posted, copied, or Yes on
+  // the prompt). promptDeclinedAt: the worksheet version (editedAt) the CA
+  // answered No for, so that version is not offered again.
+  return { version: 1, rpLedgers, summary, worksheet, sentAt: isoOrNull(d.sentAt), promptDeclinedAt: isoOrNull(d.promptDeclinedAt) }
 }
 
 export async function getRelatedParties(entityId, entityPeriodId) {

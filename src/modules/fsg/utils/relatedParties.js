@@ -18,6 +18,8 @@
 // Summary and worksheet amounts are positive, with the side (Dr / Cr) kept
 // separately.
 
+import { pointLabel } from './pointLabel'
+
 export const RELATIONSHIPS = [
   'Key Management Personnel (KMP)',
   'Director',
@@ -343,4 +345,71 @@ export function buildRelatedPartyNoteHtml(worksheet, { isCompany } = {}) {
 /** Index of the General Notes point that holds the Related Party disclosure, or -1. */
 export function findRelatedPartyPoint(points) {
   return (points || []).findIndex((p) => /related\s+part(y|ies)/i.test(p?.header || ''))
+}
+
+// ── Bringing the prepared table into A/c Policy ────────────────────────────
+// The table prepared in VERA Tools > Related Parties is the saved worksheet.
+// It reaches A/c Policy in one of three ways, all writing the same table into
+// the Related Party point: Post to Notes (VERA Tools), Copy from VERA Tools
+// (A/c Policy toolbar), or Yes on the prompt shown when Financial Statement
+// Review opens and the prepared table has not been copied since it changed.
+
+/** When the worksheet was last changed (built, refreshed or edited). */
+export const worksheetEditedAt = (ws) => ws?.editedAt || ws?.builtAt || null
+
+/** What the prepared table holds, or null when there is nothing to copy. */
+export function preparedTable(data, { isCompany } = {}) {
+  const ws = data?.worksheet
+  const rows = (ws?.rows || []).filter(inNote)
+  if (!rows.length) return null
+  const parties = (ws.parties || []).filter((p) => rows.some((r) => r.partyId === p.id))
+  return {
+    html: buildRelatedPartyNoteHtml(ws, { isCompany }),
+    parties: parties.length,
+    rows: rows.length,
+    total: round2(rows.reduce((t, r) => t + finalAmount(r), 0)),
+    editedAt: worksheetEditedAt(ws),
+  }
+}
+
+/**
+ * True when Financial Statement Review should ask to copy the prepared table:
+ * there is one, it changed after it was last posted or copied, the CA has not
+ * answered No for this version, and has not chosen Maybe later for it in this
+ * VERA session (`snoozed`: a Set of "entityPeriodId|editedAt").
+ */
+export function shouldPromptCopy(data, { entityPeriodId, snoozed } = {}) {
+  const ws = data?.worksheet
+  if (!ws || !(ws.rows || []).some(inNote)) return false
+  const edited = worksheetEditedAt(ws)
+  if (!edited) return false
+  if (data.sentAt && data.sentAt >= edited) return false
+  if (data.promptDeclinedAt && data.promptDeclinedAt === edited) return false
+  return !(snoozed && snoozed.has(`${entityPeriodId}|${edited}`))
+}
+
+/**
+ * The A/c Policy note with the table placed in its Related Party point (body
+ * replaced, heading and position kept), or a new point at the end when there
+ * is none. Returns { note, target: { exists, label, header } }.
+ */
+export function withRelatedPartyTable(note, html, { isCompany } = {}) {
+  const points = note?.points || []
+  const idx = findRelatedPartyPoint(points)
+  if (idx >= 0) {
+    return {
+      note: { ...note, points: points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) },
+      target: { exists: true, label: pointLabel(idx), header: points[idx].header },
+    }
+  }
+  const header = isCompany ? 'Related Party Disclosure' : 'Related Party Transaction'
+  return {
+    note: { ...note, points: [...points, { id: `pt_${Date.now()}_rp`, header, contentHtml: html }] },
+    target: { exists: false, label: pointLabel(points.length), header },
+  }
+}
+
+/** Where the table would go, without changing the note. */
+export function relatedPartyTarget(note, { isCompany } = {}) {
+  return withRelatedPartyTable(note, '', { isCompany }).target
 }

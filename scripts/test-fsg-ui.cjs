@@ -605,6 +605,67 @@ async function main() {
     check('RP Open A/c Policy goes to Financial Statement Review on A/c Policy',
       await waitFor(`location.hash.includes('/financial-statement-review') && [...document.querySelectorAll('.fsg-root button.tab-active')].some(b => b.textContent.replace(/[\\u25b4\\u25be\\s]+/g, ' ').trim() === 'A/c Policy')`, 20000),
       await evaluate('location.hash'));
+    // ── Bringing the prepared table into A/c Policy from Financial Statement Review ──────────────────────────────────
+    const prompt = `document.querySelector('.fsg-rp-prompt')`;
+    const promptClick = (text) => evaluate(`(() => { const b = [...(${prompt}?.querySelectorAll('button') || [])].find(x => x.textContent.trim().startsWith(${JSON.stringify(text)})); if (b && !b.disabled) { b.click(); return true } return false })()`);
+    const openFsr = async () => { await goto('#/financial-statement-review'); return waitFor(`!!document.querySelector('.fsg-root') && document.body.innerText.includes('Review Financials')`, 30000); };
+    // Change the worksheet in VERA Tools (a new version of the prepared table).
+    const rpEditNature = async (nature) => {
+      await goto('#/audit-tools?tab=related-parties');
+      await waitFor(`!!${rpBox}`, 15000);
+      await evaluate(`([...${rpBox}.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes('Worksheet'))?.click(), true)`);
+      const ok = await waitFor(`!!${rpBox}?.querySelector('input[aria-label="Nature of transaction"]')`, 20000);
+      await rpSet('input[aria-label="Nature of transaction"]', nature);
+      await sleep(1200);
+      return ok;
+    };
+    check('RP no prompt while A/c Policy already has the latest table', (await sleep(2500), await evaluate(`!${prompt}`)));
+    check('RP A/c Policy offers Copy from VERA Tools', await waitFor(`!!document.querySelector('.fsg-root .fsg-rp-copy')`, 10000));
+    await evaluate(`(document.querySelector('.fsg-root .fsg-rp-copy').click(), true)`);
+    const copyDlg = `document.querySelector('.fsg-root .fsg-rp-copy-dialog')`;
+    check('RP Copy from VERA Tools asks on screen first', await waitFor(`${copyDlg}?.innerText.includes('Copy the Related Party table from VERA Tools?') && ${copyDlg}.innerText.includes('1,50,000.00')`, 8000),
+      await evaluate(`${copyDlg}?.innerText`));
+    await screenshot('rp-copy-confirm');
+    await evaluate(`([...${copyDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Copy into A/c Policy').click(), true)`);
+    check('RP Copy from VERA Tools confirms on screen', await waitFor(`${copyDlg}?.innerText.includes('Copied from VERA Tools')`, 8000), await evaluate(`${copyDlg}?.innerText`));
+    await evaluate(`([...${copyDlg}.querySelectorAll('button')].find(b => b.textContent.trim() === 'OK').click(), true)`);
+
+    check('RP a changed worksheet in VERA Tools', await rpEditNature('Synthetic: balance receivable (v2)'));
+    await openFsr();
+    check('RP opening Financial Statement Review asks Yes / No / Maybe later', await waitFor(`${prompt}?.innerText.includes('Copy the Related Party clause from VERA Tools?')`, 15000)
+      && await evaluate(`['Yes, copy', 'No', 'Maybe later'].every(t => [...${prompt}.querySelectorAll('button')].some(b => b.textContent.trim() === t))`),
+      await evaluate(`${prompt}?.innerText`));
+    await screenshot('rp-fsr-prompt');
+    await promptClick('Maybe later');
+    check('RP Maybe later closes the prompt', await waitFor(`!${prompt}`, 5000));
+    await goto('#/audit-tools?tab=ledger');
+    await openFsr();
+    check('RP Maybe later is not asked again in this VERA session', (await sleep(2500), await evaluate(`!${prompt}`)));
+
+    await rpEditNature('Synthetic: balance receivable (v3)');
+    await openFsr();
+    check('RP a newer table is asked about again', await waitFor(`${prompt}?.innerText.includes('Copy the Related Party clause')`, 15000));
+    await promptClick('No');
+    check('RP No closes the prompt', await waitFor(`!${prompt}`, 5000));
+    const declined = await fsg('relatedParties:get', entityId, periodId);
+    check('RP No is recorded for this version of the table', !!declined?.result?.promptDeclinedAt && declined.result.promptDeclinedAt === declined.result.worksheet?.editedAt, declined?.result);
+    await goto('#/audit-tools?tab=ledger');
+    await openFsr();
+    check('RP after No the same table is not asked about again', (await sleep(2500), await evaluate(`!${prompt}`)));
+
+    await rpEditNature('Synthetic: balance receivable (v4)');
+    await openFsr();
+    check('RP after a change it is asked again', await waitFor(`${prompt}?.innerText.includes('Copy the Related Party clause')`, 15000));
+    await promptClick('Yes, copy');
+    check('RP Yes copies and says so on screen', await waitFor(`${prompt}?.innerText.includes('Copied into A/c Policy')`, 10000), await evaluate(`${prompt}?.innerText`));
+    const gnYes = await fsg('generalNotes:get', entityId, periodId);
+    const rpYes = (gnYes?.result?.points || []).find((p) => /related part/i.test(p.header || ''));
+    check('RP Yes put the latest table into the Related Party point', !!rpYes && rpYes.contentHtml.includes('(v4)') && !rpYes.contentHtml.includes('(v3)'), rpYes);
+    await promptClick('Close');
+    await goto('#/audit-tools?tab=ledger');
+    await openFsr();
+    check('RP once copied it is not asked again', (await sleep(2500), await evaluate(`!${prompt}`)));
+    check('RP no browser confirm() in the copy flows', await evaluate('window.__rpConfirmCalls') === 0, await evaluate('window.__rpConfirmCalls'));
     await evaluate(`(window.confirm = window.__rpConfirm, localStorage.removeItem('vera-rp-tally'), true)`);
   }
 

@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { fsgApi, openEngagementContext } from '../../api.js'
 import { defaultGeneralNote } from '../GeneralNotes'
-import { pointLabel } from '../../utils/pointLabel'
-import { findRelatedPartyPoint, friendlyError, isCompanyEntity } from '../../utils/relatedParties'
+import { friendlyError, isCompanyEntity, relatedPartyTarget, withRelatedPartyTable } from '../../utils/relatedParties'
 import RelatedPartiesWorking from './RelatedPartiesWorking'
 
 // VERA Tools > Related Parties. Finds the engagement's Auditee, financial year
@@ -52,28 +51,18 @@ export default function RelatedPartiesTool({ engagementId, onOpenNotes }) {
     )
   }
 
+  const isCompany = isCompanyEntity(entity)
   const loadNote = async () => {
     const saved = await fsgApi.getGeneralNotes(entity.id, entityPeriodId)
     return saved?.points?.length ? saved : defaultGeneralNote(entity)
   }
-  const targetIn = (note) => {
-    const idx = findRelatedPartyPoint(note.points)
-    if (idx >= 0) return { exists: true, label: pointLabel(idx), header: note.points[idx].header }
-    return { exists: false, label: pointLabel(note.points.length), header: isCompanyEntity(entity) ? 'Related Party Disclosure' : 'Related Party Transaction' }
-  }
-  const getNoteTarget = async () => targetIn(await loadNote())
+  const getNoteTarget = async () => relatedPartyTarget(await loadNote(), { isCompany })
   // Replaces the body of the Related Party point (its heading and position
   // stay), or adds the point at the end; saved at once so the screen can say
   // whether it worked. A locked or final year is refused by the main process.
   const onSendToNote = async (html) => {
     try {
-      const note = await loadNote()
-      const target = targetIn(note)
-      const idx = findRelatedPartyPoint(note.points)
-      const id = `pt_${Date.now()}_rp`
-      const next = idx === -1
-        ? { ...note, points: [...note.points, { id, header: target.header, contentHtml: html }] }
-        : { ...note, points: note.points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) }
+      const { note: next, target } = withRelatedPartyTable(await loadNote(), html, { isCompany })
       await fsgApi.saveGeneralNotes(entity.id, entityPeriodId, next)
       return { ok: true, ...target }
     } catch (err) {

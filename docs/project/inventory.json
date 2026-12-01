@@ -1455,6 +1455,7 @@
     "src/modules/fsg/components/Ratio/Form3CD.jsx",
     "src/modules/fsg/components/Ratio/StatutoryRatios.jsx",
     "src/modules/fsg/components/Ratio/index.jsx",
+    "src/modules/fsg/components/RelatedParties/RelatedPartiesPrompt.jsx",
     "src/modules/fsg/components/RelatedParties/RelatedPartiesTool.jsx",
     "src/modules/fsg/components/RelatedParties/RelatedPartiesWorking.jsx",
     "src/modules/fsg/components/Stock/StockPage.jsx",

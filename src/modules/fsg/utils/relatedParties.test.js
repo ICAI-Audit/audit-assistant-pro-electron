@@ -3,6 +3,7 @@ import {
   tbLedgers, summariseByVoucherType, totalsByVoucherType, buildWorksheet, finalAmount,
   buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
   captureSummary, summaryNeedsPull, worksheetNeedsBuild, matchKey, periodDates, friendlyError, isCompanyEntity,
+  preparedTable, shouldPromptCopy, withRelatedPartyTable, relatedPartyTarget,
 } from './relatedParties'
 
 // Synthetic data only.
@@ -169,5 +170,46 @@ describe('Tally and display helpers', () => {
     expect(isCompanyEntity({ constitution_display: 'Partnership Firm' })).toBe(false)
     expect(isCompanyEntity({ constitution_display: 'LLP' })).toBe(false)
     expect(isCompanyEntity({ constitution_display: 'Proprietorship' })).toBe(false)
+  })
+})
+
+describe('bringing the prepared table into A/c Policy', () => {
+  const ws = {
+    builtAt: '2026-12-01T10:00:00.000Z',
+    editedAt: '2026-12-01T10:30:00.000Z',
+    parties: [{ id: 'p1', name: 'Mr. A', relation: 'Director' }],
+    rows: [
+      { id: 'r1', partyId: 'p1', kind: 'txn', nature: 'Loan taken', extracted: 50000, adjustment: 0 },
+      { id: 'r2', partyId: 'p1', kind: 'txn', nature: 'Hidden', extracted: 9, adjustment: 0, hidden: true },
+    ],
+  }
+
+  it('describes the prepared table, or nothing when no row goes into the note', () => {
+    expect(preparedTable({ worksheet: ws }, { isCompany: true })).toMatchObject({ parties: 1, rows: 1, total: 50000, editedAt: '2026-12-01T10:30:00.000Z' })
+    expect(preparedTable({ worksheet: { ...ws, rows: [ws.rows[1]] } })).toBeNull()
+    expect(preparedTable({ worksheet: null })).toBeNull()
+  })
+
+  it('asks only for a table newer than A/c Policy, not declined and not snoozed', () => {
+    const at = { entityPeriodId: 7, snoozed: new Set() }
+    expect(shouldPromptCopy({ worksheet: ws }, at)).toBe(true)
+    expect(shouldPromptCopy({ worksheet: ws, sentAt: '2026-12-01T11:00:00.000Z' }, at)).toBe(false) // posted after the last edit
+    expect(shouldPromptCopy({ worksheet: ws, sentAt: '2026-12-01T10:00:00.000Z' }, at)).toBe(true) // edited after posting
+    expect(shouldPromptCopy({ worksheet: ws, promptDeclinedAt: ws.editedAt }, at)).toBe(false) // No for this version
+    expect(shouldPromptCopy({ worksheet: { ...ws, editedAt: '2026-12-01T12:00:00.000Z' }, promptDeclinedAt: ws.editedAt }, at)).toBe(true) // changed since No
+    expect(shouldPromptCopy({ worksheet: ws }, { entityPeriodId: 7, snoozed: new Set([`7|${ws.editedAt}`]) })).toBe(false) // Maybe later
+    expect(shouldPromptCopy({ worksheet: { ...ws, rows: [ws.rows[1]] } }, at)).toBe(false) // nothing to copy
+  })
+
+  it('places the table in the Related Party point, or adds the point', () => {
+    const note = { title: 'Policy', points: [{ id: 'a', header: 'Revenue', contentHtml: '<p>x</p>' }, { id: 'b', header: 'Related Party Disclosure', contentHtml: '<p>old</p>' }] }
+    const r1 = withRelatedPartyTable(note, '<p>new</p>', { isCompany: true })
+    expect(r1.target).toEqual({ exists: true, label: '(b)', header: 'Related Party Disclosure' })
+    expect(r1.note.points.map((p) => p.contentHtml)).toEqual(['<p>x</p>', '<p>new</p>'])
+    expect(note.points[1].contentHtml).toBe('<p>old</p>') // the original note is not changed
+    const r2 = withRelatedPartyTable({ points: [note.points[0]] }, '<p>new</p>', { isCompany: false })
+    expect(r2.target).toMatchObject({ exists: false, label: '(b)', header: 'Related Party Transaction' })
+    expect(r2.note.points[1]).toMatchObject({ header: 'Related Party Transaction', contentHtml: '<p>new</p>' })
+    expect(relatedPartyTarget(note, { isCompany: true })).toEqual(r1.target)
   })
 })
