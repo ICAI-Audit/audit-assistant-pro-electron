@@ -5,7 +5,7 @@
 - Owner approved fetching/merging latest Git changes and pushing the final local work. Branch `main` started at `7cb740b`; preserved the six icon paths in `6c22038`, then merged fetched `origin/main` at `0e83cae` (four incoming commits, PRs #135/#136). Only CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF conflicted; both sides were retained. No application-source conflicts.
 - Includes T-105 Assignments UX (F-002/F-003) and T-106 pending-mapping statement rows (F-007/F-009), alongside local T-105 taskbar branding (F-001). The two independently allocated T-105 IDs remain distinguished by title, not renumbered.
 - Fresh merged checks passed: 39 tests across seven directly affected/helper files, renderer build, syntax of the main process and both affected FSG modules, unchanged visually tested icon source, refreshed inventory and documentation/whitespace checks. Full module/application suites were intentionally not repeated. Build warnings, existing type/lint failures and owner UAT remain open; see the [publication handoff](SESSION_HANDOFF.md#t-105-branding-publication-and-main-synchronization-1-december-2026).
-- Merge publication and actual-remote synchronization verification are the remaining closeout steps.
+- Published the combined merge as `b1f22b3` with a normal `git push origin main`. HEAD, `origin/main` and actual remote all matched `b1f22b3dc1c1a158a270a73824ec4f82891ad036`, divergence `0 0`, worktree clean. GitHub accepted the push while reporting its bypassed PR-only rule; no force push. This documentation-only closeout records that verification; no unchanged code tests repeated.
 
 ## T-105 Windows taskbar ICAI branding (1 December 2026)
 

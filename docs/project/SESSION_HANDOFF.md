@@ -17,8 +17,9 @@
 
 - Evidence: fresh command logs `%TEMP%\vera-t105-merge-unit.txt` and `%TEMP%\vera-t105-merge-build.txt`. The icon section below records the actual visible regression and correction, not just metadata. Incoming branches' broader test counts remain provenance, not rerun results.
 - Limits/skips: no full FSG/FSG UI/CAAT/application suites, new-dialog UI automation, typecheck or broad lint rerun. No manually resolved application-source conflict; incoming Assignments records 49 pre-existing TypeScript diagnostics before/after and unchanged edited-file lint findings. Vite build is not a clean typecheck claim. Installer/packaged branding, real Tally and owner UAT remain unverified. Do not infer universal statement balancing from three helper tests.
-- Publication: merge commit, normal push and HEAD/tracking/actual-remote equality are pending. No uncommitted work should remain after closeout.
-- First executable next step: finish docs/whitespace checks, commit the merge and push normally, then verify the actual remote. After publication the owner restarts `npm run electron:dev` to check the running ICAI taskbar icon and hand-checks the incoming Assignments/financial changes; no data/cache clearing.
+- Publication: merge `b1f22b3` pushed normally to `origin/main`. Verified HEAD, tracking ref and actual remote all equal `b1f22b3dc1c1a158a270a73824ec4f82891ad036` using `git rev-parse`, `git ls-remote origin refs/heads/main`, divergence `0 0`, and clean worktree. GitHub accepted the push while reporting its bypassed PR-only rule; no force push. No remaining merge/check failures; recorded type/lint/UAT limits above remain open.
+- Closeout: documentation-only edits in CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS and this handoff record the verified publication. Recheck docs/whitespace and push this closeout normally; no unchanged code suites rerun. No application-source work remains uncommitted.
+- First executable next step: owner restarts `npm run electron:dev` to check the running ICAI taskbar icon and hand-checks the incoming Assignments/financial changes; no data/cache clearing. Owner acceptance remains pending.
 
 ## T-105 Windows taskbar ICAI branding (1 December 2026)
 
