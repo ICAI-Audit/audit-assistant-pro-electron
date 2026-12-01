@@ -3,6 +3,7 @@ import { ipcMain } from '../ipc-registry.js'
 import { writeFileSync } from 'fs'
 import * as XLSX from 'xlsx'
 import { query, runInTransaction } from '../db/client.js'
+import { IS_BOOKS_STOCK_LEDGER } from '../shared/stockLedgers.js'
 import { runMappingEngine, persistMappingResults } from '../services/mapping-engine.js'
 
 // Strip "(specify nature)" for fuzzy LevelFormat matching (SQLite-compatible)
@@ -12,6 +13,10 @@ const SPEC_NATURE_SQL = (col) =>
 // Rows the Stock tab writes (and deletes + re-creates on every save): never adjusted
 // from the Mapped TB - see mappedTB:setAdjustment.
 const STOCK_ENTRY_NATURES = ['Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)']
+// T-098: a row whose adjustment the Stock tab makes - its own rows, and a books stock ledger (Stock-in-Hand /
+// Inventories, shared/stockLedgers.js) of a Trial Balance the Stock tab has posted to. On tb_rows `tr` LEFT JOIN mapped_tb `mt`.
+const STOCK_TAB_ADJUSTED = `(tr.upload_nature = 'Stock Entry' OR (${IS_BOOKS_STOCK_LEDGER}
+  AND EXISTS (SELECT 1 FROM tb_rows se WHERE se.tb_id = tr.tb_id AND se.upload_nature = 'Stock Entry')))`
 
 // ── Financial Period locking guards ──────────────────────────────────────────
 // A locked entity_period (Auditee ↔ FY) freezes all categorisation/mapping
@@ -612,6 +617,12 @@ export function registerMappedTBHandlers() {
     if (STOCK_ENTRY_NATURES.includes(cur.upload_nature)) {
       throw new Error('Opening / Closing Stock is maintained on the Stock tab - change it there, not by an adjustment.')
     }
+    const { rows: [stockLedger] } = await query(
+      `SELECT tr.id FROM tb_rows tr LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id
+        WHERE tr.id = $1 AND ${STOCK_TAB_ADJUSTED}`, [cur.id])
+    if (stockLedger) {
+      throw new Error('This stock ledger is re-stated by category on the Stock tab, which moves its closing balance by an adjustment - change the stock figures there.')
+    }
     const unchanged = (!hasD || sameAmount(cur.adj_debit, d)) && (!hasC || sameAmount(cur.adj_credit, c))
     if (unchanged) {
       return { tb_row_id: cur.id, tb_id: cur.tb_id, adj_debit: cur.adj_debit, adj_credit: cur.adj_credit,
@@ -717,18 +728,25 @@ export function registerMappedTBHandlers() {
   // view) and what they do to the Trial Balance. A Trial Balance balances when
   // its signed closing balances sum to nil (the same test the upload applies).
   const NON_STOCK_ROW = `(tr.upload_nature IS NULL OR tr.upload_nature NOT IN ('Stock Entry', 'Stock Entry PY', 'Opening Stock (Manual)'))`
+  // T-098: the revised Trial Balance includes the Stock tab's rows; the typed Previous Year rows and the legacy
+  // reconciling row stay out, as before.
+  const IN_REVISED_TB = `(tr.upload_nature IS NULL OR tr.upload_nature NOT IN ('Stock Entry PY', 'Opening Stock (Manual)'))`
+  const OWN_ADJ = `NOT ${STOCK_TAB_ADJUSTED}`
   const ADJ_SUMMARY_SQL = (from, where) => `
     SELECT
-      COUNT(*) FILTER (WHERE tr.adj_debit IS NOT NULL OR tr.adj_credit IS NOT NULL) AS rows_adjusted,
-      COALESCE(SUM(tr.adj_debit), 0)  AS total_debit,
-      COALESCE(SUM(tr.adj_credit), 0) AS total_credit,
+      COUNT(*) FILTER (WHERE (tr.adj_debit IS NOT NULL OR tr.adj_credit IS NOT NULL) AND ${OWN_ADJ}) AS rows_adjusted,
+      COALESCE(SUM(tr.adj_debit)  FILTER (WHERE ${OWN_ADJ}), 0) AS total_debit,
+      COALESCE(SUM(tr.adj_credit) FILTER (WHERE ${OWN_ADJ}), 0) AS total_credit,
+      COUNT(*) FILTER (WHERE (tr.adj_debit IS NOT NULL OR tr.adj_credit IS NOT NULL) AND ${STOCK_TAB_ADJUSTED}) AS stock_rows_adjusted,
+      COALESCE(SUM(tr.adj_debit)  FILTER (WHERE ${STOCK_TAB_ADJUSTED}), 0) AS stock_debit,
+      COALESCE(SUM(tr.adj_credit) FILTER (WHERE ${STOCK_TAB_ADJUSTED}), 0) AS stock_credit,
       COALESCE(SUM(COALESCE(tr.imported_closing_balance, tr.closing_balance)) FILTER (WHERE ${NON_STOCK_ROW}), 0) AS imported_sum,
-      COALESCE(SUM(tr.closing_balance) FILTER (WHERE ${NON_STOCK_ROW}), 0) AS revised_sum,
+      COALESCE(SUM(tr.closing_balance) FILTER (WHERE ${IN_REVISED_TB}), 0) AS revised_sum,
       COALESCE(SUM(GREATEST(-COALESCE(tr.imported_closing_balance, tr.closing_balance), 0)) FILTER (WHERE ${NON_STOCK_ROW}), 0) AS imported_dr,
       COALESCE(SUM(GREATEST( COALESCE(tr.imported_closing_balance, tr.closing_balance), 0)) FILTER (WHERE ${NON_STOCK_ROW}), 0) AS imported_cr,
-      COALESCE(SUM(GREATEST(-tr.closing_balance, 0)) FILTER (WHERE ${NON_STOCK_ROW}), 0) AS revised_dr,
-      COALESCE(SUM(GREATEST( tr.closing_balance, 0)) FILTER (WHERE ${NON_STOCK_ROW}), 0) AS revised_cr
-    FROM ${from} WHERE ${where}`
+      COALESCE(SUM(GREATEST(-tr.closing_balance, 0)) FILTER (WHERE ${IN_REVISED_TB}), 0) AS revised_dr,
+      COALESCE(SUM(GREATEST( tr.closing_balance, 0)) FILTER (WHERE ${IN_REVISED_TB}), 0) AS revised_cr
+    FROM ${from} LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id WHERE ${where}`
   const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
   ipcMain.handle('mappedTB:adjustmentSummary', async (_, arg) => {
     const byEntity = arg && typeof arg === 'object' && arg.entityId != null
@@ -738,6 +756,8 @@ export function registerMappedTBHandlers() {
     const out = {
       rows_adjusted: parseInt(s?.rows_adjusted) || 0,
       total_debit: round2(s?.total_debit), total_credit: round2(s?.total_credit),
+      stock_rows_adjusted: parseInt(s?.stock_rows_adjusted) || 0,
+      stock_debit: round2(s?.stock_debit), stock_credit: round2(s?.stock_credit),
       imported_dr: round2(s?.imported_dr), imported_cr: round2(s?.imported_cr), imported_sum: round2(s?.imported_sum),
       revised_dr: round2(s?.revised_dr), revised_cr: round2(s?.revised_cr), revised_sum: round2(s?.revised_sum),
     }
@@ -756,17 +776,19 @@ export function registerMappedTBHandlers() {
       await query(
         `INSERT INTO tb_adjustment_log
            (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
-         SELECT tb_id, id, name, ledger_code, adj_debit, adj_credit, NULL, NULL, closing_balance,
-                COALESCE(imported_closing_balance, closing_balance, 0)
-           FROM tb_rows
-          WHERE tb_id = $1 AND (adj_debit IS NOT NULL OR adj_credit IS NOT NULL)`,
+         SELECT tr.tb_id, tr.id, tr.name, tr.ledger_code, tr.adj_debit, tr.adj_credit, NULL, NULL, tr.closing_balance,
+                COALESCE(tr.imported_closing_balance, tr.closing_balance, 0)
+           FROM tb_rows tr LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id
+          WHERE tr.tb_id = $1 AND (tr.adj_debit IS NOT NULL OR tr.adj_credit IS NOT NULL) AND ${OWN_ADJ}`,
         [tbId])
       return query(
         `UPDATE tb_rows
             SET adj_debit = NULL, adj_credit = NULL,
                 imported_closing_balance = COALESCE(imported_closing_balance, closing_balance, 0),
                 closing_balance = COALESCE(imported_closing_balance, closing_balance, 0)
-          WHERE tb_id = $1 AND (adj_debit IS NOT NULL OR adj_credit IS NOT NULL)`,
+          WHERE tb_id = $1 AND (adj_debit IS NOT NULL OR adj_credit IS NOT NULL)
+            AND id NOT IN (SELECT tr.id FROM tb_rows tr LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id
+                            WHERE tr.tb_id = $1 AND ${STOCK_TAB_ADJUSTED})`,
         [tbId])
     })
     return { cleared: cleared || 0 }

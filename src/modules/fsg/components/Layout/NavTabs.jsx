@@ -44,10 +44,11 @@ const ITEM_SHORTCUTS = {
   'TB': { 'Upload TB': 'U', 'Actual TB': 'A', 'Mapped TB': 'M', 'Mapped TB (Remarks)': 'R' },
   'Mapping': { 'Rectification / Recategorisation': 'R', 'Mapped TB': 'M', 'Mapping Rules': 'U' },
   'Dep': { 'Dep (Books)': 'B', 'Dep (Income Tax)': 'I' },
-  'Features': { 'ITR': 'I', 'Tax Computation': 'T', 'Deferred Tax': 'D', 'Ratio': 'R', 'Reco': 'C', 'Format': 'F' },
+  'Features': { 'ITR': 'I', 'Tax Computation': 'T', 'Deferred Tax': 'D', 'Ratio': 'R', 'Reco': 'C', 'Format': 'F', 'ICAI Guidance Note': 'G' },
   'Ratio': { 'Ratio: Form 26 (Old Name - 3CD)': 'F', 'Ratio: Company Additional Disclosure Ratio': 'C', 'Ratio: Analytical Ratios': 'A' },
   'ITR': { 'ITR: BS': 'B', 'ITR: PL': 'P', 'ITR: BS Details': 'D', 'ITR: PL Details': 'L' },
   'Format': { 'Format: Proprietorship': 'R', 'Format: Partnership': 'A', 'Format: LLP': 'L', 'Format: Company': 'C' },
+  'ICAI Guidance Note': { 'GN: Guidance note FS of NCE': 'N', 'GN: Guidance Note on FS of LLP': 'L', 'GN: Guidance Note on FS of Corporate (Non Ind AS)': 'C' },
 }
 
 // Display names (T-088, owner request 27 Nov 2026). Internal keys ('TB', 'BS', ...) are unchanged: App.jsx, shortcuts and

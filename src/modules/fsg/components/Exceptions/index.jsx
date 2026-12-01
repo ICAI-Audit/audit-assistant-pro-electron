@@ -7,6 +7,7 @@ import HierarchyPopup from '../shared/HierarchyPopup'
 import LockBanner from '../shared/LockBanner'
 import PYTBSelector from '../shared/PYTBSelector'
 import LoadingNote from '../shared/LoadingNote'
+import FilterCombo from '../shared/FilterCombo'
 import { amountPasses, parseAmountFilter, AMOUNT_FILTER_HELP } from '../../utils/amountFilter'
 import { fsgApi } from '../../api.js'
 
@@ -22,6 +23,10 @@ const TEXT_FILTERS = [
   'mapping1_resultant',
   'mapping2_resultant',
   'mapping3_resultant',
+  'level4_value',
+  'level5_value',
+  'level6_value',
+  'level7_value',
   'status',
 ]
 
@@ -104,8 +109,8 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
   const [saving, setSaving] = useState(false)
   const [selected, setSelected] = useState(new Set())
   const [originalById, setOriginalById] = useState({})
-  // Rows edited locally (via a single-row field change, not the checkbox-mirror
-  // or bulk-apply paths, both of which persist immediately) but not yet written
+  // Rows edited locally (a row's own dropdowns, including the copy to every
+  // ticked row - T-096; the bulk-apply bar still persists immediately) but not yet written
   // to the DB. Any refresh() — triggered by saving a DIFFERENT row — used to
   // overwrite the whole `ledgers` array from a fresh DB fetch and silently drop
   // these in-progress edits; the fetch effect below now re-overlays them instead.
@@ -437,40 +442,61 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     setCustomEditor(null)
   }
 
-  const visibleLedgers = useMemo(() => {
+  // Does a ledger pass every filter on screen? skipKey leaves one column's own filter out, so that column's suggestion
+  // list (T-096) offers the values allowed by all the OTHER filters.
+  const passesFilters = (r, skipKey) => {
     const q = search.trim().toLowerCase()
-    return ledgers.filter(r => {
-      if (!showHidden && hiddenComplete.has(r.id) && !notesWhy(r.id)) return false
-      if (!showZero) {
-        const cb = Math.abs(parseFloat(r.closing_balance) || 0)
-        const ob = Math.abs(parseFloat(r.opening_balance) || 0)
-        if (cb < 0.005 && ob < 0.005) return false
-      }
-      if (q) {
-        const haystack = [
-          r.name, r.ledger_code, getBookAlie(r), r.parent, r.group_parent,
-          r.group_parent_1, r.group_parent_2, r.group_parent_3,
-          r.mapping1_resultant, r.mapping2_resultant, r.mapping3_resultant,
-          r.status,
-        ].join(' ').toLowerCase()
-        if (!haystack.includes(q)) return false
-      }
-      for (const key of TEXT_FILTERS) {
-        const filter = (columnFilters[key] || '').trim().toLowerCase()
-        if (!filter) continue
-        if (!String(textValue(r, key)).toLowerCase().includes(filter)) return false
-      }
-      // Amount: >100000, <500, 1000-5000 … (utils/amountFilter.js)
-      if (columnFilters.closing_balance && !amountPasses(columnFilters.closing_balance, shownAmount(r))) return false
-      if (columnFilters.drcr && drCrOf(r) !== columnFilters.drcr) return false
-      const nf = columnFilters.needs
-      if (nf) {
-        const needs = rowNeeds(r)
-        if (nf === NEEDS_ANY ? !needs.length : nf === NEEDS_NONE ? needs.length > 0 : !needs.some(n => n.what === nf)) return false
-      }
-      return true
-    })
-  }, [ledgers, search, columnFilters, showZero, hiddenComplete, showHidden, levelFormat, notesWhyMap])
+    if (!showHidden && hiddenComplete.has(r.id) && !notesWhy(r.id)) return false
+    if (!showZero) {
+      const cb = Math.abs(parseFloat(r.closing_balance) || 0)
+      const ob = Math.abs(parseFloat(r.opening_balance) || 0)
+      if (cb < 0.005 && ob < 0.005) return false
+    }
+    if (q) {
+      const haystack = [
+        r.name, r.ledger_code, getBookAlie(r), r.parent, r.group_parent,
+        r.group_parent_1, r.group_parent_2, r.group_parent_3,
+        r.mapping1_resultant, r.mapping2_resultant, r.mapping3_resultant,
+        r.status,
+      ].join(' ').toLowerCase()
+      if (!haystack.includes(q)) return false
+    }
+    for (const key of TEXT_FILTERS) {
+      if (key === skipKey) continue
+      const filter = (columnFilters[key] || '').trim().toLowerCase()
+      if (!filter) continue
+      if (!String(textValue(r, key)).toLowerCase().includes(filter)) return false
+    }
+    // Amount: >100000, <500, 1000-5000 … (utils/amountFilter.js)
+    if (columnFilters.closing_balance && !amountPasses(columnFilters.closing_balance, shownAmount(r))) return false
+    if (columnFilters.drcr && drCrOf(r) !== columnFilters.drcr) return false
+    const nf = columnFilters.needs
+    if (nf) {
+      const needs = rowNeeds(r)
+      if (nf === NEEDS_ANY ? !needs.length : nf === NEEDS_NONE ? needs.length > 0 : !needs.some(n => n.what === nf)) return false
+    }
+    return true
+  }
+  // T-096: a row with unsaved changes (Save ●) stays on screen whatever the filters say, so changing its Mapping 2
+  // cannot whisk it away before Mapping 3-7 are set, and a wrong change stays in sight to be put right. Once saved it
+  // is filtered like any other row. heldIds = the unsaved rows the filters alone would have hidden.
+  const { visibleLedgers, matchingLedgers, heldIds } = useMemo(() => {
+    const visible = [], matching = [], held = new Set()
+    for (const r of ledgers) {
+      if (passesFilters(r)) { visible.push(r); matching.push(r) }
+      else if (dirtyIds.has(r.id)) { visible.push(r); held.add(r.id) }
+    }
+    return { visibleLedgers: visible, matchingLedgers: matching, heldIds: held }
+  }, [ledgers, search, columnFilters, showZero, hiddenComplete, showHidden, levelFormat, notesWhyMap, dirtyIds])
+  // Distinct values of one column among the ledgers the other filters allow, A-Z, for that column's suggestion list.
+  const filterOptions = (key) => {
+    const seen = new Set()
+    for (const r of ledgers) {
+      const v = String(textValue(r, key) ?? '').trim()
+      if (v && !seen.has(v) && passesFilters(r, key)) seen.add(v)
+    }
+    return [...seen].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true }))
+  }
 
   // The kinds of fix the ledgers on screen still need, for the "To fix" filter.
   const needKinds = useMemo(() => {
@@ -499,7 +525,10 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
   const pagedLedgers = visibleLedgers.length > pageSize ? visibleLedgers.slice(pageStart, pageStart + pageSize) : visibleLedgers
 
   const selectedVisibleCount = visibleLedgers.filter(r => selected.has(r.id)).length
-  const allChecked = visibleLedgers.length > 0 && selectedVisibleCount === visibleLedgers.length
+  // The heading tick box works on the rows the filters chose; unsaved rows held on screen (T-096) are left out so a
+  // bulk apply after filtering never catches a row that no longer matches. They can still be ticked one by one.
+  const selectedMatchingCount = matchingLedgers.filter(r => selected.has(r.id)).length
+  const allChecked = matchingLedgers.length > 0 && selectedMatchingCount === matchingLedgers.length
   const someChecked = selectedVisibleCount > 0 && !allChecked
   const totalWidth = columns.reduce((s, c) => s + c.width, 0)
   const stickyLeft = { select: 0, name: 44, closing_balance: 304, drcr: 424, save: 472 }
@@ -538,9 +567,9 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     }
   }
 
-  const stickyBg = (key, isChecked) => {
+  const stickyBg = (key, isChecked, isHeld = false) => {
     if (!(key in stickyLeft)) return ''
-    return isChecked ? 'bg-blue-50' : 'bg-white'
+    return isChecked ? 'bg-blue-50' : isHeld ? 'bg-amber-50' : 'bg-white'
   }
 
   const setFilter = (key, value) => {
@@ -555,8 +584,8 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
   const toggleAll = () => {
     setSelected(prev => {
       const next = new Set(prev)
-      if (allChecked) visibleLedgers.forEach(r => next.delete(r.id))
-      else visibleLedgers.forEach(r => next.add(r.id))
+      if (allChecked) matchingLedgers.forEach(r => next.delete(r.id))
+      else matchingLedgers.forEach(r => next.add(r.id))
       return next
     })
   }
@@ -601,38 +630,12 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     })
   }
 
-  const updateLedgerLocal = async (id, patch) => {
-    const isChecked = selected.has(id)
-    const shouldMirror = isChecked && selected.size > 1
-    const targetIds = shouldMirror ? new Set(selected) : new Set([id])
-    let updated = []
-    setLedgers(prev => prev.map(r => {
-      if (!targetIds.has(r.id)) return r
-      const merged = { ...r, ...patch }
-      updated.push(merged)
-      return merged
-    }))
-    if (shouldMirror) {
-      try {
-        for (const r of updated) await saveRow(r)
-        pushAction({
-          label: `Mirror update (${updated.length} rows)`,
-          changes: updated.map(r => ({
-            id: r.id,
-            before: originalById[r.id] || snapshotMapping(r),
-            after: snapshotMapping(r),
-          })),
-        })
-        setDirtyIds(prev => {
-          const n = new Set(prev)
-          for (const r of updated) n.delete(r.id)
-          return n
-        })
-        refresh()
-      } catch (e) { setError(e?.message || 'Mirror-save failed') }
-    } else {
-      setDirtyIds(prev => new Set(prev).add(id))
-    }
+  // A change made on a ticked row is copied to every ticked row. All of them are held as unsaved (Save ●) until Save or
+  // Save All Changes; they used to be saved at once, which also made them vanish from a filtered list (T-096).
+  const updateLedgerLocal = (id, patch) => {
+    const targetIds = selected.has(id) && selected.size > 1 ? new Set(selected) : new Set([id])
+    setLedgers(prev => prev.map(r => (targetIds.has(r.id) ? { ...r, ...patch } : r)))
+    setDirtyIds(prev => { const next = new Set(prev); for (const t of targetIds) next.add(t); return next })
   }
 
   const saveOne = async (row) => {
@@ -823,10 +826,12 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     }
     if (!TEXT_FILTERS.includes(key)) return null
     return (
-      <input
+      <FilterCombo
         value={columnFilters[key] || ''}
-        onChange={e => setFilter(key, e.target.value)}
+        onChange={v => setFilter(key, v)}
+        getOptions={() => filterOptions(key)}
         placeholder="Filter"
+        title="Type to filter; the list shows this column's values (those starting with your text first)"
         className="w-full h-7 border border-blue-100 rounded px-1.5 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-blue-400"
       />
     )
@@ -1269,6 +1274,11 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                   ? <span className="ml-2 font-semibold text-red-700">{needFixCount} still need fixing (see “To fix”)</span>
                   : <span className="ml-2 font-semibold text-green-700">✓ every ledger shown is complete</span>}
                 <span className="ml-2 font-semibold text-blue-700">{selectedVisibleCount}</span> selected in current view.
+                {heldIds.size > 0 && (
+                  <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-800" title="Unsaved rows are never hidden by a filter, so a change can be finished or put right before it is saved.">
+                    {heldIds.size} edited row{heldIds.size !== 1 ? 's' : ''} shown although {heldIds.size !== 1 ? "they don't" : "it doesn't"} match the filter. Save to apply the filter to {heldIds.size !== 1 ? 'them' : 'it'}.
+                  </span>
+                )}
                 {dirtyIds.size > 0 && (
                   <button onClick={saveAllChanges} disabled={saving}
                     title="Persist every row you've edited but not yet saved, in one go"
@@ -1345,11 +1355,14 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                     const natureOf = Object.fromEntries(natureLevelsFor(levelFormat, row).map(n => [n.level, n]))
                     const isChecked = selected.has(row.id)
                     const isFocused = focusedRow?.id === row.id
+                    const isHeld = dirtyIds.has(row.id)
                     return (
-                      <tr key={row.id} className={`border-b border-gray-100 ${isChecked ? 'bg-blue-50/70' : needs.length ? 'bg-red-50/40 hover:bg-red-50' : 'hover:bg-blue-50/30'}`}>
+                      <tr key={row.id}
+                        title={isHeld ? (heldIds.has(row.id) ? 'Edited, not saved; kept on screen until you save (it no longer matches the filter)' : 'Edited, not saved; kept on screen until you save') : undefined}
+                        className={`border-b border-gray-100 ${isChecked ? 'bg-blue-50/70' : isHeld ? 'bg-amber-50 hover:bg-amber-100/70' : needs.length ? 'bg-red-50/40 hover:bg-red-50' : 'hover:bg-blue-50/30'}`}>
                         <td
                           style={stickyStyle('select')}
-                          className={`px-2 py-1 text-center border-r border-gray-100 ${stickyBg('select', isChecked)}`}
+                          className={`px-2 py-1 text-center border-r border-gray-100 ${stickyBg('select', isChecked, isHeld)}`}
                         >
                           <input type="checkbox" checked={isChecked} onChange={() => toggleRow(row.id)}
                             className="rounded border-gray-300" />
@@ -1358,7 +1371,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                           style={stickyStyle('name')}
                           className={`px-2 py-1 border-r border-gray-100 font-medium truncate cursor-pointer select-none
                             ${isFocused ? 'text-blue-700 underline decoration-dotted' : 'text-gray-800'}
-                            ${stickyBg('name', isChecked)}`}
+                            ${stickyBg('name', isChecked, isHeld)}`}
                           title={`${row.name || ''} — click then Ctrl+G for hierarchy`}
                           onClick={() => setFocusedRow(row)}
                         >
@@ -1367,20 +1380,20 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                         </td>
                         <td
                           style={stickyStyle('closing_balance')}
-                          className={`px-2 py-1 text-right font-mono text-gray-700 border-r border-gray-100 ${stickyBg('closing_balance', isChecked)}`}
+                          className={`px-2 py-1 text-right font-mono text-gray-700 border-r border-gray-100 ${stickyBg('closing_balance', isChecked, isHeld)}`}
                         >
                           {fmtINR(rowAmt(row, 'closing_balance'))}
                         </td>
                         <td
                           style={stickyStyle('drcr')}
                           title={drCrOf(row) === 'Dr' ? 'Debit balance in the Trial Balance' : drCrOf(row) === 'Cr' ? 'Credit balance in the Trial Balance' : 'Nil balance'}
-                          className={`px-1 py-1 text-center text-[10px] font-semibold border-r border-gray-100 ${drCrOf(row) === 'Dr' ? 'text-blue-700' : 'text-amber-700'} ${stickyBg('drcr', isChecked)}`}
+                          className={`px-1 py-1 text-center text-[10px] font-semibold border-r border-gray-100 ${drCrOf(row) === 'Dr' ? 'text-blue-700' : 'text-amber-700'} ${stickyBg('drcr', isChecked, isHeld)}`}
                         >
                           {drCrOf(row)}
                         </td>
                         <td
                           style={stickyStyle('save')}
-                          className={`px-2 py-1 text-center border-r border-gray-100 shadow-[2px_0_0_rgba(191,219,254,0.75)] ${stickyBg('save', isChecked)}`}
+                          className={`px-2 py-1 text-center border-r border-gray-100 shadow-[2px_0_0_rgba(191,219,254,0.75)] ${stickyBg('save', isChecked, isHeld)}`}
                         >
                           <button onClick={() => saveOne(row)}
                             title={dirtyIds.has(row.id) ? 'Unsaved changes' : undefined}

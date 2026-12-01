@@ -770,9 +770,13 @@ export function processRows(rows, prevMap, constitution = null, noteDetailsList 
   const stockEntryKeysCY = new Set(
     (rows || []).filter(r => r.upload_nature === 'Stock Entry').map(stockKeyOf)
   )
+  // T-098: a raw stock ledger whose closing the Stock tab has moved out to its own rows (an adjustment on the
+  // ledger, Revised closing nil) stays: it adds nothing this year and its opening is the Previous Year figure,
+  // which the Stock tab's Balance Sheet rows no longer repeat. Only a raw row still carrying a closing is dropped.
   if (stockEntryKeysCY.size) {
     rows = (rows || []).filter(r =>
-      r.upload_nature === 'Stock Entry' || !stockEntryKeysCY.has(stockKeyOf(r))
+      r.upload_nature === 'Stock Entry' || !stockEntryKeysCY.has(stockKeyOf(r)) ||
+      (Math.abs(parseFloat(r.closing_balance) || 0) < 0.005 && Math.abs(parseFloat(r.opening_balance) || 0) >= 0.005)
     )
   }
 
