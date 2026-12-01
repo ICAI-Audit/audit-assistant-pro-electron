@@ -386,9 +386,9 @@ Owner, with Tally open on 2025-26: TB > Upload TB > Tally Auto-Import, pick Fina
 - Checks: `node scripts/fsg-excel-theme-checks.mjs` 61/61 (16 new); esbuild compile of the changed renderer files passed. At commit (23 November 2026): `npm run test:fsg` 390/390, `npm run test:fsg-ui` 139/139. Not run: owner UAT.
 - First executable next step: owner opens Notes > Trade Receivables > Fill Details, enters Not Due and Unbilled figures, and checks the Check table and Check Control.
 
-## T-053 CAAT Tools v0.10 merged to caat_tools (17 November 2026)
+## T-089 CAAT Tools v0.10 merged to caat_tools (17 November 2026)
 
-- Task ID: recorded as T-030 in the two branch commits; renumbered T-053 when `main` was merged in, because `main` already uses T-030 for the login label task.
+- Task ID: recorded as T-030 in the two branch commits; renumbered T-053 when `main` was merged in, because `main` already uses T-030 for the login label task. Renumbered again to T-089 on 1 December 2026 because the FSG work on `main` also used T-053 (Share Capital); git history keeps the old numbers.
 
 - Owner instruction: add the revised CAAT Tools (`CAAT_Tools3.html`, v0.10) with the app's UI/UX, review the code, merge to `caat_tools`, pull before pushing. Branch `caat_tools`, base `6edb0e6` (origin/caat_tools after `git pull`).
 - Changed: `public/caat/caat-tools.html` (v0.10 with the re-applied approved fixes), new `public/caat/caat-vera-theme.css`, `public/caat/caat-bridge.js`, `scripts/test-caat-ui.cjs` (large-ledger check updated for v0.10), `docs/project/CAAT_TOOLS.md`, CURRENT_STATUS, NEXT_TASKS, FEATURE_REGISTER, this handoff.

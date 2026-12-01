@@ -106,7 +106,7 @@
 - Measured on the old base `8dc2165` only, not repeated on `1df122c`: the UX-4 repeat runs, the six-page A4 timing, the screenshots; none of the 34 files that changed under the branch is a PDF Tools file.
 - Not verified: the owner's judgement of the reworked output and of the scan picture being left out of the Word page (the lanes opened results in Word and Excel and compared them with their source pages; scans were proven on 8 invented scans only; the first build's results were read back with exceljs and by unzipping only); the reports and searchable results in Adobe Acrobat Reader, Microsoft Edge or Google Chrome; real client documents and real scans; a screen-reader pass; the installed package; a Mac (the owner asked on 18 November 2026; the application has been built and tested on Windows only); the owner's hand check ([PDF_TOOLS.md section 9](PDF_TOOLS.md#9-testing)); owner UAT.
 
-## T-053 CAAT Tools v0.10 (17 November 2026)
+## T-089 CAAT Tools v0.10 (17 November 2026)
 
 On `caat_tools`, the embedded CAAT Tools was replaced by the owner-supplied v0.10 (new sidebar layout, data-type detection, Insights, export dialog, tests run on Apply mapping) and restyled with the VERA colours, type and components. The approved large-ledger loop fix and sampling wording fix were re-applied; SheetJS stays 0.20.3. Eight logic findings from the code review were fixed on the owner's instruction (see [CAAT_TOOLS.md](CAAT_TOOLS.md)). `npm run test:caat-ui` 38/38; owner UAT pending.
 ## T-087 Branch Master and branch versions (24 November 2026)
