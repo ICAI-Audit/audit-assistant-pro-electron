@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron'
 import { ipcMain } from '../ipc-registry.js'
 import { query } from '../db/client.js'
 import { missingAlieRows } from '../services/missing-alie.js'
+import { settledForStatements } from '../shared/statementRows.js'
 
 export function registerFinancialHandlers() {
   ipcMain.handle('financials:getMissingAlie', async (_, tbId) => missingAlieRows(null, [tbId]))
@@ -60,10 +61,6 @@ export function registerFinancialHandlers() {
         LIMIT 1
       ) AND lf.id IS NULL
       WHERE mt.tb_id = $1
-        AND mt.status IN (
-          'auto_high', 'auto_medium', 'auto_low',
-          'user_approved', 'user_override'
-        )
         AND COALESCE(lf.alie, mt.alie, lf3.alie) IS NOT NULL
       ORDER BY
         COALESCE(lf.sort_order, lf_m2.sort_order, lf3.sort_order) NULLS LAST,
@@ -72,7 +69,7 @@ export function registerFinancialHandlers() {
         COALESCE(lf.level2, mt.mapping2_resultant),
         COALESCE(lf.level3, mt.mapping3_resultant)
     `, [tbId])
-    return rows
+    return settledForStatements(rows)
   })
 
   // ── Consolidated financial data (all branch TBs for an entity) ──────────
@@ -112,7 +109,6 @@ export function registerFinancialHandlers() {
     ) AND lf.id IS NULL
     WHERE tb.entity_id = $1
       AND ($2 IS NULL OR tb.id IN (SELECT value FROM json_each($2)))
-      AND mt.status IN ('auto_high','auto_medium','auto_low','user_approved','user_override')
       AND COALESCE(lf.alie, mt.alie, lf3.alie) IS NOT NULL
     ORDER BY
       COALESCE(lf.sort_order, lf_m2.sort_order, lf3.sort_order) NULLS LAST,
@@ -127,7 +123,7 @@ export function registerFinancialHandlers() {
   ipcMain.handle('financials:getConsolidatedData', async (_, entityId, tbIds) => {
     const ids = Array.isArray(tbIds) ? tbIds.map(Number).filter(Number.isInteger) : null
     const { rows } = await query(FINANCIAL_SELECT, [entityId, ids])
-    return rows
+    return settledForStatements(rows)
   })
 
   // ── Per-branch data for columnar view ────────────────────────────────────
@@ -164,13 +160,12 @@ export function registerFinancialHandlers() {
           SELECT id FROM level_format WHERE rule_set_id=mt.rule_set_id AND lower(level1)=lower(mt.mapping1_resultant) AND lower(level2)=lower(mt.mapping2_resultant) LIMIT 1
         ) AND lf.id IS NULL
         WHERE mt.tb_id=$1
-          AND mt.status IN ('auto_high','auto_medium','auto_low','user_approved','user_override')
           AND COALESCE(lf.alie, mt.alie, lf3.alie) IS NOT NULL
         ORDER BY COALESCE(lf.sort_order, lf_m2.sort_order, lf3.sort_order) NULLS LAST,
           COALESCE(lf.alie, mt.alie), COALESCE(lf.level1, mt.mapping1_resultant),
           COALESCE(lf.level2, mt.mapping2_resultant), COALESCE(lf.level3, mt.mapping3_resultant)
       `, [tb.id])
-      result.push({ tbId: tb.id, branchName: tb.branch_name || `Branch ${tb.id}`, period: tb.period, rows,
+      result.push({ tbId: tb.id, branchName: tb.branch_name || `Branch ${tb.id}`, period: tb.period, rows: settledForStatements(rows),
         missingAlieRows: await missingAlieRows(entityId, [tb.id]) })
     }
     return result
