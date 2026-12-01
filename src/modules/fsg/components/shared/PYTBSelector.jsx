@@ -29,7 +29,7 @@ export default function PYTBSelector({ entity, currentTBId, prevTB, onChange, di
         }}
         className="border border-gray-300 rounded px-2 py-1 text-xs bg-white text-gray-900 focus:ring-2 focus:ring-blue-400 focus:outline-none disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
       >
-        <option value="">— None (use opening balances) —</option>
+        <option value="">— None (Manual PY only) —</option>
         {options.map(t => (
           <option key={t.id} value={t.id}>
             {tbDisplayName(t)} ({t.row_count} rows)

@@ -73,6 +73,10 @@ F-009 updates, 23 November 2026, second list (on `FSG-AM`, pull request to main 
 
 F-009 updates, 23 November 2026 (on `FSG-AM`, pull request to main pending): T-070 Tally Auto-Import reads the period chosen (dates and Financial Year compulsory; another year of the same company can be read; opening as at the From date). T-071 a year holds at most three Trial Balance versions per branch (_v1 to _v3). T-072 a new version can take the earlier version's manual work and, by choice, the Learned Ledger Rules. T-073 simple Excel format for Trial Balance and Groups. T-074 the manual ODBC-format upload is withdrawn. Implemented and integration-tested; live Tally and owner UAT pending.
 
+F-007 / F-009 update, 1 December 2026: T-103 Mapped TB Ledger Status and Trial Balance after-adjustments card; T-104 Previous Year only from a Previous Year TB or Manual PY (Cash Flow keeps the opening balances); built, uncommitted, owner check pending.
+
+F-009 update, 1 December 2026: T-101 PDF and Excel Annexures list the Uncategorised items; T-102 figures in '000; built, uncommitted, owner check pending.
+
 F-007 update, 1 December 2026: T-098 Tally Profit & Loss A/c opening imported; Stock tab entries posted through the Adjustment columns with opening stock once; built, committed on FSG-AM (97efb3c), owner check pending.
 
 F-008 update, 1 December 2026: T-097 Tally Opening Stock shown in the Stock form despite an empty "Opening Stock" ledger; Tally P&L stock lines read at import; fixed, committed on FSG-AM (97efb3c), owner check pending.

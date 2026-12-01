@@ -140,8 +140,11 @@ export function buildCashFlow(data, saved = {}) {
   // ── Balance Sheet movements: [closing, opening] ──
   const mv = { shareCapital: [0, 0], equity: [0, 0], ltBorrow: [0, 0], stBorrow: [0, 0], tradePay: [0, 0], otherLiab: [0, 0],
     cash: [0, 0], bankDeposit: [0, 0], invest: [0, 0], inventory: [0, 0], tradeRec: [0, 0], ppe: [0, 0], otherAsset: [0, 0] }
-  for (const sec of els) for (const line of sec.lines || []) { const k = classifyEL(sec, line); mv[k][0] += num(line.total); mv[k][1] += num(line.prevTotal) }
-  for (const sec of assets) for (const line of sec.lines || []) { const k = classifyAsset(sec, line); mv[k][0] += num(line.total); mv[k][1] += num(line.prevTotal) }
+  // T-104: the opening figure is this year's opening balance (line.cfOpening, kept when the Previous Year comes from
+  // Manual PY or is off - utils/previousYearSource.js), else the Previous Year closing, as before.
+  const openOf = (line) => num(line.cfOpening !== undefined ? line.cfOpening : line.prevTotal)
+  for (const sec of els) for (const line of sec.lines || []) { const k = classifyEL(sec, line); mv[k][0] += num(line.total); mv[k][1] += openOf(line) }
+  for (const sec of assets) for (const line of sec.lines || []) { const k = classifyAsset(sec, line); mv[k][0] += num(line.total); mv[k][1] += openOf(line) }
   const dl = (k) => mv[k][0] - mv[k][1]
 
   // ── Profit & Loss ──
@@ -211,7 +214,7 @@ export function buildCashFlow(data, saved = {}) {
   for (const c of custom) py['u_' + c.id] = num(c.py)
   const pyAll = { ...py, ...totals(py) }
 
-  const anyPrev = els.some(s => num(s.prevTotal) !== 0) || assets.some(s => num(s.prevTotal) !== 0)
+  const anyPrev = els.some(s => num(s.prevTotal) !== 0 || (s.lines || []).some(l => num(l.cfOpening) !== 0)) || assets.some(s => num(s.prevTotal) !== 0 || (s.lines || []).some(l => num(l.cfOpening) !== 0))
   const checks = {
     closingCashBS: closingCash,
     closingCashCFS: cyAll.cash_close,
