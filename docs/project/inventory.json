@@ -138,6 +138,11 @@
       "guard": "ProtectedRoute"
     },
     {
+      "path": "/help",
+      "component": "HelpCentre",
+      "guard": "ProtectedRoute"
+    },
+    {
       "path": "/gstr1-integration",
       "component": "GstzenIntegration",
       "guard": "ProtectedRoute"
@@ -601,6 +606,7 @@
     "src/modules/ledger-analysis/ledgerAnalysis.test.ts",
     "src/modules/permanent-file/format.test.ts",
     "src/modules/permanent-file/response.test.ts",
+    "src/pages/HelpCentre.test.tsx",
     "src/pages/caat/tallyToCaat.test.ts",
     "src/shared/clientIdentity.test.ts",
     "src/shared/indiaStates.test.ts",
@@ -701,6 +707,7 @@
     "src/components/gstr1/Gstr1DownloadDialog.tsx",
     "src/components/gstr1/Gstr1SyncDialog.tsx",
     "src/components/help/ModuleTourHelp.tsx",
+    "src/components/help/tourGifs.ts",
     "src/components/icons/PdfIcon.tsx",
     "src/components/icons/WordIcon.tsx",
     "src/components/layout/AppSidebar.tsx",
@@ -1667,6 +1674,8 @@
     "src/pages/Gstr1Dashboard.tsx",
     "src/pages/GstzenIntegration.tsx",
     "src/pages/GstzenLogin.tsx",
+    "src/pages/HelpCentre.test.tsx",
+    "src/pages/HelpCentre.tsx",
     "src/pages/Materiality.tsx",
     "src/pages/Misstatements.tsx",
     "src/pages/NotFound.tsx",

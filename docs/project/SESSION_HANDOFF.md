@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## T-126 Help button, Help Centre and faster tours (2 December 2026)
+
+- **Requested:** owner, 2 December 2026: faster GIFs (half the time), a visible Help button instead of the play icon, and a Help module in the left menu with every GIF. Choices made by the owner in one question round (solid blue button, list-and-player page, re-record on the new UI, branch `help-centre`). Workflow: feature-change. Feature F-034 (extends F-033).
+- **Branch/base:** `help-centre` from `main` at `35eaf85` (PR #140 had already merged T-114), merged with `main` at `77fd15a`; task renumbered from T-120 (pull request #146 took T-120 to T-123) and then from T-124 (pull request #149 took T-124 and T-125); the first commits on this branch say T-120, later ones T-124; merged again with `main` at `fde2914`. Commits: Help button and Help Centre, Help Centre refinements, re-recorded GIFs and records, this handoff.
+- **Changed paths:** `src/components/help/ModuleTourHelp.tsx`, `src/components/help/tourGifs.ts` (new), `src/pages/HelpCentre.tsx` (new), `src/pages/HelpCentre.test.tsx` (new), `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/App.tsx`, `src/components/layout/AppSidebar.tsx`, `src/assets/help-tours/*.gif` (19, re-recorded), `docs/project/MODULE_TOURS.md`, `FEATURE_REGISTER.md`, `NEXT_TASKS.md`, `CURRENT_STATUS.md`, `README.md`, `SCREEN_MAP.md`, `inventory.json`.
+- **Recording:** the recorder on the local branch `docs/user-manual` (`docs/manual/scripts/make_tours.py`) after merging this branch; renderer timing 180/50/50/3,250 ms. Since T-118 the renderer CSP forbids `eval`, so the recorder lifts it for its own throw-away window with `Page.setBypassCSP`; the application is unchanged. Getting Started now shows the Help button, its window and the Help Centre, and no longer shows Sign Up (offered only on a new installation). The 3840 x 2160 copies were delivered to the owner's `Desktop\GIFs`, not to the repository.
+- **Checks:** as listed in [current status](CURRENT_STATUS.md#t-126-help-button-help-centre-and-faster-tours-2-december-2026).
+- **First next step:** owner review in the desktop app: the Help button on several screens, F1, Help Centre (list, Previous / Restart / Next, Enlarge) and the speed of the tours; then merge the pull request. After any later UI change, re-record the affected tours as [Module tours and Help Centre](MODULE_TOURS.md) explains.
+
 ## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
 
 - Requested (owner): CAAT Tools to pull data from Tally as well as by browsing, reusing Ledger Analysis; Assignments to get an Open / Closed status. Commit on the owner's instruction.

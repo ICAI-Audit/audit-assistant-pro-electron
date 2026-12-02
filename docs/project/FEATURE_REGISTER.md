@@ -28,6 +28,10 @@ Status: **Automated verified** before synchronization; owner visual acceptance p
 
 Evidence: two login/header component-render regressions failed before removal and pass after it; typecheck/build/scoped lint/runner syntax and source/bundle absence checks passed. Historical label-refresh records below are superseded, not future instructions to recreate or update this label. See [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
 
+## F-034 Help button, Help Centre and faster tours (T-126, 2 December 2026)
+
+Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. Extends F-033 on the owner's request: the header's play icon becomes a solid blue **Help** button with an F1 hint; a **Help** group at the bottom of the left menu opens the **Help Centre** (`/help`, every signed-in user, no engagement needed), which lists all 19 tours by the menu's stages and plays the chosen one large with Previous, Restart, Next and Enlarge; every tour was re-recorded on the redesigned interface at half the original step time (about 3.5 s a step). Unit tests: `src/lib/moduleTours.test.ts`, `src/pages/HelpCentre.test.tsx`. No IPC, database or permission change. See [Module tours and Help Centre](MODULE_TOURS.md).
+
 ## F-033 Module tours: in-app help (T-114, 2 December 2026)
 
 Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. A **Module tour** button in the shared top bar, and the F1 key, open a window that plays the animated tour of the module on screen; a list switches to any of the 19 tours. The tours are 1920 x 1080 GIFs recorded from the production build with invented data only and bundled by Vite (`src/assets/help-tours`). Route matching and file presence are unit-tested (`src/lib/moduleTours.test.ts`). No IPC, database or permission change. The tours show the interface at the recording commit and must be re-recorded after a UI change; see [Module tours](MODULE_TOURS.md).
