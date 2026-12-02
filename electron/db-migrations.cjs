@@ -460,6 +460,16 @@ const MIGRATIONS = [
       log(`   migration 4: ${changed} amount(s) rounded to 2 decimals`);
     },
   },
+  {
+    version: 5,
+    name: 'engagement-open-closed',
+    up(db, log) {
+      // Assignments: Open / Closed status. Closed when closed_at is set; existing rows stay open.
+      addColumn(db, 'engagements', 'closed_at', 'TEXT');
+      addColumn(db, 'engagements', 'closed_by', 'TEXT');
+      log('   migration 5: added engagements.closed_at / closed_by where missing');
+    },
+  },
 ];
 
 const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

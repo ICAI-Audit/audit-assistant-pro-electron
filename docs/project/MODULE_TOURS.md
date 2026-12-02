@@ -1,9 +1,9 @@
-# Module tours and Help Centre (T-114, T-124; F-033, F-034)
+# Module tours and Help Centre (T-114, T-126; F-033, F-034)
 
 Owner requests:
 
 - 2 December 2026 (T-114): include the animated module-tour GIFs in the application as the help for every module (branch `GIFs`, pull request #140, merged).
-- 2 December 2026 (T-124): make the tours twice as fast, replace the small play icon with a clearly visible **Help** button, and add a Help module to the left menu with every tour in one place (branch `help-centre`). The owner chose the solid blue Help button, the list-and-player layout, and re-recording every tour on the redesigned interface.
+- 2 December 2026 (T-126): make the tours twice as fast, replace the small play icon with a clearly visible **Help** button, and add a Help module to the left menu with every tour in one place (branch `help-centre`). The owner chose the solid blue Help button, the list-and-player layout, and re-recording every tour on the redesigned interface.
 
 ## What the user sees
 

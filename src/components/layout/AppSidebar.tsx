@@ -65,7 +65,7 @@ const secondaryNavItems: SidebarItem[] = [
   { name: 'Completion', href: '/completion', icon: Lock, requiresEngagement: true },
   { name: 'Admin', href: '/admin', icon: Shield, adminOnly: true },
   { name: 'Admin Settings', href: '/admin/settings', icon: Settings, adminOnly: true },
-  // T-124: every module tour in one place; open to everyone, with or without an engagement.
+  // T-126: every module tour in one place; open to everyone, with or without an engagement.
   { name: 'Help Centre', href: '/help', icon: CircleHelp },
 ];
 
@@ -105,8 +105,8 @@ export function AppSidebar() {
   const isAdmin = role === 'partner' || role === 'manager' || role === 'admin';
   const hasEngagement = !!currentEngagement;
 
-  // Existing data: assignments that are not completed.
-  const openAssignments = (engagements ?? []).filter((e) => e.status !== 'completion' && e.status !== 'archived').length;
+  // Open assignments: not closed (Assignments page Open / Closed status).
+  const openAssignments = (engagements ?? []).filter((e) => !(e as { closed_at?: string | null }).closed_at).length;
   const badgeFor = (name: string): number => (name === 'Assignments' ? openAssignments : name === 'Review Notes' ? SIDEBAR_PLACEHOLDERS.reviewNotes : 0);
   const dotFor = (name: string) => name === 'Evidence Vault' && SIDEBAR_PLACEHOLDERS.evidenceAttention;
 

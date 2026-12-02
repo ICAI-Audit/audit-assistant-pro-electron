@@ -1276,6 +1276,9 @@ function registerIpcHandlers() {
         if (table === 'engagements' && 'deleted_at' in out) {
           out.deleted_by = out.deleted_at ? userId : null;
         }
+        if (table === 'engagements' && 'closed_at' in out) {
+          out.closed_by = out.closed_at ? userId : null;
+        }
         return out;
       };
       // A notification may be addressed to any active colleague; reading it stays private.

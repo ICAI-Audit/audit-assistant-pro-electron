@@ -1,4 +1,5 @@
-import { Check, CheckCircle2, FileText, FolderOpen, MessageSquare, Play } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ChevronRight, CheckCircle2, FileText, FolderOpen, MessageSquare, Play } from 'lucide-react';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -53,7 +54,12 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
           ) : (
             <ul className="divide-y">
               {data.readiness.map((item) => (
-                <li key={item.label} className="flex items-center gap-3 py-2">
+                <li key={item.label}>
+                  <Link
+                    to={item.href}
+                    title={`Go to ${item.label}`}
+                    className="group flex items-center gap-3 rounded-md px-1 py-2 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                   {item.complete ? (
                     <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-ink">
                       <Check className="h-3 w-3" aria-label="Done" />
@@ -62,9 +68,11 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
                     <span className="h-5 w-5 shrink-0 rounded-full border-2 border-input" role="img" aria-label="Pending" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-medium leading-5 text-foreground">{item.label}</p>
+                    <p className="text-sm font-medium leading-5 text-foreground group-hover:text-primary group-hover:underline">{item.label}</p>
                     {item.detail && <p className="text-xs text-muted-foreground">{item.detail}</p>}
                   </div>
+                  <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                  </Link>
                 </li>
               ))}
             </ul>
