@@ -124,12 +124,14 @@ async function main() {
     INSERT INTO clients (id, name, constitution, pan, cin) VALUES
       ('c1', 'Synthetic Industries Private Limited', 'company', 'AAACS1234A', 'U12345KA2020PTC000001'),
       ('c2', 'Other Client LLP', 'llp', NULL, NULL),
-      ('c3', 'Example Trust', 'trust', NULL, NULL);
+      ('c3', 'Example Trust', 'trust', NULL, NULL),
+      ('c4', 'Synthetic Unlisted Public Company', 'unlisted_public_company', NULL, NULL);
     INSERT INTO engagements (id, name, client_id, client_name, financial_year, engagement_type) VALUES
       ('e1', 'Statutory audit FY 2024-25', 'c1', 'Synthetic Industries Private Limited', '2024-25', 'statutory'),
       ('e1b', 'Tax audit FY 2024-25', 'c1', 'Synthetic Industries Private Limited', '2024-25', 'tax_audit'),
       ('e2', 'Statutory audit FY 2024-25', 'c2', 'Other Client LLP', '2024-25', 'statutory'),
-      ('e3', 'Audit FY 2024-25', 'c3', 'Example Trust', '2024-25', 'statutory');
+      ('e3', 'Audit FY 2024-25', 'c3', 'Example Trust', '2024-25', 'statutory'),
+      ('e4', 'Statutory audit FY 2024-25', 'c4', 'Synthetic Unlisted Public Company', '2024-25', 'statutory');
     INSERT INTO engagement_assignments (engagement_id, user_id, role) VALUES ('e1', 'u-staff', 'staff');
   `)
 
@@ -193,6 +195,8 @@ async function main() {
   check('context:open refuses an engagement outside the user access', r.ok === false && r.denied, r)
   r = await partner('context:open', 'e3')
   check('unsupported constitution is refused with a clear message', r.ok === false && /Company, LLP, Partnership or Proprietorship/.test(r.error), r)
+  r = await partner('context:open', 'e4')
+  check('Private Limited / Unlisted Public Company clients open as a Company (T-105)', r.ok && r.result.entity.constitution === 3, r)
 
   r = await partner('context:open', 'e2')
   const otherEntityId = r.result.entity.id
