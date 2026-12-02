@@ -42,7 +42,7 @@ import { generateEngagementReport } from '@/utils/generateEngagementReport';
 import { toast } from 'sonner';
 import { TeamAssignmentDialog } from '@/components/engagements/TeamAssignmentDialog';
 import { ClientCombobox } from '@/components/engagements/ClientCombobox';
-import { CreateClientDialog } from '@/components/engagements/CreateClientDialog';
+import { ClientFormDialog } from '@/components/clients/ClientFormDialog';
 import { NewEngagementTeamPicker, type PendingTeamMember } from '@/components/engagements/NewEngagementTeamPicker';
 import { EditEngagementDialog, type EngagementEdits } from '@/components/engagements/EditEngagementDialog';
 import { ENGAGEMENT_TYPES, suggestEngagementName } from '@/components/engagements/engagementOptions';
@@ -544,10 +544,10 @@ export default function Engagements() {
       </div>
 
       {/* Create Client Dialog */}
-      <CreateClientDialog
+      <ClientFormDialog
         open={createClientOpen}
         onOpenChange={setCreateClientOpen}
-        onClientCreated={handleClientCreated}
+        onCreated={handleClientCreated}
       />
 
       {/* Edit Engagement Dialog */}
