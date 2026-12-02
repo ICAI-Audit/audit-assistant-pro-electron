@@ -79,10 +79,10 @@ export function ProfessionalResponsibilityPanel({
   };
 
   return (
-    <Panel className="min-h-0">
+    <Panel className="min-h-0 self-start">
       <PanelHeader
         icon={Scale}
-        tone="primary"
+        tone="info"
         title="Professional Responsibility and Disclaimer"
         subtitle={
           <span className="line-clamp-1" title="Assistance Tool notice for Professional Judgment, Auditor Responsibility and Verification Required before report preparation.">
@@ -93,7 +93,7 @@ export function ProfessionalResponsibilityPanel({
         className="py-2.5"
       />
 
-      <PanelBody className="px-4 py-2">
+      <PanelBody className="overflow-visible px-5 py-3">
         {acknowledgement.accepted && (
           <p className="mb-2 flex items-center gap-2 rounded-md bg-success-soft px-3 py-1.5 text-xs text-success-ink">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -108,11 +108,11 @@ export function ProfessionalResponsibilityPanel({
             const match = /^([A-Z])\.\s+(.*)$/.exec(section.title);
             return (
               <Collapsible key={section.id}>
-                <div className="rounded-md border bg-muted/30">
+                <div className="rounded-xl border border-[#EEF2F8] bg-[#F7F9FC]">
                   <CollapsibleTrigger asChild>
                     <button type="button" className="group flex min-h-8 w-full items-center gap-2 px-2 py-0.5 text-left">
                       {match && (
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted text-xs font-bold text-muted-foreground">{match[1]}</span>
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E9EEF6] text-xs font-bold text-[#475569]">{match[1]}</span>
                       )}
                       <span className="min-w-0 flex-1 text-[13px] font-medium">{match ? match[2] : section.title}</span>
                       <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
