@@ -4,7 +4,7 @@ import { ArrowRight, CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { MODULE_TOURS, tourById, tourForPath, tourLength, tourNumber } from '@/lib/moduleTours';
+import { MODULE_TOURS, tourById, tourDuration, tourForPath, tourNumber } from '@/lib/moduleTours';
 import { tourPlayUrl } from './tourGifs';
 
 /**
@@ -70,7 +70,7 @@ export function ModuleTourHelp() {
           <DialogHeader>
             <DialogTitle>Module tour: {tour.title}</DialogTitle>
             <DialogDescription>
-              {tour.steps} steps, {tourLength(tour)} min. The tour repeats on its own. Example data only: Demo
+              {tour.steps} steps, {tourDuration(tour)}. The tour repeats on its own. Example data only: Demo
               Industries Private Limited, FY 2024-25.
             </DialogDescription>
           </DialogHeader>

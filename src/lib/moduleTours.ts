@@ -116,6 +116,15 @@ export function tourLength(tour: ModuleTour): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+/** Play time in words, e.g. "1 min 39 s", "1 min" or "46 s". */
+export function tourDuration(tour: ModuleTour): string {
+  const seconds = tourSeconds(tour);
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest} s`;
+  return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
+}
+
 /** The tour before or after `id` in menu order, wrapping round. */
 export function adjacentTour(id: string, step: 1 | -1): ModuleTour {
   const index = MODULE_TOURS.findIndex((tour) => tour.id === id);

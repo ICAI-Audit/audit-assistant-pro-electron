@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, CirclePlay, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CirclePlay, Maximize2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Chip, PageHeader, Panel, PanelFooter, PanelHeader, VeraPage } from '@/components/vera/layout';
 import { tourPlayUrl } from '@/components/help/tourGifs';
 import {
@@ -9,6 +10,7 @@ import {
   TOUR_GROUPS,
   adjacentTour,
   tourById,
+  tourDuration,
   tourLength,
   tourNumber,
   toursInGroup,
@@ -24,6 +26,8 @@ export default function HelpCentre() {
   const tour = tourById(params.get('tour')) ?? MODULE_TOURS[0];
   // A new value restarts the GIF from its first step.
   const [playKey, setPlayKey] = useState(1);
+  // The same tour scaled to the window, for smaller screens.
+  const [enlarged, setEnlarged] = useState(false);
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
   const choose = (id: string) => {
@@ -74,7 +78,7 @@ export default function HelpCentre() {
                       aria-current={active ? 'true' : undefined}
                       data-testid={`help-tour-${item.id}`}
                       className={cn(
-                        'flex h-9 items-center gap-2.5 rounded-md border-l-[3px] border-transparent px-2.5 text-left text-sm text-foreground/80 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        'flex min-h-9 items-center gap-2.5 rounded-md border-l-[3px] border-transparent px-2.5 py-1.5 text-left text-sm leading-5 text-foreground/80 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         active && 'border-primary bg-primary/10 font-semibold text-primary hover:bg-primary/10',
                       )}
                     >
@@ -86,7 +90,7 @@ export default function HelpCentre() {
                       >
                         {tourNumber(item)}
                       </span>
-                      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                      <span className="min-w-0 flex-1">{item.title}</span>
                       <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{tourLength(item)}</span>
                     </button>
                   );
@@ -104,7 +108,15 @@ export default function HelpCentre() {
                   {tourNumber(tour)} {tour.title}
                 </span>
               }
-              subtitle={`Tour ${tour.order} of ${MODULE_TOURS.length} · ${tour.steps} steps · ${tourLength(tour)} min · repeats on its own`}
+              subtitle={`Tour ${tour.order} of ${MODULE_TOURS.length} · ${tour.steps} steps · ${tourDuration(tour)} · repeats on its own`}
+              actions={
+                url && (
+                  <Button variant="outline" size="sm" onClick={() => setEnlarged(true)} data-testid="help-centre-enlarge">
+                    <Maximize2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                    Enlarge
+                  </Button>
+                )
+              }
             />
             <div className="min-h-0 flex-1 bg-muted/30 p-4">
               <div className="relative h-full w-full">
@@ -141,6 +153,20 @@ export default function HelpCentre() {
           </section>
         </div>
       </Panel>
+
+      <Dialog open={enlarged && Boolean(url)} onOpenChange={setEnlarged}>
+        <DialogContent className="w-auto max-w-[96vw] gap-2 p-3 pt-9" data-testid="help-centre-enlarged">
+          <DialogTitle className="sr-only">Tour of {tour.title}, enlarged</DialogTitle>
+          <DialogDescription className="sr-only">
+            {tour.steps} steps, {tourDuration(tour)}. Press Escape to return to the Help Centre.
+          </DialogDescription>
+          <img
+            src={url}
+            alt={`Animated tour of ${tour.title}: ${tour.steps} steps`}
+            className="block h-auto max-h-[88vh] w-auto max-w-[calc(96vw-1.5rem)] rounded-md border"
+          />
+        </DialogContent>
+      </Dialog>
     </VeraPage>
   );
 }

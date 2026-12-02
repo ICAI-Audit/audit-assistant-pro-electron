@@ -6,6 +6,7 @@ import {
   TOUR_GROUPS,
   adjacentTour,
   tourById,
+  tourDuration,
   tourFileName,
   tourForPath,
   tourLength,
@@ -47,6 +48,9 @@ describe('module tours (T-114, T-120)', () => {
     expect(tourSeconds(fsr)).toBe(Math.round(fsr.steps * 3.53));
     expect(tourLength({ ...fsr, steps: 17 })).toBe('1:00');
     expect(tourLength({ ...fsr, steps: 5 })).toBe('0:18');
+    expect(tourDuration({ ...fsr, steps: 28 })).toBe('1 min 39 s');
+    expect(tourDuration({ ...fsr, steps: 17 })).toBe('1 min');
+    expect(tourDuration({ ...fsr, steps: 5 })).toBe('18 s');
   });
 
   it('steps to the previous and next tour, wrapping round', () => {
