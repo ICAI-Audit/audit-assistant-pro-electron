@@ -1,5 +1,10 @@
 # Current status
 
+## Engagement access decision (2 December 2026)
+
+- Owner requested replacing the confusing engagement-role selection with enforced Read only / Read & Write access. Existing assignments must retain their current access; administrators and partners retain their existing broader access. Read-only users may export what they can view. For shared client and comparative data, any Read & Write engagement for that client permits shared-data edits.
+- Not implemented: the existing assignment role is not a read/write permission. Engagement data also exists in renderer localStorage, including Appointment drafts and Audit Execution assignments. The owner approved a protected migration with backup and recovery. No UI-only permission label should be released as if it enforces this policy. See [handoff](SESSION_HANDOFF.md#engagement-access-decision-2-december-2026).
+
 ## Main synchronization (2 December 2026)
 
 - Owner requested fetching the latest Git changes, merging them into `main` and publishing the existing local work. Local `main` started at `fbf6778`; the label-removal work was preserved as `a801f34`, and fetched `origin/main` at `6dc44c5` includes PRs #138-#142.
