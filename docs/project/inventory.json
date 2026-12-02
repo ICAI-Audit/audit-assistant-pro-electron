@@ -360,6 +360,7 @@
   "testFiles": [
     "src/components/clients/ClientDetailsPrompt.test.ts",
     "src/components/engagements/engagementOptions.test.ts",
+    "src/components/help/helpMenu.test.ts",
     "src/components/layout/startupBranding.test.tsx",
     "src/components/pdf-tools/addedSelection.test.ts",
     "src/components/pdf-tools/bookmarkEdit.test.ts",
@@ -706,7 +707,10 @@
     "src/components/gstr1/Gstr1DataGrid.tsx",
     "src/components/gstr1/Gstr1DownloadDialog.tsx",
     "src/components/gstr1/Gstr1SyncDialog.tsx",
+    "src/components/help/HelpMenuBridge.tsx",
     "src/components/help/ModuleTourHelp.tsx",
+    "src/components/help/helpMenu.test.ts",
+    "src/components/help/helpMenu.ts",
     "src/components/help/tourGifs.ts",
     "src/components/icons/PdfIcon.tsx",
     "src/components/icons/WordIcon.tsx",
