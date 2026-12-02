@@ -1,5 +1,12 @@
 # Latest session handoff
 
+## Dashboard synchronization: PR #148 (2 December 2026)
+
+- Owner requested fetching the latest commit, merging locally, and pushing local changes; earlier instruction not to run application tests still applies. Selected synchronization, feature F-003, not a new backlog implementation. Workflow: session-continuity.
+- Clean `main` started at `2975d56` (the local documentation-only record on upstream `77fd15a`). `git fetch origin --prune` found two incoming commits, ending at `aeb99950d08a39f91fcf0221a05dd2e3ba3b7cf7` (PR #148). Merged with no conflicts. Incoming `src/hooks/useEngagementDashboardData.ts` adds readiness destination routes; `src/pages/dashboard/EngagementDashboard.tsx` renders those rows as links. These four project records document the synchronization.
+- No application tests, build, database operations, UAT or owner review in this synchronization. Prior FSG UI test failed before application start because its fixture reads a schema file removed from `HEAD`; see the previous handoff below. `npm run docs:check` and Git whitespace checks are the closeout checks. No force push.
+- First executable next step: owner reviews the dashboard readiness links in the application with synthetic or authorized anonymized data; the existing T-119 and FSG UI fixture issues remain open.
+
 ## Local main synchronization: PRs #143-#147 (2 December 2026)
 
 - Owner requested the latest Git changes merged locally, then asked not to test the application further. Selected synchronization, not T-119 implementation. Affected incoming work: database/security T-118, FSG T-120 to T-123, client forms and UI work. Workflow: session-continuity.

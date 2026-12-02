@@ -1,5 +1,9 @@
 # Current status
 
+## Dashboard synchronization: PR #148 (2 December 2026)
+
+- Owner requested merging the latest remote changes and pushing local work. Remote `aeb9995` adds navigation links from engagement dashboard readiness rows to their related screens; the preceding local synchronization record `2975d56` is retained. No additional application implementation or tests were requested; owner review remains pending. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
 ## Local main synchronization: PRs #143-#147 (2 December 2026)
 
 - At the owner's request, clean local `main` fast-forwarded from `ee6c70e` to `77fd15a`, incorporating 18 incoming commits without conflicts. No push or additional feature implementation was requested. Incoming changes include database/security work, shared client forms, Tax Audit and VERA Tools UI changes, and FSG T-120 through T-123.

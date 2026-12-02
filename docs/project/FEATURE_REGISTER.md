@@ -1,5 +1,9 @@
 # Feature register
 
+## F-003 Engagement dashboard readiness links (PR #148, 2 December 2026)
+
+The engagement dashboard readiness rows link to their corresponding screens; their existing completion calculations and details remain. Merged from `origin/main`; this synchronization did not rerun application tests or establish owner acceptance. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
 ## F-008 Tally import: income ledgers keep the year's own totals (T-123, 2 December 2026)
 
 An income / expense ledger with entries last year and nothing brought forward no longer loses last year's Debit / Credit from this year's on a Tally import for a period after the books' beginning. Replayed on the BEEKAY AUTO responses, every P&L group equals Tally; a live re-import and owner check are pending. See [T-123 handoff](SESSION_HANDOFF.md).

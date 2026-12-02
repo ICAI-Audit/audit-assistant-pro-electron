@@ -2,6 +2,8 @@
 
 These are recommended tasks derived from the review. They do not grant approval to expand product scope or change professional rules. A new user instruction may select a different task. Record active work here and retain completed task IDs with evidence.
 
+Dashboard synchronization, 2 December 2026: PR #148 adds readiness-row links; owner review remains pending. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
 Local synchronization, 2 December 2026: PRs #143-#147 were fast-forwarded into `main` at `77fd15a`; no push was requested. T-119 Read/Write remains pending; see [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-143-147-2-december-2026).
 
 Main synchronization, 2 December 2026: the independently numbered T-112 label removal and T-112 client Tally prefill are separate tasks. PRs #138-#142 are included in the merge; see the [latest handoff](SESSION_HANDOFF.md) for checks and publication state. Owner review, UAT and recorded decisions remain open.
