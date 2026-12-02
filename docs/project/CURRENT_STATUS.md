@@ -8,6 +8,14 @@
 - **T-125:** migration 5 adds `engagements.closed_at` / `closed_by` (backup first, existing assignments stay Open); the main process sets `closed_by`; `isProtectedUpdate` refuses `closed_at` / `closed_by` changes below manager. `Engagements.tsx` Open / Closed / All filter, badge and Close / Reopen menu item; `useEngagements.setEngagementClosed`; `EngagementContext` selects `closed_at`; the sidebar Assignments count is now open (not closed) assignments instead of not in the completion stage.
 - **Checks:** `tallyToCaat.test.ts` 3/3 with the Ledger Analysis tests (28/28), `test:db-migrations` 4/4, `test:caat-ui` all checks (first run lost `dist/index.html` to a concurrent build in the same checkout; rerun passed), `test-t003-authorization` 28/28, `tsc -p tsconfig.app.json --noEmit` 0 errors.
 - **Not verified:** live Tally fetch; desktop visual check of both screens; owner UAT.
+## Dashboard synchronization: PR #148 (2 December 2026)
+
+- Owner requested merging the latest remote changes and pushing local work. Remote `aeb9995` adds navigation links from engagement dashboard readiness rows to their related screens; the preceding local synchronization record `2975d56` is retained. No additional application implementation or tests were requested; owner review remains pending. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
+## Local main synchronization: PRs #143-#147 (2 December 2026)
+
+- At the owner's request, clean local `main` fast-forwarded from `ee6c70e` to `77fd15a`, incorporating 18 incoming commits without conflicts. No push or additional feature implementation was requested. Incoming changes include database/security work, shared client forms, Tax Audit and VERA Tools UI changes, and FSG T-120 through T-123.
+- Synthetic migration and FSG integration checks passed; the owner then requested no further application testing. The existing T-119 Read/Write proposal remains unimplemented. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-143-147-2-december-2026) for exact checks and limits.
 
 ## T-118 Security and database fix register (2 December 2026)
 

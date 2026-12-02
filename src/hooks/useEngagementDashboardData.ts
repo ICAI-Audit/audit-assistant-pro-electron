@@ -20,6 +20,8 @@ type ReadinessItem = {
   label: string;
   complete: boolean;
   detail?: string;
+  /** Screen where the user can complete this step. */
+  href: string;
 };
 
 interface EngagementDashboardData {
@@ -247,26 +249,31 @@ export function useEngagementDashboardData(engagementId?: string) {
       const readiness: ReadinessItem[] = [
         {
           label: 'Appointment & Engagement',
+          href: '/appointment',
           complete: appointmentFiles.length > 0,
           detail: appointmentFiles.length > 0 ? 'Letter uploaded' : 'No letter uploaded',
         },
         {
           label: 'Compliance Applicability',
+          href: '/compliance-applicability',
           complete: (complianceRes.count || 0) > 0,
           detail: (complianceRes.count || 0) > 0 ? 'Saved' : 'Pending',
         },
         {
           label: 'Materiality set',
+          href: '/materiality',
           complete: (materialityRes.count || 0) > 0,
           detail: (materialityRes.count || 0) > 0 ? 'Saved' : 'Pending',
         },
         {
           label: 'Risk Register entries exist',
+          href: '/risks',
           complete: riskRegisterComplete,
           detail: riskRegisterComplete ? `${risks.length} risks` : 'None added',
         },
         {
           label: 'TB loaded CY/PY',
+          href: '/financial-statement-review',
           complete: financialReview.every((period) => period.totalLines > 0),
           detail: hasAnyTb
             ? `CY ${financialReview[0].totalLines} | PY ${financialReview[1].totalLines}`
@@ -274,21 +281,25 @@ export function useEngagementDashboardData(engagementId?: string) {
         },
         {
           label: 'Classification completed',
+          href: '/financial-statement-review',
           complete: classificationComplete,
           detail: classificationComplete ? 'All ledgers classified' : 'Pending',
         },
         {
           label: 'Audit Execution started',
+          href: '/audit-execution',
           complete: programs.length > 0,
           detail: programs.length > 0 ? `${programs.length} program(s)` : 'Not started',
         },
         {
           label: 'Evidence uploaded',
+          href: '/evidence',
           complete: evidenceStats.totalFiles > 0,
           detail: evidenceStats.totalFiles > 0 ? `${evidenceStats.totalFiles} file(s)` : 'No files',
         },
         {
           label: 'Review Notes pending',
+          href: '/review-notes',
           complete: reviewNoteStats.open === 0,
           detail:
             reviewNoteStats.open > 0
@@ -297,6 +308,7 @@ export function useEngagementDashboardData(engagementId?: string) {
         },
         {
           label: 'Audit Report draft',
+          href: '/audit-report',
           complete: reportDraftExists,
           detail: reportDraftExists ? 'Draft in progress' : 'Not started',
         },

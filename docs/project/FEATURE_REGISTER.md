@@ -7,6 +7,9 @@ CAAT Tools takes data either from a browsed / dropped file (unchanged) or from *
 ## F-003 Assignments: Open / Closed status (T-125, 2 December 2026)
 
 Each active assignment is Open or Closed (`engagements.closed_at`, migration 5). The Assignments page filters Open / Closed / All (Open by default) and shows a badge; Close / Reopen is for manager, partner and admin, enforced in the main process. The sidebar count shows open assignments. Automated checks passed; desktop visual check and owner UAT pending.
+## F-003 Engagement dashboard readiness links (PR #148, 2 December 2026)
+
+The engagement dashboard readiness rows link to their corresponding screens; their existing completion calculations and details remain. Merged from `origin/main`; this synchronization did not rerun application tests or establish owner acceptance. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
 
 ## F-008 Tally import: income ledgers keep the year's own totals (T-123, 2 December 2026)
 
