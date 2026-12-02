@@ -35,3 +35,25 @@ Form 3CA and 3CB "Export Word" now write the file: the hanging indent is given a
 ## Existing test updated (T-111)
 
 `node scripts/test-tax-audit-ui.cjs --short` now reads the Act and Rule from the "About this module" popover, reads the update name from the header label's tooltip, and opens the two closed Overview cards before comparing page text. The Overview and Clauses text in `threecd-snapshot.json` was recorded again; tabs, audit rows and clause rows are the original recording.
+
+## Split Workbench / Calm Professional pass (2 December 2026, uncommitted, not owner-accepted)
+
+Presentation only; every control, label, handler and default is kept. Where each control now lives:
+
+| Tab | Change |
+| --- | --- |
+| Header and tab bar | One row; chips "Form 3CA + 3CD" and "AY review required"; the info popover and Refresh Prefill / Review Queue unchanged. Tabs are a pill track that scrolls with edge fades. |
+| Audit Programme | Sections rail, item list, detail panel. Status is a five-way radio group (same five values); Response, Assigned to, Due date, Working Reference, Remarks, the evidence/area link ("Open") and "Mark as reviewed" moved into the detail panel; the per-row Status/Response selects and the expand arrow are gone from the list (same state, same handlers, same save). Required stays a small blue dot. |
+| Overview, Setup, Acceptance, Tracker | Restyled; Setup's applicability reason is a full-width notice; Acceptance rail and status panel resizable. |
+| 3CA/3CB, 3CD, Review Summary | Shared theme only (scoped to `.tax-audit-ui`); 3CD clause list and evidence panel resizable. |
+| Resizable panels | 64 to 300px for left rails (default 300, 240 below 1280px wide), 64 to 420px for right panels; width remembered per user in localStorage `vera.taxAudit.panelWidth.<user>.<panel>`. |
+
+"Create New Audit Execution" belongs to the Audit Execution module and was not changed. Form No. 26 workspace was not restyled.
+
+## Round 2 (2 December 2026, uncommitted)
+
+- One vertical scroll per tab: while Tax Audit is open the shell main loses its padding and scroll (CSS only, `main:has(.tax-audit-ui)`); the workspace body scrolls, working panes (Audit Programme, Acceptance, 3CD, Review Summary) scroll inside themselves.
+- Headings that repeated the tab name (Setup, Acceptance) are gone; each tab has one 36px action row with the same status chips and buttons. The Tracker heading text is kept inside its action row.
+- 3CD clause list: the two rows of filter chips became one Filter dropdown beside the search box (All, Attention, Need Evidence, Evidence, Remarks, Reviewed, with their counts; same logic). The text snapshot `scripts/tax-audit-form26/threecd-snapshot.json` was updated for this layout change only.
+- Review Summary: outcome cards (Overall status, Items pending, Open remarks, Evidence coverage; existing values only) above a section list and one detail area (Report readiness, Clause review, Working Paper Report Pack, Statutory Form 3CD Export); every control and handler is kept.
+- Font sizes come from `--ta-fs` per screen (13, 12.5 for 3CA/3CB, 12 for 3CD and Review Summary, 12 below 1366px wide or 800px high).

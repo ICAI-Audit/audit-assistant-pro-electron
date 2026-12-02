@@ -1668,3 +1668,12 @@ Recorded in the final report of this session: a clean clone of the pushed branch
 ## First executable next step
 
 Reviewer: `git fetch`, check out `integration/handover-2026-11-02`, run `npm ci --no-audit --no-fund`, `npm run docs:check`, `npm run build`, `npm run test:fsg`, `npm run test:fsg-ui`. Then in `npm run electron` with a synthetic client: open Financial Statement Review for an engagement, import and map a trial balance, then open Dashboard (readiness classification), Audit Report setup (Step with capital, reserves and borrowings: the cross-check must equal the Balance Sheet face lines) and Admin → Data Integrity; also open a second engagement of another client and confirm it shows no trial balance. Record acceptance in the owner decision log, then merge through GitHub.
+
+## Tax Audit Split Workbench redesign (2 December 2026)
+
+- Requested: presentation-only redesign of the Tax Audit module (8 tabs) to the Calm Professional pattern, plus resizable panels. Branch `ui-redesign` (used in place of `feat/fsr-ui-redesign` on the owner's instruction), HEAD `8ebe662`; **uncommitted**, not owner-accepted.
+- Changed: `src/pages/TaxAudit.tsx`, `src/components/tax-audit/{AuditProgrammePanel,SectionButton,ProfessionalResponsibilityPanel}.tsx`; new `taxAuditTheme.css` and `PanelResize.tsx`; `docs/project/inventory.json` (refreshed). No protected path changed.
+- Checks: `test:fsg-ui` 222/222, `test:fsg` 438/438, Tax Audit short test 26/26, vitest (`src/components/tax-audit`, `src/lib`) 5,821 passed, type check clean, `docs:check` passed after `docs:inventory`.
+- Not done: Form No. 26 workspace and Review Summary not restructured; one base font size per screen not achieved; reference image 58 was not available.
+- Evidence and screenshots: `Downloads\ICAI-VERA-FSR-UI-Redesign\ICAI-VERA-FSR-UI-Redesign\ICAI-VERA-TaxAudit-Pack\` (FINAL-REPORT.md).
+- Next: owner visual review; then commit on the owner's word.
