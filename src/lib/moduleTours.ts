@@ -1,5 +1,5 @@
 /**
- * Module tours (T-113): one animated GIF per module, shown from the header's Module tour button or F1.
+ * Module tours (T-114): one animated GIF per module, shown from the header's Module tour button or F1.
  *
  * The GIFs live in src/assets/help-tours and are bundled by Vite into dist/assets, so the packaged app
  * carries one copy. They were recorded on a throw-away profile with invented data only

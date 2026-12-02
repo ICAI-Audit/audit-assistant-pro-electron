@@ -25,7 +25,7 @@ Start with [the review guide](REVIEW_START_HERE.md) and [the assembled applicati
 | Tables and persistence ownership | [Data model](DATA_MODEL.md) |
 | Trial balance, mapping and financial statements (T-019) | [Financial Statement Review](FINANCIAL_STATEMENT_REVIEW.md) |
 | Ledger analysis and live Tally day book (T-033) | [Ledger Analysis](LEDGER_ANALYSIS.md) |
-| In-app module tours, the help GIFs (T-113, F-033) | [Module tours](MODULE_TOURS.md) |
+| In-app module tours, the help GIFs (T-114, F-033) | [Module tours](MODULE_TOURS.md) |
 | Tax Audit Form No. 26 (T-067, F-032): how the form is chosen, the workspace, outputs, conversion and limits | [Module M-14](modules/M-14.md#form-no-26-t-067-23-november-2026) and the [feature register](FEATURE_REGISTER.md) |
 | Tax Audit Form No. 26: points awaiting the domain team's review (T-067, D-014) | [Form 26 domain review](TAX_AUDIT_FORM26_DOMAIN_REVIEW.md) |
 | Screens and guards | [Screen map](SCREEN_MAP.md) |

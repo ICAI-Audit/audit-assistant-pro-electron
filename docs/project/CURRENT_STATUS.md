@@ -1,6 +1,6 @@
 # Current status
 
-## T-113 Module tours as in-app help (2 December 2026)
+## T-114 Module tours as in-app help (2 December 2026)
 
 - Requested (owner): include the module-tour GIFs in the application as the help for every module, on a new branch `GIFs`, for approval through a pull request.
 - Built: a **Module tour** button (play icon) in the shared top bar and the F1 key open a window that plays the tour of the module on screen, loops it, and offers a list of all 19 tours ("(this screen)" marks the current one). Screens without their own tour fall back to the nearest one; see [Module tours](MODULE_TOURS.md).

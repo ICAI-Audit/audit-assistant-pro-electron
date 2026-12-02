@@ -22,7 +22,7 @@ function gifUrl(id: string): string | undefined {
 }
 
 /**
- * Header button that plays the animated tour of the module on screen (T-113).
+ * Header button that plays the animated tour of the module on screen (T-114).
  * F1 opens it too. The tour list lets the user watch any other module's tour.
  */
 export function ModuleTourHelp() {

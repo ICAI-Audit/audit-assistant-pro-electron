@@ -180,7 +180,7 @@ export function Header() {
         <div id="vera-header-actions" className="flex items-center gap-1" />
 
         {/* Other header actions */}
-        {/* Module tour of the screen on view (T-113); F1 opens it too */}
+        {/* Module tour of the screen on view (T-114); F1 opens it too */}
         <ModuleTourHelp />
 
         {/* Keyboard Shortcuts Button */}
