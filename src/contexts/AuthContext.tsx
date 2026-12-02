@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { getSQLiteClient, auth as sqliteAuth } from '@/integrations/sqlite/client';
+import { loadPrimaryRole, type RoleLookupClient } from './primaryRole';
 
 const db = getSQLiteClient();
 
@@ -57,19 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(profileData);
       }
 
-      // Fetch role
-      const { data: roleData, error: roleError } = await db
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', userId)
-        .single()
-        .execute();
+      // Fetch role: every row of the user, then the highest-ranking one (a user can hold more than one row).
+      const { role: primaryRole, error: roleError } = await loadPrimaryRole(db as unknown as RoleLookupClient, userId);
 
       if (roleError) {
         console.error('❌ Error fetching role:', roleError);
-      } else if (roleData) {
-        console.log('✅ Role loaded:', roleData.role);
-        setRole(roleData.role);
+      } else if (primaryRole) {
+        console.log('✅ Role loaded:', primaryRole);
+        setRole(primaryRole);
+      } else {
+        console.error('❌ Error fetching role:', { message: 'No rows returned' });
       }
     } catch (error) {
       console.error('❌ Error fetching user data:', error);
