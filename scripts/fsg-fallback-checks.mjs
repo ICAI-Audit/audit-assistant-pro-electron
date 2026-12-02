@@ -189,7 +189,8 @@ export async function checkLevel1Fallbacks({ Database, root, userData, originalD
         && db.prepare("SELECT closing_balance FROM tb_rows WHERE tb_id=? AND name='Accumulated Depreciation'").get(tb.id).closing_balance === 5000
         && db.prepare("SELECT closing_balance FROM tb_rows WHERE tb_id=? AND name='ZZ contra income'").get(tb.id).closing_balance === -5000,
         {assets:contra.totalAssets,equityLiabilities:contra.totalEL,income:contra.totalIncome,expenses:contra.totalExpenses,profit:contra.netProfit})
-      insertRow.run(tb.id,'ZZ unknown ALIE',0,0,null)
+      // T-120: a balance, so the ledger is not nil (a nil-balance ledger is 'Mapping not required')
+      insertRow.run(tb.id,'ZZ unknown ALIE',-1000,0,null)
       const unknown = (await runMappingEngine(tb.id,rsId,c)).find(r => !r.alie)
       check(`T-024 constitution ${c}: unknown ALIE is not guessed or marked as a classified fallback`,unknown?.status === 'unmapped' && unknown.confidence === 'none')
     }

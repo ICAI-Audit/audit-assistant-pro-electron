@@ -1,5 +1,31 @@
 # Latest session handoff
 
+## T-123 Tally import: income ledgers lost last year's totals (2 December 2026)
+
+- Owner question: SPARES (RAMPURHAT) (BEEKAY AUTO) imported as Dr 5,686.46 / Cr 382.28; Tally shows 6,448.79 / 3,813.33, closing 2,635.46 Dr.
+- Cause (from the saved responses `tb-raw-1796189999368.xml` / `opening-raw-1796190002383.xml`): Tally gave the period's totals; the day-before export held last year's figures (Dr 762.33 / Cr 3,431.05, closing 2,668.72 Cr, nil opening). For such an income ledger "totals from the books' start" and "started afresh" give the same closing, and the first was taken.
+- Fix: Tally import, period with books beginning earlier: an income / expense ledger with entries last year and nothing brought forward fitted "totals from the books' start" by arithmetic alone, so last year's Debit / Credit were taken off this year's and its closing moved (BEEKAY AUTO SPARES (RAMPURHAT): Dr 5,686.46 / Cr 382.28 / closing 5,304.18 Dr instead of Tally's 6,448.79 / 3,813.33 / 2,635.46 Dr). Such a ledger no longer votes on how Tally answered and, in a company that gave the period's totals, is read as started afresh. `periodiseTallyRows` in `electron/fsg/services/tally-odbc.js`; check added to `scripts/fsg-tb-version-checks.mjs`.
+- Evidence: saved Tally responses of the BEEKAY AUTO import replayed: 35 ledgers corrected, Sales / Purchase / Direct Expenses / Indirect Expenses / Indirect Incomes now equal Tally's P&L to the paisa (were off by 32,327.99 / 1,78,742.48 / 0 / 9,23,472.85 / 15,619.04); `test:fsg` 436/436.
+- Owner re-import (TB 10, 2 December 2026): Balance Sheet tallies, closing balance after adjustments 0.00 once the Stock tab is saved. As uploaded the TB is out by Opening Stock less Closing Stock (4,40,54,590.90): BEEKAY keeps stock in Stock-in-hand ledgers and Tally carries the change in its P&L, not in a ledger; the Stock tab entries (Adjustment columns, T-098) cover it exactly.
+- Deferred by the owner ("leave momentarily"): create the stock entries automatically on a Tally import when Tally's stock figures agree with the Stock-in-hand ledgers (default head Stock-in-Trade), and explain the as-uploaded difference under the Trial Balance cards.
+- Next: owner check of T-120 to T-123 in the app.
+
+## T-122 Tally groups top-down in the downloaded Mapped TB (2 December 2026)
+
+- Requested (owner): cross-check Tally main group totals from the downloaded Mapped TB; Sales Accounts sat in Parent, Group Parent or Group Parent 1 depending on depth, so no single filter gave its total. Excel only, no database change. Defaults confirmed: new columns after the amounts, old columns kept at the end, a Tally Group Totals sheet, the Remarks download too.
+- Branch `FSG-AM` at `origin/main` `6dc44c5` plus uncommitted T-120 / T-121 / T-122. No commit or push without the owner's OK.
+- Built: `electron/fsg/shared/tallyGroups.js` (path from the top, "&#4; Primary" removed, Stock Entry rows labelled, ledger under Primary shown as its own line, group totals in tree order); used by `mappedTB:downloadExcel` and the Remarks download (the renderer imports the pure helper).
+- Checks: unit tests `tallyGroups.test.js` 5/5 (FSG unit tests 53/53), `test:fsg` 435/435, `test:fsg-ui` 226/226, `vite build`, `lint:fsr-ui` passed; TB 9 database copy: Tally Group 1 = Sales Accounts gives 108 ledgers, 34,72,02,389.63; the Remarks data gives the same.
+- Finding for the owner: Sales Accounts 34,72,02,389.63 against Tally's P&L 34,72,34,717.62 (32,327.99 short); Purchase Accounts 1,78,742.48 more; Indirect Expenses 9,23,472.85 short; Indirect Incomes 15,619.04 short; Direct Expenses equal. No opening balance, adjustment or missing group explains them, cause found and fixed in T-123 (the Tally import misread 35 income/expense ledgers); re-import from Tally to correct the stored TB.
+- Next: owner check of the download; then investigate the Tally figure gaps group by group with the Totals sheet if asked.
+
+## T-120 nil-balance ledgers in the Mapped TB and T-121 Annexure recategorisation (1 December 2026)
+
+- Requested (owner): bring every Trial Balance ledger in, although mapping may not be needed; then a recategorisation option on each Annexure ledger click. Decisions (owner): nil-balance = no opening or closing balance but entries during the year; those and ledgers with no figure at all get "Mapping not required"; Mapped TB shows all with a filter to hide; Annexure click = quick dialog plus a link to the full screen.
+- Branch `FSG-AM`, fast-forwarded to `origin/main` `af237da`, then to `6dc44c5` (2 December 2026; main had taken T-112 to T-118, so these were renumbered from T-112/T-113). Work is uncommitted; no commit or push without the owner's OK.
+- Cause: uploads stored every ledger (TB 8: 2,903), but auto-mapping ran with `excludeZero`, so ledgers with nil opening and closing (1,112 with no figure, 670 with entries in the year) never reached the Mapped TB or anything after it.
+- Checks: unit tests `nilLedger.test.js` 4/4 and `settledForStatements.test.js` 4/4 (FSG unit tests 48/48), `test:fsg` 435/435, `test:fsg-ui` 226/226 (4 new T-121 checks; rerun after pulling `main` at `6dc44c5`), `vite build`, `lint:fsr-ui` passed; real TB 8 on a database copy: 2,903 mapped, 16 not required, user decisions kept, every statement head unchanged.
+- Next: owner check in the app (re-run Auto-Mapping on the current TB to bring the nil ledgers in; try an Annexure ledger click, single and Consolidated). Then commit and push on request with the usual sync with `origin/main`.
 ## T-117 UI consistency, walkthrough, screenshots, user manual (2 December 2026)
 
 - Requested: the overnight brief in five parts. Branch `ui-redesign`; checkpoint commits after each part. Report: [Overnight report](../Overnight_Report.md).

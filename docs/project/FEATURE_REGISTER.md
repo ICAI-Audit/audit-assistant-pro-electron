@@ -1,5 +1,16 @@
 # Feature register
 
+## F-008 Tally import: income ledgers keep the year's own totals (T-123, 2 December 2026)
+
+An income / expense ledger with entries last year and nothing brought forward no longer loses last year's Debit / Credit from this year's on a Tally import for a period after the books' beginning. Replayed on the BEEKAY AUTO responses, every P&L group equals Tally; a live re-import and owner check are pending. See [T-123 handoff](SESSION_HANDOFF.md).
+
+## F-007 Tally groups top-down in the Mapped TB download (T-122, 2 December 2026)
+
+The downloaded Mapped TB and Mapped TB (Remarks) list each ledger's Tally groups from the top down (Tally Group 1 = main group under Primary) and add a Tally Group Totals sheet, so a Tally group total is one filter away. Excel only; automated and database-copy checks passed; owner UAT pending. See [T-122 handoff](SESSION_HANDOFF.md).
+
+## F-007 / F-009 nil-balance ledgers and Annexure recategorisation (T-120, T-121, 1 December 2026)
+
+F-007: every Trial Balance ledger reaches the Mapped TB, nil-balance ones too; one the rules cannot categorise is "Mapping not required" (status `not_required`), pending nowhere and left out of the statements (T-120). F-009: an Annexure ledger click opens Change Categorisation, Consolidated view included, with a link to the full Rectification / Recategorisation screen for that ledger (T-121). Automated and database-copy checks passed; owner UAT pending. See [T-120 / T-121 handoff](SESSION_HANDOFF.md).
 ## F-033 Module tours: in-app help (T-114, 2 December 2026)
 
 Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. A **Module tour** button in the shared top bar, and the F1 key, open a window that plays the animated tour of the module on screen; a list switches to any of the 19 tours. The tours are 1920 x 1080 GIFs recorded from the production build with invented data only and bundled by Vite (`src/assets/help-tours`). Route matching and file presence are unit-tested (`src/lib/moduleTours.test.ts`). No IPC, database or permission change. The tours show the interface at the recording commit and must be re-recorded after a UI change; see [Module tours](MODULE_TOURS.md).

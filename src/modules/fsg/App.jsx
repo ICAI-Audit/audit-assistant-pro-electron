@@ -452,7 +452,10 @@ export default function App({ context, initialTab }) {
   // screen (bulk apply, PY toggle, Diagnose, undo/redo, etc.) instead of a
   // cut-down dialog.
   const [rectificationFilter, setRectificationFilter] = useState(null)
-  const handleFixClick = useCallback((filter, title) => {
+  // T-121: opts.tbId - the branch Trial Balance the ledgers belong to (a Recategorise opened from the Consolidated
+  // Annexures): Rectification is a per-branch screen, so that branch is selected first.
+  const handleFixClick = useCallback((filter, title, opts) => {
+    if (opts?.tbId) setSelectedBranchTBId(opts.tbId)
     setRectificationFilter({ ...filter, title, key: Date.now() })
     setActiveTab('Rectification / Recategorisation')
   }, [])

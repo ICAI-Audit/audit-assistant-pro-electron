@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx'
 import { query, runInTransaction } from '../db/client.js'
 import { STOCK_TAB_ADJUSTED } from '../shared/stockLedgers.js'
 import { runMappingEngine, persistMappingResults } from '../services/mapping-engine.js'
+import { tallyGroupPath, groupDepth, groupColumns, groupTotalsSheetRows } from '../shared/tallyGroups.js'
 
 // Strip "(specify nature)" for fuzzy LevelFormat matching (SQLite-compatible)
 const SPEC_NATURE_SQL = (col) =>
@@ -458,7 +459,6 @@ export function registerMappedTBHandlers() {
     const userSnapshot = await snapshotUserRows(tbId)
     await query(`DELETE FROM mapped_tb WHERE tb_id = $1`, [tbId])
     const results = await runMappingEngine(tbId, rsId, tb.constitution, {
-      excludeZero: !!options.excludeZero,
       businessType: tb.business_type || null,
     })
     await persistMappingResults(results)
@@ -472,6 +472,7 @@ export function registerMappedTBHandlers() {
       conflict:    results.filter(r => r.status === 'conflict').length,
       discrepancy: results.filter(r => r.status === 'discrepancy').length,
       unmapped:    results.filter(r => r.status === 'unmapped').length,
+      notRequired: results.filter(r => r.status === 'not_required').length,
       carriedForward,
       carryRules,
     }
@@ -528,6 +529,7 @@ export function registerMappedTBHandlers() {
            WHEN 'auto_low'     THEN 4
            WHEN 'auto_medium'  THEN 5
            WHEN 'auto_high'    THEN 6
+           WHEN 'not_required' THEN 8
            ELSE 7
          END, tr.name`,
       [tbId]
@@ -1050,7 +1052,7 @@ export function registerMappedTBHandlers() {
          tr.parent, tr.group_parent,
          tr.group_parent_1, tr.group_parent_2, tr.group_parent_3,
          tr.group_parent_4, tr.group_parent_5, tr.group_parent_6,
-         tr.group_parent_7, tr.group_parent_8,
+         tr.group_parent_7, tr.group_parent_8, tr.upload_nature,
          mt.alie, mt.mapping1_resultant, mt.mapping2_resultant, mt.mapping3_resultant,
          mt.level4_value, mt.level5_value, mt.level6_value, mt.level7_value,
          mt.status, mt.confidence, mt.override_note,
@@ -1066,7 +1068,11 @@ export function registerMappedTBHandlers() {
       [tbId]
     )
 
-    const data = rows.map(r => ({
+    // T-122: Tally groups read from the top down (shared/tallyGroups.js) - "Tally Group 1" is always the main group
+    // under Primary, so one filter gives a group's total whatever depth its ledgers sit at.
+    const paths = rows.map(tallyGroupPath)
+    const depth = groupDepth(paths)
+    const data = rows.map((r, i) => ({
       'Period': r.period,
       // The branch this whole Trial Balance belongs to (set when it was
       // uploaded) — same on every row, but lets a CA tell branch files apart
@@ -1089,6 +1095,7 @@ export function registerMappedTBHandlers() {
       'Adjustments (Credit)': r.adj_credit,
       'Revised Clos Bal (Debit)':  r.is_deemed_positive ? (r.closing_balance || 0) * -1 : null,
       'Revised Clos Bal (Credit)': r.is_deemed_positive ? null : r.closing_balance,
+      ...groupColumns(paths[i], depth),
       'Is Revenue': r.is_revenue,
       'Is Deemed Positive': r.is_deemed_positive,
       'Trail Balance': r.trail_balance,
@@ -1121,7 +1128,17 @@ export function registerMappedTBHandlers() {
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.json_to_sheet(data)
     ws['!cols'] = Object.keys(data[0] || {}).map(() => ({ wch: 20 }))
+    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] }
     XLSX.utils.book_append_sheet(wb, ws, 'Mapped TB')
+    // T-122: every Tally group and sub-group with its totals (closing as imported = what Tally shows).
+    const totals = groupTotalsSheetRows(rows.map((r, i) => ({
+      path: paths[i], opening: r.opening_balance, debit: r.debit, credit: r.credit,
+      closing: r.imported_closing_balance ?? r.closing_balance,
+    })), depth)
+    const wt = XLSX.utils.json_to_sheet(totals)
+    wt['!cols'] = Object.keys(totals[0] || {}).map(k => ({ wch: k === 'Level' || k === 'Ledgers' ? 8 : k === 'Tally Group' ? 44 : 20 }))
+    if (wt['!ref']) wt['!autofilter'] = { ref: wt['!ref'] }
+    XLSX.utils.book_append_sheet(wb, wt, 'Tally Group Totals')
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
   })
 

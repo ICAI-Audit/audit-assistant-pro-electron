@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx-js-style'
 import PYTBSelector from '../shared/PYTBSelector'
 import { agAmountFilter, AMOUNT_FILTER_HELP } from '../../utils/amountFilter'
 import { fsgApi } from '../../api.js'
+import { tallyGroupPath, groupDepth, groupTotalsSheetRows } from '../../../../../electron/fsg/shared/tallyGroups.js'
 
 /**
  * Consolidated view: one row per ledger with remarks drawn from all scopes
@@ -37,11 +38,19 @@ export default function MappedTBWithRemarks({ entity, activeTB, prevTB, onPrevTB
       // intentional: it lets a CA tell branch files apart once several are
       // open side by side, without having to check the filename.
       const branchName = activeTB?.branch_name || ''
-      const header = ['Branch', 'Code', 'Ledger Name', 'ALIE', 'Mapping 1', 'Mapping 2', 'Mapping 3', 'Closing Bal. (Revised)', 'PY Closing Bal.', 'Adjustments (Debit)', 'Adjustments (Credit)', 'TB Remark', 'BS Remark', 'PL Remark', 'Notes Remark', 'Annexure Remark']
-      const aoa = [header, ...rows.map(r => [
+      // T-122: Tally groups from the top down (Tally Group 1 = the main group under Primary) and the closing
+      // balance as imported (what Tally shows), so any Tally group total can be checked with one filter.
+      const paths = rows.map(tallyGroupPath)
+      const depth = groupDepth(paths)
+      const groupHeads = Array.from({ length: depth }, (_, i) => `Tally Group ${i + 1}`)
+      const header = ['Branch', 'Code', 'Ledger Name', ...groupHeads, 'ALIE', 'Mapping 1', 'Mapping 2', 'Mapping 3', 'Closing Bal. (as imported)', 'Closing Bal. (Revised)', 'PY Closing Bal.', 'Adjustments (Debit)', 'Adjustments (Credit)', 'TB Remark', 'BS Remark', 'PL Remark', 'Notes Remark', 'Annexure Remark']
+      const aoa = [header, ...rows.map((r, i) => [
         branchName,
-        r.ledger_code || '', r.ledger_name || '', r.alie || '',
+        r.ledger_code || '', r.ledger_name || '',
+        ...groupHeads.map((_, k) => paths[i][k] || ''),
+        r.alie || '',
         r.mapping1_resultant || '', r.mapping2_resultant || '', r.mapping3_resultant || '',
+        r.imported_closing_balance != null ? Number(r.imported_closing_balance) : null,
         r.closing_balance != null ? Number(r.closing_balance) : null,
         r.py_closing_balance != null ? Number(r.py_closing_balance) : null,
         r.adj_debit != null ? Number(r.adj_debit) : null,
@@ -49,13 +58,21 @@ export default function MappedTBWithRemarks({ entity, activeTB, prevTB, onPrevTB
         r.tb_remark || '', r.bs_remark || '', r.pl_remark || '', r.notes_remark || '', r.annexure_remark || '',
       ])]
       const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 32 }, { wch: 20 }, { wch: 22 }, { wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 28 }, { wch: 28 }, { wch: 28 }, { wch: 28 }, { wch: 28 }]
+      ws['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 32 }, ...groupHeads.map(() => ({ wch: 22 })), { wch: 20 }, { wch: 22 }, { wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 28 }, { wch: 28 }, { wch: 28 }, { wch: 28 }, { wch: 28 }]
+      if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] }
       for (let c = 0; c < header.length; c++) {
         const addr = XLSX.utils.encode_cell({ c, r: 0 })
         if (ws[addr]) ws[addr].s = { font: { bold: true }, border: { bottom: { style: 'thin', color: { rgb: '000000' } } } }
       }
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'Mapped TB Remarks')
+      const totals = groupTotalsSheetRows(rows.map((r, i) => ({
+        path: paths[i], opening: r.opening_balance, debit: r.debit, credit: r.credit, closing: r.imported_closing_balance,
+      })), depth)
+      const wt = XLSX.utils.json_to_sheet(totals)
+      wt['!cols'] = Object.keys(totals[0] || {}).map(k => ({ wch: k === 'Level' || k === 'Ledgers' ? 8 : k === 'Tally Group' ? 44 : 20 }))
+      if (wt['!ref']) wt['!autofilter'] = { ref: wt['!ref'] }
+      XLSX.utils.book_append_sheet(wb, wt, 'Tally Group Totals')
       const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
       const branchTag = branchName ? `_${branchName.replace(/[\\/:*?"<>|]/g, '')}` : ''
       const result = await fsgApi?.saveFileDialog({
