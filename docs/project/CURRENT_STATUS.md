@@ -3,12 +3,12 @@
 ## T-124 Help button, Help Centre and faster tours (2 December 2026)
 
 - **Requested (owner):** halve the time of every module-tour GIF; replace the small play icon with a clearly visible Help button; add a Help module to the left menu with every GIF in one place. Owner choices: solid blue Help button, list-and-player Help Centre, re-record every tour on the redesigned interface, new branch `help-centre`.
-- **Where:** branch `help-centre` from `main` at `35eaf85`, for a pull request to `main`. Not owner-accepted.
+- **Where:** branch `help-centre` from `main` at `35eaf85`, merged with `main` at `77fd15a` (pull requests #146 and #147), for a pull request to `main`. Not owner-accepted. Task renumbered from T-120, which pull request #146 took for FSG work; the first commits on this branch say T-120.
 - **What changed (F-034):**
   - Header: solid blue **Help** pill with an F1 hint (`src/components/help/ModuleTourHelp.tsx`); its window links to the Help Centre.
   - Help Centre page `/help` (`src/pages/HelpCentre.tsx`, route in `src/App.tsx`, signed-in users, no engagement needed) and a **Help** group at the bottom of the left menu (`src/components/layout/AppSidebar.tsx`).
   - `src/lib/moduleTours.ts`: stages, play times, previous / next; `src/components/help/tourGifs.ts`: shared GIF URLs.
-  - All 19 GIFs re-recorded on the production build of this branch at 180/50/50/3,250 ms a step (half the original); Getting Started 18 steps, Assignments 17, the rest unchanged (257 steps in all).
+  - All 19 GIFs re-recorded on the production build of this branch at 180/50/50/3,250 ms a step (half the original); Getting Started 18 steps, Assignments 17, the rest unchanged (257 steps in all). After the merge with `77fd15a`, Financial Statement Review and VERA Tools (redesigned in that merge) were recorded again on the merged build; their step counts did not change.
 - **Checks passed:** scoped Vitest 41/41 (`moduleTours`, `HelpCentre`, `layout`); `tsc -p tsconfig.app.json --noEmit` 0; ESLint exit 0 on the changed files; `npm run build` (19 GIFs bundled once, 39 MB); `npm run docs:inventory` (34 routes) and `npm run docs:check`; `node --test scripts/check-project-docs.test.mjs` 3/3 after the inventory refresh; production app on a throw-away profile (see the handoff).
 - **Full Vitest run:** 4,662 passed, 1 failed (`redactRun.test.ts` R1, PDF Tools; passed 67/67 when run alone, so a load-related flake), and three `node:test` files reported "No test suite found" by Vitest (`electron/dev-user-data.test.cjs`, `electron/taskbar-branding.test.cjs`, `scripts/check-project-docs.test.mjs`); none is touched by this branch.
 - **Not verified:** packaged installer (its size grows by the GIFs, as before), screen-reader use, owner UAT. ESLint still reports the existing `icon: any` in `AppSidebar.tsx` (line 35, present on `main`).
