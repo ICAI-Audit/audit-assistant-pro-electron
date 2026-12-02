@@ -53,6 +53,38 @@ function xlsxJsStyleWithoutFs() {
   };
 }
 
+// S-02: Content-Security-Policy for the packaged renderer (file://). Added to the
+// production build only; the Vite dev server needs inline scripts and websockets
+// for hot reload. Remote hosts are the ones the renderer calls today: Google Fonts,
+// PostHog (Feedback page) and GSTZen (GST tools). Everything else is local.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://*.posthog.com",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self' data: blob: https://*.posthog.com https://app.posthog.com https://*.gstzen.in",
+  "frame-src 'self' blob: data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+function contentSecurityPolicy() {
+  return {
+    name: 'content-security-policy',
+    apply: 'build' as const,
+    transformIndexHtml(html: string) {
+      return html.replace(
+        '<meta charset="UTF-8" />',
+        `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}" />`
+      );
+    },
+  };
+}
+
 // Short commit and local-changes flag shown by BuildInfoLabel. Falls back to
 // "unknown" when git is unavailable (for example a source archive).
 function readBuildInfo() {
@@ -88,7 +120,8 @@ export default defineConfig(({ mode }) => ({
     xlsxJsStyleWithoutFs(),
     react(),
     mode === "development" && componentTagger(),
-    excludeSQLite()
+    excludeSQLite(),
+    contentSecurityPolicy(),
   ].filter(Boolean),
   resolve: {
     alias: {

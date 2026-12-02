@@ -31,7 +31,9 @@ export function formatLevel(row, n) {
 
 // ── Read Mapping.xlsx and return parsed data ─────────────────────────────────
 export function readMappingFile(filePath = SOURCE_MAPPING) {
-  const wb = XLSX.readFile(filePath)
+  // S-26: the SheetJS 0.20 ES module has no file system access of its own
+  // (XLSX.readFile needs set_fs), so the bytes are read here.
+  const wb = XLSX.read(readFileBytes(filePath), { type: 'buffer' })
 
   const clean = (v) => (v === null || v === undefined || v === '' ? null : String(v).trim())
 

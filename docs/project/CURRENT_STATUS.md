@@ -1,5 +1,33 @@
 # Current status
 
+## T-118 Security and database fix register (2 December 2026)
+
+- **Requested (owner):** carry out the "Action" column of `ICAI_VERA_Fix_Register_2026-12-02.xlsx`, which is outside the repository. The owner also answered four questions: support password set at install; archive plus permanent delete, with the localStorage records moved into the database; amounts rounded on write; orphans dropped after a backup, only when empty.
+- **Where:** branch `fix/security-db-register` in a separate worktree, from `0091162`. Not committed, not owner-accepted. Task number provisional.
+- **What changed:** see the [fix register](FIX_REGISTER_2026-12-02.md).
+  - Versioned migrations and start-up guards: `electron/db-migrations.cjs`.
+  - Orphan tables and columns removed when empty.
+  - Archive and Admin-only permanent delete; append-only data-change log.
+  - Closed sign-up, hidden support login, Change password.
+  - Sandbox, CSP and no DevTools in packaged builds.
+  - Tally/ODBC input checks; Supabase removed; SheetJS 0.20.3.
+  - FSG note sanitising; localStorage records moved into `engagement_records`.
+- **Checks passed:**
+  - type check 0;
+  - build;
+  - `test:db-migrations` 4/4 (new);
+  - `test:native`;
+  - `test:fsg` 440/440;
+  - Permanent File 10/10;
+  - `npx vitest run`: 4,936 of 4,936 tests;
+  - T-003 authorization 28/28;
+  - CAAT UI 41/41;
+  - `test:fsg-ui` 222/222.
+- **Checks failing, caused before this branch:**
+  - client Tally UI 17/18: a stale duplicate "state and constitution set" check, which assumes the State is text (T-115 made it a combobox);
+  - PDF Tools UI 7/8: the T-116 PAN pop-up covers the toolbar, because the fixture client has no PAN.
+- **Not verified:** the packaged installer (CSP, sandbox, DevTools off, support login set at install), and owner UAT of the new screens.
+
 ## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
 
 - Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.

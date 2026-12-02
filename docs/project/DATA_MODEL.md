@@ -1,5 +1,13 @@
 # Data model and persistence
 
+T-118 fix register, 2 December 2026 (see [fix register](FIX_REGISTER_2026-12-02.md)). Schema changes are now versioned:
+
+- **Migrations.** `electron/db-migrations.cjs` holds numbered migrations keyed on `PRAGMA user_version`, plus integrity guards that run on every start. A `VACUUM INTO` backup is taken before any pending migration.
+- **Removed.** 38 unused tables (06 and 07 schema files deleted) and 47 unused columns are removed, only when empty.
+- **Added.** New schema files `12_permanent_file_tables.sql` and `13_engagement_records.sql`. The latter holds the IFC tables and the engagement records that replace renderer localStorage. Also added: engagement archive columns (`deleted_at`, `deleted_by`), the append-only `audit_log`, `app_session` and `schema_integrity_issues`.
+- **Guards.** Constraints on existing tables are enforced with triggers. A guard that existing data would break is reported, not installed.
+- **Superseded.** This replaces the T-028 note below about `fs_snapshots` being retained: it is now dropped when empty.
+
 Retired feature storage, 13 November 2026:
 
 T-028 removes the Cloudtail MCA publishing feature and all live snapshot publish/list handlers. The fs_snapshots table and previously saved records are intentionally retained for data preservation; this change performs no migration, table drop or historical rewrite. References below to active snapshot publication are historical and superseded by this note and the current Financial Statement Review record.

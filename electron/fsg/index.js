@@ -18,6 +18,7 @@ import { ensureSchema } from './db/schema.js'
 import { migrateMappingV3Captions, migrateMappingV3CaptionsPass2 } from './db/mapping-v3-migration.js'
 import { seedDefaultMapping, ensureStockCategories } from './services/excel.js'
 import { getRegisteredHandlers } from './ipc-registry.js'
+import { runWithRequestContext } from './request-context.js'
 import { registerTBHandlers } from './ipc/tb.js'
 import { registerMappingHandlers, applyMappingPatches } from './ipc/mapping.js'
 import { registerMappedTBHandlers } from './ipc/mapped-tb.js'
@@ -298,7 +299,8 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
         const policy = authorizeCall({ db, context, channel, args: rawArgs })
         pathGuard.check(policy, rawArgs)
         const args = channel === 'entity:save' ? await applyClientFieldsToEntitySave(db, rawArgs, context) : rawArgs
-        const result = await handler(event, ...args)
+        // The signed-in user is available to the handler (currentUserId()).
+        const result = await runWithRequestContext(context, () => handler(event, ...args))
         pathGuard.recordDialogResult(channel, result)
         return { ok: true, result: filterResult({ db, context, policy, result }) }
       } catch (err) {

@@ -9,10 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Building2, Users, Shield, Bell, Crown, UserCog, Mail, Loader2, CheckCircle2, Save, Plus } from 'lucide-react';
-import { useTeamMembers } from '@/hooks/useTeamMembers';
+import { creatableRolesFor, useTeamMembers } from '@/hooks/useTeamMembers';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { useAuth } from '@/contexts/AuthContext';
 import EmailVerificationStatus from '@/components/auth/EmailVerificationStatus';
+import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
 import { auth as sqliteAuth, getSQLiteClient } from '@/integrations/sqlite/client';
 import { toast } from 'sonner';
 
@@ -185,6 +186,7 @@ export default function Settings() {
   };
 
   const isAdmin = role === 'partner' || role === 'manager' || role === 'admin';
+  const creatableRoles = creatableRolesFor(role);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -322,7 +324,7 @@ export default function Settings() {
                 <span className="text-sm text-muted-foreground">
                   {members.length} member{members.length !== 1 ? 's' : ''}
                 </span>
-                {canManageRoles && (
+                {creatableRoles.length > 0 && (
                   <Dialog open={teamDialogOpen} onOpenChange={setTeamDialogOpen}>
                     <DialogTrigger asChild>
                       <Button size="sm" onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' })}>
@@ -369,7 +371,7 @@ export default function Settings() {
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {(Object.keys(roleLabels) as AppRole[]).map((role) => (
+                              {creatableRoles.map((role) => (
                                 <SelectItem key={role} value={role}>
                                   {roleLabels[role]}
                                 </SelectItem>
@@ -512,6 +514,8 @@ export default function Settings() {
         </TabsContent>
 
         <TabsContent value="security" className="space-y-6">
+          <ChangePasswordCard />
+
           <div className="audit-card">
             <h2 className="font-semibold text-foreground mb-4">Email Verification</h2>
             <EmailVerificationStatus />

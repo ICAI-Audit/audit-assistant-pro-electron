@@ -266,7 +266,7 @@ export default function AdminDashboard() {
         { count: evidenceCount },
         { count: openNotesCount }
       ] = await Promise.all([
-        db.from('engagements').select('*').execute().then(r => ({ count: r.data?.length || 0 })),
+        db.from('engagements').select('id').is('deleted_at', null).execute().then(r => ({ count: r.data?.length || 0 })),
         db.from('risks').select('*').execute().then(r => ({ count: r.data?.length || 0 })),
         db.from('evidence_files').select('*').execute().then(r => ({ count: r.data?.length || 0 })),
         db.from('review_notes').select('*').eq('status', 'open').execute().then(r => ({ count: r.data?.length || 0 }))
@@ -490,6 +490,7 @@ export default function AdminDashboard() {
           const { data: engagements } = await db
             .from('engagements')
             .select('id, name, client_name, financial_year, status')
+            .is('deleted_at', null)
             .order('created_at', { ascending: false })
             .limit(25)
             .execute();

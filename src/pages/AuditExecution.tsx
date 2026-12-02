@@ -81,7 +81,8 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useClients } from '@/hooks/useClients';
 import { useFinancialYears } from '@/hooks/useFinancialYears';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
-import { useReviewNotes } from '@/hooks/useReviewNotes';
+import { isReviewNoteCleared, REVIEW_NOTE_CLEARED_STATUS, useReviewNotes } from '@/hooks/useReviewNotes';
+import { loadEngagementRecord, saveEngagementRecord, useEngagementRecord, useRecordAutosave } from '@/hooks/useEngagementRecord';
 import { 
   useAuditExecution, 
   useAuditExecutionSections, 
@@ -187,22 +188,80 @@ export default function AuditExecution() {
   } = useEvidenceFiles(currentEngagement?.id);
   const { attachments, loading: attachmentsLoading, createAttachment, deleteAttachment } = useAuditExecutionAttachments(selectedProgramId);
 
-  useEffect(() => {
-    if (!assignmentStorageKey) return;
-    const raw = localStorage.getItem(assignmentStorageKey);
-    if (!raw) return;
-    try {
-      const parsed = JSON.parse(raw) as Record<string, string[]>;
-      setProgramAssignments(parsed || {});
-    } catch {
-      localStorage.removeItem(assignmentStorageKey);
-    }
-  }, [assignmentStorageKey]);
+  // DB-29: procedure assignments are kept in engagement_records (moved once from the old localStorage key).
+  const assignmentsRecord = useEngagementRecord<Record<string, string[]>>(
+    currentEngagement?.id,
+    'procedure_assignments',
+    { legacyStorageKey: assignmentStorageKey },
+  );
+  const [assignmentsHydratedFor, setAssignmentsHydratedFor] = useState<string | null>(null);
+  const assignmentsHydratedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!assignmentStorageKey) return;
-    localStorage.setItem(assignmentStorageKey, JSON.stringify(programAssignments));
-  }, [assignmentStorageKey, programAssignments]);
+    if (!assignmentStorageKey || !assignmentsRecord.loaded) {
+      assignmentsHydratedRef.current = null;
+      setAssignmentsHydratedFor(null);
+      return;
+    }
+    if (assignmentsHydratedRef.current === assignmentStorageKey) return;
+    assignmentsHydratedRef.current = assignmentStorageKey;
+    const stored = assignmentsRecord.value;
+    setProgramAssignments(stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {});
+    setAssignmentsHydratedFor(assignmentStorageKey);
+  }, [assignmentStorageKey, assignmentsRecord.loaded, assignmentsRecord.value]);
+
+  useRecordAutosave(
+    assignmentsRecord.save,
+    programAssignments,
+    assignmentsHydratedFor !== null && assignmentsHydratedFor === assignmentStorageKey,
+    300,
+  );
+
+  // DB-29: which programs have had their sections synced to the ICAI template, per program in engagement_records.
+  const TEMPLATE_SYNC_VERSION = 'v3';
+  const [templateSync, setTemplateSync] = useState<{ programId: string; version: string | null } | null>(null);
+  useEffect(() => {
+    const engagementId = currentEngagement?.id;
+    if (!selectedProgramId || !engagementId) {
+      setTemplateSync(null);
+      return;
+    }
+    let cancelled = false;
+    setTemplateSync(null);
+    loadEngagementRecord<{ version?: string }>(
+      { engagementId, recordType: 'template_synced', recordKey: selectedProgramId },
+      {
+        legacyStorageKey: `audit_execution_template_synced_${selectedProgramId}`,
+        fromLegacy: (raw) => ({ version: raw }),
+      },
+    )
+      .then((value) => {
+        if (!cancelled) setTemplateSync({ programId: selectedProgramId, version: value?.version ?? null });
+      })
+      .catch((error) => {
+        console.error('Error loading template sync state:', error);
+        if (!cancelled) setTemplateSync({ programId: selectedProgramId, version: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProgramId, currentEngagement?.id]);
+
+  const markTemplateSynced = useCallback(async (programId: string) => {
+    const engagementId = currentEngagement?.id;
+    if (!engagementId) return;
+    const { error } = await saveEngagementRecord(
+      { engagementId, recordType: 'template_synced', recordKey: programId },
+      { version: TEMPLATE_SYNC_VERSION },
+    );
+    if (error) {
+      console.error('Error saving template sync state:', error);
+      return;
+    }
+    setTemplateSync((current) =>
+      current && current.programId === programId ? { programId, version: TEMPLATE_SYNC_VERSION } : current,
+    );
+  }, [currentEngagement?.id]);
 
   useEffect(() => {
     if (programs.length === 0) {
@@ -221,6 +280,9 @@ export default function AuditExecution() {
   useEffect(() => {
     if (!selectedProgramId || sectionsLoading) return;
     if (syncInProgressRef.current) return;
+    // Wait until this program's template-sync state has been read.
+    if (!templateSync || templateSync.programId !== selectedProgramId) return;
+    const programId = selectedProgramId;
 
     const templateNames = DEFAULT_SECTION_NAMES.map((name) => name.trim());
     const templateLookup = new Map(
@@ -229,9 +291,7 @@ export default function AuditExecution() {
     const groupedTemplates = new Map<string, (typeof sections)[number][]>();
     const extraSections: (typeof sections)[number][] = [];
 
-    const syncKey = `audit_execution_template_synced_${selectedProgramId}`;
-    const syncVersion = 'v3';
-    const isCleaned = localStorage.getItem(syncKey) === syncVersion;
+    const isCleaned = templateSync.version === TEMPLATE_SYNC_VERSION;
 
     sections.forEach((section) => {
       const normalizedName = normalizeSectionName(section.name).trim();
@@ -258,7 +318,7 @@ export default function AuditExecution() {
 
     if (!shouldRun) {
       if (!isCleaned) {
-        localStorage.setItem(syncKey, syncVersion);
+        void markTemplateSynced(programId);
       }
       return;
     }
@@ -456,7 +516,7 @@ export default function AuditExecution() {
         }
 
         await refetchSections();
-        localStorage.setItem(syncKey, syncVersion);
+        await markTemplateSynced(programId);
       } catch (error) {
         console.error('Error syncing audit execution sections:', error);
         toast.error('Failed to sync section list to ICAI template.');
@@ -466,7 +526,7 @@ export default function AuditExecution() {
     };
 
     syncTemplateSections();
-  }, [selectedProgramId, sections, sectionsLoading, user, refetchSections]);
+  }, [selectedProgramId, sections, sectionsLoading, user, refetchSections, templateSync, markTemplateSynced]);
 
   const refreshSectionMetrics = useCallback(async () => {
     if (!selectedProgramId || sections.length === 0) {
@@ -1522,9 +1582,9 @@ export default function AuditExecution() {
     const note = reviewNotes.find(n => n.id === noteId);
     if (!note) return;
     
-    const isCleared = note.status === 'cleared';
+    const isCleared = isReviewNoteCleared(note.status);
     await updateNote(noteId, {
-      status: isCleared ? 'open' : 'cleared',
+      status: isCleared ? 'open' : REVIEW_NOTE_CLEARED_STATUS,
       resolved_at: isCleared ? null : new Date().toISOString(),
       resolved_by: isCleared ? null : user?.id,
     });
@@ -2617,13 +2677,13 @@ export default function AuditExecution() {
                   .map(note => {
                     const authorName = teamMembers.find((member) => member.user_id === note.created_by)?.full_name || 'Unknown';
                     return (
-                      <div key={note.id} className={cn("p-3 border rounded-lg", note.status === 'cleared' && "opacity-60 bg-muted")}>
+                      <div key={note.id} className={cn("p-3 border rounded-lg", isReviewNoteCleared(note.status) && "opacity-60 bg-muted")}>
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-1">
                               <span className="font-medium text-sm">{authorName}</span>
                               <span className="text-xs text-muted-foreground">{formatDisplayDate(note.created_at, { time: true })}</span>
-                              {note.status === 'cleared' && (
+                              {isReviewNoteCleared(note.status) && (
                                 <Badge variant="outline" className="text-xs">Cleared</Badge>
                               )}
                               <Badge variant="outline" className="text-xs capitalize">{note.priority}</Badge>
@@ -2642,7 +2702,7 @@ export default function AuditExecution() {
                               variant="ghost"
                               onClick={() => handleToggleResolveComment(note.id)}
                             >
-                              {note.status === 'cleared' ? 'Reopen' : 'Clear'}
+                              {isReviewNoteCleared(note.status) ? 'Reopen' : 'Clear'}
                             </Button>
                             <Button
                               size="sm"

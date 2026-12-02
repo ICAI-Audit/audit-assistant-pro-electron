@@ -32,6 +32,7 @@ Start with [the review guide](REVIEW_START_HERE.md) and [the assembled applicati
 | Setup and commands | [Development guide](DEVELOPMENT_GUIDE.md) |
 | Check selection and UAT | [Testing guide](TESTING.md) |
 | Security and evidence controls | [Security and audit](SECURITY_AND_AUDIT.md) |
+| Security and database fix register (T-118) | [Fix register 2 December 2026](FIX_REGISTER_2026-12-02.md) |
 | Scope decisions | [Decision register](DECISIONS.md) |
 | Legal content and document provenance | [Source and rule register](SOURCES_AND_RULES.md) |
 | Documentation defects and resolution | [Documentation audit](DOCUMENTATION_AUDIT.md) |

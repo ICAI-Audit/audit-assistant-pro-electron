@@ -54,6 +54,7 @@ export function getStatusVariant(status: string): VariantProps<typeof statusBadg
     case 'done':
     case 'approved':
     case 'cleared':
+    case 'resolved':
     case 'responded':
       return 'success';
     case 'in_progress':

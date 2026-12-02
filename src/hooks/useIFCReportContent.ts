@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getSQLiteClient, auth as sqliteAuth } from '@/integrations/sqlite/client';
+import { getSQLiteClient } from '@/integrations/sqlite/client';
+import { parseJsonArray, parseJsonValue, toBoolean } from '@/integrations/sqlite/values';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -81,13 +82,12 @@ export function useIFCReportContent(engagementId: string | undefined) {
     auditor_responsibility_section: data.auditor_responsibility_section ?? '',
     ifc_meaning_section: data.ifc_meaning_section ?? '',
     inherent_limitations_section: data.inherent_limitations_section ?? '',
-    has_material_weaknesses: Boolean(data.has_material_weaknesses),
-    material_weaknesses: Array.isArray(data.material_weaknesses) ? data.material_weaknesses : [],
-    has_significant_deficiencies: Boolean(data.has_significant_deficiencies),
-    significant_deficiencies: Array.isArray(data.significant_deficiencies)
-      ? data.significant_deficiencies
-      : [],
-    additional_sections: Array.isArray(data.additional_sections) ? data.additional_sections : [],
+    // SQLite returns JSON columns as text and booleans as 0/1.
+    has_material_weaknesses: toBoolean(data.has_material_weaknesses),
+    material_weaknesses: parseJsonArray<MaterialWeakness>(data.material_weaknesses),
+    has_significant_deficiencies: toBoolean(data.has_significant_deficiencies),
+    significant_deficiencies: parseJsonArray<SignificantDeficiency>(data.significant_deficiencies),
+    additional_sections: parseJsonArray(data.additional_sections),
     report_status: data.report_status || 'draft',
     version_number: data.version_number ?? 1,
     created_by: data.created_by || user?.id || '',
@@ -106,10 +106,7 @@ export function useIFCReportContent(engagementId: string | undefined) {
 
     if (error) throw error;
     if (!data?.content_json) return null;
-    const raw =
-      typeof data.content_json === 'string'
-        ? JSON.parse(data.content_json)
-        : (data.content_json as Partial<IFCReportContent>);
+    const raw = parseJsonValue<Partial<IFCReportContent>>(data.content_json, {});
     return normalizeContent({
       ...raw,
       id: data.id,
@@ -147,6 +144,37 @@ export function useIFCReportContent(engagementId: string | undefined) {
     return true;
   };
 
+  /** Columns written to ifc_report_content (id and created_at are left to the table / existing row). */
+  const toTableRow = (next: IFCReportContent) => ({
+    engagement_id: engagementId,
+    opinion_type: next.opinion_type,
+    opinion_paragraph: next.opinion_paragraph,
+    basis_for_opinion: next.basis_for_opinion,
+    management_responsibility_section: next.management_responsibility_section,
+    auditor_responsibility_section: next.auditor_responsibility_section,
+    ifc_meaning_section: next.ifc_meaning_section,
+    inherent_limitations_section: next.inherent_limitations_section,
+    has_material_weaknesses: next.has_material_weaknesses,
+    material_weaknesses: next.material_weaknesses,
+    has_significant_deficiencies: next.has_significant_deficiencies,
+    significant_deficiencies: next.significant_deficiencies,
+    additional_sections: next.additional_sections,
+    report_status: next.report_status,
+    version_number: next.version_number,
+    created_by: next.created_by || user?.id || null,
+    updated_at: new Date().toISOString(),
+  });
+
+  const upsertTableContent = async (next: IFCReportContent) => {
+    const { data, error } = await db
+      .from('ifc_report_content')
+      .upsert(toTableRow(next), { onConflict: 'engagement_id' })
+      .execute();
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    return row ? normalizeContent(row) : next;
+  };
+
   useEffect(() => {
     if (engagementId) {
       fetchContent();
@@ -181,6 +209,22 @@ export function useIFCReportContent(engagementId: string | undefined) {
           setError(null);
           return;
         }
+
+        // Migrate on read: content saved earlier in audit_report_documents moves to ifc_report_content once.
+        const legacy = await fetchDocumentContent();
+        if (legacy) {
+          try {
+            setContent(await upsertTableContent(legacy));
+          } catch (migrateError) {
+            console.warn('IFC report content could not be moved to ifc_report_content; using the stored document', migrateError);
+            setUseDocumentStorage(true);
+            setContent(legacy);
+          }
+        } else {
+          setContent(null);
+        }
+        setError(null);
+        return;
       }
 
       const docContent = await fetchDocumentContent();
@@ -223,30 +267,8 @@ export function useIFCReportContent(engagementId: string | undefined) {
         return true;
       }
 
-      if (content) {
-        const { error } = await db
-          .from('ifc_report_content')
-          .update({
-            ...updates,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', content.id);
-
-        if (error) throw error;
-      } else {
-        const { data: userData } = await sqliteAuth.getUser();
-        const { error } = await db
-          .from('ifc_report_content')
-          .insert({
-            engagement_id: engagementId,
-            created_by: userData.user?.id,
-            ...updates,
-          });
-
-        if (error) throw error;
-      }
-
-      await fetchContent();
+      // One row per engagement: upsert on engagement_id, so a row is created or updated as needed.
+      setContent(await upsertTableContent(nextContent));
       toast.success('IFC report content saved');
       return true;
     } catch (err: any) {
