@@ -1,5 +1,12 @@
 # Feature register
 
+## F-029 CAAT Tools: Fetch from Tally (T-124, 2 December 2026)
+
+CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+
+## F-003 Assignments: Open / Closed status (T-125, 2 December 2026)
+
+Each active assignment is Open or Closed (`engagements.closed_at`, migration 5). The Assignments page filters Open / Closed / All (Open by default) and shows a badge; Close / Reopen is for manager, partner and admin, enforced in the main process. The sidebar count shows open assignments. Automated checks passed; desktop visual check and owner UAT pending.
 ## F-003 Engagement dashboard readiness links (PR #148, 2 December 2026)
 
 The engagement dashboard readiness rows link to their corresponding screens; their existing completion calculations and details remain. Merged from `origin/main`; this synchronization did not rerun application tests or establish owner acceptance. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).

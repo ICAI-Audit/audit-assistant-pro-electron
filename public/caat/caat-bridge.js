@@ -212,6 +212,14 @@
     var m = ev.data || {};
     if (m.type === 'caat:init') {
       restore(m.state || null, m.files || [], m.defaults || {});
+    } else if (m.type === 'caat:addFiles') {
+      // Data fetched from Tally by the VERA page: loaded exactly like a browsed file.
+      var incoming = (m.files || []).filter(function (f) { return f && f.buf && f.name; });
+      if (!incoming.length) return;
+      S.view = 'data';
+      addFiles(incoming.map(function (f) { return new File([f.buf], f.name); }))
+        .then(function () { render(); tickSoon(); })
+        .catch(function (e) { post({ type: 'caat:error', message: 'Could not load the Tally data: ' + (e.message || e) }); });
     } else if (m.type === 'caat:saved') {
       saving = false;
       if (m.ok) {

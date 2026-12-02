@@ -369,6 +369,8 @@ function isProtectedUpdate(table, context, data, row) {
   if (table === 'engagements' && keys.includes('client_id') && !context.isPartner) return true;
   // DB-12: archiving and restoring is for Managers and above.
   if (table === 'engagements' && keys.some((key) => ['deleted_at', 'deleted_by'].includes(key)) && !context.isManagerOrAbove) return true;
+  // Closing and reopening an assignment is for Managers and above.
+  if (table === 'engagements' && keys.some((key) => ['closed_at', 'closed_by'].includes(key)) && !context.isManagerOrAbove) return true;
   if (table === 'engagement_records' && keys.some((key) => ['record_type', 'record_key'].includes(key))) return true;
   if (table === 'engagement_assignments' && keys.some((key) => ['user_id', 'engagement_id', 'id'].includes(key))) return true;
   if (ENGAGEMENT_TABLES.has(table) && keys.some((key) => ['id', 'engagement_id', 'created_by', 'uploaded_by'].includes(key))) {

@@ -74,6 +74,14 @@ Checked without findings: Benford expected values and critical values, GSTIN che
 
 Verification: `npm run test:caat-ui` 38/38 (one check per fixed finding added; the large-ledger check now requires that no test fails with the call-stack error after Apply mapping runs all tests on 150,000 rows, and that stratification, Benford and Check missing produce results). Screenshots reviewed for the VERA look.
 
+## Fetch from Tally (T-124, 2 December 2026)
+
+- Owner request: CAAT Tools must load data both by browsing and from Tally, reusing the Ledger Analysis code.
+- `src/pages/CaatTools.tsx` adds **Fetch from Tally** (host, port, company pre-filled from the client's linked Tally company, period from the engagement). It calls `fetchFromTally` / `buildDataset` of Ledger Analysis (read-only; nothing is written to Tally).
+- `src/pages/caat/tallyToCaat.ts` writes the chosen view as an .xlsx: Day Book (one row per ledger line, Debit / Credit), Sales or Purchase register (one row per voucher, type name containing "Sales" / "Purchase"), Cash book or Bank book (lines of Cash-in-Hand / Bank Accounts / Bank OD ledgers, Receipt / Payment). A Ledgers sheet follows, not selected by default. The file name carries the register name, which the tool uses to detect the data type.
+- `public/caat/caat-bridge.js` accepts `caat:addFiles` from the VERA page and calls the tool's own `addFiles`, so the file is loaded, saved and restored like a browsed one. The tool itself is unchanged.
+- Limits: custom voucher types whose name does not contain Sales / Purchase are only in the Day Book view; not yet run against a live Tally.
+
 ## Saving and restoring
 
 - Saved automatically (about a second after a change, and every 1.5 seconds while something is unsaved): entity/period/prepared-by fields, source files and sheet selection, layout and clean-up settings, column mapping, row filters, test parameters, which tests were run, the sampling settings (including the seed actually used) and the audited values, control results and remarks entered.
