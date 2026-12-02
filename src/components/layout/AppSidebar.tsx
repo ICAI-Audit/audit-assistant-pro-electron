@@ -20,7 +20,6 @@ import {
   FileSignature,
   Landmark,
   Search,
-  CircleHelp,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -65,8 +64,6 @@ const secondaryNavItems: SidebarItem[] = [
   { name: 'Completion', href: '/completion', icon: Lock, requiresEngagement: true },
   { name: 'Admin', href: '/admin', icon: Shield, adminOnly: true },
   { name: 'Admin Settings', href: '/admin/settings', icon: Settings, adminOnly: true },
-  // T-126: every module tour in one place; open to everyone, with or without an engagement.
-  { name: 'Help Centre', href: '/help', icon: CircleHelp },
 ];
 
 // The menu is shown in colour-coded stages. Items keep their order and links; only the grouping and colours are new.
@@ -77,7 +74,6 @@ const GROUPS: { id: string; label: string; color: string; items: string[] }[] = 
   { id: 'report', label: 'Report', color: '#34D399', items: ['Audit Report', 'Tax Audit'] },
   { id: 'support', label: 'Support', color: '#94A3B8', items: ['Review Notes', 'Evidence Vault', 'VERA Tools', 'Feedback'] },
   { id: 'admin', label: 'Administration', color: '#F472B6', items: ['Audit Trail', 'Completion', 'Admin', 'Admin Settings'] },
-  { id: 'help', label: 'Help', color: '#22D3EE', items: ['Help Centre'] },
 ];
 
 /**

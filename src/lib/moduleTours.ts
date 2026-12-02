@@ -43,7 +43,7 @@ export interface ModuleTour {
 }
 
 export const MODULE_TOURS: ModuleTour[] = [
-  { id: 'getting-started', title: 'Getting Started', order: 1, steps: 18, group: 'start', routes: ['/select-engagement', '/auth', '/settings', '/help'] },
+  { id: 'getting-started', title: 'Getting Started', order: 1, steps: 17, group: 'start', routes: ['/select-engagement', '/auth', '/settings', '/help'] },
   { id: 'dashboard', title: 'Dashboard', order: 2, steps: 13, group: 'setup', routes: ['/'] },
   { id: 'assignments', title: 'Assignments', order: 3, steps: 17, group: 'setup', routes: ['/engagements'] },
   { id: 'permanent-file', title: 'Permanent File', order: 4, steps: 16, group: 'setup', routes: ['/permanent-file'] },

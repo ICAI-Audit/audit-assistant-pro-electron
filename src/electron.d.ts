@@ -85,6 +85,8 @@ declare global {
         error?: string;
         items?: any[];
       }>;
+      /** T-126: Help > Help Centre in the application menu; returns an unsubscribe function. */
+      onOpenHelpCentre?: (listener: () => void) => () => void;
       // Financial Statement Review (FSG) module: fsg:* channels only
       fsg?: {
         invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
