@@ -33,6 +33,7 @@ import Completion from "./pages/Completion";
 import Settings from "./pages/Settings";
 import Feedback from "./pages/Feedback";
 import HelpCentre from "./pages/HelpCentre";
+import { HelpMenuBridge } from "@/components/help/HelpMenuBridge";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminSettings from "./pages/AdminSettings";
 import AuditTools from "./pages/AuditTools";
@@ -75,6 +76,7 @@ const App = () => (
         <HashRouter>
           <AuthProvider>
           <AuthRedirector />
+          <HelpMenuBridge />
           <EngagementProvider>
           <ClientDetailsPrompt />
             <TallyProvider>

@@ -170,6 +170,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     companies: (opts) => ipcRenderer.invoke('ledger-analysis:tally-companies', opts),
     companyProfile: (opts) => ipcRenderer.invoke('clients:tally-company-profile', opts),
   },
+  // T-126: Help > Help Centre in the application menu asks the renderer to open /help. No data either way.
+  onOpenHelpCentre: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on('help:open-help-centre', listener);
+    return () => ipcRenderer.removeListener('help:open-help-centre', listener);
+  },
   ledgerAnalysis: {
     tallyCompanies: (opts) => ipcRenderer.invoke('ledger-analysis:tally-companies', opts),
     tallyFetch: (opts) => ipcRenderer.invoke('ledger-analysis:tally-fetch', opts),
