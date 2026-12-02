@@ -3,6 +3,7 @@
 ## Main synchronization (2 December 2026)
 
 - Owner requested fetching the latest Git changes, merging them into `main` and publishing the existing local work. Local `main` started at `fbf6778`; the label-removal work was preserved as `a801f34`, and fetched `origin/main` at `6dc44c5` includes PRs #138-#142.
+- Merge `1276314` was pushed normally to `origin/main`; GitHub reported that the account bypassed its pull-request rule. The client/Tally UI runner has one pre-existing obsolete assertion failure; the remaining 17 checks passed.
 - The label removal (F-001, independently numbered T-112) and the incoming T-112 Create Client Tally prefill are distinct tasks. The redesigned login and module-tour control were retained without restoring the retired label. Historical branch and uncommitted-status statements below describe their original sessions, not current publication status.
 - Owner UAT, live Tally, installer checks and recorded product gaps remain open; see the [latest handoff](SESSION_HANDOFF.md).
 
