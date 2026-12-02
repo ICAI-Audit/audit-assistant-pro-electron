@@ -207,9 +207,11 @@ export default function CaatTools() {
   }[status.kind];
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-4 border-b bg-background px-4 py-2 text-sm">
-        <div className="font-medium">
+    <div className="relative flex h-full min-h-0 flex-col">
+      {/* The save status floats in the tool's top-right corner instead of taking a row of its own. */}
+      <div className="pointer-events-none absolute right-4 top-2 z-10 flex items-center justify-end gap-4 rounded-full bg-white/90 px-3 py-1 text-xs shadow-sm">
+        {/* The tab and the tool's own header already name it; kept for assistive technology only. */}
+        <div className="sr-only font-medium">
           CAAT Tools
           {currentEngagement && (
             <span className="ml-2 font-normal text-muted-foreground">

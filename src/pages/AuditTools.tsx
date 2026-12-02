@@ -3,6 +3,12 @@ import { formatDisplayDate } from '@/utils/displayDate.js';
 import { useLocation, useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import PdfToolsMount from "@/components/pdf-tools/PdfToolsMount";
+import { TabScroller } from "@/components/vera/TabScroller";
+import { VeraPage, fillContent } from "@/components/vera/layout";
+import { cn } from "@/lib/utils";
+import "@/components/tax-audit/taxAuditTheme.css";
+import "@/components/tax-audit/taxAuditRound2.css";
+import "@/components/vera/veraToolsTheme.css";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -65,26 +71,23 @@ interface ToolCardProps {
 }
 
 const ToolCard = ({ title, description, icon, status = "available", onClick }: ToolCardProps) => {
+  const available = status !== "coming-soon";
   return (
     <Card
-      className={`cursor-pointer transition-all hover:shadow-md hover:border-primary/50 ${status === "coming-soon" ? "opacity-60" : ""
-        }`}
-      onClick={status !== "coming-soon" ? onClick : undefined}
+      className={`vt-card flex items-start gap-3 ${available ? "cursor-pointer" : "vt-card-soon"}`}
+      onClick={available ? onClick : undefined}
+      role={available ? "button" : undefined}
+      tabIndex={available ? 0 : undefined}
+      onKeyDown={available && onClick ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } } : undefined}
     >
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between">
-          <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-            {icon}
-          </div>
-          {status === "coming-soon" && (
-            <Badge variant="secondary" className="text-xs">Coming Soon</Badge>
-          )}
+      <div className="vt-card-icon" aria-hidden="true">{icon}</div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="truncate text-base" title={title}>{title}</CardTitle>
+          {status === "coming-soon" && <span className="ta-chip shrink-0" data-tone="na">Coming Soon</span>}
         </div>
-        <CardTitle className="text-base mt-3">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <CardDescription className="text-sm">{description}</CardDescription>
-      </CardContent>
+        <CardDescription className="vt-card-desc mt-1 text-sm" title={description}>{description}</CardDescription>
+      </div>
     </Card>
   );
 };
@@ -1199,16 +1202,14 @@ export default function AuditTools() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">VERA Tools</h1>
-        <p className="text-muted-foreground">
-          {currentEngagement.client_name} - {currentEngagement.name}
-        </p>
-      </div>
-
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="flex flex-wrap h-auto gap-1 bg-muted/50 p-1">
+    <VeraPage className="tax-audit-ui vera-tools-ui" data-screen="vtools">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
+        <div className="ta-top">
+          <header className="flex shrink-0 items-center gap-3">
+            <h1 className="text-2xl font-bold text-foreground">VERA Tools</h1>
+          </header>
+          <TabScroller>
+        <TabsList className="ta-tablist">
           <TabsTrigger
             value="ledger"
             className="flex items-center gap-2"
@@ -1266,8 +1267,10 @@ export default function AuditTools() {
             Analytics
           </TabsTrigger>
         </TabsList>
+          </TabScroller>
+        </div>
 
-        <TabsContent value="ledger">
+        <TabsContent value="ledger" className={cn(fillContent, "ta-pane ta-pane-scroll")}>
           <Suspense fallback={<div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading Ledger Analysis...</div>}>
             <LedgerAnalysisTool />
           </Suspense>
@@ -1275,8 +1278,8 @@ export default function AuditTools() {
 
         {/* Related Parties: TB ledgers marked as RP, a voucher-type summary from Tally, an editable worksheet and Post to Notes
             (Financial Statement Review > A/c Policy). Saves as it goes and when the tab is left. */}
-        <TabsContent value="related-parties">
-          <div className="h-[calc(100vh-13rem)] min-h-[560px] overflow-hidden rounded-md border bg-white">
+        <TabsContent value="related-parties" className={cn(fillContent, "ta-pane ta-pane-fill")}>
+          <div className="flex min-h-0 flex-1 flex-col"><div className="vt-embed">
             <Suspense fallback={<div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading Related Parties...</div>}>
               <RelatedPartiesTool
                 key={currentEngagement.id}
@@ -1284,38 +1287,38 @@ export default function AuditTools() {
                 onOpenNotes={() => navigate("/financial-statement-review?tab=policy")}
               />
             </Suspense>
-          </div>
+          </div></div>
         </TabsContent>
 
         {/* Kept mounted (hidden when inactive) so the embedded tool keeps its state and pending autosave across tab switches. */}
-        <TabsContent value="caat" forceMount className="data-[state=inactive]:hidden">
-          <div className="h-[calc(100vh-13rem)] min-h-[560px] overflow-hidden rounded-md border">
+        <TabsContent value="caat" forceMount className={cn(fillContent, "ta-pane ta-pane-fill data-[state=inactive]:hidden")}>
+          <div className="flex min-h-0 flex-1 flex-col"><div className="vt-embed">
             <Suspense fallback={<div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading CAAT Tools...</div>}>
               <CaatTools />
             </Suspense>
-          </div>
+          </div></div>
         </TabsContent>
 
-        <TabsContent value="gst">
+        <TabsContent value="gst" className={cn(fillContent, "ta-pane ta-pane-scroll")}>
           <GSTTools />
         </TabsContent>
 
-        <TabsContent value="mca">
+        <TabsContent value="mca" className={cn(fillContent, "ta-pane ta-pane-scroll")}>
           <MCATools />
         </TabsContent>
 
-        <TabsContent value="incometax">
+        <TabsContent value="incometax" className={cn(fillContent, "ta-pane ta-pane-scroll")}>
           <IncomeTaxTools />
         </TabsContent>
 
-        <TabsContent value="pdf">
+        <TabsContent value="pdf" className={cn(fillContent, "ta-pane ta-pane-scroll")}>
           <PdfToolsMount />
         </TabsContent>
 
-        <TabsContent value="analytics">
+        <TabsContent value="analytics" className={cn(fillContent, "ta-pane ta-pane-scroll")}>
           <AnalyticsTools />
         </TabsContent>
       </Tabs>
-    </div>
+    </VeraPage>
   );
 }
