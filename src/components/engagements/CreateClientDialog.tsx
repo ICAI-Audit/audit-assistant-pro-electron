@@ -40,6 +40,7 @@ import { findPossibleDuplicateClients, type PossibleDuplicate } from '@/lib/clie
 import { TallyClientPrefill, type TallyAccessState } from '@/components/clients/TallyClientPrefill';
 import {
   applyTallyProfile,
+  missingTallyFields,
   TALLY_FIELD_LABELS,
   type TallyCompanyProfile,
   type TallyFilledField,
@@ -82,7 +83,8 @@ export function CreateClientDialog({
   const [tally, setTally] = useState<TallyAccessState>({ allowed: false, company: '' });
   const [tallyFilled, setTallyFilled] = useState<Set<TallyFilledField>>(new Set());
 
-  const handleTallyProfile = (profile: TallyCompanyProfile) => {
+  // Returns the labels of the details the Tally company leaves blank, for the Tally panel to show.
+  const handleTallyProfile = (profile: TallyCompanyProfile): string[] => {
     const { form: next, filled } = applyTallyProfile(form, profile);
     // Tally holds one registration number; an LLP's belongs in the LLPIN box.
     if (entityKind(next.constitution) === 'llp' && next.cin) {
@@ -91,11 +93,13 @@ export function CreateClientDialog({
     }
     setForm(next);
     setTallyFilled(new Set(filled));
+    const missing = missingTallyFields(filled).map((f) => TALLY_FIELD_LABELS[f]);
     if (filled.length) {
       toast.success(`Filled from Tally: ${filled.map((f) => TALLY_FIELD_LABELS[f]).join(', ')}`);
     } else {
       toast.warning('Tally holds none of these details for this company. Enter them below.');
     }
+    return missing;
   };
   const fromTally = (f: TallyFilledField) => tally.allowed && tallyFilled.has(f);
 
