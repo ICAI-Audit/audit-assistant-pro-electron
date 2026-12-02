@@ -1,5 +1,10 @@
 # Current status
 
+## Local main synchronization: PRs #143-#147 (2 December 2026)
+
+- At the owner's request, clean local `main` fast-forwarded from `ee6c70e` to `77fd15a`, incorporating 18 incoming commits without conflicts. No push or additional feature implementation was requested. Incoming changes include database/security work, shared client forms, Tax Audit and VERA Tools UI changes, and FSG T-120 through T-123.
+- Synthetic migration and FSG integration checks passed; the owner then requested no further application testing. The existing T-119 Read/Write proposal remains unimplemented. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-143-147-2-december-2026) for exact checks and limits.
+
 ## T-118 Security and database fix register (2 December 2026)
 
 - **Requested (owner):** carry out the "Action" column of `ICAI_VERA_Fix_Register_2026-12-02.xlsx`, which is outside the repository. The owner also answered four questions: support password set at install; archive plus permanent delete, with the localStorage records moved into the database; amounts rounded on write; orphans dropped after a backup, only when empty.

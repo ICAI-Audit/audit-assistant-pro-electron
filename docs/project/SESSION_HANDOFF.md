@@ -1,5 +1,24 @@
 # Latest session handoff
 
+## Local main synchronization: PRs #143-#147 (2 December 2026)
+
+- Owner requested the latest Git changes merged locally, then asked not to test the application further. Selected synchronization, not T-119 implementation. Affected incoming work: database/security T-118, FSG T-120 to T-123, client forms and UI work. Workflow: session-continuity.
+- Clean branch `main`, base `ee6c70ea77f0f26db918b477ab255828949b20f6`; `git fetch origin --prune` found 18 incoming commits. `git merge --ff-only origin/main` advanced to `77fd15a92ca1dd17fd0fa2752457a82dece57817`, PRs #143-#147, without conflicts. Exact incoming paths: `git diff --name-only ee6c70e 77fd15a`. No push, reset or application-data operation.
+- Incoming manifest adds packages. Initial `npm run test:fsg` failed because `sanitize-html` was absent; `npm install --ignore-scripts --no-audit --no-fund` restored dependencies without lifecycle scripts or a lockfile change, and the rerun passed. Native modules were not rebuilt.
+
+| Exact check | Outcome before owner's no-further-testing request |
+| --- | --- |
+| `npm run docs:check` | Passed |
+| `npx vitest run src\contexts\primaryRole.test.ts src\modules\fsg\utils\nilLedger.test.js src\modules\fsg\utils\settledForStatements.test.js src\modules\fsg\utils\tallyGroups.test.js` | Passed 24/24 |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed |
+| `npm run test:db-migrations` | Passed 4/4 using synthetic fresh/old databases |
+| `npm run test:fsg` | First run failed on missing dependency; rerun passed 441/441 |
+| `node --check electron\main.cjs`, `electron\sqlite-authorization.cjs`, `electron\db-migrations.cjs` | Passed |
+| `npm run test:fsg-ui` | Started before the owner's request and moved to the background. Build passed; the UI test failed before starting because its upgrade fixture requests deleted `sqlite/schema/06_going_concern_tables.sql` from `HEAD`. Not rerun at the owner's request. |
+
+- No further application tests were initiated after the request. The FSG UI fixture failure remains unresolved. No owner UAT, real-profile database upgrade, installer or live Tally verification. T-119 remains unimplemented. Documentation-only closeout updates CURRENT_STATUS, NEXT_TASKS and this handoff locally; no push.
+- First executable next step: start the application when appropriate and review incoming changes with synthetic or authorized anonymized data; for an existing database, retain its backup and inspect reported integrity issues.
+
 ## T-123 Tally import: income ledgers lost last year's totals (2 December 2026)
 
 - Owner question: SPARES (RAMPURHAT) (BEEKAY AUTO) imported as Dr 5,686.46 / Cr 382.28; Tally shows 6,448.79 / 3,813.33, closing 2,635.46 Dr.
