@@ -518,6 +518,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     try {
       const blob = await buildLetterBlob(buildMasterData());
       downloadBlob(blob, `EngagementLetter_${entityName}_${new Date().toISOString().split('T')[0]}.docx`);
+      await draftRecord.save(buildDraft());
 
       toast.success('Engagement letter generated and downloaded successfully!');
       setShowPreview(false);
@@ -555,6 +556,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
           failed.push(name);
         }
       }
+      if (done > 0) await draftRecord.save(buildDraft());
       if (done > 0) toast.success(`${done} engagement letter${done === 1 ? '' : 's'} generated, one per team member.`);
       if (failed.length > 0) toast.error(`Could not generate for: ${failed.join(', ')}`, { duration: 6000 });
     } finally {

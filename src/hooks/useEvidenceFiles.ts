@@ -6,6 +6,9 @@ import { toast } from 'sonner';
 
 const db = getSQLiteClient();
 
+/** Raised after an upload or delete, so every file list on screen (e.g. the Appointment tab colours) refreshes. */
+const EVIDENCE_CHANGED_EVENT = 'vera:evidence-files-changed';
+
 export interface EvidenceFile {
   id: string;
   name: string;
@@ -195,6 +198,7 @@ export function useEvidenceFiles(engagementId?: string) {
 
       toast.success('File uploaded successfully');
       await fetchFiles();
+      window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
       return newFile;
     } catch (error: any) {
       console.error('Error uploading file:', error);
@@ -249,6 +253,7 @@ export function useEvidenceFiles(engagementId?: string) {
 
       toast.success('File deleted successfully');
       await fetchFiles();
+      window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
     } catch (error: any) {
       console.error('Error deleting file:', error);
       toast.error(error.message || 'Failed to delete file');
@@ -407,6 +412,12 @@ export function useEvidenceFiles(engagementId?: string) {
 
   useEffect(() => {
     fetchFiles();
+  }, [effectiveEngagementId]);
+
+  useEffect(() => {
+    const onChanged = () => { void fetchFiles(); };
+    window.addEventListener(EVIDENCE_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(EVIDENCE_CHANGED_EVENT, onChanged);
   }, [effectiveEngagementId]);
 
   return {

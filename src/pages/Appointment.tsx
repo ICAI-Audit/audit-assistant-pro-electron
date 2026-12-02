@@ -20,6 +20,7 @@ import { EligibilityCertificate } from '@/components/appointment/EligibilityCert
 import { formatDisplayDate } from '@/utils/displayDate.js';
 import { APPOINTMENT_TABS } from '@/lib/evidenceSource';
 import { useAcceptanceDecision } from '@/hooks/useAcceptanceDecision';
+import { useEngagementRecordSaved } from '@/hooks/useEngagementRecordSaved';
 
 export default function Appointment() {
   const { currentEngagement } = useEngagement();
@@ -202,8 +203,16 @@ export default function Appointment() {
 
   const letterOpen = tab === 'engagement-letter' && showLettersPage;
 
-  // Eligibility Cert: green once a certificate is uploaded, light red until then.
-  const eligibilityDone = files.some((file) => file.file_type === 'eligibility_certificate');
+  // Every tab is light red until it is filled and green once it is.
+  const hasUpload = (fileType: string) => files.some((file) => file.file_type === fileType);
+  // Eligibility Cert: a certificate is uploaded.
+  const eligibilityDone = hasUpload('eligibility_certificate');
+  // Appointment: the appointment letter is uploaded.
+  const appointmentDone = hasUpload('appointment_letter');
+  // Engagement Letter: a letter was generated or its draft saved.
+  const engagementLetterDone = useEngagementRecordSaved(currentEngagement?.id, 'engagement_letter_draft');
+  // Independence & Confidentiality: both signed declarations are uploaded.
+  const declarationsDone = hasUpload('independence_confirmation') && hasUpload('confidentiality_undertaking');
   // Acceptance / Continuation Checklist: green when accepted, red when rejected, light red while undecided.
   const acceptanceDecision = useAcceptanceDecision(currentEngagement?.id);
   const statusTab = (state: 'done' | 'rejected' | 'pending') =>
@@ -233,9 +242,9 @@ export default function Appointment() {
             >
               Acceptance / Continuation Checklist
             </TabsTrigger>
-            <TabsTrigger value="appointment" className={segmentedTrigger}>Appointment</TabsTrigger>
-            <TabsTrigger value="engagement-letter" className={segmentedTrigger}>Engagement Letter</TabsTrigger>
-            <TabsTrigger value="declaration" className={segmentedTrigger}>Other Declarations</TabsTrigger>
+            <TabsTrigger value="appointment" className={statusTab(appointmentDone ? 'done' : 'pending')} title={appointmentDone ? 'Appointment letter uploaded' : 'Appointment letter not uploaded yet'}>Appointment</TabsTrigger>
+            <TabsTrigger value="engagement-letter" className={statusTab(engagementLetterDone ? 'done' : 'pending')} title={engagementLetterDone ? 'Engagement letter generated' : 'Engagement letter not generated yet'}>Engagement Letter</TabsTrigger>
+            <TabsTrigger value="declaration" className={statusTab(declarationsDone ? 'done' : 'pending')} title={declarationsDone ? 'Both signed declarations uploaded' : 'Signed independence and confidentiality declarations not both uploaded yet'}>Independence &amp; Confidentiality</TabsTrigger>
           </TabsList>
 
           <TabsContent value="eligibility" className={fillContent}>
