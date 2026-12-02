@@ -1,5 +1,33 @@
 # Current status
 
+## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
+
+- Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.
+- Done: wrapped labels (sidebar, clause lists, programme, review summary), Feedback on the shared layout, Form No. 26 header styling, Setup labels tied to boxes, calmer AY notice, Status/name hint, stray "0" badges removed; layout audit 0 findings at 1280, 1366, 1440 and 1920; walkthrough 26/26. Manual: `docs/User_Manual.docx` and `.pdf` (40 pages) from `scripts/manual/`; 34 screenshots in `docs/screenshots/`.
+- Not fixed (see [Overnight report](../Overnight_Report.md)): Financial Statement Review does not open for Private Limited / Unlisted Public constitutions (`electron/fsg/index.js`, protected); Status shows a raw code; Admin pages and Form No. 26 tabs keep older patterns.
+
+## T-113 to T-116: brand colour, sign-in page, State dropdown, client identity numbers (1 December 2026)
+
+- Requested (owner, one brief, four workstreams): crimson to blue; Log In / Sign Up redesign (UI only); a State dropdown wherever a State is asked; PAN mandatory for new clients with CIN / LLPIN capture. On `ui-redesign`; committed and pushed with `origin/main` (T-112) merged. Not owner-accepted, no UAT. Task numbers T-113 to T-116 are provisional.
+- T-113 [colour swap](../colour-swap/summary.md): tokens `--brand*` / `--danger*`; brand = #2265C3, the existing primary; semantic red kept.
+- T-114 [sign-in redesign](../ui-refresh/login/summary.md): markup and styles only. "Terms of Service" and "Privacy Policy" are text, not links (no target exists).
+- T-115 [State dropdown](../state-dropdown/summary.md): `src/shared/indiaStates.ts`, `StateSelect`; client forms, Permanent File, Form 3CD clause 2, Form No. 26 Part C, ITR details tables, Excel import.
+- T-116 [client identity](../client-identity/summary.md): `src/shared/clientIdentity.ts`; the LLPIN is kept in `clients.cin`; PAN enforced in the forms, the pop-up, the import and the renderer database client. **Not enforced in the main process** (`electron/main.cjs` `sqlite-query`, protected): owner decision.
+- Checks after the merge: see the [handoff](SESSION_HANDOFF.md). The incoming `scripts/test-client-tally-ui.cjs` was adapted (State is now a combobox; a manual client needs a PAN).
+## T-114 Module tours as in-app help (2 December 2026)
+
+- Requested (owner): include the module-tour GIFs in the application as the help for every module, on a new branch `GIFs`, for approval through a pull request.
+- Built: a **Module tour** button (play icon) in the shared top bar and the F1 key open a window that plays the tour of the module on screen, loops it, and offers a list of all 19 tours ("(this screen)" marks the current one). Screens without their own tour fall back to the nearest one; see [Module tours](MODULE_TOURS.md).
+- Changed: `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/components/help/ModuleTourHelp.tsx`, `src/components/layout/Header.tsx`, `src/assets/help-tours/` (19 GIFs, 1920 x 1080, 38 MB), project records. No IPC, database, main-process or permission change.
+- The tours were recorded from the production build of `main` at `73bb665` with invented data only, after re-recording for the T-089/T-090/T-105 redesign; the recorder lives on the documentation branch `docs/user-manual`.
+- Verified: unit tests 31/31; whole-project type check 0 errors; ESLint clean on the four changed code files; `npm run build` bundles the 19 GIFs once into `dist/assets` (38 MB); production app on a throw-away profile, 13/13 checks (button on the Dashboard, window opens with the Dashboard tour, GIF loads at 1920 x 1080, list of 19 with the current one marked, switching tours, Escape closes, F1 on Tax Audit, Review Notes, Risk Register, Admin Settings and Financial Statement Review opens the matching tour, no renderer errors).
+- Not verified: packaged installer (size grows by the GIFs), screen-reader use, owner UAT. The tours show defects found while recording (Clear Note, Completion sample items) as they are; they are not fixed here.
+## T-113 New company constitutions accepted by Financial Statement Review and Permanent File (1 December 2026)
+
+- Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
+- Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
+- Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
+
 ## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
 
 - Requested (owner): when a client is created for an engagement, ask whether the app may access Tally; on yes, fetch from Tally the details the Create Client form asks for.

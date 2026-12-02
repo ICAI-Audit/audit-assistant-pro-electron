@@ -174,7 +174,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       colId: 'actions', headerName: '', width: 84, minWidth: 84, maxWidth: 84, pinned: 'right',
       headerComponent: () => (
         <button type="button" onClick={() => setShowAddRow(true)} aria-label="Add Trial Balance row" title="Add a row"
-          className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
           <Plus size={14} aria-hidden="true" />
         </button>
       ),
@@ -194,7 +194,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
               onClick={() => setRowToDelete(p.data)}
               title="Delete this row"
               aria-label={`Delete ${p.data.name || 'row'}`}
-              className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+              className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             >
               <Trash2 size={14} aria-hidden="true" />
             </button>
@@ -248,10 +248,10 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             aria-label="Search trial balance"
             value={quickFilter}
             onChange={e => setQuickFilter(e.target.value)}
-            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-56 focus:ring-2 focus:ring-rose-800 focus:outline-none"
+            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-56 focus:ring-2 focus:ring-brand focus:outline-none"
           />
           {quickFilter && (
-            <button onClick={() => setQuickFilter('')} aria-label="Clear trial balance search" className="text-slate-500 hover:text-slate-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">✕</button>
+            <button onClick={() => setQuickFilter('')} aria-label="Clear trial balance search" className="text-slate-500 hover:text-slate-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">✕</button>
           )}
         </div>
       </div>

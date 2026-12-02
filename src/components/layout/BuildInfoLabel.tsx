@@ -5,9 +5,12 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 interface BuildInfoLabelProps {
   className?: string;
   compact?: boolean;
+  /** One line separated by " · " (the sign-in page); the caller's class draws the pill. */
+  variant?: 'box' | 'pill';
 }
 
-export function BuildInfoLabel({ className, compact = false }: BuildInfoLabelProps) {
+export function BuildInfoLabel({ className, compact = false, variant = 'box' }: BuildInfoLabelProps) {
+  const pill = variant === 'pill';
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
@@ -15,12 +18,12 @@ export function BuildInfoLabel({ className, compact = false }: BuildInfoLabelPro
           <div
             data-testid="build-info-label"
             className={cn(
-              compact ? 'cursor-help rounded-md border border-slate-200 bg-slate-50 text-slate-600' : 'cursor-help rounded-lg border-2 border-solid border-red-600 bg-red-50 px-3 py-2 text-xs leading-snug text-slate-900',
-              compact ? 'text-left' : 'text-center',
+              pill ? 'cursor-help' : compact ? 'cursor-help rounded-md border border-slate-200 bg-slate-50 text-slate-600' : 'cursor-help rounded-lg border-2 border-solid border-red-600 bg-red-50 px-3 py-2 text-xs leading-snug text-slate-900',
+              pill ? '' : compact ? 'text-left' : 'text-center',
               className,
             )}
           >
-            {compact ? <div>v0.9.1 · Updated 01-Dec-26</div> : <>{BUILD_MESSAGE.lines.map((line) => (
+            {pill ? [...BUILD_MESSAGE.lines, `Update: ${BUILD_MESSAGE.updateNote}`].join(' · ') : compact ? <div>v0.9.1 · Updated 01-Dec-26</div> : <>{BUILD_MESSAGE.lines.map((line) => (
               <div key={line}>{line}</div>
             ))}
             <div>Update: {BUILD_MESSAGE.updateNote}</div></>}

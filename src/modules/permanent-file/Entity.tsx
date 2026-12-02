@@ -1,5 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { LlpinInput } from '@/components/shared/LlpinInput';
+import { CIN_LENGTH, PAN_LENGTH, entityKind, normaliseCin, normalisePan, validateClientIdentity } from '@/shared/clientIdentity';
+import { StateSelect } from '@/components/shared/StateSelect';
 import type { ClientMaster, EntityData, EntityDetails, PermanentFileData, PermanentFileRequest } from './types';
 import { todayLocal } from './date';
 import { formatConstitution, formatDisplayDate } from './format';
@@ -85,6 +88,11 @@ export default function Entity({ clientId, request, onMasterSaved }: Props) {
     setBusy(true); setError('');
     try {
       if (entity.canEditMaster && masterDirty) {
+        // Only a number that was changed is checked; an older value never stops another field being saved.
+        const identity = validateClientIdentity({ pan: master.pan, cin: master.cin, llpin: master.cin, entityType: master.constitution });
+        const problem = (master.pan !== masterBase?.pan && identity.errors.pan)
+          || (master.cin !== masterBase?.cin && (identity.kind === 'company' ? identity.errors.cin : identity.kind === 'llp' ? identity.errors.llpin : undefined));
+        if (problem) { setError(problem); return; }
         let saved = false;
         try {
           const result = await request({ action: 'saveClientMaster', clientId, master });
@@ -199,10 +207,12 @@ export default function Entity({ clientId, request, onMasterSaved }: Props) {
                   {CONSTITUTION_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </NativeSelect>}</Field>
                 <Field label="Industry">{(c) => <Input {...c} value={master.industry} disabled={!canEditMaster} onChange={(e) => setMasterField('industry', e.target.value)} />}</Field>
-                <Field label="PAN">{(c) => <Input {...c} value={master.pan} disabled={!canEditMaster} onChange={(e) => setMasterField('pan', e.target.value)} />}</Field>
-                <Field label="CIN / LLPIN">{(c) => <Input {...c} value={master.cin} disabled={!canEditMaster} onChange={(e) => setMasterField('cin', e.target.value)} />}</Field>
+                <Field label="PAN">{(c) => <Input {...c} value={master.pan} disabled={!canEditMaster} maxLength={PAN_LENGTH} onChange={(e) => setMasterField('pan', normalisePan(e.target.value))} />}</Field>
+                <Field label="CIN / LLPIN">{(c) => entityKind(master.constitution) === 'llp'
+                  ? <LlpinInput {...c} value={master.cin} disabled={!canEditMaster} onChange={(value) => setMasterField('cin', value)} />
+                  : <Input {...c} value={master.cin} disabled={!canEditMaster} maxLength={CIN_LENGTH} onChange={(e) => setMasterField('cin', normaliseCin(e.target.value))} />}</Field>
                 <Field label="Registered office address" className="sm:col-span-2">{(c) => <Input {...c} value={master.address} disabled={!canEditMaster} onChange={(e) => setMasterField('address', e.target.value)} />}</Field>
-                <Field label="State">{(c) => <Input {...c} value={master.state} disabled={!canEditMaster} onChange={(e) => setMasterField('state', e.target.value)} />}</Field>
+                <Field label="State">{(c) => <StateSelect {...c} value={master.state} disabled={!canEditMaster} clearable onChange={(value) => setMasterField('state', value)} />}</Field>
                 <Field label="PIN">{(c) => <Input {...c} value={master.pin} disabled={!canEditMaster} onChange={(e) => setMasterField('pin', e.target.value)} />}</Field>
               </div>
             </fieldset>

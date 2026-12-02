@@ -278,6 +278,9 @@ async function main() {
   const text = await clientDialogText();
   check('state and constitution set', /Karnataka/.test(text) && /Private Limited Company/.test(text), text.slice(0, 600));
   check('PAN taken from the GST registration GSTIN; nothing reported missing', v.pan === 'AAKCS1234M' && !(await evaluate(`Boolean(document.querySelector('[data-testid="tally-not-in-tally"]'))`)));
+  // T-115: the State is a combobox whose value is in the box, not in the dialog text.
+  const stateValue = await evaluate(`(${CLIENT_DIALOG}.querySelector('input[role="combobox"]') || {}).value`);
+  check('state and constitution set', stateValue === 'Karnataka' && /Private Limited Company/.test(text), { stateValue, text: text.slice(0, 600) });
   await screenshot('02-filled');
 
   // 3. Save
@@ -293,6 +296,9 @@ async function main() {
   // 4. Without Tally
   check('Create Client dialog opens again', await openClientDialog());
   await fillNameAndCategory('Manual Entry Traders');
+  // T-116: a client cannot be created without a PAN.
+  await evaluate(`(() => { const i = ${CLIENT_DIALOG}.querySelector('input[placeholder="ABCDE1234F"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'AAAPM1234M'); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
+  await sleep(300);
   await clickInClientDialog('Add Client');
   await sleep(2000);
   rows = inspectClients();

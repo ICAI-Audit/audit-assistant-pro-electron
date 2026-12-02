@@ -1,5 +1,36 @@
 # Latest session handoff
 
+## T-117 UI consistency, walkthrough, screenshots, user manual (2 December 2026)
+
+- Requested: the overnight brief in five parts. Branch `ui-redesign`; checkpoint commits after each part. Report: [Overnight report](../Overnight_Report.md).
+- Checks: `npx vitest run src` 9,734; `test:fsg` 438/438; `test:fsg-ui` 222/222; Tax Audit short 26/26; client fields 69/69; walkthrough 26/26; type check 0; `docs:check` passed; protected files unchanged.
+- Regenerate the manual: `npm run build`, `node scripts/manual/capture.cjs docs/screenshots final`, `node scripts/manual/build-manual.cjs`.
+- Next: owner decisions listed in the report.
+
+## T-113 to T-116: colour swap, sign-in page, State dropdown, client identity (1 December 2026)
+
+- Requested: four workstreams in one session (see [current status](CURRENT_STATUS.md)); then fetch, merge, commit and push. Workflows: session-continuity, feature-change. Features F-002, F-003 (clients), F-004/F-005 (Permanent File, Appointment), F-032 (Tax Audit State fields), shared shell. Branch `ui-redesign`, start `727bcfd`; merged `origin/main` `73bb665` (T-112). Backup before editing: `../backup-before-ws1-ws4-20261201`. The access-fix worktree was not touched; expect overlap in `src/pages/Auth.tsx`, `src/integrations/sqlite/client.ts` and the client forms when it is merged.
+- Not committed (left out on instruction): `docs/project/paf/`, `docs/pr-description.md`, `vite.config.ts.timestamp-*.mjs`.
+- Checks before the merge, each workstream in turn: `test:fsg` 438/438, `test:fsg-ui` 222/222, protected files unchanged, type check 0, `docs:check` passed (after `docs:inventory`); `test-tax-audit-ui.cjs --short` 26/26; new `scripts/test-client-fields-ui.cjs` 69/69; `npx vitest run src` 4,889 of 4,890 (the one failure, an `aria-controls` pointing at the closed State list, was fixed and its files passed). The Excel workbook `~$Mapping_v2.xlsx` lock did not affect `docs:check`.
+- Decisions taken for the owner to confirm: LLPIN stored in `clients.cin`; the pop-up asks only when the PAN is missing or invalid; Playwright is not installed, so screenshots and checks use the repository's Electron / DevTools harness (`scripts/ui-harness.cjs`).
+- Needs the owner: main-process PAN enforcement (`electron/main.cjs` `sqlite-query`, protected); a separate `llpin` column (schema and start-up upgrade, protected); targets for "Terms of Service" and "Privacy Policy"; the three earlier State choices ("Outside India", "Other Territory", "Central Jurisdiction"); the "Soft Pink" theme.
+- Next: owner visual and functional review of the four summaries; then decide the items above.
+## T-114 Module tours as in-app help (2 December 2026)
+
+- Requested outcome (owner): put the 19 module-tour GIFs into the application as the help for every module; push a new branch `GIFs` for review and approval. Feature F-033, task T-114 (numbered T-113 in the first commit and the pull request title; renumbered because pull request #139 from `VP` had already taken T-113). Workflows: session-continuity, feature-change. Branch `GIFs` from `origin/main` at `73bb665`.
+- Changed paths: `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/components/help/ModuleTourHelp.tsx`, `src/components/layout/Header.tsx`, `src/assets/help-tours/*.gif` (19), `docs/project/MODULE_TOURS.md`, `docs/project/FEATURE_REGISTER.md`, `docs/project/NEXT_TASKS.md`, `docs/project/CURRENT_STATUS.md`, `docs/project/README.md`, `docs/project/inventory.json`, this handoff.
+- Checks: `npx vitest run src/lib/moduleTours.test.ts` 31/31; `npx tsc -p tsconfig.app.json --noEmit` 0 errors; ESLint on the four code files exit 0; `npm run build` passed (19 GIFs, 38 MB in `dist/assets`); production app on a throw-away profile 13/13 (see [current status](CURRENT_STATUS.md#t-114-module-tours-as-in-app-help-2-december-2026)); `npm run docs:inventory` and `npm run docs:check` passed. Not run: FSG, Tax Audit and PDF Tools suites (no code they test changed), packaged installer.
+- Recording: the tours were recorded on `docs/user-manual` (`docs/manual/scripts/make_tours.py`) from the production build of `73bb665`; findings from recording are in `docs/manual/_findings.md` there (FND-20 to FND-24), not on this branch.
+- Not done: owner review and UAT; packaged-installer check; re-recording is needed after later UI changes.
+- First next step: open the pull request's build, press F1 on two or three modules and watch one tour to the end.
+## T-113 New company constitutions accepted by FSR and Permanent File (1 December 2026)
+
+- Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
+- Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
+- Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
+
+- Next: owner approval of the pull request; then the Interface review items A1 (engagement-partner dropdown on partner-signed Appointment screens), A2 (draft saving) and C1 (Materiality date blank, optional), which are not started.
+
 ## T-112 Create Client: allow access to Tally (1 December 2026)
 
 - Requested outcome (owner): when creating a client for an engagement, allow it access to Tally and, on yes, fetch from Tally the details Create Client asks for. Features F-002 / F-003 / F-008, task T-112. Branch `feat/client-tally-prefill` from `caat_tools` at `d4c381d`; committed and pushed for a pull request into `main`.
