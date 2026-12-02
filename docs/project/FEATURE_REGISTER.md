@@ -1,5 +1,11 @@
 # Feature register
 
+## F-001 Developer sync label retired (T-112, 1 December 2026)
+
+Status: **Automated verified**, local/uncommitted; owner visual acceptance pending. Owner explicitly retired the highlighted development coordination label and its code. Login and the shared header no longer show the welcome/repository-sync/update banner, compact dated badge or build-details tooltip. Dedicated message/component/test files and exclusive Vite Git-metadata injection are removed. The actual app-version display, updater, product branding and sign-in controls remain unchanged.
+
+Evidence: two login/header component-render regressions failed before removal and pass after it; typecheck/build/scoped lint/runner syntax and source/bundle absence checks passed. Historical label-refresh records below are superseded, not future instructions to recreate or update this label. See [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
 ## F-001 branding asset distribution (T-105 follow-up, 1 December 2026)
 
 Status: **Automated verified** for asset delivery and missing-file handling; other-machine visual/UAT acceptance pending. The previous taskbar check used ignored local build icons and did not establish fresh-checkout behavior. The existing ICAI `build/icon.ico` (16/32/64/128/256px) and `build/icon.png` (512px) are now explicitly included by Git; other build output remains ignored. Runtime and packaging paths stay unchanged. A missing resolved icon warns and prevents development shell registration instead of registering a missing relaunch icon.

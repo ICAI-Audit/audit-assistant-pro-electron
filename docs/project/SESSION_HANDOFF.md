@@ -1,5 +1,28 @@
 # Latest session handoff
 
+## T-112 Remove the developer repository-sync label (1 December 2026)
+
+- Request/approval: owner screenshot highlighted the welcome/repository-sync/update box and explicitly requested its removal everywhere, including the no-longer-required code. Selected T-112, F-001; session-continuity/feature-change and impact-scoped validation. Normal product branding, actual app-version display and updater are outside the removal scope.
+- Branch/base: clean `main` at `fbf6778` (the preceding local sync-documentation commit above upstream `af237da`). This task remains uncommitted/not pushed. No unrelated changes existed or were reverted; no dependency installation, user-process shutdown, database/evidence access or financial/authentication/IPC/schema change.
+- Changed source: `src/pages/Auth.tsx`, `src/components/layout/Header.tsx`; deleted `src/components/layout/BuildInfoLabel.tsx`, `src/config/buildMessage.ts`, `src/lib/buildInfoLabel.test.ts`; removed exclusive Git probes/defines from `vite.config.ts` and declarations from `src/vite-env.d.ts`; updated the obsolete label scenario in `scripts/test-tax-audit-ui.cjs`; added `src/components/layout/startupBranding.test.tsx`.
+- Changed records: project CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS, this handoff, inventory.json and superseding warnings in GSTIN_TEAM_TEST_GUIDE/PDF_TOOLS. Historical screenshots, old commit/task evidence and label records are preserved, not treated as current guidance.
+
+| Exact check | Fresh outcome |
+| --- | --- |
+| `npx vitest run src\components\layout\startupBranding.test.tsx` | Passed 2/2; actual Auth/Header rendered with stubbed context hooks. Both regressions failed before removal. Login fields/tagline and shared engagement/search controls remain |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed, zero diagnostics |
+| `npm run build` | Passed; log `%TEMP%\vera-t112-build.txt`; existing Browserslist age, dynamic/static import and bundle-size warnings |
+| `npx eslint src\pages\Auth.tsx src\components\layout\Header.tsx src\components\layout\startupBranding.test.tsx vite.config.ts` | Exit 0: zero errors, one pre-existing missing `error` effect dependency in Auth |
+| `git show HEAD:src/pages/Auth.tsx` piped to `npx eslint --stdin --stdin-filename src\pages\Auth.tsx` | Same single Auth warning on the unchanged base; not repaired as part of label removal |
+| `node --check scripts\test-tax-audit-ui.cjs` | Passed; no removed-config read or tooltip wait remains |
+| `rg -n -e BuildInfoLabel -e buildMessage -e buildDetailLines -e __BUILD_COMMIT__ -e __BUILD_DIRTY__ -e readBuildInfo src scripts vite.config.ts` | No matches (exit 1 expected); no remaining active module/global references |
+| Production JS/HTML absence scan for retired label/test IDs, welcome/repository-sync/update strings and removed build globals | No matches (exit 1 expected); checks are absence assertions, not a live GitHub check |
+| `npm run docs:inventory` | Refreshed/reviewed: 33 routes, 11 schema files, 241 tests; old label test replaced with consumer-render regressions, deleted source files removed |
+| `npm run docs:check`; `git -c core.whitespace=cr-at-eol diff --check` | Passed: required documents, local links/adapters/inventory; removed the trailing blank line left by deleting build-global declarations before the final whitespace pass |
+
+- Limits/skips: no full Vitest/FSG/Tax Audit UI/native/installer suites or new interactive desktop/screenshot run. The two focused tests render actual consumer components, not an end-to-end sign-in or updater check. The full Tax Audit runner was updated/syntax-checked, not executed. Existing Auth lint and build/plugin warnings remain; no outstanding new code/type/test failures. Owner UAT is not accepted.
+- First executable next step: review login and the shared header in the development application to confirm the final visual layout; the developer banner/badge/tooltip must be absent and normal version/updater available. Commit/push the local changes only when requested. The copy-number proposal remains unimplemented.
+
 ## Local main synchronization: PRs #133/#137 (1 December 2026)
 
 - Request/scope: owner requested fetching latest Git changes and merging into local `main`. Selected a synchronization follow-up, not a new feature task; incoming tasks T-107/T-108 (Related Parties) and T-109/T-110/T-111 (UI, reports and types). Session-continuity and the existing impact-scoped testing policy apply. The preceding copy-number discussion remains a design proposal, not implementation approval. No push requested/performed.
