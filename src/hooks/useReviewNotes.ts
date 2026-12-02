@@ -6,6 +6,13 @@ import { createNotification } from '@/hooks/useNotifications';
 
 const db = getSQLiteClient();
 
+/**
+ * review_notes.status allows only 'open' | 'responded' | 'resolved' (schema CHECK). The UI calls a resolved note
+ * "cleared"; a note is written as 'resolved', and a legacy 'cleared' value is still read as cleared.
+ */
+export const REVIEW_NOTE_CLEARED_STATUS = 'resolved';
+export const isReviewNoteCleared = (status: string | null | undefined) => status === 'resolved' || status === 'cleared';
+
 export interface ReviewNote {
   id: string;
   procedure_id: string | null;
@@ -158,7 +165,7 @@ export function useReviewNotes(engagementId?: string) {
 
       if (error) throw error;
       
-      const action = updates.status === 'cleared' 
+      const action = isReviewNoteCleared(updates.status) 
         ? 'Cleared' 
         : updates.response 
           ? 'Responded' 
@@ -201,7 +208,7 @@ export function useReviewNotes(engagementId?: string) {
     if (!user) return;
     
     await updateNote(id, {
-      status: 'cleared',
+      status: REVIEW_NOTE_CLEARED_STATUS,
       resolved_at: new Date().toISOString(),
       resolved_by: user.id
     });

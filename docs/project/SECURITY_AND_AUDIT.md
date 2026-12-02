@@ -63,6 +63,36 @@ Removed in the same change: `app:openPath` (opened any path) and `app:getDownloa
 - Session identity is still one module-global user, and `isTrustedRendererEvent` is not a frame check; this does not protect against an untrusted renderer or multiple windows.
 - Legacy evidence rows whose `file_path` is not under `<engagement_id>/` become inaccessible through file handlers.
 
+## T-118 fix register changes (2 December 2026)
+
+Source: the owner's decisions in `ICAI_VERA_Fix_Register_2026-12-02.xlsx`. Details are in the [fix register](FIX_REGISTER_2026-12-02.md).
+
+**Accounts and sign-in**
+- Public sign-up works only for an install's first account; after that, Admins, Partners and Managers create users.
+- Engagement creation needs Manager or above. Only a Partner or Admin can change `client_id`.
+- Partners have organisation-wide Permanent File access.
+- A hidden support (super-admin) login is set once per computer.
+- A Change password option is available, not forced.
+
+**Window and network**
+- The renderer is sandboxed, has a Content-Security-Policy in production builds and has no DevTools when packaged.
+- Tally/ODBC channels require a session; their host and port inputs are validated.
+- The Supabase edge functions and SDK are removed.
+
+**Data**
+- FSG general notes are sanitised.
+- An append-only data-change `audit_log` is written by triggers; the actor is set by the main process.
+- `audit_trail` is append-only.
+- Users cannot be deleted. Engagements are archived; permanent deletion is Admin-only.
+
+The schema defect above (`engagement_tb_classification` / `ifc_clause_library`) is resolved: the IFC tables are declared in `13_engagement_records.sql`, and `engagement_tb_classification` was removed from the authorization lists.
+
+Still open from this register:
+- `npm audit` findings that need major upgrades;
+- the `xlsx-js-style` parser;
+- keys in `.env` git history (S-19 marked Ignore);
+- the single global session (S-09 marked Ignore).
+
 ## Remaining policy decisions
 
 1. Final export authorization model (including post-logout behavior).
@@ -71,5 +101,6 @@ Removed in the same change: `app:openPath` (opened any path) and `app:getDownloa
 
 ## Validation evidence
 
-- `node --test scripts/test-t003-authorization.cjs`: **26 passed, 0 failed**. Before the fixes the new regressions failed (5 failing review subtests plus the rollback subtest; 19 passed), recorded as reproduction evidence.
+- T-118 (2 December 2026): `node --test scripts/test-t003-authorization.cjs` **28 passed, 0 failed**. Checks that used the removed tables were moved to live tables (risks, audit programme sections, tax-audit clause responses and evidence links); no denial was weakened.
+- Earlier: **26 passed, 0 failed**. Before the fixes the new regressions failed (5 failing review subtests plus the rollback subtest; 19 passed), recorded as reproduction evidence.
 - Uses synthetic users/data and temporary Electron `userData`/downloads paths only.

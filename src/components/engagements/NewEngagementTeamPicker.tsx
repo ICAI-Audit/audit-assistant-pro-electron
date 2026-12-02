@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTeamMembers } from '@/hooks/useTeamMembers';
+import { creatableRolesFor, useTeamMembers } from '@/hooks/useTeamMembers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -50,7 +50,9 @@ export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPi
   const [newMember, setNewMember] = useState({ full_name: '', email: '', role: 'staff' });
   const [creating, setCreating] = useState(false);
 
-  const isAdmin = currentUserRole === 'admin';
+  // S-05: admin, partner and manager may create accounts, each limited to the roles the main process allows.
+  const newMemberRoles = NEW_MEMBER_ROLES.filter((r) => creatableRolesFor(currentUserRole).includes(r.value as any));
+  const canCreateMember = newMemberRoles.length > 0;
   const chosenIds = value.map((m) => m.user_id);
   const available = members.filter((m) => !chosenIds.includes(m.user_id));
 
@@ -100,7 +102,7 @@ export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPi
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <Label>Team Members</Label>
-        {isAdmin && !showNewMember && (
+        {canCreateMember && !showNewMember && (
           <Button type="button" variant="link" className="h-auto p-0 text-xs gap-1" onClick={() => setShowNewMember(true)}>
             <UserPlus className="h-3.5 w-3.5" />
             New member
@@ -182,7 +184,7 @@ export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPi
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {NEW_MEMBER_ROLES.map((r) => (
+                {newMemberRoles.map((r) => (
                   <SelectItem key={r.value} value={r.value}>
                     {r.label}
                   </SelectItem>

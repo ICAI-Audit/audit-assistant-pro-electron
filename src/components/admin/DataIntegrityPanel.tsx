@@ -158,6 +158,7 @@ export function DataIntegrityPanel() {
       const { data: engagements, error: engError } = await db
         .from('engagements')
         .select('id, name, client_id, client_name, financial_year, status, created_at')
+        .is('deleted_at', null)
         .execute();
 
       if (engError) throw engError;
@@ -336,7 +337,7 @@ export function DataIntegrityPanel() {
     try {
       const { error } = await db
         .from('engagements')
-        .update({ status: 'archived' })
+        .update({ deleted_at: new Date().toISOString() })
         .eq('id', archiveTarget.id)
         .execute();
 
@@ -371,13 +372,17 @@ export function DataIntegrityPanel() {
     
     setDeleting(true);
     try {
-      const { error } = await db
+      // DB-12: hard delete only through the admin-only permanent-delete API, and only once archived.
+      const { error: archiveError } = await db
         .from('engagements')
-        .delete()
+        .update({ deleted_at: new Date().toISOString() })
         .eq('id', deleteTarget.id)
         .execute();
-
-      if (error) throw error;
+      if (archiveError) throw archiveError;
+      const permanentDelete = window.electronAPI?.engagementPermanentDelete;
+      if (!permanentDelete) throw new Error('Permanent delete is not available in this version');
+      const result = await permanentDelete(deleteTarget.id);
+      if (!result?.ok) throw new Error(result?.error || 'Failed to delete engagement');
       toast.success('Engagement deleted permanently');
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
@@ -402,7 +407,7 @@ export function DataIntegrityPanel() {
       const updates = Array.from(selectedIds).map(id =>
         db
           .from('engagements')
-          .update({ status: 'archived' })
+          .update({ deleted_at: new Date().toISOString() })
           .eq('id', id)
           .execute()
       );

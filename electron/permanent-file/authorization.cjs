@@ -9,7 +9,9 @@ function canAccessPermanentFile(db, context, clientId) {
     throw new TypeError('A client ID is required.');
   }
 
-  if (context.isAdmin) {
+  // S-04 (owner decision 2 Dec 2026): Partners and Admins have organisation-wide access;
+  // everyone else reaches a client's permanent file only through an engagement assignment.
+  if (context.isAdmin || context.isPartner) {
     return Boolean(db.prepare('SELECT 1 FROM clients WHERE id = ?').get(clientId));
   }
   return Boolean(db.prepare(`

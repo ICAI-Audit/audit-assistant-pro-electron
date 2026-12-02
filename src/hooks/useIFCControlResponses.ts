@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { toast } from 'sonner';
+import { parseJsonArray, toBoolean } from '@/integrations/sqlite/values';
 
 const db = getSQLiteClient();
 
@@ -32,6 +33,14 @@ export interface IFCControlResponse {
   updated_at: string;
 }
 
+const toResponse = (row: any): IFCControlResponse => ({
+  ...row,
+  is_applicable: toBoolean(row.is_applicable),
+  management_response_captured: toBoolean(row.management_response_captured),
+  control_deficiencies: parseJsonArray(row.control_deficiencies),
+  working_paper_refs: parseJsonArray(row.working_paper_refs),
+});
+
 export function useIFCControlResponses(engagementId: string | undefined) {
   const [responses, setResponses] = useState<IFCControlResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,7 +65,7 @@ export function useIFCControlResponses(engagementId: string | undefined) {
         .execute();
 
       if (error) throw error;
-      setResponses(data || []);
+      setResponses((data || []).map(toResponse));
     } catch (err: any) {
       console.error('Error fetching IFC responses:', err);
       setError(err.message);

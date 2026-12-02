@@ -20,6 +20,12 @@ export interface DatabaseManager {
   }>;
   logout: () => void;
   getCurrentUser: () => any;
+  /** True only while no user exists yet; public signup is otherwise refused by the main process. */
+  signupAllowed: () => Promise<{ data: { allowed: boolean } | null; error: { message: string } | null }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ data: { ok: true } | null; error: { message: string } | null }>;
+  supportStatus: () => Promise<{ data: { configured: boolean } | null; error: { message: string } | null }>;
+  supportSetup: (password: string) => Promise<{ data: any; error: { message: string } | null }>;
+  supportLogin: (password: string) => Promise<{ data: any; error: { message: string } | null }>;
 }
 
 /**
@@ -308,6 +314,27 @@ function createIPCClient(electronAPI: any): DatabaseManager {
     logout: () => {
       electronAPI.sqliteAuth?.({ action: 'logout' });
     },
+    signupAllowed: async () => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'signup_allowed' });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    changePassword: async (currentPassword: string, newPassword: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'change_password', currentPassword, newPassword });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    supportStatus: async () => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'support_status' });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    // Hidden super-admin ("support") account: set its password once per install, then log in with it.
+    supportSetup: async (password: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'support_setup', password });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    supportLogin: async (password: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'support_login', password });
+      return { data: result?.data || null, error: result?.error || null };
+    },
     getCurrentUser: () => {
       return electronAPI.sqliteGetCurrentUser?.() || null;
     }
@@ -363,6 +390,24 @@ export const auth = {
         }
       },
       error: null
+    };
+  },
+
+  /**
+   * Hidden super-admin ("support") login; same session shape as signInWithPassword.
+   */
+  signInSupport: async (password: string) => {
+    const db = getSQLiteClient();
+    const result = await db.supportLogin(password);
+    if (result.error || !result.data) {
+      return { data: { user: null, session: null }, error: result.error || { message: 'Support login failed' } };
+    }
+    return {
+      data: {
+        user: result.data,
+        session: { user: result.data, access_token: 'local-session', refresh_token: 'local-session' },
+      },
+      error: null,
     };
   },
 

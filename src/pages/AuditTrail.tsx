@@ -14,6 +14,9 @@ import { formatDisplayDate } from '@/utils/displayDate.js';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useActivityLogs } from '@/hooks/useActivityLogs';
+import { useAuth } from '@/contexts/AuthContext';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AuditLogPanel } from '@/components/audit-trail/AuditLogPanel';
 
 const getEventIcon = (action: string) => {
   const lowerAction = action.toLowerCase();
@@ -40,6 +43,9 @@ const getEventColor = (action: string) => {
 export default function AuditTrail() {
   const { logs, loading, stats } = useActivityLogs();
   const [searchTerm, setSearchTerm] = useState('');
+  const { role } = useAuth();
+  // The database change log (audit_log) is readable by manager, partner and admin only.
+  const canViewChangeLog = role === 'manager' || role === 'partner' || role === 'admin';
 
   const filteredLogs = logs.filter(
     (log) =>
@@ -65,6 +71,14 @@ export default function AuditTrail() {
         </Button>
       </div>
 
+      <Tabs defaultValue="activity" className="space-y-6">
+        {canViewChangeLog && (
+          <TabsList>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+            <TabsTrigger value="changes">Data changes</TabsTrigger>
+          </TabsList>
+        )}
+        <TabsContent value="activity" className="space-y-6">
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="audit-card">
@@ -187,6 +201,13 @@ export default function AuditTrail() {
           </Table>
         </div>
       </div>
+        </TabsContent>
+        {canViewChangeLog && (
+          <TabsContent value="changes">
+            <AuditLogPanel />
+          </TabsContent>
+        )}
+      </Tabs>
     </div>
   );
 }

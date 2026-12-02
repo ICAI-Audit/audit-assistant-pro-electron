@@ -1,5 +1,21 @@
 # Latest session handoff
 
+## T-118 Security and database fix register (2 December 2026)
+
+- **Requested:** apply the owner's "Action" decisions from the fix register workbook (see [current status](CURRENT_STATUS.md)). Workflows: security-review, database-change. Worktree `../vera-fixes`, branch `fix/security-db-register`, from `0091162`. The owner's uncommitted `feat/client-tally-prefill` work in the main checkout was not touched.
+- **Read first:** [fix register](FIX_REGISTER_2026-12-02.md), then `electron/db-migrations.cjs` (migrations 1-4 and the ensure steps).
+- **On the first start of an existing database:**
+  - A backup is written to `userData/backups`.
+  - Conflicts are listed in `schema_integrity_issues` and the log (duplicate PAN, orphan tables that hold data, and so on).
+  - Nothing is rewritten to satisfy a guard.
+- **Checks:** as listed in current status. Pre-existing failures: client Tally UI (stale check) and PDF Tools UI (PAN pop-up). Run `npm run docs:inventory` after schema or IPC changes.
+- **Needs the owner:**
+  - UAT of the archive and permanent delete, the support login, Change password and Audit Trail → Data changes;
+  - financial-year label normalisation;
+  - major-version dependency upgrades;
+  - rotating keys still in `.env` history;
+  - a packaged-installer check.
+- **First next step:** review the diff on `fix/security-db-register`, then start the app against a copy of a real (anonymised) database and read the integrity issues in the log.
 ## One Add Client form (2 December 2026)
 
 - Requested (owner): there were two Add Client screens, `CreateClientDialog` (New Engagement > Add new client, with "Allow access to Tally?") and `ClientFormDialog` (Admin Settings > Clients, without Tally). Keep one, with the Tally pre-fill, and redesign it in the app theme. Branch `feat/client-tally-prefill`, from `0091162`; not committed.
