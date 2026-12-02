@@ -1,0 +1,55 @@
+/* Admin tab of the Dashboard: one compact look for every Firm & Settings tab and the Users & Activity section.
+   Scoped to .admin-compact so no other page changes. */
+.admin-compact > [role='tablist'], .admin-compact [role='tablist'] { height: 2.5rem; }
+
+/* Cards: shorter header and body padding, title with the same blue accent bar as the Firm tab */
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child[class*='p-6'] { padding: 1rem 1.25rem 0.75rem; }
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div[class*='p-6'][class*='pt-0'] { padding: 0 1.25rem 1.25rem; }
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child h3 {
+  display: flex; align-items: center; gap: 0.5rem; font-size: 1.125rem; line-height: 1.5rem;
+}
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child h3::before {
+  content: ''; display: inline-block; height: 1.25rem; width: 4px; flex: none; border-radius: 999px; background: hsl(var(--primary));
+}
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child p { font-size: 0.8125rem; }
+
+/* Tables: tighter rows, a quiet header band, a gentle hover */
+.admin-compact table th { height: 2.25rem; padding: 0 0.75rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: hsl(var(--muted-foreground)); background: hsl(var(--muted) / 0.5); }
+.admin-compact table td { padding: 0.5rem 0.75rem; font-size: 0.875rem; }
+.admin-compact table tbody tr { transition: background-color 0.12s ease; }
+.admin-compact table tbody tr:hover { background: hsl(var(--muted) / 0.4); }
+
+/* Forms: closer label/field spacing */
+.admin-compact .space-y-2 > label + * { margin-top: 0.25rem; }
+
+/* Tab strip: every tab fills an equal cell and its icon + label sit in the centre of it */
+.admin-compact [role='tablist'] { align-items: stretch; }
+.admin-compact [role='tablist'] > [role='tab'] { display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: 0.5rem; text-align: center; white-space: nowrap; }
+
+/* ── Uniform type, tight air ─────────────────────────────────────────────
+   One body size (14px) for labels, fields, buttons, tables and badges; card titles 16px; hints 13px. */
+.admin-compact { font-size: 0.875rem; line-height: 1.25rem; }
+.admin-compact label, .admin-compact input, .admin-compact textarea, .admin-compact select, .admin-compact button,
+.admin-compact [role='combobox'], .admin-compact table td, .admin-compact table td * { font-size: 0.875rem; line-height: 1.25rem; }
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child h3 { font-size: 1rem; line-height: 1.5rem; }
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child p,
+.admin-compact p.text-xs, .admin-compact p.text-sm { font-size: 0.8125rem; line-height: 1.125rem; }
+.admin-compact [role='tablist'] svg, .admin-compact [role='tab'] svg { flex: none; height: 1rem; width: 1rem; }
+
+/* Fields: 36px tall, label snug above */
+.admin-compact input:not([type='checkbox']):not([type='radio']), .admin-compact [role='combobox'] { height: 2.25rem; padding-top: 0; padding-bottom: 0; }
+.admin-compact textarea { min-height: 3.5rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.admin-compact label { font-weight: 500; }
+.admin-compact button[class*='bg-primary'], .admin-compact button[class*='border-input'] { height: 2.25rem; padding: 0 0.875rem; }
+
+/* Cards: close together */
+.admin-compact [role='tabpanel'].space-y-4 > * + * { margin-top: 0.75rem; }
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div:first-child[class*='p-6'] { padding: 0.75rem 1rem 0.5rem; }
+.admin-compact [class*='rounded-lg'][class*='bg-card'] > div[class*='p-6'][class*='pt-0'], .admin-compact [class*='rounded-lg'][class*='bg-card'] > div[class*='pt-4'] { padding: 0 1rem 0.875rem; }
+.admin-compact .gap-4 { gap: 0.625rem 0.75rem; }
+.admin-compact table td { padding: 0.375rem 0.75rem; }
+.admin-compact table th { height: 2rem; }
+
+/* Table cells: vertically centred, header text aligned with its column */
+.admin-compact table td, .admin-compact table th { vertical-align: middle; }
+.admin-compact table td button { height: 2rem; width: 2rem; padding: 0; }

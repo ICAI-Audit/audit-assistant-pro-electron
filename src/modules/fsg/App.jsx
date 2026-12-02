@@ -11,6 +11,7 @@ import LockBanner from './components/shared/LockBanner'
 import { undo as undoCategorisation, redo as redoCategorisation, canUndo as canUndoCat, canRedo as canRedoCat, subscribeUndo, peekUndoLabel, peekRedoLabel } from './utils/undoManager'
 import { fsgApi } from './api.js'
 import { tbDisplayName } from './utils/tbVersions'
+import { pickBranchTB } from './utils/tbYear'
 import { getPortalRoot } from './portalRoot.js'
 import RelatedPartiesPrompt from './components/RelatedParties/RelatedPartiesPrompt'
 
@@ -18,11 +19,9 @@ import RelatedPartiesPrompt from './components/RelatedParties/RelatedPartiesProm
 const Master = lazy(() => import('./components/Master'))
 const BranchMaster = lazy(() => import('./components/BranchMaster'))
 const UploadTB = lazy(() => import('./components/TrialBalance/UploadTB'))
-const ActualTBTable = lazy(() => import('./components/TrialBalance/ActualTBTable'))
 const StockPage = lazy(() => import('./components/Stock/StockPage'))
 const MappingRules = lazy(() => import('./components/MappingRules'))
 const MappedTB = lazy(() => import('./components/MappedTB'))
-const MappedTBWithRemarks = lazy(() => import('./components/MappedTBWithRemarks'))
 const Exceptions = lazy(() => import('./components/Exceptions'))
 const ExceptionReport = lazy(() => import('./components/ExceptionReport'))
 const DepreciationIT = lazy(() => import('./components/DepreciationIT'))
@@ -48,8 +47,10 @@ const THEME_KEY = 'vera-theme'
 // or their Ctrl+Shift mnemonic). Master's dropdown mirrors its own page
 // sections — Auditee Details, Financial Period, Auditor, Signatory, Mapping
 // Rules — each jumping straight to that section (see Master/index.jsx's
-// LEAF_MODAL_TYPE). Trial Balance embeds Upload TB / Actual TB / Mapped TB /
-// Mapped TB (Remarks). (Journal Entry was removed in T-082: adjustments are made on the Mapped TB.) Mapping groups the mapping workflow —
+// LEAF_MODAL_TYPE). Trial Balance lists two screens: Trial Balance (key 'Upload TB': the upload and the grid in one screen)
+// and Mapped Trial Balance (key 'Mapped TB', whose Remarks tab replaces Mapped TB (Remarks)). The keys 'Actual TB' and
+// 'Mapped TB (Remarks)' are kept as aliases (TAB_ALIAS below) so shortcuts, saved links and tests that use them still land
+// on the right screen. (Journal Entry was removed in T-082: adjustments are made on the Mapped TB.) Mapping groups the mapping workflow —
 // Rectification / Recategorisation (renamed from the old standalone
 // "Categorisation" tab) / Mapped TB / Mapping Rules. "Mapped TB" and
 // "Mapping Rules" are deliberately reachable from two groups (Trial
@@ -59,12 +60,12 @@ const THEME_KEY = 'vera-theme'
 const ADJUSTMENT_NOTICE_TABS = new Set([
   'BS', 'PL', 'CFS', 'Notes', 'Annex', 'Reco', 'Check Control', 'Review Financials', 'Ratio: Form 26 (Old Name - 3CD)', 'Ratio: Company Additional Disclosure Ratio', 'Ratio: Analytical Ratios', 'Inventory',
   'Dep (Books)', 'Dep (Income Tax)', 'Tax Computation', 'Deferred Tax', 'ITR: BS', 'ITR: PL', 'ITR: BS Details', 'ITR: PL Details',
-  'Rectification / Recategorisation', 'Mapped TB (Remarks)',
+  'Rectification / Recategorisation',
 ])
 // T-035: screens that hold the year's data show the lock banner when that year
 // is locked or final (Mapped TB and Rectification render their own).
 const LOCK_BANNER_TABS = new Set([
-  'Upload TB', 'Actual TB', 'Mapped TB (Remarks)', 'Inventory',
+  'Upload TB', 'Inventory',
   'Dep (Books)', 'Dep (Income Tax)', 'BS', 'PL', 'CFS', 'Notes', 'A/c Policy', 'Annex', 'Reco',
   'Tax Computation', 'Deferred Tax', 'Ratio: Form 26 (Old Name - 3CD)', 'Ratio: Company Additional Disclosure Ratio', 'Ratio: Analytical Ratios', 'ITR: BS', 'ITR: PL', 'ITR: BS Details', 'ITR: PL Details',
   'Check Control', 'Review Financials',
@@ -78,7 +79,7 @@ const TABS = ['TB', 'Inventory', 'Mapping', 'Dep', 'BS', 'PL', 'CFS', 'Notes', '
 // from the engagement, so Master has no Financial Period leaf (T-019).
 const TAB_GROUPS = {
   'Master': ['Auditee Details', 'Auditor', 'Signatory', 'Branch Master', 'Mapping Rules'],
-  'TB': ['Upload TB', 'Actual TB', 'Mapped TB', 'Mapped TB (Remarks)'],
+  'TB': ['Upload TB', 'Mapped TB'],
   'Mapping': ['Rectification / Recategorisation', 'Mapped TB', 'Mapping Rules'],
   // T-036: Dep (Comp) shown as Dep (Books), Dep (IT) as Dep (Income Tax); Dep (Old) removed.
   'Dep': ['Dep (Books)', 'Dep (Income Tax)'],
@@ -96,6 +97,9 @@ const TAB_GROUPS = {
   // 'BS'/'PL' tabs' own switch cases below.
   'ITR': ['ITR: BS', 'ITR: PL', 'ITR: BS Details', 'ITR: PL Details'],
 }
+// Old tab keys that now open another screen. The key stays what was asked for (so Escape and links are unchanged); the menu
+// and the screens use the canonical key. 'Mapped TB (Remarks)' also opens the Remarks tab of Mapped Trial Balance.
+const TAB_ALIAS = { 'Actual TB': 'Upload TB', 'Mapped TB (Remarks)': 'Mapped TB' }
 // ICAI VERA hosts this screen inside one window: FSG_Bharat's "New window"
 // pop-outs, PostgreSQL connection gate and window-title handling are not used.
 // `context` comes from fsg:context:open for the selected VERA engagement:
@@ -103,6 +107,7 @@ const TAB_GROUPS = {
 export default function App({ context, initialTab }) {
   // initialTab: ICAI VERA can open a given tab (?tab=policy opens A/c Policy).
   const [activeTab, setActiveTab]     = useState(initialTab || 'Upload TB')
+  const tabKey = TAB_ALIAS[activeTab] || activeTab   // the screen to draw; activeTab stays the key that was asked for
   const [entity, setEntity]           = useState(null)
   // Bumped when the Related Parties prompt copies into A/c Policy, so an open A/c Policy reloads the note.
   const [policyKey, setPolicyKey]     = useState(0)
@@ -129,26 +134,43 @@ export default function App({ context, initialTab }) {
   const [tbChoicePrompt, setTbChoicePrompt]         = useState(null) // { tbs: [...] } when >1 TB matches a period
   const [noTBForPeriod, setNoTBForPeriod]           = useState(false)
 
-  const resolveTBForPeriod = useCallback(async (entityPeriodId) => {
+  // What the year handlers need to know about the Auditee's branches. Kept in a ref (assigned each render below) so the
+  // handlers, which the top bar holds on to, never act on a stale list.
+  const branchRef = useRef({ entity: null, list: [], selected: null })
+
+  // `scope` is given when the handler runs before the entity state has been set (opening an Auditee): { entity, list, selected }.
+  const resolveTBForPeriod = useCallback(async (entityPeriodId, scope = null) => {
     setTbChoicePrompt(null)
     setNoTBForPeriod(false)
     setPrevTB(null)
     if (!entityPeriodId) { setActiveTB(null); return }
+    const cur = scope || branchRef.current
+    const entityId = cur.entity?.id ?? entity?.id
     let resolvedActiveTBId = null
-    try {
-      const tbs = await fsgApi?.getTBsForEntityPeriod(entityPeriodId) || []
-      if (tbs.length === 1) {
-        setActiveTB(tbs[0])
-        resolvedActiveTBId = tbs[0].id
-      } else if (tbs.length === 0) {
+    if (cur.entity?.has_branches) {
+      // An Auditee with branches: the year picker loads the Trial Balance of the selected year - the latest version of the
+      // branch that was open, else of the first branch - not whichever one comes first in the list of all years.
+      const open = (cur.list || []).find(t => t.id === cur.selected)
+      const pick = pickBranchTB(cur.list || [], entityPeriodId, open?.branch_name)
+      setActiveTB(pick)
+      resolvedActiveTBId = pick?.id ?? null
+      if (cur.selected !== '__consolidated__') setSelectedBranchTBId(pick ? pick.id : null)
+    } else {
+      try {
+        const tbs = await fsgApi?.getTBsForEntityPeriod(entityPeriodId) || []
+        if (tbs.length === 1) {
+          setActiveTB(tbs[0])
+          resolvedActiveTBId = tbs[0].id
+        } else if (tbs.length === 0) {
+          setActiveTB(null)
+          setNoTBForPeriod(true)
+        } else {
+          setActiveTB(null)
+          setTbChoicePrompt({ entityPeriodId, tbs })
+        }
+      } catch {
         setActiveTB(null)
-        setNoTBForPeriod(true)
-      } else {
-        setActiveTB(null)
-        setTbChoicePrompt({ entityPeriodId, tbs })
       }
-    } catch {
-      setActiveTB(null)
     }
     // Restore whichever TB was previously picked as "Previous Year" for this
     // exact Auditee↔FY (persisted in entity_periods.prev_tb_id), so switching
@@ -157,8 +179,8 @@ export default function App({ context, initialTab }) {
     // by unconditionally nulling instead of restoring per-period.
     try {
       const ep = await fsgApi?.getEntityPeriod(entityPeriodId)
-      if (ep?.prev_tb_id && ep.prev_tb_id !== resolvedActiveTBId && entity?.id) {
-        const allTBs = await fsgApi?.getTBList(entity.id) || []
+      if (ep?.prev_tb_id && ep.prev_tb_id !== resolvedActiveTBId && entityId) {
+        const allTBs = await fsgApi?.getTBList(entityId) || []
         const found = allTBs.find(t => t.id === ep.prev_tb_id)
         if (found) setPrevTB(found)
       }
@@ -179,11 +201,28 @@ export default function App({ context, initialTab }) {
     }
   }, [currentEntityPeriodId])
 
+  // Year check > "Use this as the Previous Year": the Trial Balance on screen (of another year) becomes the Previous Year,
+  // and the selected year's own Trial Balance opens. Nothing is deleted or re-uploaded.
+  const handleUseAsPrevious = useCallback(async (tb) => {
+    if (!tb || !currentEntityPeriodId) return
+    await resolveTBForPeriod(currentEntityPeriodId)
+    handlePrevTBChange(tb)
+  }, [currentEntityPeriodId, resolveTBForPeriod, handlePrevTBChange])
+
   // ── Branch mode state ────────────────────────────────────────────────────
   // fsMode: 'single' | 'consolidated' | 'columnar'
   const [fsMode, setFsMode]                   = useState('single')
   const [branchTBList, setBranchTBList]       = useState([])
   const [selectedBranchTBId, setSelectedBranchTBId] = useState(null)
+  branchRef.current = { entity, list: branchTBList, selected: selectedBranchTBId }
+
+  // Trial Balance, Mapped Trial Balance and the branch buttons show one Trial Balance: for an Auditee with branches the open
+  // one follows the branch picked (and the year picked, which picks a branch above).
+  useEffect(() => {
+    if (!entity?.has_branches || !selectedBranchTBId || selectedBranchTBId === '__consolidated__') return
+    const tb = branchTBList.find(t => t.id === selectedBranchTBId)
+    if (tb) setActiveTB(prev => (prev?.id === tb.id ? prev : tb))
+  }, [entity?.has_branches, selectedBranchTBId, branchTBList])
 
   // Apply the theme to this module's own containers (not VERA's <body>) and persist
   useEffect(() => {
@@ -341,20 +380,22 @@ export default function App({ context, initialTab }) {
       } catch {}
       // Load branch TB list for branch entities
       if (e.has_branches) {
+        let list = []
         try {
-          const list = await fsgApi?.getBranches(e.id)
-          setBranchTBList(list || [])
-          if (list?.length) setSelectedBranchTBId(list[0].id)
+          list = (await fsgApi?.getBranches(e.id)) || []
+          setBranchTBList(list)
         } catch {}
-        // Also load Financial Periods for the FY badge — branch entities still
-        // have a FY selected via entity_periods, just not a single TB (that's
-        // resolved per-branch above instead of via resolveTBForPeriod).
+        // Also load the Financial Periods for the FY badge. The Trial Balance that opens is the one of the selected year (the
+        // list holds every year's Trial Balances, and its first entry is not the selected year's).
+        let chosenPeriodId = null
         try {
           const periods = await fsgApi?.listEntityPeriods(e.id) || []
           setEntityPeriods(periods)
           const preferred = periods.find(p => p.id === preferredPeriodId)
-          if (preferred || periods.length) setCurrentEntityPeriodId((preferred || periods[0]).id)
+          if (preferred || periods.length) { chosenPeriodId = (preferred || periods[0]).id; setCurrentEntityPeriodId(chosenPeriodId) }
         } catch {}
+        if (chosenPeriodId != null) resolveTBForPeriod(chosenPeriodId, { entity: e, list, selected: null })
+        else if (list.length) setSelectedBranchTBId(list[0].id)
       } else {
         // Non-branch entities: resolve the latest FY's TB automatically —
         // branch entities keep their existing BranchModeBar-driven TB
@@ -367,7 +408,7 @@ export default function App({ context, initialTab }) {
           if (periods.length) {
             const latest = periods.find(p => p.id === preferredPeriodId) || periods[0]  // ordered by date_from DESC
             setCurrentEntityPeriodId(latest.id)
-            resolveTBForPeriod(latest.id)
+            resolveTBForPeriod(latest.id, { entity: e, list: [], selected: null })
           }
         } catch {}
       }
@@ -389,12 +430,12 @@ export default function App({ context, initialTab }) {
   // 'Dep (Books)' (formerly Dep (Comp)) was missing here, so on a branch entity that
   // tab never received the selected branch TB and showed "Load a Trial
   // Balance" although one was loaded (fixed 0.1.16).
-  const BRANCH_WORK_TABS = new Set(['Mapped TB', 'Mapped TB (Remarks)', 'Rectification / Recategorisation', 'Dep', 'Dep (Books)', 'Dep (Income Tax)', 'Inventory', 'Actual TB', 'Check Control', 'ITR: BS', 'ITR: PL', 'ITR: BS Details', 'ITR: PL Details'])
+  const BRANCH_WORK_TABS = new Set(['Mapped TB', 'Rectification / Recategorisation', 'Dep', 'Dep (Books)', 'Dep (Income Tax)', 'Inventory', 'Check Control', 'ITR: BS', 'ITR: PL', 'ITR: BS Details', 'ITR: PL Details'])
   // Tabs that offer a "Consolidated (all branches)" pill: one depreciation
   // schedule for the whole entity instead of one per branch (see utils/depStore.js).
   const DEP_CONSOL_TABS = new Set(['Dep (Books)', 'Dep (Income Tax)'])
-  const isBranchViewTab = BRANCH_VIEW_TABS.has(activeTab)
-  const isBranchWorkTab = BRANCH_WORK_TABS.has(activeTab)
+  const isBranchViewTab = BRANCH_VIEW_TABS.has(tabKey)
+  const isBranchWorkTab = BRANCH_WORK_TABS.has(tabKey)
   const isBranchEntity = !!entity?.has_branches
 
   // Virtual consolidated TB: id='__consolidated__' tells useFinancials to fetch entity-level rows
@@ -405,7 +446,7 @@ export default function App({ context, initialTab }) {
   // are always the Consolidated ones, never a branch's.
   const ENTITY_LEVEL_TABS = new Set(['A/c Policy', 'CFS', 'Tax Computation', 'Deferred Tax'])
   const ITR_TABS = new Set(['ITR: BS', 'ITR: PL', 'ITR: BS Details', 'ITR: PL Details'])
-  const isEntityLevelTab = isBranchEntity && ENTITY_LEVEL_TABS.has(activeTab)
+  const isEntityLevelTab = isBranchEntity && ENTITY_LEVEL_TABS.has(tabKey)
 
   // activeTBForDisplay: what financial/working tabs see
   let activeTBForDisplay = activeTB
@@ -415,16 +456,16 @@ export default function App({ context, initialTab }) {
     // The Exception tab shows the Consolidated mode switch too, so it must see
     // the virtual consolidated TB in that mode (its inter-branch / GST /
     // consolidated-depreciation checks only exist there).
-    if ((isBranchViewTab || activeTab === 'Check Control') && fsMode === 'consolidated') {
+    if ((isBranchViewTab || tabKey === 'Check Control') && fsMode === 'consolidated') {
       activeTBForDisplay = consolidatedVirtualTB
-    } else if (DEP_CONSOL_TABS.has(activeTab) && selectedBranchTBId === '__consolidated__') {
+    } else if (DEP_CONSOL_TABS.has(tabKey) && selectedBranchTBId === '__consolidated__') {
       activeTBForDisplay = consolidatedVirtualTB
     } else {
       // single / columnar / work tabs: show selected branch TB (a tab that has
       // no consolidated pill falls back to the first branch when the
       // consolidated pill is the current selection)
       // The ITR is one form for the whole Auditee: always kept against the first branch's Trial Balance, whichever branch was last picked
-      const branchTB = ITR_TABS.has(activeTab) ? branchTBList[0] : branchTBList.find(t => t.id === selectedBranchTBId)
+      const branchTB = ITR_TABS.has(tabKey) ? branchTBList[0] : branchTBList.find(t => t.id === selectedBranchTBId)
         || (selectedBranchTBId === '__consolidated__' ? branchTBList[0] : null)
       if (branchTB) activeTBForDisplay = branchTB
     }
@@ -490,7 +531,7 @@ export default function App({ context, initialTab }) {
 
   const renderTab = () => {
     if (!dbOk) return null
-    switch (activeTab) {
+    switch (tabKey) {
       case 'Auditee Details':
       case 'Auditor':
       case 'Signatory':
@@ -515,13 +556,13 @@ export default function App({ context, initialTab }) {
             activeRsId={activeRsId}
             onTBLoaded={handleTBLoaded}
             onGoToStock={() => setActiveTab('Inventory')}
-          />
-        )
-      case 'Actual TB':
-        return (
-          <ActualTBTable
-            entity={entity}
-            activeTB={activeTB}
+            onOpenMapped={() => setActiveTab('Mapped TB')}
+            entityPeriods={entityPeriods}
+            currentEntityPeriodId={currentEntityPeriodId}
+            onPeriodChange={handleEntityPeriodChange}
+            prevTB={prevTB}
+            onPrevTBChange={handlePrevTBChange}
+            onUseAsPrevious={handleUseAsPrevious}
           />
         )
       case 'Inventory':
@@ -543,13 +584,8 @@ export default function App({ context, initialTab }) {
       case 'Mapping Rules':
         return (
           <div className="flex flex-col h-full overflow-hidden">
-            <div className="flex items-center px-4 py-1.5 bg-blue-50 border-b border-blue-100 shrink-0">
-              <button
-                onClick={() => setActiveTab('Auditee Details')}
-                className="text-xs text-blue-700 hover:text-blue-900 font-medium"
-              >← Back to Master</button>
-            </div>
             <MappingRules
+              onBack={() => setActiveTab('Auditee Details')}
               entity={entity}
               activeRsId={activeRsId}
               onRsChange={setActiveRsId}
@@ -559,12 +595,12 @@ export default function App({ context, initialTab }) {
       case 'Mapped TB':
         return (
           <div className="flex flex-col h-full overflow-hidden">
-            {isBranchEntity && (
-              <BranchModeBar hideModes fsMode={fsMode} onFsModeChange={setFsMode}
-                branchTBList={branchTBList} selectedBranchTBId={selectedBranchTBId}
-                onBranchSelect={setSelectedBranchTBId} />
-            )}
             <MappedTB
+              branchBar={isBranchEntity ? (
+                <BranchModeBar inline hideModes fsMode={fsMode} onFsModeChange={setFsMode}
+                  branchTBList={branchTBList} selectedBranchTBId={selectedBranchTBId}
+                  onBranchSelect={setSelectedBranchTBId} />
+              ) : null}
               entity={entity}
               activeTB={activeTBForDisplay}
               prevTB={prevTB}
@@ -573,22 +609,12 @@ export default function App({ context, initialTab }) {
               numFormat={numFormat}
               onNumFormatChange={setNumFormat}
               onOpenMappingRules={() => setActiveTab('Mapping Rules')}
-            />
-          </div>
-        )
-      case 'Mapped TB (Remarks)':
-        return (
-          <div className="flex flex-col h-full overflow-hidden">
-            {isBranchEntity && (
-              <BranchModeBar hideModes fsMode={fsMode} onFsModeChange={setFsMode}
-                branchTBList={branchTBList} selectedBranchTBId={selectedBranchTBId}
-                onBranchSelect={setSelectedBranchTBId} />
-            )}
-            <MappedTBWithRemarks
-              entity={entity}
-              activeTB={activeTBForDisplay}
-              prevTB={prevTB}
-              onPrevTBChange={handlePrevTBChange}
+              entityPeriods={entityPeriods}
+              currentEntityPeriodId={currentEntityPeriodId}
+              onPeriodChange={handleEntityPeriodChange}
+              onOpenTB={handleTBLoaded}
+              onUseAsPrevious={handleUseAsPrevious}
+              initialView={activeTab === 'Mapped TB (Remarks)' ? 'Remarks' : undefined}
             />
           </div>
         )
@@ -893,9 +919,9 @@ export default function App({ context, initialTab }) {
         onEntityPeriodChange={handleEntityPeriodChange}
       />
 
-      {dbOk && <NavTabs tabs={TABS} groups={TAB_GROUPS} active={activeTab} onChange={setActiveTab} openRequest={menuRequest} />}
+      {dbOk && <NavTabs tabs={TABS} groups={TAB_GROUPS} active={tabKey} onChange={setActiveTab} openRequest={menuRequest} />}
 
-      {dbOk && !entity?.has_branches && noTBForPeriod && !['Upload TB', 'Auditee Details', 'Auditor', 'Signatory', 'Branch Master', 'Mapping Rules'].includes(activeTab) && (
+      {dbOk && !entity?.has_branches && noTBForPeriod && !['Upload TB', 'Auditee Details', 'Auditor', 'Signatory', 'Branch Master', 'Mapping Rules'].includes(tabKey) && (
         <div className="flex items-center gap-3 px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-sm shrink-0">
           <span>No Trial Balance uploaded yet for {entityPeriods.find(p => p.id === currentEntityPeriodId)?.year_label || 'this Financial Year'}.</span>
           <button
@@ -905,11 +931,11 @@ export default function App({ context, initialTab }) {
         </div>
       )}
 
-      {dbOk && activeTBForDisplay && LOCK_BANNER_TABS.has(activeTab) && (
-        <LockBanner entity={entity} activeTB={activeTBForDisplay} refreshKey={activeTab} />
+      {dbOk && activeTBForDisplay && LOCK_BANNER_TABS.has(tabKey) && (
+        <LockBanner entity={entity} activeTB={activeTBForDisplay} refreshKey={tabKey} />
       )}
 
-      {dbOk && activeTBForDisplay && ADJUSTMENT_NOTICE_TABS.has(activeTab) && (
+      {dbOk && activeTBForDisplay && ADJUSTMENT_NOTICE_TABS.has(tabKey) && (
         <AdjustmentNotice entity={entity} activeTB={activeTBForDisplay} prevTB={prevTB} refreshKey={activeTab} onOpen={() => setActiveTab('Mapped TB')} />
       )}
 

@@ -61,9 +61,19 @@
 .vera-sidebar[data-collapsed='true'] .sb-nav { padding: 0 0 12px; display: flex; flex-direction: column; align-items: center; }
 .vera-sidebar .sb-group { display: flex; flex-direction: column; gap: 2px; }
 .vera-sidebar .sb-label {
-  display: flex; align-items: center; gap: 8px; margin: 12px 0 4px 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em;
-  text-transform: uppercase; color: var(--sb-label);
+  display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 12px 0 4px 8px; padding: 3px 6px 3px 0; border: 0; border-radius: 6px; background: transparent;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sb-label); cursor: pointer; text-align: left;
+  transition: color 0.12s ease, background-color 0.12s ease;
 }
+.vera-sidebar .sb-label:hover { color: #cbd5e1; background: var(--sb-hover); }
+.vera-sidebar .sb-label:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+.vera-sidebar .sb-label-text { flex: 1; }
+.vera-sidebar .sb-label-count { padding: 0 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); font-size: 10px; letter-spacing: 0; }
+.vera-sidebar .sb-label-chevron { height: 12px; width: 12px; flex: none; opacity: 0.7; transition: transform 0.18s ease; }
+.vera-sidebar .sb-group[data-folded='true'] .sb-label-chevron { transform: rotate(-90deg); }
+.vera-sidebar .sb-group-items { display: flex; flex-direction: column; gap: 2px; animation: sb-unfold 160ms ease; }
+@keyframes sb-unfold { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vera-sidebar .sb-group-items, .vera-sidebar .sb-label-chevron { animation: none; transition: none; } }
 .vera-sidebar .sb-label-dot { height: 6px; width: 6px; border-radius: 2px; background: var(--g); }
 .vera-sidebar .sb-divider { height: 1px; width: 38px; margin: 8px 0; background: rgba(148, 163, 184, 0.18); }
 .vera-sidebar .sb-group:first-child .sb-divider { display: none; }

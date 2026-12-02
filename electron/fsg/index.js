@@ -36,6 +36,7 @@ import { registerCfsHandlers } from './ipc/cfs.js'
 import { registerRelatedPartiesHandlers } from './ipc/related-parties.js'
 import { registerInvestmentHandlers } from './ipc/investments.js'
 import { registerWorkingsHandlers } from './ipc/workings.js'
+import { registerAjeHandlers } from './ipc/aje.js'
 import { summarizeEngagement } from './engagement-summary.js'
 import { AuthorizationError, CHANNEL_POLICY, authorizeCall, createPathGuard, filterResult } from './authorization.js'
 
@@ -270,6 +271,7 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
   registerRelatedPartiesHandlers()
   registerInvestmentHandlers()
   registerWorkingsHandlers()
+  registerAjeHandlers()
 
   const handlers = getRegisteredHandlers()
   const missingPolicy = [...handlers.keys()].filter((channel) => !CHANNEL_POLICY[channel])

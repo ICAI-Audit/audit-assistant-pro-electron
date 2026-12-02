@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import MenuPicker, { CONSTITUTION_ITEMS } from './MenuPicker'
 import ModelFormat from './ModelFormat'
 import MapSheetView from './MapSheetView'
 import { fsgApi } from '../../api.js'
@@ -12,7 +13,7 @@ const SUB_TABS = [
 
 const CONSTITUTION_MAP = { 1: 'Individual/Prop./Partnership', 2: 'LLP', 3: 'Company' }
 
-export default function MappingRules({ entity, activeRsId, onRsChange }) {
+export default function MappingRules({ entity, activeRsId, onRsChange, onBack }) {
   const [subTab, setSubTab]       = useState('Model Format')
   const [sharedRsId, setSharedRsId] = useState(activeRsId)
   const [sharedConstitution, setSharedConstitution] = useState(entity?.constitution || 3)
@@ -51,26 +52,23 @@ export default function MappingRules({ entity, activeRsId, onRsChange }) {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Entity context banner */}
-      {entity?.has_branches && (
-        <div className="flex items-center gap-2 px-4 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0">
-          <span className="text-[10px] text-amber-700 font-semibold uppercase tracking-wide">Scope:</span>
-          <span className="text-xs text-amber-800 font-medium">{entity.name}</span>
-          <span className="text-[10px] text-amber-600 bg-amber-100 border border-amber-300 rounded px-2 py-0.5">
-            Entity-level rules — apply to all branches
-          </span>
-        </div>
-      )}
       {/* Sub-tab bar */}
-      <div className="flex items-end gap-0 bg-blue-50 border-b border-blue-100 px-6 shrink-0">
+      <div className="flex shrink-0 flex-nowrap items-end gap-x-0.5 border-b border-slate-200 bg-white px-4">
+        {/* One row: the way back, the four tabs and, on the right, the controls of the open tab (Model Format sends its own here) */}
+        {onBack && (
+          <>
+            <button type="button" onClick={onBack} className="fsr-keep mb-2 self-center whitespace-nowrap text-xs font-medium text-blue-700 hover:text-blue-900">← Back to Master</button>
+            <span aria-hidden="true" className="mx-1 mb-2 h-4 w-px self-center bg-slate-300" />
+          </>
+        )}
         {SUB_TABS.map(t => (
           <button
             key={t.id}
             onClick={() => setSubTab(t.id)}
-            className={`px-4 py-2 text-sm transition-all duration-150 ${
+            className={`fsr-keep -mb-px border-b-2 px-2.5 py-2.5 text-sm transition-colors ${
               subTab === t.id
-                ? 'bg-white border border-b-white border-blue-100 text-blue-800 font-semibold -mb-px rounded-t'
-                : 'text-gray-500 hover:text-blue-700'
+                ? 'fsr-tab-glow border-blue-700 font-semibold text-blue-700'
+                : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
             }`}
           >
             {t.label}
@@ -78,35 +76,14 @@ export default function MappingRules({ entity, activeRsId, onRsChange }) {
         ))}
 
         {/* Shared Constitution + Rule Set selectors for Map 1/2/3 tabs */}
+        {subTab === 'Model Format' && <div id="mr-toolbar-slot" className="ml-auto flex min-w-0 flex-nowrap items-center gap-1.5 pb-1.5" />}
         {isMapTab && (
-          <div className="ml-auto flex items-center gap-3 pb-1">
-            <div className="flex items-center gap-1.5">
-              <label className="text-xs text-gray-500 whitespace-nowrap">Constitution:</label>
-              <select
-                value={sharedConstitution}
-                onChange={e => setSharedConstitution(parseInt(e.target.value))}
-                className="border border-gray-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-400 focus:outline-none"
-              >
-                <option value={1}>1 — Individual / Prop. / Partnership</option>
-                <option value={2}>2 — LLP</option>
-                <option value={3}>3 — Company</option>
-              </select>
-            </div>
+          <div className="ml-auto flex items-center gap-2 pb-1.5">
+            <MenuPicker label="Constitution" value={CONSTITUTION_ITEMS.find(([v]) => v === sharedConstitution)?.[1] || sharedConstitution} width={300}
+              items={CONSTITUTION_ITEMS.map(([v, label]) => ({ key: 'c' + v, label, checked: sharedConstitution === v, onClick: () => setSharedConstitution(v) }))} />
             {ruleSets.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <label className="text-xs text-gray-500">Rule Set:</label>
-                <select
-                  value={sharedRsId || ''}
-                  onChange={e => handleRsChange(parseInt(e.target.value))}
-                  className="border border-gray-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-400 focus:outline-none max-w-[180px]"
-                >
-                  {ruleSets.map(rs => (
-                    <option key={rs.id} value={rs.id}>
-                      {rs.name}{rs.is_default ? ' (Default)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <MenuPicker label="Rule Set" value={ruleSets.find(r => r.id === sharedRsId)?.name || 'Default'} width={300}
+                items={ruleSets.map(rs => ({ key: 'rs' + rs.id, label: rs.name, hint: rs.is_default ? 'Default' : '', checked: rs.id === sharedRsId, onClick: () => handleRsChange(rs.id) }))} />
             )}
           </div>
         )}

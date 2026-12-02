@@ -44,7 +44,7 @@ import { plLineFix, bsRowFix } from '../../utils/notesFixQueue'
 import { fsgApi } from '../../api.js'
 
 function Guard({ activeTB, loading, hasData, error, children }) {
-  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
+  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance on the Trial Balance screen first.</div>
   // Only block on the FIRST load (or after switching to a different TB,
   // which useFinancials.js clears data for). A background refresh of the
   // same TB — e.g. after saving one Manual PY figure — keeps rendering the

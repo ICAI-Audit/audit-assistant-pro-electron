@@ -346,7 +346,7 @@ export default function DepreciationComp({ entity, activeTB }) {
 
   if (!activeTB) return (
     <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-      Load a Trial Balance in the Actual TB tab first.
+      Load a Trial Balance on the Trial Balance screen first.
     </div>
   )
 

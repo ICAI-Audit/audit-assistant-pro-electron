@@ -10,12 +10,17 @@ import { fsgApi } from '../../api.js'
  */
 export default function RemarkCell({
   tbId, scope, scopeKey, initialValue = '', onSaved, compact = false, label,
+  // hideTrigger + forceOpen: a screen opens the dialog from its own menu (Mapped TB row menu > Add remark);
+  // onClose tells it the dialog was closed, saved or not.
+  hideTrigger = false, forceOpen = false, onClose,
 }) {
   const [value, setValue]   = useState(initialValue || '')
-  const [open, setOpen]     = useState(false)
+  const [open, setOpenState] = useState(!!forceOpen)
   const [saving, setSaving] = useState(false)
+  const setOpen = (v) => { setOpenState(v); if (!v) onClose?.() }
 
   useEffect(() => { setValue(initialValue || '') }, [initialValue])
+  useEffect(() => { if (forceOpen) setOpenState(true) }, [forceOpen])
 
   const save = async () => {
     if (value === (initialValue || '')) { setOpen(false); return }
@@ -35,7 +40,7 @@ export default function RemarkCell({
 
   return (
     <>
-      <button
+      {!hideTrigger && <button
         type="button"
         onMouseDown={(e) => { e.stopPropagation(); e.preventDefault() }}
         onClick={(e) => {
@@ -68,7 +73,7 @@ export default function RemarkCell({
             {!compact && <span>Add remark</span>}
           </>
         )}
-      </button>
+      </button>}
 
       {open && createPortal(
         <div

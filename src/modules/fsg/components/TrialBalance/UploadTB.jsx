@@ -7,7 +7,13 @@ import { parseBusyTB, buildTBRowsFromBusy } from '../../utils/busyParsers'
 import FinancialPeriodPicker from '../shared/FinancialPeriodPicker'
 import WorkingsModal, { workingsResultText } from './WorkingsModal'
 import VersionCarryModal from './VersionCarryModal'
+import AfterUploadStrip from './AfterUploadStrip'
+import ReimportNotice from './ReimportNotice'
+import { ajeApi } from '../../ajeApi.js'
+import { ledgerEffects, reimportChanges } from '../../utils/aje.js'
 import ActualTBTable from './ActualTBTable'
+import TBContextBar from '../shared/TBContextBar'
+import FsrMenu from '../shared/FsrMenu'
 import { fsgApi } from '../../api.js'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { workingsExcelSpec } from '../../utils/tbExcelSpecs'
@@ -947,9 +953,8 @@ function ZohoUploadModal({ entity, entityId, hasBranches, onUploaded, onCancel, 
 // ── Upload TB — manages the list of uploaded Trial Balances, the upload flow
 // itself, and TB-level housekeeping (delete). The Actual TB tab reads whatever
 // TB this tab makes active. ──────────────────────────────────────────────
-export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onGoToStock }) {
-  const [tbList, setTbList]         = useState([])
-  const [selectedTBId, setSelectedTBId] = useState(activeTB?.id || '')
+export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onGoToStock, onOpenMapped,
+  entityPeriods = [], currentEntityPeriodId = null, onPeriodChange, prevTB = null, onPrevTBChange, onUseAsPrevious }) {
   const [uploading, setUploading]   = useState(false)
   const [error, setError]           = useState('')
   const [showFormatChooser, setShowFormatChooser] = useState(false)
@@ -960,8 +965,11 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
   const [showTallyAutoModal, setShowTallyAutoModal] = useState(false)
   const [showSimpleModal, setShowSimpleModal] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [balanceWarning, setBalanceWarning] = useState(null)
-  const [stockMode, setStockMode] = useState(null) // 'prompt' | null
+  // T-088 phase 2: one "After upload" strip replaces the Stock question, the balance notice and the up-front workings question.
+  const [strip, setStrip] = useState(null)
+  // Re-import notice: { entries, changes, newTb, fromTb } when the earlier version of this year has posted AJEs (needs the AJE storage)
+  const [reimport, setReimport] = useState(null)
+  const [reimportBusy, setReimportBusy] = useState(false)
   const [deleting, setDeleting]     = useState(false)
   // T-044: { mode: 'carry' | 'import', fromTb?, toTb, areas, source?, bytes?, warning? } while the workings dialog is open
   const [workingsPrompt, setWorkingsPrompt] = useState(null)
@@ -977,15 +985,61 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
         .sort((x, y) => y.id - x.id)
     } catch { return [] }   // best-effort: the upload itself already succeeded
   }
-  // After every upload. With no earlier version: map and ask about Stock, as
-  // before. With one: ask first whether to copy the manual work and carry the
-  // Learned Ledger Rules, because the answer decides how the version is mapped.
+  // After every upload: map the new Trial Balance on the default rules at once, check that it balances, and show one strip with
+  // what happened and what is still open (workings of an earlier version, Stock). Nothing blocks the screen; the earlier
+  // version's workings are offered, not asked for up front (the answer used to decide how the version was mapped; Carry over
+  // below maps it again with the answer).
+  // Posted AJEs on the version this one replaces: list the ledgers whose imported balance is different now.
+  const importedOf = (rows) => Object.fromEntries((rows || []).map(r => [String(r.ledger_code || r.name || '').trim().toLowerCase(), parseFloat(r.imported_closing_balance ?? r.closing_balance) || 0]))
+  const checkReimport = async (newTB, prior) => {
+    setReimport(null)
+    if (!prior.length || !ajeApi.available()) return
+    try {
+      const fromTb = prior[0]
+      const posted = ((await ajeApi.list(fromTb.id)) || []).filter(e => e.status !== 'draft')
+      if (!posted.length) return
+      const [oldRows, newRows] = await Promise.all([fsgApi.getTBRows(fromTb.id), fsgApi.getTBRows(newTB.id)])
+      const effects = ledgerEffects(posted)
+      const names = new Map((oldRows || []).map(r => [String(r.ledger_code || r.name || '').trim().toLowerCase(), r.name]))
+      const changes = reimportChanges(importedOf(oldRows), importedOf(newRows), effects).map(c => ({ ...c, ledger_name: names.get(c.ledger_key) }))
+      setReimport({ entries: posted, changes, newTb: newTB, fromTb })
+    } catch { /* the notice is advice; the import itself is done */ }
+  }
+  const cancelReimport = async () => {
+    const p = reimport
+    if (!p || !window.confirm(`Cancel the import? ${tbDisplayName(p.newTb)} will be deleted and ${tbDisplayName(p.fromTb)} stays as it is.`)) return
+    setReimportBusy(true)
+    try { await fsgApi.deleteTB(p.newTb.id); setReimport(null); setStrip(null); onTBLoaded(p.fromTb) }
+    catch (e) { setError(e.message || 'The import could not be cancelled.') }
+    finally { setReimportBusy(false) }
+  }
+  const keepAjes = async () => {
+    const p = reimport
+    if (!p) return
+    setReimportBusy(true)
+    try {
+      const res = await ajeApi.carry(p.fromTb.id, p.newTb.id)
+      setReimport(null); onTBLoaded({ ...p.newTb })
+      // an entry whose ledger is not in the new import is reported, never dropped silently
+      if (res?.skipped?.length) setError(`${res.copied} AJE${res.copied === 1 ? '' : 's'} carried. Not carried: ` + res.skipped.map(x => `${x.no} (${x.reason}${x.ledgers?.length ? ': ' + x.ledgers.join(', ') : ''})`).join('; ') + '. Check these ledgers in the new import, then pass the entries again.')
+    }
+    catch (e) { setError(e.message || 'The AJEs could not be carried to the new version.') }
+    finally { setReimportBusy(false) }
+  }
   const afterUpload = async (newTB) => {
     const prior = await priorVersionsOf(newTB)
-    if (prior.length) { setVersionPrompt({ newTb: newTB, prior }); return }
-    await runAutoMapping(newTB.id)
-    await checkBalance(newTB.id)
-    setStockMode('prompt')
+    const summary = await runAutoMapping(newTB.id)
+    const balance = await checkBalance(newTB.id)
+    const ledgers = newTB.row_count ?? null
+    await checkReimport(newTB, prior)
+    setStrip({
+      ledgers,
+      mapped: summary ? summary.total : null,
+      skipped: summary && ledgers != null ? Math.max(0, ledgers - summary.total) : 0,
+      balance,
+      stock: 'todo',
+      carry: prior.length ? { state: 'todo', from: tbDisplayName(prior[0]), prior, newTb: newTB } : null,
+    })
   }
   const confirmVersionCarry = async ({ fromTbId, include, carryRules }) => {
     const p = versionPrompt
@@ -996,23 +1050,25 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
     const rulesLine = carryRules
       ? `Learned Ledger Rules carried forward${mapped?.carriedForward ? `: ${mapped.carriedForward} ledger${mapped.carriedForward === 1 ? '' : 's'} categorised as before` : ''}.`
       : 'Learned Ledger Rules not carried: this version is mapped on the default rules.'
-    window.alert((include.length ? workingsResultText(result) : 'No manually entered details were copied.') + '\n\n' + rulesLine)
-    await checkBalance(p.newTb.id)
+    const balance = await checkBalance(p.newTb.id)
+    const ledgers = p.newTb.row_count ?? null
+    setStrip(prev => prev && {
+      ...prev, balance,
+      mapped: mapped ? mapped.total : prev.mapped,
+      skipped: mapped && ledgers != null ? Math.max(0, ledgers - mapped.total) : prev.skipped,
+      stock: result.carried.some(c => c.key === 'stock') ? 'done' : prev.stock,
+      carry: { ...prev.carry, state: 'done', note: [include.length ? result.carried.map(c => `${c.label} (${c.count})`).join(', ') || 'nothing was copied' : 'no details copied', rulesLine].join('. ') },
+    })
     onTBLoaded({ ...p.newTb })   // every screen re-reads the Trial Balance
-    if (!result.carried.some(c => c.key === 'stock')) setStockMode('prompt')
   }
-  const closeWorkingsPrompt = (stockCarried = false) => {
-    const wasCarry = workingsPrompt?.mode === 'carry'
-    setWorkingsPrompt(null)
-    if (wasCarry && !stockCarried) setStockMode('prompt')
-  }
+  const closeWorkingsPrompt = () => { setWorkingsPrompt(null) }
   const confirmWorkings = async (include) => {
     const p = workingsPrompt
     const result = p.mode === 'carry'
       ? await fsgApi.carryOverWorkings({ fromTbId: p.fromTb.id, toTbId: p.toTb.id, include })
       : await fsgApi.importWorkings({ tbId: p.toTb.id, bytes: p.bytes, include })
     window.alert(workingsResultText(result))
-    closeWorkingsPrompt(result.carried.some(c => c.key === 'stock'))
+    closeWorkingsPrompt()
     onTBLoaded({ ...p.toTb })   // every screen re-reads the Trial Balance
   }
   const handleDownloadWorkings = () => activeTB?.id && downloadWorkingsFile(activeTB.id)
@@ -1029,36 +1085,6 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
       setWorkingsPrompt({ mode: 'import', toTb: activeTB, areas: preview.areas, source: preview.source, bytes,
         warning: preview.sameYear ? '' : `This file was downloaded from financial year ${preview.source?.yearLabel || '(unknown)'}, not ${activeTB.period || 'this year'}. Its figures (Stock, depreciation, adjustments) belong to that year: tick only what applies.` })
     } catch (e) { window.alert('The workings file could not be read: ' + (e?.message || e)) }
-  }
-
-  useEffect(() => {
-    if (!entity) return
-    fsgApi?.getTBList(entity.id).then(setTbList).catch(() => {})
-  }, [entity])
-
-  useEffect(() => {
-    if (activeTB) setSelectedTBId(activeTB.id)
-  }, [activeTB])
-
-  // We defer making the TB active until the user dismisses the stock prompt.
-  const [pendingTB, setPendingTB] = useState(null)
-
-  const handleTBSelect = (e) => {
-    const id = parseInt(e.target.value)
-    if (!id) return
-    setSelectedTBId(id)
-    const tb = tbList.find(t => t.id === id)
-    if (tb) {
-      setPendingTB(tb)
-      setStockMode('prompt')
-    }
-  }
-
-  const finalizePendingTB = () => {
-    if (pendingTB) {
-      onTBLoaded(pendingTB)
-      setPendingTB(null)
-    }
   }
 
   const handleUpload = () => {
@@ -1121,15 +1147,17 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
     } catch { return null /* non-fatal — user can re-run manually from Mapped TB */ }
   }
 
+  // The net of every ledger: nil in a balanced Trial Balance. Returns { opening, closing } when it is not, else null.
   const checkBalance = async (tbId) => {
-    const rowData = await fsgApi?.getTBRows(tbId)
-    if (rowData && rowData.length > 0) {
-      const totalOpening = rowData.reduce((s, r) => s + (parseFloat(r.opening_balance) || 0), 0)
-      const totalClosing = rowData.reduce((s, r) => s + (parseFloat(r.closing_balance) || 0), 0)
-      if (Math.abs(totalOpening) > 0.01 || Math.abs(totalClosing) > 0.01) {
-        setBalanceWarning({ opening: totalOpening, closing: totalClosing })
+    try {
+      const rowData = await fsgApi?.getTBRows(tbId)
+      if (rowData && rowData.length > 0) {
+        const totalOpening = rowData.reduce((s, r) => s + (parseFloat(r.opening_balance) || 0), 0)
+        const totalClosing = rowData.reduce((s, r) => s + (parseFloat(r.closing_balance) || 0), 0)
+        if (Math.abs(totalOpening) > 0.01 || Math.abs(totalClosing) > 0.01) return { opening: totalOpening, closing: totalClosing }
       }
-    }
+    } catch { /* the Trial Balance checks above the grid say the same */ }
+    return null
   }
 
   const handleZohoUploaded = async (newTB) => {
@@ -1143,10 +1171,7 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
     if (!keepRealBooksModal) setShowRealBooksModal(false)
     if (!newTB) return
     try {
-      const newTBList = await fsgApi?.getTBList(entity.id)
-      setTbList(newTBList)
       onTBLoaded(newTB)
-      setSelectedTBId(newTB.id)
       await afterUpload(newTB)
     } catch (err) {
       setError(err.message || 'Post-upload load failed.')
@@ -1157,10 +1182,7 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
     setShowTallyModal(false)
     if (!newTB) return
     try {
-      const newTBList = await fsgApi?.getTBList(entity.id)
-      setTbList(newTBList)
       onTBLoaded(newTB)
-      setSelectedTBId(newTB.id)
       await afterUpload(newTB)
     } catch (err) {
       setError(err.message || 'Post-upload load failed.')
@@ -1189,9 +1211,6 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
     setError('')
     try {
       await fsgApi?.deleteTB(activeTB.id)
-      const newList = await fsgApi?.getTBList(entity.id)
-      setTbList(newList || [])
-      setSelectedTBId('')
       onTBLoaded(null)
     } catch (err) {
       setError(err.message || 'Delete failed.')
@@ -1207,78 +1226,85 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
   }
 
   return (
-    <div className="flex flex-col h-full p-4 gap-3">
-      {/* Toolbar (T-088, owner 27 Nov 2026): which Trial Balance on the left; then the file actions in groups —
-          template, workings, upload (the primary action) and delete set apart at the end. */}
-      <div className="flex items-center gap-2 flex-wrap shrink-0" role="toolbar" aria-label="Trial Balance">
-        {tbList.length > 0 && (
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-600 min-w-0 flex-1 basis-56">
-            <span className="sr-only">Trial Balance</span>
-            <select
-              value={selectedTBId}
-              onChange={handleTBSelect}
-              title={activeTB ? `${tbDisplayName(activeTB)} — ${activeTB.filename} (${activeTB.row_count} rows)` : 'Select Trial Balance'}
-              className="border border-gray-300 rounded px-2 py-1.5 text-sm font-normal text-slate-900 w-full min-w-0 focus:ring-2 focus:ring-blue-400 focus:outline-none"
-            >
-              <option value="">— Select Trial Balance —</option>
-              {tbList.map(t => (
-                <option key={t.id} value={t.id} title={`${t.filename} (${t.row_count} rows)`}>
-                  {tbDisplayName(t)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
+    <div className="flex flex-col h-full p-4 gap-2">
+      {/* One screen for the Trial Balance (T-088, owner 27 Nov 2026; merged with Actual Trial Balance): the Year, Trial Balance and
+          Previous Year on the left, the file actions on the right (template, workings, upload - the primary action - and the
+          rarely used ones under the ⋯ menu), the grid below. There is no second copy of the grid on another screen. */}
+      <TBContextBar
+        entity={entity}
+        entityPeriods={entityPeriods}
+        currentEntityPeriodId={currentEntityPeriodId}
+        onPeriodChange={onPeriodChange}
+        activeTB={activeTB}
+        prevTB={prevTB}
+        onPrevTBChange={onPrevTBChange}
+        onOpenTB={onTBLoaded}
+        onUseAsPrevious={onUseAsPrevious}
+        toolbarLabel="Trial Balance"
+      >
         <button
+          type="button"
           onClick={handleDownloadTemplate}
-          className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50 transition"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
           title="The blank simple Trial Balance format"
           aria-label="Download Template"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
           Template
         </button>
 
         {activeTB && Number.isInteger(Number(activeTB.id)) && (
-          <div className="flex items-center rounded border border-gray-300 overflow-hidden" role="group" aria-label="Workings">
-            <button
-              onClick={handleDownloadWorkings}
-              className="fsg-workings-download fsr-keep flex items-center gap-1.5 px-3 py-1.5 bg-white text-gray-700 text-sm hover:bg-gray-50 transition"
-              title="One Excel file with every working of this Trial Balance: Fill Details, depreciation, Stock, manual PY, remarks, adjustments, journal entries and the client's learned ledger rules"
-              aria-label="Download all workings"
-            >⬇ Workings</button>
-            <button
-              onClick={handleUploadWorkings}
-              className="fsg-workings-upload fsr-keep flex items-center gap-1.5 px-3 py-1.5 bg-white text-gray-700 text-sm border-l border-gray-300 hover:bg-gray-50 transition"
-              title="Bring workings back from a 'Download all workings' file into this Trial Balance - you choose what"
-              aria-label="Upload all workings"
-            >⬆ Workings</button>
-          </div>
+          <FsrMenu
+            label="Workings"
+            ariaLabel="Workings"
+            align="right"
+            width={256}
+            items={[
+              { key: 'workings-download', label: '⬇ Download all workings', onClick: handleDownloadWorkings },
+              { key: 'workings-upload', label: '⬆ Upload all workings', onClick: handleUploadWorkings },
+            ]}
+            title="One Excel file with every working of this Trial Balance: Fill Details, depreciation, Stock, manual PY, remarks, adjustments, journal entries and the client's learned ledger rules"
+          />
         )}
 
         <button
+          type="button"
           onClick={handleUpload}
           disabled={uploading || !entity}
-          className="flex items-center gap-2 px-3 py-1.5 text-white text-sm font-semibold rounded hover:opacity-90 disabled:opacity-40 transition" style={{ background: 'var(--color-primary)' }}
+          className="fsr-primary inline-flex h-8 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-40"
           title={activeTB ? 'Upload a new Trial Balance (a second upload for the same year becomes its next version)' : 'Upload the Trial Balance for this year'}
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
           {uploading ? 'Uploading…' : 'Upload Trial Balance'}
         </button>
 
         {activeTB && (
-          <button
-            onClick={() => setConfirmDelete(true)}
-            disabled={deleting}
-            className="flex items-center gap-1.5 px-3 py-1.5 border border-red-300 text-red-600 text-sm rounded hover:bg-red-50 disabled:opacity-40 transition"
-            title="Delete this Trial Balance and all its mappings"
-            aria-label="Delete Trial Balance"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-          </button>
+          <FsrMenu
+            ariaLabel="More actions"
+            chevron={false}
+            align="right"
+            width={224}
+            buttonClassName="fsr-keep inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm text-slate-800 shadow-sm hover:border-slate-400 hover:bg-slate-50 aria-expanded:border-blue-600 aria-expanded:bg-blue-50"
+            label="⋯"
+            items={[
+              { key: 'delete-tb', label: 'Delete this Trial Balance…', danger: true, disabled: deleting, onClick: () => setConfirmDelete(true) },
+            ]}
+          />
         )}
-      </div>
+      </TBContextBar>
+
+      {reimport && (
+        <ReimportNotice entries={reimport.entries} changes={reimport.changes} busy={reimportBusy} canKeep={ajeApi.canCarry()}
+          onCancelImport={cancelReimport} onKeepAjes={keepAjes} />
+      )}
+
+      <AfterUploadStrip
+        strip={strip}
+        onOpenStock={() => { setStrip(null); onGoToStock?.() }}
+        onSkipStock={() => setStrip(prev => prev && { ...prev, stock: 'skipped' })}
+        onCarry={() => strip?.carry && setVersionPrompt({ newTb: strip.carry.newTb, prior: strip.carry.prior })}
+        onSkipCarry={() => setStrip(prev => prev && { ...prev, carry: { ...prev.carry, state: 'skipped' } })}
+        onReview={() => { setStrip(null); onOpenMapped?.() }}
+        onDismiss={() => setStrip(null)}
+      />
 
       {!entity && (
         <div className="text-amber-600 text-sm bg-amber-50 border border-amber-200 rounded px-3 py-2">
@@ -1312,6 +1338,7 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
           priorVersions={versionPrompt.prior}
           loadAreas={async (tbId) => ((await fsgApi?.workingsSummary(tbId))?.areas || [])}
           onConfirm={confirmVersionCarry}
+          onCancel={() => setVersionPrompt(null)}
         />
       )}
 
@@ -1444,66 +1471,6 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
         </div>
       )}
 
-      {/* Stock prompt */}
-      {stockMode === 'prompt' && (
-        <div className="modal-backdrop" onClick={() => { setStockMode(null); finalizePendingTB() }}>
-          <div className="modal-box max-w-sm" onClick={e => e.stopPropagation()}>
-            <h2 className="text-base font-bold text-blue-900 mb-3">Opening & Closing Stock</h2>
-            <p className="text-sm text-gray-600 mb-4">
-              Do you want to enter Opening Stock and Closing Stock details for this Trial Balance?
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => { setStockMode(null); finalizePendingTB() }}
-                className="flex-1 py-2 border border-gray-300 text-gray-600 rounded text-sm hover:bg-gray-50 transition"
-              >
-                No, Skip
-              </button>
-              <button
-                onClick={() => { finalizePendingTB(); setStockMode(null); onGoToStock?.() }}
-                className="flex-1 py-2 text-white rounded text-sm font-medium hover:opacity-90 transition" style={{ background: 'var(--color-primary)' }}
-              >
-                Yes, Open Stock
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {balanceWarning && (
-        <div className="modal-backdrop" onClick={() => setBalanceWarning(null)}>
-          <div className="modal-box max-w-sm" onClick={e => e.stopPropagation()}>
-            <h2 className="text-base font-bold text-amber-700 mb-3">Balance Notice</h2>
-            <p className="text-sm text-gray-600 mb-3">
-              The uploaded Trial Balance has non-zero totals:
-            </p>
-            <div className="bg-amber-50 border border-amber-200 rounded px-3 py-2 mb-4 text-sm space-y-1">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Total Opening Balance:</span>
-                <span className="font-mono font-semibold text-amber-800">
-                  {balanceWarning.opening.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Total Closing Balance:</span>
-                <span className="font-mono font-semibold text-amber-800">
-                  {balanceWarning.closing.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-            </div>
-            <p className="text-xs text-gray-500 mb-4">
-              Non-zero totals may indicate that the Trial Balance is not balanced.
-              Please verify the uploaded data.
-            </p>
-            <button
-              onClick={() => setBalanceWarning(null)}
-              className="w-full py-2 text-white rounded text-sm font-medium hover:opacity-90 transition" style={{ background: 'var(--color-primary)' }}
-            >
-              OK, Got It
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { Loader2 } from 'lucide-react';
@@ -9,7 +9,8 @@ interface ProtectedEngagementRouteProps {
 }
 
 export function ProtectedEngagementRoute({ children }: ProtectedEngagementRouteProps) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, role } = useAuth();
+  const location = useLocation();
   const { currentEngagement, loading: engagementLoading } = useEngagement();
 
   if (authLoading || engagementLoading) {
@@ -27,7 +28,9 @@ export function ProtectedEngagementRoute({ children }: ProtectedEngagementRouteP
     return <Navigate to="/auth" replace />;
   }
 
-  if (!currentEngagement) {
+  // An admin can open the Admin tab of the Dashboard before choosing an engagement.
+  const adminView = role === 'admin' && location.pathname === '/' && new URLSearchParams(location.search).get('view') === 'admin';
+  if (!currentEngagement && !adminView) {
     return <Navigate to="/select-engagement" replace />;
   }
 

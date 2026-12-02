@@ -4,10 +4,17 @@ import OverrideModal from './OverrideModal'
 import ConflictModal from './ConflictModal'
 import DiscrepancyModal from './DiscrepancyModal'
 import BulkOverrideModal from './BulkOverrideModal'
-import PYTBSelector from '../shared/PYTBSelector'
+import TBContextBar from '../shared/TBContextBar'
+import FsrMenu, { Chevron, MENU_BUTTON } from '../shared/FsrMenu'
 import { DENOMINATIONS as VERA_DENOMINATIONS } from '../../hooks/useFinancials'
 import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import LockBanner from '../shared/LockBanner'
+import { exportMappedRemarksExcel } from './remarksExport'
+import AJEDialog from './AJEDialog'
+import AJERegister from './AJERegister'
+import { ajeApi } from '../../ajeApi.js'
+import { ledgerEffects, ajeTagText } from '../../utils/aje.js'
+import { tbDisplayName } from '../../utils/tbVersions'
 import { mergeMappingEdit } from '../../utils/mappingEdit'
 import { agAmountFilter, AMOUNT_FILTER_HELP } from '../../utils/amountFilter'
 import LoadingNote from '../shared/LoadingNote'
@@ -47,6 +54,16 @@ function setNumFormatKey(k) { _numFormatKey = k }
 // The Mapped TB opens with the ledger, the closing balance as imported, the Adjustments, the revised
 // closing balance and Status / Actions (plus the tick box). Every other column is one click away in
 // "Columns"; what is picked there is remembered, and "Default view" brings this one back.
+// The four views of the screen. Mapping and Adjustments are fixed column sets; Remarks is its own read-only grid; Custom is the
+// list picked under Display > Columns (picking a column by hand while in Mapping or Adjustments switches to Custom).
+export const VIEWS = ['Mapping', 'Adjustments', 'Remarks', 'Custom']
+const VIEW_STORAGE_KEY = 'fsg-mappedtb-view'
+const MAPPING_VIEW_COLS = ['name', 'clos_bal_debit', 'clos_bal_credit', 'mapping1', 'mapping2', 'mapping3', 'location', 'status']
+const ADJUSTMENTS_VIEW_COLS = ['name', 'clos_bal_debit', 'clos_bal_credit', 'adj_debit', 'adj_credit', 'rev_clos_debit', 'rev_clos_credit', 'ledger_status', 'status']
+function loadView() {
+  try { const v = localStorage.getItem(VIEW_STORAGE_KEY); if (VIEWS.includes(v)) return v } catch { /* storage not available */ }
+  return 'Mapping'
+}
 const DEFAULT_VISIBLE_COLS = ['name', 'clos_bal_debit', 'clos_bal_credit', 'adj_debit', 'adj_credit', 'rev_clos_debit', 'rev_clos_credit', 'ledger_status', 'status']
 const COLS_STORAGE_KEY = 'fsg-mappedtb-columns'
 // Columns holding amounts: each is sized to its own figures (the ledger name takes the width that is left).
@@ -89,7 +106,7 @@ function ledgerStatusOf(r) {
   if (!r || r._isTotal) return ''
   if (STOCK_TAB_ROWS.includes(r.upload_nature)) return { status: 'Updated', why: 'Posted by the Opening & Closing Stock tab' }
   if (ADDED_AFTER_IMPORT.includes(r.upload_nature)) return { status: 'Updated', why: 'Added after the import (' + r.upload_nature + ')' }
-  if (adjAmt(r.adj_debit) !== 0 || adjAmt(r.adj_credit) !== 0) return { status: 'Updated', why: 'Carries an Adjustment (Revised Clos Bal differs from the Trial Balance)' }
+  if (adjAmt(r.adj_debit) !== 0 || adjAmt(r.adj_credit) !== 0) return { status: 'Updated', why: 'Carries an Adjustment (Revised Closing Balance differs from the Trial Balance)' }
   return { status: 'Trial Balance', why: 'As pulled from the Trial Balance' }
 }
 const inr = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -165,23 +182,52 @@ function buildLocationMap(rows) {
   return locMap
 }
 
-// ── Status badge ─────────────────────────────────────────────────────────────
+// ── Tags: one colour system, never colour alone (each carries a word or a symbol) ──────────────────────────────────────
+// In the Status column a state tag replaces the confidence tag, so a Conflict row shows Conflict only.
+const STATE_TAG = {
+  auto_high:     { label: '● High',       cls: 'bg-green-100 text-green-900' },
+  auto_medium:   { label: '● Medium',     cls: 'bg-amber-100 text-amber-900' },
+  auto_low:      { label: '● Low',        cls: 'bg-orange-100 text-orange-900' },
+  conflict:      { label: '◆ Conflict',   cls: 'bg-violet-100 text-violet-900' },
+  discrepancy:   { label: 'Discrepancy',  cls: 'bg-amber-200 text-amber-900' },
+  unmapped:      { label: 'Unmapped',     cls: 'bg-red-100 text-red-900' },
+  needs_review:  { label: 'Needs review', cls: 'bg-slate-200 text-slate-800' },
+  user_approved: { label: '✓ Approved',   cls: 'bg-blue-100 text-blue-900' },
+  user_override: { label: '✓ Approved',   cls: 'bg-blue-100 text-blue-900' },
+}
+const TAG_BASE = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold'
 function StatusBadge({ status }) {
-  const cls = {
-    auto_high:     'bg-green-100 text-green-800',
-    auto_medium:   'bg-yellow-100 text-yellow-800',
-    auto_low:      'bg-orange-100 text-orange-800',
-    unmapped:      'bg-red-100 text-red-800',
-    conflict:      'bg-purple-100 text-purple-800',
-    discrepancy:   'bg-amber-100 text-amber-800',
-    user_approved: 'bg-blue-100 text-blue-800',
-    user_override: 'bg-blue-100 text-blue-800',
-    needs_review:  'bg-gray-100 text-gray-700',
-  }[status] || 'bg-gray-100 text-gray-600'
+  const t = STATE_TAG[status] || { label: STATUS_LABEL[status] || status, cls: 'bg-slate-100 text-slate-700' }
+  return <span className={TAG_BASE + ' ' + t.cls}>{t.label}</span>
+}
+// Where the ledger lands: Balance Sheet or Profit and Loss, with its note number.
+function LocationTag({ value }) {
+  const v = value || '—'
+  const cls = v.startsWith('BS') ? 'bg-blue-100 text-blue-900' : v.startsWith('P&L') ? 'bg-green-100 text-green-900' : ''
+  return cls ? <span className={TAG_BASE + ' ' + cls}>{v}</span> : <span className="text-xs text-slate-500">{v}</span>
+}
+const isApprovedStatus = (st) => st === 'user_approved' || st === 'user_override'
+
+// One contextual button per row - Resolve for a conflict, Review for a discrepancy, Override for an unmapped or an approved row,
+// Approve for the rest - and a ⋯ menu for the rest (Override, Add remark, Remove for a ledger added by hand).
+function RowActions({ r, onResolve, onReview, onApprove, onOverride, onAddRemark, onRemove }) {
+  const approved = isApprovedStatus(r.status)
+  const primary = r.status === 'conflict' ? { label: 'Resolve', cls: 'border-violet-700 bg-violet-700 text-white hover:bg-violet-800', onClick: onResolve }
+    : r.status === 'discrepancy' ? { label: 'Review', cls: 'border-amber-700 bg-amber-700 text-white hover:bg-amber-800', onClick: onReview }
+    : (approved || r.status === 'unmapped') ? { label: 'Override', cls: 'border-blue-300 bg-white text-blue-700 hover:bg-blue-50', onClick: onOverride }
+    : { label: 'Approve', cls: 'border-green-700 bg-green-700 text-white hover:bg-green-800', onClick: onApprove }
   return (
-    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${cls}`}>
-      {STATUS_LABEL[status] || status}
-    </span>
+    <div className="flex h-full items-center gap-1">
+      <button type="button" onClick={primary.onClick} data-row-action={primary.label}
+        className={'fsr-keep h-6 rounded-md border px-2.5 text-xs font-semibold ' + primary.cls}>{primary.label}</button>
+      <FsrMenu ariaLabel={'Row menu for ' + (r.name || 'ledger')} label="⋯" chevron={false} align="right" width={200}
+        buttonClassName="fsr-keep inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 bg-white text-xs text-slate-800 hover:bg-slate-50"
+        items={[
+          { key: 'row-override', label: 'Override…', onClick: onOverride },
+          { key: 'row-remark', label: 'Add remark…', onClick: onAddRemark },
+          ...(onRemove ? [{ divider: true, key: 'row-d' }, { key: 'row-remove', label: 'Remove ledger', danger: true, onClick: onRemove }] : []),
+        ]} />
+    </div>
   )
 }
 
@@ -193,7 +239,8 @@ function parseSlashOptions(val) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, activeRsId, numFormat: propNumFormat, onNumFormatChange, onOpenMappingRules }) {
+export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, activeRsId, numFormat: propNumFormat, onNumFormatChange, onOpenMappingRules,
+  entityPeriods = [], currentEntityPeriodId = null, onPeriodChange, onOpenTB, onUseAsPrevious, initialView, branchBar }) {
   const [rows, setRows]               = useState([])
   const [adjTick, setAdjTick]         = useState(0)   // bumps when an Adjustment is typed, to refresh the pinned totals
   const [adjSummary, setAdjSummary]   = useState(null) // what the Adjustments do to the Trial Balance (mappedTB:adjustmentSummary)
@@ -203,7 +250,22 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   const [running, setRunning]         = useState(false)
   const [summary, setSummary]         = useState(null)
   const [quickFilter, setQuickFilter] = useState('')
-  const [filterStatus, setFilterStatus] = useState('all')
+  // Filters: a confidence (All / High / Medium / Low) and one state chip, combined. All counts count each ledger once.
+  const [conf, setConf]               = useState('all')
+  const [chip, setChip]               = useState(null)   // conflict | approved | aje | discrepancy | unmapped | needs_review
+  const [view, setViewState]          = useState(loadView)
+  const setView = useCallback((v) => { setViewState(v); try { localStorage.setItem(VIEW_STORAGE_KEY, v) } catch { /* not remembered */ } }, [])
+  // The old key 'Mapped TB (Remarks)' arrives as initialView 'Remarks'.
+  useEffect(() => { if (initialView && VIEWS.includes(initialView)) setView(initialView) }, [initialView, setView])
+  // AJE (Year-End Adjustment Entries): { mode: 'new' | 'edit' | 'view', entry } while the dialog is open
+  const [ajeDialog, setAjeDialog]     = useState(null)
+  const [ajeRegisterOpen, setAjeRegisterOpen] = useState(false)
+  const [ajeEntries, setAjeEntries]   = useState([])
+  const [ajeLedgers, setAjeLedgers]   = useState([])   // every ledger of the Trial Balance, zero-balance ones too
+  const [remarkRow, setRemarkRow]     = useState(null)   // the row whose remark dialog is open (row menu > Add remark)
+  const [remarkData, setRemarkData]   = useState([])     // rows of the read-only Remarks view
+  const [remarksLoading, setRemarksLoading] = useState(false)
+  const [exportingRemarks, setExportingRemarks] = useState(false)
   const [selectedRows, setSelectedRows] = useState([])
   const [overrideRow, setOverrideRow]         = useState(null)
   const [addLedgerOpen, setAddLedgerOpen]     = useState(false)   // + Add Ledger (a ledger not in the imported Trial Balance)
@@ -217,8 +279,9 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   useEffect(() => { try { localStorage.setItem(COLS_STORAGE_KEY, JSON.stringify([...visibleCols])) } catch { /* not remembered */ } }, [visibleCols])
   const [amountWidths, setAmountWidths]     = useState({})   // width each amount column was fitted to (kept, so a re-render does not undo it)
   const [gridWidth, setGridWidth]           = useState(1400)
-  const [showColPanel, setShowColPanel]       = useState(false)
-  const [excludedZero, setExcludedZero]       = useState(false)
+  // Zero-balance ledgers are a setting of the run (Run Auto-Mapping menu), not a button that looks like a filter.
+  const [zeroMode, setZeroMode]               = useState('excluded')   // excluded | included
+  const [lastRun, setLastRun]                 = useState('')
   const [levelFormat, setLevelFormat]         = useState([])
   const numFormat = propNumFormat || 'as_is'
   const setNumFormat = onNumFormatChange || (() => {})
@@ -414,16 +477,46 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     try { await fsgApi?.overrideMany(ids, payload) } catch {}
   }, [])
 
+  // ── AJE entries of this Trial Balance (none until the storage is connected) ──
+  const loadAje = useCallback(async () => {
+    if (!activeTB?.id || !ajeApi.available()) { setAjeEntries([]); return }
+    try { setAjeEntries((await ajeApi.list(activeTB.id)) || []) } catch { setAjeEntries([]) }
+  }, [activeTB?.id])
+  useEffect(() => { loadAje() }, [loadAje])
+  // The ledgers a line can be passed to: every ledger of the Trial Balance (a zero-balance ledger is not in the mapped rows).
+  const openAjeDialog = async (mode, entry = null) => {
+    if (activeTB?.id) {
+      try {
+        const tbRows = (await fsgApi?.getTBRows(activeTB.id)) || []
+        const mapped = new Map(rows.map(r => [ledgerKeyOf(r), r]))
+        const seen = new Set()
+        const list = []
+        for (const r of tbRows) {
+          const key = ledgerKeyOf(r)
+          if (!key || seen.has(key)) continue
+          seen.add(key)
+          const m = mapped.get(key)
+          list.push({ key, name: r.name, code: r.ledger_code || '', tb_row_id: r.id, mapping2_resultant: m?.mapping2_resultant, mapping3_resultant: m?.mapping3_resultant, unmapped: !m })
+        }
+        setAjeLedgers(list.sort((a, b) => a.name.localeCompare(b.name)))
+      } catch { setAjeLedgers([]) }
+    }
+    setAjeDialog({ mode, entry })
+  }
+  const openAjeByTag = (ref) => {
+    const full = ajeEntries.find(e => e.id === ref.id)
+    if (full) openAjeDialog('view', full)
+  }
+  const ajePeriod = entityPeriods.find(p => p.id === (activeTB?.entity_period_id ?? currentEntityPeriodId)) || null
+
   // ── Run mapping ───────────────────────────────────────────────────────────
-  // Zero-balance ledgers (zero in BOTH Opening and Closing — i.e. zero in
-  // Current Year AND Previous Year) are excluded by default: classifying
-  // them ledger-by-ledger is pure overhead since they never move a figure
-  // anywhere. No blocking prompt each run — "Include Zero Balance" below
-  // stays available for whoever actually wants them mapped too.
+  // Zero-balance ledgers (zero in BOTH Opening and Closing - i.e. zero in Current Year AND Previous Year) are excluded by
+  // default: classifying them ledger-by-ledger is pure overhead since they never move a figure anywhere. The Run
+  // Auto-Mapping menu holds the setting (Excluded / Included); the button runs with the setting as it stands (Ctrl+R).
   const handleRunMapping = () => {
-    if (!activeTB)    { setError('Load a Trial Balance first (Actual TB tab).'); return }
+    if (!activeTB)    { setError('Load a Trial Balance first (Trial Balance screen).'); return }
     if (!activeRsId)  { setError('No mapping rule set selected (Mapping Rules tab).'); return }
-    executeMapping(true)
+    executeMapping(zeroMode === 'excluded')
   }
 
   const executeMapping = async (excludeZero) => {
@@ -431,20 +524,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     try {
       const s = await fsgApi?.runMapping(activeTB.id, activeRsId, { excludeZero })
       setSummary(s)
-      setExcludedZero(excludeZero)
-      await loadRows(activeTB.id)
-    } catch (err) { setError(err.message || 'Mapping failed.') }
-    finally { setRunning(false) }
-  }
-
-  // ── Include zero-balance ledgers (re-run without exclusion) ───────────────
-  const handleIncludeZeroBalance = async () => {
-    if (!activeTB || !activeRsId) return
-    setRunning(true); setError('')
-    try {
-      const s = await fsgApi?.runMapping(activeTB.id, activeRsId, { excludeZero: false })
-      setSummary(s)
-      setExcludedZero(false)
+      setLastRun(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-'))
       await loadRows(activeTB.id)
     } catch (err) { setError(err.message || 'Mapping failed.') }
     finally { setRunning(false) }
@@ -549,26 +629,31 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     setSelectedRows([])
   }
 
+  // ── Ledgers touched by a posted AJE (Phase 3 fills this; drafts have no effect and carry no tag) ──
+  const ajeEffects = useMemo(() => ledgerEffects(ajeEntries), [ajeEntries])
+  const ledgerKeyOf = (r) => String(r.ledger_code || r.name || '').trim().toLowerCase()
+
   // ── Location map (mirrors note-assignment in useFinancials) ──────────────
   const locationMap = useMemo(() => buildLocationMap(rows), [rows])
 
   // ── Filtered rows ─────────────────────────────────────────────────────────
-  const filteredRows = filterStatus === 'all'
-    ? rows
-    : rows.filter(r =>
-        filterStatus === 'conflict'      ? r.status === 'conflict' :
-        filterStatus === 'discrepancy'   ? r.status === 'discrepancy' :
-        filterStatus === 'unmapped'      ? r.status === 'unmapped' :
-        filterStatus === 'needs_review'  ? r.status === 'needs_review' :
-        filterStatus === 'approved'      ? (r.status === 'user_approved' || r.status === 'user_override') :
-        r.confidence === filterStatus
-      )
+  // Each ledger is counted once: by its confidence for the segmented control, by its state for the chips.
+  const isApprovedRow = (r) => isApprovedStatus(r.status)
+  const CHIP_TEST = {
+    conflict:     (r) => r.status === 'conflict',
+    approved:     isApprovedRow,
+    discrepancy:  (r) => r.status === 'discrepancy',
+    unmapped:     (r) => r.status === 'unmapped',
+    needs_review: (r) => r.status === 'needs_review',
+    aje:          (r) => ajeEffects.has(ledgerKeyOf(r)),
+  }
+  const filteredRows = rows.filter(r => (conf === 'all' || r.confidence === conf) && (!chip || CHIP_TEST[chip](r)))
 
   // ── Pinned bottom totals row ──────────────────────────────────────────────
   const pinnedBottomRowData = useMemo(() => {
     if (filteredRows.length === 0) return []
     const sum = (fn) => filteredRows.reduce((s, r) => s + (fn(r) || 0), 0)
-    // Clos Bal = as imported; Revised Clos Bal = after the Adjustments (what the statements use).
+    // Closing Balance = as imported; Revised Closing Balance = after the Adjustments (what the statements use).
     return [{
       name: 'TOTAL',
       opening_balance: sum(r => parseFloat(r.opening_balance)),
@@ -601,79 +686,26 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   }, [activeTB?.id])
   useEffect(() => { setAdjNotice(''); refreshAdjSummary() }, [refreshAdjSummary])
 
-  // Saves run one after the other, so two quick edits on one ledger cannot answer out of order.
-  const adjQueue = useRef(Promise.resolve())
-  const saveAdjustment = (data, key, value, old) => {
-    const field = key === 'debit' ? 'adj_debit' : 'adj_credit'
-    const before = revisedOf(data)
-    data[field] = value
-    data.imported_closing_balance = String(importedOf(data))
-    data.closing_balance = String(importedOf(data) + adjAmt(data.adj_credit) - adjAmt(data.adj_debit))
-    setAdjTick(t => t + 1)
-    adjQueue.current = adjQueue.current.then(async () => {
-      try {
-        const res = await fsgApi?.setAdjustment(data.id, { [key]: value })
-        if (res) {
-          data.adj_debit = res.adj_debit; data.adj_credit = res.adj_credit
-          data.closing_balance = res.closing_balance; data.imported_closing_balance = res.imported_closing_balance
-        }
-        const after = revisedOf(data)
-        // Auto-Mapping classified this ledger on the sign of its balance as imported.
-        setAdjNotice(before !== 0 && after !== 0 && (before < 0) !== (after < 0)
-          ? `"${data.name}" now carries a ${after < 0 ? 'debit' : 'credit'} balance (was ${before < 0 ? 'debit' : 'credit'}). Its categorisation does not change by itself - check it in Rectification / Recategorisation, or run Auto-Mapping again.`
-          : '')
-        setAdjTick(t => t + 1)
-        gridRef.current?.api?.refreshCells({ force: true })
-        refreshAdjSummary()
-      } catch (e) {
-        data[field] = old
-        data.closing_balance = String(importedOf(data) + adjAmt(data.adj_credit) - adjAmt(data.adj_debit))
-        setAdjTick(t => t + 1)
-        gridRef.current?.api?.refreshCells({ force: true })
-        window.alert(String(e?.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''))
-      }
-    })
-  }
-  // Typed in rupees: with the figures shown in Hundreds / Lakhs / Crores a typed 5 would be read as 5 rupees,
-  // not 5 of the unit on screen - so editing waits for As Is / No Decimals.
-  const adjEditable = ((NUM_FORMATS[numFormat] || NUM_FORMATS['as_is']).divisor || 1) === 1
+  // Adjustments are read only (T-088 Phase 3): the columns show the sum of the posted AJEs on each ledger, plus the Stock tab's own
+  // entries. Nothing is typed into them any more - to change an adjustment, pass an AJE, or reverse one.
   const adjCol = (key, headerName) => {
     const field = key === 'debit' ? 'adj_debit' : 'adj_credit'
     const color = key === 'debit' ? '#1e40af' : '#065f46'
-    const canEdit = (p) => adjEditable && !!p.data && !p.node?.rowPinned && !p.data._isTotal && !STOCK_TAB_ROWS.includes(p.data.upload_nature)
     return {
       colId: 'adj_' + key,
-      headerName,
-      width: 140,
+      headerName: '🔒 ' + headerName,
+      width: 150,
       type: 'numericColumn',
       sortable: true,
-      singleClickEdit: true,
-      editable: canEdit,
-      headerTooltip: adjEditable
-        ? 'Type an amount in rupees. Revised Clos Bal = Clos Bal + Adjustments on the same side - Adjustments on the other side.'
-        : 'Switch the number format to "As Is" or "No Decimals" to type adjustments (they are entered in rupees).',
+      editable: false,
+      headerTooltip: 'Read only. The sum of the posted AJEs on this ledger. To change it, pass an AJE (Pass AJE) or reverse one. Revised Closing Balance = Closing Balance + the AJE effect.',
       valueGetter: (p) => {
         if (!p.data) return null
         if (p.data._isTotal) return key === 'debit' ? p.data._adjDebit : p.data._adjCredit
         return adjAmt(p.data[field], true)
       },
-      valueParser: (p) => {
-        const s = String(p.newValue ?? '').replace(/,/g, '').trim()
-        if (s === '') return null
-        const n = Number(s)
-        if (!Number.isFinite(n)) { setAdjNotice(`"${p.newValue}" is not an amount - nothing was changed.`); return undefined }
-        if (n < 0) { setAdjNotice('An adjustment cannot be negative - to reduce a balance, enter the amount in the other Adjustments column.'); return undefined }
-        return n
-      },
-      valueSetter: (p) => {
-        if (p.newValue === undefined) return false            // not an amount - the old value stays
-        const old = p.data[field] === undefined ? null : p.data[field]
-        if (adjAmt(old) === adjAmt(p.newValue)) return false
-        saveAdjustment(p.data, key, p.newValue, old)
-        return true
-      },
       valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-      cellStyle: (p) => p.node?.rowPinned ? { color } : { color, background: canEdit(p) ? '#fffbeb' : '#f9fafb' },
+      cellStyle: (p) => p.node?.rowPinned ? { color } : { color, background: '#f1f5f9' },
     }
   }
   const revCol = (key, headerName) => ({
@@ -685,7 +717,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     valueGetter: (p) => {
       if (!p.data) return null
       if (p.data._isTotal) return key === 'debit' ? p.data._revDebit : p.data._revCredit
-      // Shown on the side the ledger sits on, as the Clos Bal columns do: a debit ledger in the
+      // Shown on the side the ledger sits on, as the Closing Balance columns do: a debit ledger in the
       // Debit column (balances stored negative, so x -1), the rest in the Credit column.
       if (key === 'debit') return p.data.is_deemed_positive ? revisedOf(p.data) * -1 : null
       return p.data.is_deemed_positive ? null : revisedOf(p.data)
@@ -764,7 +796,23 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     },
     // TB columns
     { colId: 'ledger_code', field: 'ledger_code', headerName: 'Ledger Code', pinned: 'left', width: 100 },
-    { colId: 'name', field: 'name', headerName: 'Ledger Name', pinned: 'left', width: 240, minWidth: 170, tooltipField: 'name' },
+    { colId: 'name', field: 'name', headerName: 'Ledger Name', pinned: 'left', width: 240, minWidth: 170, tooltipField: 'name',
+      // An indigo AJE tag beside the name of every ledger a posted entry touches (the first entry and a count, "AJE-002 +1");
+      // a click opens that entry. A draft has no effect and carries no tag.
+      cellRenderer: (p) => {
+        if (!p.data || p.data._isTotal) return p.value || ''
+        const eff = ajeEffects.get(ledgerKeyOf(p.data))
+        return (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">{p.value}</span>
+            {eff && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); openAjeByTag(eff.entries[0]) }}
+                title={'Posted adjustment entries on this ledger: ' + eff.entries.map(x => x.no).join(', ')}
+                className={'fsr-keep shrink-0 rounded-full bg-indigo-100 px-1.5 text-[10px] font-semibold leading-4 text-indigo-900 hover:bg-indigo-200'}>{ajeTagText(eff)}</button>
+            )}
+          </span>
+        )
+      } },
     { colId: 'opening_balance', field: 'opening_balance', headerName: 'Opening Bal.', width: 120, type: 'numericColumn', valueFormatter: numFmt },
     { colId: 'debit', field: 'debit', headerName: 'Debit', width: 120, type: 'numericColumn', valueFormatter: numFmt },
     { colId: 'credit', field: 'credit', headerName: 'Credit', width: 120, type: 'numericColumn', valueFormatter: numFmt },
@@ -810,7 +858,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     },
     {
       colId: 'clos_bal_debit',
-      headerName: 'Clos Bal (Debit)',
+      headerName: 'Closing Balance (Debit)',
       width: 130,
       type: 'numericColumn',
       sortable: true,
@@ -825,7 +873,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     },
     {
       colId: 'clos_bal_credit',
-      headerName: 'Clos Bal (Credit)',
+      headerName: 'Closing Balance (Credit)',
       width: 130,
       type: 'numericColumn',
       sortable: true,
@@ -840,8 +888,8 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     },
     adjCol('debit',  'Adjustments (Debit)'),
     adjCol('credit', 'Adjustments (Credit)'),
-    revCol('debit',  'Revised Clos Bal (Debit)'),
-    revCol('credit', 'Revised Clos Bal (Credit)'),
+    revCol('debit',  'Revised Closing Balance (Debit)'),
+    revCol('credit', 'Revised Closing Balance (Credit)'),
     {
       colId: 'ledger_status', headerName: 'Ledger Status', width: 120,
       headerTooltip: '"Trial Balance" = as originally pulled; "Updated" = changed after the import (an Adjustment, a Stock tab entry, or a ledger added later)',
@@ -865,7 +913,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       }
     },
     // Mapping columns — inline dropdown editing with multi-row apply
-    { colId: 'mapping1', field: 'mapping1_resultant', headerName: 'Mapping 1 (Broad)', width: 220,
+    { colId: 'mapping1', field: 'mapping1_resultant', headerName: 'Mapping 1 (Broad)', width: 200, flex: 1, minWidth: 150,
       cellRenderer: (p) => {
         if (!p.data || p.data._isTotal) return p.value || ''
         return (
@@ -896,7 +944,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         )
       }
     },
-    { colId: 'mapping2', field: 'mapping2_resultant', headerName: 'Mapping 2 (Category)', width: 250,
+    { colId: 'mapping2', field: 'mapping2_resultant', headerName: 'Mapping 2 (Category)', width: 220, flex: 1, minWidth: 150,
       cellRenderer: (p) => {
         if (!p.data || p.data._isTotal) return p.value || ''
         const m1 = p.data.mapping1_resultant || ''
@@ -929,7 +977,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         )
       }
     },
-    { colId: 'mapping3', field: 'mapping3_resultant', headerName: 'Mapping 3 (Specific)', width: 250,
+    { colId: 'mapping3', field: 'mapping3_resultant', headerName: 'Mapping 3 (Specific)', width: 240, flex: 1, minWidth: 150,
       cellRenderer: (p) => {
         if (!p.data || p.data._isTotal) return p.value || ''
         const m1 = p.data.mapping1_resultant || ''
@@ -987,7 +1035,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       },
       sortable: false, filter: false,
     },
-    // Location abbreviation
+    // Location: where the ledger lands, as a tag
     {
       colId: 'location',
       headerName: 'Location',
@@ -995,69 +1043,31 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       sortable: true,
       filter: 'agTextColumnFilter',
       valueGetter: (p) => locationMap.get(p.data?.id) || '—',
-      cellStyle: (p) => {
-        const v = p.value || ''
-        if (v.startsWith('BS'))  return { color: '#1e40af', fontWeight: 500, fontSize: 'var(--fsr-text-xs)' }
-        if (v.startsWith('P&L')) return { color: '#065f46', fontWeight: 500, fontSize: 'var(--fsr-text-xs)' }
-        return { color: '#6b7280', fontSize: 'var(--fsr-text-xs)' }
-      },
+      cellRenderer: (p) => (p.data ? <LocationTag value={p.value} /> : null),
     },
-    // Status — pinned right
+    // Status - pinned right: one state tag (a state replaces the confidence)
     {
-      colId: 'status', headerName: 'Status', field: 'status', width: 106, pinned: 'right',
+      colId: 'status', headerName: 'Status', field: 'status', width: 120, pinned: 'right',
       sortable: true, filter: false,
       cellRenderer: (p) => p.data ? <StatusBadge status={p.data.status} /> : null,
     },
-    // Actions — pinned right
+    // Actions - pinned right: ONE contextual button and a ⋯ menu
     {
-      headerName: 'Actions', width: 158, pinned: 'right',
+      headerName: 'Action', width: 150, pinned: 'right',
       sortable: false, filter: false, resizable: false,
       cellRenderer: (p) => {
         const r = p.data
         if (!r) return null
-        const isApproved     = r.status === 'user_approved' || r.status === 'user_override'
-        const isConflict     = r.status === 'conflict'
-        const isDiscrepancy  = r.status === 'discrepancy'
         return (
-          <div className="flex items-center gap-1 h-full">
-            {isConflict ? (
-              <button
-                onClick={() => setConflictRow(r)}
-                className="fsr-secondary px-2 py-0.5 text-xs bg-purple-600 text-white rounded hover:bg-purple-700"
-              >
-                Resolve
-              </button>
-            ) : isDiscrepancy ? (
-              <button
-                onClick={() => setDiscrepancyRow(r)}
-                className="fsr-secondary px-2 py-0.5 text-xs bg-amber-600 text-white rounded hover:bg-amber-700"
-              >
-                Review
-              </button>
-            ) : !isApproved ? (
-              <button
-                onClick={() => handleApprove(r)}
-                className="fsr-secondary px-2 py-0.5 text-xs bg-green-600 text-white rounded hover:bg-green-700"
-              >
-                Approve
-              </button>
-            ) : null}
-            <button
-              onClick={() => setOverrideRow(r)}
-              className="px-2 py-0.5 text-xs border border-blue-600 text-blue-700 rounded hover:bg-blue-50"
-            >
-              Override
-            </button>
-            {r.upload_nature === 'Manual Ledger' && (
-              <button
-                onClick={() => handleRemoveManualLedger(r)}
-                title="Remove this ledger (it was added here, not imported)"
-                className="px-1.5 py-0.5 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50"
-              >
-                &#10005;
-              </button>
-            )}
-          </div>
+          <RowActions
+            r={r}
+            onResolve={() => setConflictRow(r)}
+            onReview={() => setDiscrepancyRow(r)}
+            onApprove={() => handleApprove(r)}
+            onOverride={() => setOverrideRow(r)}
+            onAddRemark={() => setRemarkRow(r)}
+            onRemove={r.upload_nature === 'Manual Ledger' ? () => handleRemoveManualLedger(r) : null}
+          />
         )
       }
     }
@@ -1065,18 +1075,25 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
 
   // Toggleable columns (all that have colId, excluding checkbox)
   const toggleableCols = allColDefs.filter(c => c.colId)
-  // Every amount column filters by typed amount — >100000, <500, 1000-5000 —
-  // read as displayed (Lakhs / Crores included), utils/amountFilter.js.
+  // The columns on screen depend on the view; Custom is the list picked under Display > Columns.
+  const shownCols = useMemo(
+    () => new Set(view === 'Mapping' ? MAPPING_VIEW_COLS : view === 'Adjustments' ? ADJUSTMENTS_VIEW_COLS : [...visibleCols]),
+    [view, visibleCols])
+  // Every amount column filters by typed amount - >100000, <500, 1000-5000 - read as displayed (Lakhs / Crores
+  // included), utils/amountFilter.js.
   const amountFilter = agAmountFilter(() => (NUM_FORMATS[_numFormatKey] || NUM_FORMATS['as_is']).divisor)
-  // Amount columns are fitted to their figures (autoFitAmounts); the ledger name - which can be long, and
-  // shows in full in its tooltip - takes the width that is left. With only the default columns showing there
-  // is nothing to scroll sideways, unless the window is too narrow to hold them.
-  const onlyDefaultCols = [...visibleCols].every(id => DEFAULT_VISIBLE_COLS.includes(id))
-  // Width left for the ledger name once the tick box, Status, Actions and the fitted amount columns have theirs.
-  const amountsWidth = AMOUNT_COL_IDS.filter(id => visibleCols.has(id)).reduce((sum, id) => sum + (amountWidths[id] ?? 104), 0)
-  const nameFill = gridWidth - (38 + 106 + 158 + 6) - amountsWidth
-  const defaultsFit = onlyDefaultCols && nameFill >= 170      // the default columns hold on one screen: nothing to scroll
-  const colDefs = allColDefs.filter(c => !c.colId || visibleCols.has(c.colId))
+  // Amount columns are fitted to their figures (autoFitAmounts); the ledger name - which can be long, and shows in full in
+  // its tooltip - takes the width that is left. With a fixed view showing there is nothing to scroll sideways, unless the
+  // window is too narrow to hold it.
+  const fixedView = view === 'Mapping' || view === 'Adjustments'
+  const onlyDefaultCols = fixedView || [...shownCols].every(id => DEFAULT_VISIBLE_COLS.includes(id))
+  // Width left for the ledger name once the tick box, Status, Action, the fitted amount columns and the other columns have theirs.
+  const amountsWidth = AMOUNT_COL_IDS.filter(id => shownCols.has(id)).reduce((sum, id) => sum + (amountWidths[id] ?? 104), 0)
+  const otherWidth = allColDefs.filter(c => c.colId && shownCols.has(c.colId) && !AMOUNT_COL_IDS.includes(c.colId) && !['name', 'status'].includes(c.colId))
+    .reduce((sum, c) => sum + (c.minWidth || c.width || 100), 0)
+  const nameFill = gridWidth - (38 + 120 + 150 + 6) - amountsWidth - otherWidth
+  const defaultsFit = onlyDefaultCols && nameFill >= 170      // the view holds on one screen: nothing to scroll
+  const colDefs = allColDefs.filter(c => !c.colId || shownCols.has(c.colId))
     .map(c => {
       if (c.type === 'numericColumn') {
         return { ...c, width: amountWidths[c.colId] ?? c.width, minWidth: 100, maxWidth: 220, ...amountFilter, ...(c.headerTooltip ? { headerTooltip: c.headerTooltip } : {}) }
@@ -1084,223 +1101,260 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       if (c.colId === 'name' && onlyDefaultCols) return { ...c, width: Math.max(170, Math.floor(nameFill)) }
       return c
     })
-  const hiddenCount = toggleableCols.filter(c => !visibleCols.has(c.colId)).length
+  const hiddenCount = toggleableCols.filter(c => !shownCols.has(c.colId)).length
 
   const autoFitAmounts = useCallback(() => {
     const api = gridRef.current?.api
     if (!api) return
-    const ids = AMOUNT_COL_IDS.filter(id => visibleCols.has(id))
+    const ids = AMOUNT_COL_IDS.filter(id => shownCols.has(id))
     if (!ids.length) return
     api.autoSizeColumns(ids, true)
     const widths = {}
     for (const id of ids) { const col = api.getColumn(id); if (col) widths[id] = Math.ceil(col.getActualWidth()) + 4 }
     setAmountWidths(prev => (ids.every(id => prev[id] === widths[id]) ? prev : { ...prev, ...widths }))
-  }, [visibleCols])
+  }, [shownCols])
   // Re-fit when the figures change (a new load, an Adjustment typed, another number format) or other columns are shown.
   useEffect(() => {
     const t = setTimeout(autoFitAmounts, 80)
     return () => clearTimeout(t)
-  }, [autoFitAmounts, numFormat, adjTick, rows.length, filterStatus, loading])
+  }, [autoFitAmounts, numFormat, adjTick, rows.length, conf, chip, loading, view])
 
+  // Picking a column by hand switches to Custom, starting from the columns the current view shows.
   const toggleColumn = (colId) => {
-    setVisibleCols(prev => {
-      const next = new Set(prev)
-      if (next.has(colId)) next.delete(colId)
-      else next.add(colId)
-      return next
-    })
+    const base = view === 'Custom' ? visibleCols : shownCols
+    const next = new Set(base)
+    if (next.has(colId)) next.delete(colId)
+    else next.add(colId)
+    setVisibleCols(next)
+    if (view !== 'Custom') setView('Custom')
   }
-
-  const colPanelRef = useRef(null)
-  useEffect(() => {
-    if (!showColPanel) return
-    const handler = (e) => {
-      if (colPanelRef.current && !colPanelRef.current.contains(e.target)) setShowColPanel(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [showColPanel])
+  const resetColumns = () => {
+    setVisibleCols(new Set(DEFAULT_VISIBLE_COLS))
+    if (view === 'Custom') return
+    setView(view === 'Remarks' ? 'Mapping' : view)
+  }
 
   const getRowClass = (p) => ROW_CLASS[p.data?.status] || ''
 
-  // ── Status filter chips data ──────────────────────────────────────────────
+  // ── Counts: each ledger once ─────────────────────────────────────────────
   const counts = {
     all:          rows.length,
-    high:         rows.filter(r => r.confidence === 'high'   && r.status !== 'conflict').length,
-    medium:       rows.filter(r => r.confidence === 'medium' && r.status !== 'conflict').length,
+    high:         rows.filter(r => r.confidence === 'high').length,
+    medium:       rows.filter(r => r.confidence === 'medium').length,
     low:          rows.filter(r => r.confidence === 'low').length,
-    conflict:     rows.filter(r => r.status === 'conflict').length,
-    discrepancy:  rows.filter(r => r.status === 'discrepancy').length,
-    unmapped:     rows.filter(r => r.status === 'unmapped').length,
-    approved:     rows.filter(r => r.status === 'user_approved' || r.status === 'user_override').length,
-    needs_review: rows.filter(r => r.status === 'needs_review').length,
+    conflict:     rows.filter(CHIP_TEST.conflict).length,
+    approved:     rows.filter(CHIP_TEST.approved).length,
+    discrepancy:  rows.filter(CHIP_TEST.discrepancy).length,
+    unmapped:     rows.filter(CHIP_TEST.unmapped).length,
+    needs_review: rows.filter(CHIP_TEST.needs_review).length,
+    aje:          rows.filter(CHIP_TEST.aje).length,
+  }
+  const reviewedPct = rows.length ? Math.round((counts.approved / rows.length) * 100) : 0
+  const hasAdjustments = (adjSummary?.rows_adjusted || 0) > 0
+
+  const chipDefs = [
+    { key: 'conflict',     label: 'Conflict',   cls: 'bg-violet-600', always: true },
+    { key: 'approved',     label: 'Approved',   cls: 'bg-blue-600', always: true },
+    { key: 'aje',          label: 'AJE',          cls: 'bg-indigo-600', always: false },
+    { key: 'discrepancy',  label: 'Discrepancy',  cls: 'bg-amber-500', always: false },
+    { key: 'unmapped',     label: 'Unmapped',     cls: 'bg-red-500', always: false },
+    { key: 'needs_review', label: 'Needs review', cls: 'bg-slate-500', always: false },
+  ]
+  const shownChips = chipDefs.filter(c => c.always || counts[c.key] > 0 || chip === c.key)
+  const moreItems = ['discrepancy', 'unmapped', 'needs_review'].map(k => {
+    const d = chipDefs.find(c => c.key === k)
+    return { key: 'more-' + k, label: d.label, hint: String(counts[k]), checked: chip === k, onClick: () => setChip(chip === k ? null : k) }
+  })
+
+  // ── Remarks view (read only): every remark of every scope against the ledger it belongs to ──
+  const loadRemarkData = useCallback(async () => {
+    if (!activeTB?.id) { setRemarkData([]); return }
+    setRemarksLoading(true)
+    try { setRemarkData((await fsgApi?.remarksConsolidated(activeTB.id, prevTB?.id || null)) || []) }
+    catch { /* the grid shows its empty state */ }
+    finally { setRemarksLoading(false) }
+  }, [activeTB?.id, prevTB?.id])
+  useEffect(() => { if (view === 'Remarks') loadRemarkData() }, [view, loadRemarkData])
+
+  const handleExportRemarks = async () => {
+    if (!activeTB?.id) return
+    setExportingRemarks(true); setError('')
+    try {
+      const data = view === 'Remarks' && remarkData.length ? remarkData : ((await fsgApi?.remarksConsolidated(activeTB.id, prevTB?.id || null)) || [])
+      await exportMappedRemarksExcel(data, activeTB)
+    } catch (err) { setError(err.message || 'Download failed.') }
+    finally { setExportingRemarks(false) }
   }
 
-  const chips = [
-    { key: 'all',          label: `All (${counts.all})`,                       cls: 'bg-gray-100 text-gray-700' },
-    { key: 'high',         label: `High (${counts.high})`,                     cls: 'bg-green-100 text-green-800' },
-    { key: 'medium',       label: `Medium (${counts.medium})`,                 cls: 'bg-yellow-100 text-yellow-800' },
-    { key: 'low',          label: `Low (${counts.low})`,                       cls: 'bg-orange-100 text-orange-800' },
-    { key: 'conflict',     label: `Conflict (${counts.conflict})`,             cls: 'bg-purple-100 text-purple-800' },
-    { key: 'discrepancy',  label: `Discrepancy (${counts.discrepancy})`,       cls: 'bg-amber-100 text-amber-800' },
-    { key: 'unmapped',     label: `Unmapped (${counts.unmapped})`,             cls: 'bg-red-100 text-red-800' },
-    { key: 'approved',     label: `Approved (${counts.approved})`,             cls: 'bg-blue-100 text-blue-800' },
-    { key: 'needs_review', label: `Needs Review (${counts.needs_review})`,     cls: 'bg-gray-100 text-gray-600' },
+  const amtFmt = (p) => (p.value == null ? '' : Number(p.value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+  const remarkCell = (tint) => ({ whiteSpace: 'normal', fontSize: 'var(--fsr-text-xs)', ...(tint ? { background: tint } : {}) })
+  const remarkColDefs = [
+    { field: 'ledger_code', headerName: 'Code', width: 110, pinned: 'left' },
+    { field: 'ledger_name', headerName: 'Ledger Name', width: 240, pinned: 'left', tooltipField: 'ledger_name' },
+    { field: 'alie', headerName: 'ALIE', width: 170 },
+    { field: 'mapping1_resultant', headerName: 'Mapping 1', width: 170 },
+    { field: 'mapping2_resultant', headerName: 'Mapping 2', width: 190 },
+    { field: 'mapping3_resultant', headerName: 'Mapping 3', width: 190 },
+    { field: 'closing_balance', headerName: 'Revised Closing Balance', width: 150, type: 'numericColumn', headerTooltip: 'After the Adjustments: the figure the statements use', valueFormatter: amtFmt },
+    { field: 'py_closing_balance', headerName: 'PY Closing Bal.', width: 130, type: 'numericColumn', valueFormatter: amtFmt },
+    { field: 'adj_debit', headerName: 'Adjustments (Debit)', width: 140, type: 'numericColumn', valueFormatter: amtFmt },
+    { field: 'adj_credit', headerName: 'Adjustments (Credit)', width: 140, type: 'numericColumn', valueFormatter: amtFmt },
+    { field: 'tb_remark', headerName: 'TB remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell() },
+    { field: 'bs_remark', headerName: 'BS remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#f0fdf4') },
+    { field: 'pl_remark', headerName: 'P&L remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#fff7ed') },
+    { field: 'notes_remark', headerName: 'Notes remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#eff6ff') },
+    { field: 'annexure_remark', headerName: 'Annexure remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#fdf4ff') },
+  ].map(c => (c.type === 'numericColumn' ? { ...c, ...agAmountFilter() } : c))
+
+  // ── Display menu: Columns and Amounts ────────────────────────────────────
+  const displayItems = [
+    { header: 'Columns', key: 'h-cols' },
+    { key: 'cols-default', label: 'Default view', onClick: resetColumns },
+    ...toggleableCols.map(c => ({ key: 'col-' + c.colId, label: c.headerName, checked: shownCols.has(c.colId), keepOpen: true, onClick: () => toggleColumn(c.colId) })),
+    { divider: true, key: 'd-amt' },
+    { header: 'Amounts', key: 'h-amt' },
+    ...Object.entries(NUM_FORMATS).map(([k, v]) => ({
+      key: 'amt-' + k, label: v.label, checked: numFormat === k,
+      onClick: () => { setNumFormat(k); setNumFormatKey(k); gridRef.current?.api?.refreshCells({ force: true }) },
+    })),
   ]
+
+  // Filters live in one menu on the toolbar row: confidence (one choice) and state (one choice), combined. The button says how many are on.
+  const activeFilters = (conf !== 'all' ? 1 : 0) + (chip ? 1 : 0)
+  const filterItems = [
+    { header: 'Confidence', key: 'h-conf' },
+    ...[['all', 'All'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']].map(([k, label]) => ({ key: 'conf-' + k, label, hint: String(counts[k]), checked: conf === k, onClick: () => setConf(k) })),
+    { divider: true, key: 'd-state' },
+    { header: 'State', key: 'h-state' },
+    { key: 'state-any', label: 'Any state', hint: String(counts.all), checked: !chip, onClick: () => setChip(null) },
+    ...chipDefs.filter(c => c.always || counts[c.key] > 0 || chip === c.key || ['discrepancy', 'unmapped', 'needs_review'].includes(c.key))
+      .map(c => ({ key: 'state-' + c.key, label: c.label, hint: String(counts[c.key]), checked: chip === c.key, onClick: () => setChip(chip === c.key ? null : c.key) })),
+    ...(activeFilters ? [{ divider: true, key: 'd-clear' }, { key: 'filters-clear', label: 'Clear filters', onClick: () => { setConf('all'); setChip(null) } }] : []),
+  ]
+  const canAddLedger = Number.isInteger(Number(activeTB?.id))
+  const TAB_CLS = (on) => `fsr-keep -mb-px border-b-2 px-3 py-1.5 text-sm ${on ? 'fsr-tab-glow border-blue-700 font-semibold text-blue-700' : 'border-transparent text-slate-700 hover:text-slate-900'}`
+  const SEG_CLS = (on) => `fsr-keep inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs transition-colors ${on ? 'bg-white font-semibold text-blue-700 shadow-sm' : 'font-medium text-slate-700 hover:bg-white/60 hover:text-slate-900'}`
+  const BTN = MENU_BUTTON
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col h-full gap-3">
+    <div className="flex flex-col h-full gap-1">
       <LockBanner entity={entity} activeTB={activeTB} onUnlocked={() => activeTB?.id && loadRows(activeTB.id)} />
-      <div className="flex flex-col p-4 pt-0 gap-3 flex-1 overflow-hidden">
+      <div className="flex flex-col px-3 pb-2 pt-1 gap-1.5 flex-1 overflow-hidden">
 
-      {/* ── Top toolbar ── */}
-      <div className="flex items-center gap-3 flex-wrap shrink-0">
-        <button
-          onClick={handleRunMapping}
-          disabled={running || !activeTB}
-          title="Run Auto-Mapping (Ctrl+R)"
-          className="fsr-primary flex items-center gap-2 px-4 py-1.5 bg-blue-700 text-white text-sm rounded font-medium hover:bg-blue-800 disabled:opacity-40 transition"
-        >
-          {running
-            ? <><svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-              </svg> Running…</>
-            : '▶ Run Auto-Mapping'
-          }
-        </button>
-
-        {onOpenMappingRules && (
-          <button
-            onClick={onOpenMappingRules}
-            title="Open Mapping Rules (Ctrl+Shift+P, then U)"
-            className="px-3 py-1.5 border border-blue-300 text-blue-700 text-sm rounded font-medium hover:bg-blue-50 transition"
-          >⚙ Mapping Rules</button>
-        )}
-
-        {rows.length > 0 && (
-          <>
-            <button
-              onClick={handleDownloadExcel}
-              disabled={downloading}
-              className="fsr-secondary flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-sm rounded font-medium hover:bg-green-700 disabled:opacity-40 transition"
-              title="Download Mapped Trial Balance as Excel"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3M3 17v3a2 2 0 002 2h14a2 2 0 002-2v-3" />
-              </svg>
-              {downloading ? 'Exporting…' : 'Download Excel'}
-            </button>
-            <button
-              onClick={() => setConfirmClear(true)}
-              disabled={clearing}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-red-300 text-red-600 text-sm rounded hover:bg-red-50 disabled:opacity-40 transition"
-              title="Clear all mapping results for this Trial Balance"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
-              </svg>
-              Clear Mappings
-            </button>
-            {excludedZero ? (
-              <button
-                onClick={handleIncludeZeroBalance}
-                disabled={running}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-amber-400 text-amber-700 text-sm rounded hover:bg-amber-50 disabled:opacity-40 transition font-medium"
-                title="Re-run mapping including ledgers with zero Opening and Closing Balance"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                Include Zero Balance
-              </button>
-            ) : (
-              <button
-                onClick={() => executeMapping(true)}
-                disabled={running}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-amber-400 text-amber-700 text-sm rounded hover:bg-amber-50 disabled:opacity-40 transition font-medium"
-                title="Re-run mapping excluding ledgers with zero Opening and Closing Balance"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 12H6" />
-                </svg>
-                Exclude Zero Balance
-              </button>
-            )}
-          </>
-        )}
-
-        <PYTBSelector entity={entity} currentTBId={activeTB?.id} prevTB={prevTB} onChange={onPrevTBChange} />
-
-        <div className="ml-auto flex items-center gap-2">
-          {/* Number format selector */}
-          <select
-            value={numFormat}
-            onChange={e => {
-              const key = e.target.value
-              setNumFormat(key)
-              setNumFormatKey(key)
-              gridRef.current?.api?.refreshCells({ force: true })
-            }}
-            className="border border-gray-300 rounded px-2 py-1.5 text-xs text-gray-700 focus:ring-2 focus:ring-blue-400 focus:outline-none"
-            title="Number display format"
-          >
-            {Object.entries(NUM_FORMATS).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
-            ))}
-          </select>
-          {/* Column visibility toggle */}
-          <div className="relative" ref={colPanelRef}>
-            <button
-              onClick={() => setShowColPanel(v => !v)}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50 transition"
-              title="Show / Hide Columns"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
-              </svg>
-              Columns{hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ''}
-            </button>
-            {showColPanel && (
-              <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 w-56 max-h-96 overflow-y-auto py-1">
-                <div className="flex items-center justify-between px-3 py-1 border-b border-gray-100 mb-1 text-xs">
-                  <button onClick={() => setVisibleCols(new Set(toggleableCols.map(c => c.colId)))} className="text-blue-600 hover:underline font-medium">Select all</button>
-                  <button onClick={() => setVisibleCols(new Set(DEFAULT_VISIBLE_COLS))} className="text-blue-600 hover:underline font-medium" title="The columns the screen opens with">Default view</button>
-                </div>
-                {toggleableCols.map(c => (
-                  <label
-                    key={c.colId}
-                    className="flex items-center gap-2 px-3 py-1 hover:bg-gray-50 cursor-pointer text-xs text-gray-700"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={visibleCols.has(c.colId)}
-                      onChange={() => toggleColumn(c.colId)}
-                      className="rounded border-gray-300"
-                    />
-                    {c.headerName}
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
+      {/* ── Header: Year, Trial Balance, Previous Year (left); Search and Display (right) ── */}
+      <TBContextBar
+        entity={entity}
+        entityPeriods={entityPeriods}
+        currentEntityPeriodId={currentEntityPeriodId}
+        onPeriodChange={onPeriodChange}
+        activeTB={activeTB}
+        prevTB={prevTB}
+        onPrevTBChange={onPrevTBChange}
+        onOpenTB={onOpenTB}
+        onUseAsPrevious={onUseAsPrevious}
+        leading={branchBar}
+      >
+        <div className="relative flex min-w-0 flex-1 items-center">
           <input
             ref={searchRef}
             type="text"
-            placeholder="Search… (Ctrl+F)"
+            placeholder="Search…  Ctrl+F"
+            aria-label="Search mapped trial balance"
             value={quickFilter}
             onChange={e => setQuickFilter(e.target.value)}
             onKeyDown={e => e.key === 'Escape' && (setQuickFilter(''), e.target.blur())}
-            className="border border-gray-300 rounded px-3 py-1.5 text-sm w-48 text-gray-900 bg-white focus:ring-2 focus:ring-blue-400 focus:outline-none"
+            className="h-8 w-full min-w-0 rounded-lg border border-slate-300 bg-white pl-3 pr-14 text-xs text-slate-900 focus:ring-2 focus:ring-blue-400 focus:outline-none"
           />
-          {quickFilter && <button onClick={() => setQuickFilter('')} className="text-gray-400 text-sm">✕</button>}
-          <span className="text-[10px] text-gray-400" title={AMOUNT_FILTER_HELP}>Amount filter: &gt;1000 · &lt;500 · 1000-5000</span>
+          {quickFilter && <button type="button" onClick={() => setQuickFilter('')} aria-label="Clear search" className="fsr-keep absolute right-8 text-xs text-slate-500 hover:text-slate-800">✕</button>}
+          <span tabIndex={0} role="note" aria-label={AMOUNT_FILTER_HELP} title={AMOUNT_FILTER_HELP}
+            className="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[10px] font-semibold text-slate-600">?</span>
+        </div>
+        <FsrMenu label="Display" ariaLabel="Display" align="right" width={256} items={displayItems} title="Columns and amounts" />
+      </TBContextBar>
+
+      {/* ── Toolbar: view tabs (left); actions (right) ── */}
+      <div className="flex shrink-0 items-end gap-2 border-b border-slate-200">
+        <div role="tablist" aria-label="Mapped Trial Balance views" className="flex gap-0.5">
+          {VIEWS.map(v => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} data-view={v} onClick={() => setView(v)} className={TAB_CLS(view === v)}>{v}</button>
+          ))}
+        </div>
+        <div className="ml-auto flex items-center gap-2 pb-0.5">
+        {view !== 'Remarks' && (
+          <div role="group" aria-label="Filters" className="flex items-center gap-3">
+            <FsrMenu ariaLabel="Filter ledgers" align="right" width={248} items={filterItems}
+              buttonClassName={MENU_BUTTON + (activeFilters ? ' !border-blue-600 !bg-blue-50 !text-blue-900' : '')}>
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M2 3h12l-4.5 5.5V13l-3-1.5V8.5z" /></svg>
+              Filter{activeFilters ? <span className="rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold text-white">{activeFilters}</span> : null}
+            </FsrMenu>
+            <div className="hidden items-center gap-2 text-xs text-slate-700 xl:flex" aria-label="Review progress">
+              Reviewed {counts.approved} of {counts.all}
+              <div className="h-1.5 w-20 rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={counts.all} aria-valuenow={counts.approved}>
+                <div className="h-1.5 rounded-full bg-blue-700" style={{ width: reviewedPct + '%', minWidth: counts.approved ? '6px' : 0 }} />
+              </div>
+            </div>
+            <span aria-hidden="true" className="h-5 w-px bg-slate-300" />
+          </div>
+        )}
+        <div role="toolbar" aria-label="Mapped Trial Balance actions" className="flex items-center gap-2">
+          {canAddLedger && (
+            <button type="button" onClick={() => setAddLedgerOpen(true)} className={BTN} title="Add a ledger that is not in the imported Trial Balance">+ Add Ledger</button>
+          )}
+          <div className="inline-flex">
+            <button type="button" onClick={() => openAjeDialog('new')} disabled={!canAddLedger}
+              className="fsr-keep inline-flex h-8 shrink-0 items-center gap-1.5 rounded-l-lg border border-indigo-300 bg-white px-3 text-xs font-medium text-indigo-900 shadow-sm hover:bg-indigo-50 disabled:opacity-40"
+              title="Pass a year-end adjustment entry (AJE)">Pass AJE</button>
+            <FsrMenu ariaLabel="Pass AJE options" align="right" width={208}
+              renderButton={({ ref, props, open }) => (
+                <button ref={ref} {...props} disabled={!activeTB}
+                  className="fsr-keep inline-flex h-8 items-center rounded-r-lg border border-l-0 border-indigo-300 bg-white px-2 text-xs font-medium text-indigo-900 shadow-sm hover:bg-indigo-50 disabled:opacity-40"><Chevron open={open} className="!text-indigo-900" /></button>
+              )}
+              items={[
+                { key: 'aje-new', label: 'Pass AJE…', onClick: () => openAjeDialog('new') },
+                { key: 'aje-register', label: 'View AJE register', hint: String(ajeEntries.length), onClick: () => setAjeRegisterOpen(true) },
+              ]} />
+          </div>
+                    <FsrMenu label="Export" ariaLabel="Export" align="right" width={288} disabled={!activeTB}
+            items={[
+              { key: 'export-mapped', label: 'Mapped Trial Balance (Excel)', disabled: downloading || rows.length === 0, onClick: handleDownloadExcel },
+              { key: 'export-remarks', label: 'Mapped Trial Balance with remarks (Excel)', disabled: exportingRemarks || rows.length === 0, onClick: handleExportRemarks },
+            ]} />
+          <div className="inline-flex">
+            <button type="button" onClick={handleRunMapping} disabled={running || !activeTB} title="Run Auto-Mapping (Ctrl+R)"
+              className="fsr-primary inline-flex h-8 items-center gap-1.5 rounded-l-lg px-3.5 text-xs font-semibold shadow-sm disabled:opacity-40">
+              {running ? 'Running…' : '▶ Run Auto-Mapping'}
+            </button>
+            <FsrMenu ariaLabel="Run options" align="right" width={248}
+              renderButton={({ ref, props, open }) => (
+                <button ref={ref} {...props} disabled={running || !activeTB}
+                  className="fsr-primary inline-flex h-8 items-center rounded-r-lg border-l border-blue-300 px-2 text-xs font-semibold disabled:opacity-40"><Chevron open={open} className="!text-white" /></button>
+              )}
+              items={[
+                { key: 'run-now', label: 'Run now', hint: 'Ctrl+R', disabled: running || !activeTB, onClick: handleRunMapping },
+                { key: 'run-rules', label: 'Open Mapping Rules', disabled: !onOpenMappingRules, onClick: () => onOpenMappingRules?.() },
+                { divider: true, key: 'd-zero' },
+                { header: 'Zero-balance ledgers', key: 'h-zero' },
+                { key: 'zero-excluded', label: 'Excluded', checked: zeroMode === 'excluded', onClick: () => setZeroMode('excluded') },
+                { key: 'zero-included', label: 'Included', checked: zeroMode === 'included', onClick: () => setZeroMode('included') },
+                ...(lastRun ? [{ divider: true, key: 'd-last' }, { header: 'Last run ' + lastRun, key: 'h-last' }] : []),
+              ]} />
+          </div>
+          <FsrMenu label="⋯" chevron={false} ariaLabel="More actions" align="right" width={224}
+            buttonClassName="fsr-keep inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm text-slate-800 shadow-sm hover:border-slate-400 hover:bg-slate-50 aria-expanded:border-blue-600 aria-expanded:bg-blue-50"
+            items={[
+              { key: 'reset-cols', label: 'Reset columns', onClick: resetColumns },
+              // posted AJEs are never cleared: reverse them (the main process refuses it as well)
+              ...(hasAdjustments && !ajeEntries.some(e => e.status !== 'draft') ? [{ key: 'clear-adj', label: 'Clear all adjustments', onClick: handleClearAdjustments }] : []),
+              { divider: true, key: 'd-clear' },
+              { key: 'clear-mappings', label: 'Clear Mappings…', danger: true, disabled: rows.length === 0 || clearing, onClick: () => setConfirmClear(true) },
+            ]} />
+        </div>
         </div>
       </div>
 
-      {/* ── Trial Balance adjustments: what they do to the statements ── */}
-      {(adjSummary?.rows_adjusted > 0 || adjSummary?.stock_rows_adjusted > 0) && (
+      {/* ── Trial Balance adjustments: what they do to the statements (Adjustments view) ── */}
+      {view === 'Adjustments' && (adjSummary?.rows_adjusted > 0 || adjSummary?.stock_rows_adjusted > 0) && (
         <div className={`flex items-center gap-x-4 gap-y-1 flex-wrap shrink-0 px-3 py-1.5 rounded border text-xs ${adjSummary.revised_balanced ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-300 text-red-900'}`}>
           <span className="font-semibold">Adjustments are applied to the Balance Sheet, P&amp;L, notes and ratios</span>
           <span>{adjSummary.rows_adjusted} ledger{adjSummary.rows_adjusted === 1 ? '' : 's'}</span>
@@ -1317,7 +1371,6 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
           {adjSummary.revised_balanced && !adjSummary.adjustments_balanced && (
             <span>Adjustments Dr and Cr differ by {inr(Math.abs(adjSummary.difference))}, but the imported Trial Balance was out by the same amount — the revised one balances.</span>
           )}
-          <button onClick={handleClearAdjustments} className="ml-auto px-2 py-0.5 border border-current rounded hover:bg-white/60" title="Remove every adjustment on this Trial Balance">Clear all adjustments</button>
         </div>
       )}
       {adjNotice && (
@@ -1327,73 +1380,10 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         </div>
       )}
 
-      {/* ── Status filter chips ── */}
-      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-        {chips.map(({ key, label, cls }) => (
-          <button
-            key={key}
-            onClick={() => setFilterStatus(key)}
-            className={`fsr-keep fsr-pill px-2.5 py-1 rounded-full text-xs font-medium transition ${cls} hover:opacity-80
-              ${filterStatus === key ? 'ring-2 ring-offset-1 ring-blue-500' : ''}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Bulk action bar (visible only when rows selected) ── */}
-      {selectedRows.length > 0 && (
-        <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 shrink-0">
-          <span className="text-sm font-semibold text-blue-800 mr-2">
-            {selectedRows.length} ledger{selectedRows.length > 1 ? 's' : ''} selected
-          </span>
-          <span className="text-xs text-blue-600 mr-2">
-            Change any dropdown to apply to all selected rows
-          </span>
-
-          <button
-            onClick={handleBulkApprove}
-            className="px-3 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition font-medium"
-          >
-            ✓ Approve Selected
-          </button>
-
-          <button
-            onClick={() => setShowBulkOverride(true)}
-            className="px-3 py-1 text-xs bg-blue-700 text-white rounded hover:bg-blue-800 transition font-medium"
-          >
-            Override Selected
-          </button>
-
-          <button
-            onClick={handleMarkReview}
-            className="px-3 py-1 text-xs border border-gray-400 text-gray-700 rounded hover:bg-gray-100 transition font-medium"
-          >
-            Mark Needs Review
-          </button>
-
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              onClick={handleSelectAll}
-              className="text-xs text-blue-600 hover:underline"
-            >
-              Select All ({filteredRows.length})
-            </button>
-            <span className="text-gray-300">|</span>
-            <button
-              onClick={handleDeselectAll}
-              className="text-xs text-gray-500 hover:underline"
-            >
-              Deselect All
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* ── Alerts ── */}
       {!activeTB && (
         <div className="text-amber-700 text-sm bg-amber-50 border border-amber-200 rounded px-3 py-2 shrink-0">
-          Load a Trial Balance in the Actual TB tab first, then click Run Auto-Mapping.
+          Upload or pick a Trial Balance on the Trial Balance screen first, then run Auto-Mapping.
         </div>
       )}
       {error && (
@@ -1402,79 +1392,107 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         </div>
       )}
 
-      {/* ── Summary cards ── */}
-      {summary && (
-        <div className="flex gap-2 shrink-0 flex-wrap">
-          {[
-            { label: 'Total',       value: summary.total,       cls: 'text-blue-800' },
-            { label: 'High',        value: summary.high,        cls: 'text-green-700' },
-            { label: 'Medium',      value: summary.medium,      cls: 'text-yellow-700' },
-            { label: 'Low',         value: summary.low,         cls: 'text-orange-700' },
-            { label: 'Conflict',    value: summary.conflict,    cls: 'text-purple-700' },
-            { label: 'Discrepancy', value: summary.discrepancy, cls: 'text-amber-700' },
-            { label: 'Unmapped',    value: summary.unmapped,    cls: 'text-red-700' },
-          ].map(({ label, value, cls }) => (
-            <div key={label} className="summary-card">
-              <div className="text-xs text-gray-500">{label}</div>
-              <div className={`font-bold text-sm ${cls}`}>{value}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* ── Grid ── */}
-      <div className="flex-1 ag-theme-alpine mtb-compact overflow-hidden rounded border border-blue-100">
-        {loading ? (
-          <div className="flex items-center justify-center h-full"><LoadingNote /></div>
-        ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
-            <p className="text-sm">Run Auto-Mapping to populate this view</p>
+      <div className="relative flex-1 min-h-0">
+        <div className="absolute inset-0 ag-theme-alpine mtb-compact overflow-hidden rounded border border-blue-100" data-testid="mapped-tb-grid" data-view={view}>
+          {view === 'Remarks' ? (
+            remarksLoading ? (
+              <div className="flex items-center justify-center h-full"><LoadingNote /></div>
+            ) : remarkData.length === 0 ? (
+              <div className="flex items-center justify-center h-full text-gray-400 text-sm">No ledgers in this Trial Balance.</div>
+            ) : (
+              <AgGridReact
+                rowData={remarkData}
+                columnDefs={remarkColDefs}
+                quickFilterText={quickFilter}
+                defaultColDef={{ resizable: true, sortable: true, filter: 'agTextColumnFilter', floatingFilter: true }}
+                rowHeight={38}
+                headerHeight={36}
+                floatingFiltersHeight={32}
+                pagination={true}
+                paginationPageSize={100}
+              />
+            )
+          ) : loading ? (
+            <div className="flex items-center justify-center h-full"><LoadingNote /></div>
+          ) : rows.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
+              <p className="text-sm">Run Auto-Mapping to populate this view</p>
+            </div>
+          ) : (
+            <AgGridReact
+              ref={gridRef}
+              rowData={filteredRows}
+              columnDefs={colDefs}
+              quickFilterText={quickFilter}
+              getRowClass={(p) => {
+                if (p.node?.rowPinned) return 'pinned-total-row'
+                return ROW_CLASS[p.data?.status] || ''
+              }}
+              rowSelection="multiple"
+              suppressRowClickSelection={true}
+              onSelectionChanged={onSelectionChanged}
+              pinnedBottomRowData={pinnedBottomRowData}
+              pagination={true}
+              paginationPageSize={100}
+              defaultColDef={{
+                resizable: true, sortable: true, wrapHeaderText: true,
+                filter: 'agTextColumnFilter', floatingFilter: true
+              }}
+              rowHeight={30}
+              headerHeight={52}
+              floatingFiltersHeight={30}
+              suppressHorizontalScroll={defaultsFit}
+              onGridSizeChanged={(e) => setGridWidth(e.clientWidth)}
+              onFirstDataRendered={autoFitAmounts}
+              tooltipShowDelay={300}
+            />
+          )}
+        </div>
+
+        {/* Selection bar: floats at the bottom of the grid only while rows are ticked, so it takes no room above the grid.
+            A mapping dropdown still applies to every ticked row. */}
+        {view !== 'Remarks' && selectedRows.length > 0 && (
+          <div role="toolbar" aria-label="Selected ledgers" data-testid="selection-bar"
+            className="absolute bottom-12 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 py-1.5 pl-3.5 pr-2 text-xs text-white shadow-lg">
+            <strong>{selectedRows.length} selected</strong>
+            <button type="button" onClick={handleBulkApprove} className="fsr-keep h-7 rounded-lg bg-green-700 px-2.5 font-medium text-white hover:bg-green-600">✓ Approve</button>
+            <button type="button" onClick={() => setShowBulkOverride(true)} className="fsr-keep h-7 rounded-lg border border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100">Override</button>
+            <button type="button" onClick={handleMarkReview} className="fsr-keep h-7 rounded-lg border border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100">Needs review</button>
+            <button type="button" onClick={handleDeselectAll} aria-label="Clear selection" title="Clear selection" className="fsr-keep h-7 rounded-lg px-2 text-slate-200 hover:text-white">✕</button>
           </div>
-        ) : (
-          <AgGridReact
-            ref={gridRef}
-            rowData={filteredRows}
-            columnDefs={colDefs}
-            quickFilterText={quickFilter}
-            getRowClass={(p) => {
-              if (p.node?.rowPinned) return 'pinned-total-row'
-              return ROW_CLASS[p.data?.status] || ''
-            }}
-            rowSelection="multiple"
-            suppressRowClickSelection={true}
-            onSelectionChanged={onSelectionChanged}
-            pinnedBottomRowData={pinnedBottomRowData}
-            pagination={true}
-            paginationPageSize={100}
-            defaultColDef={{
-              resizable: true, sortable: true, wrapHeaderText: true,
-              filter: 'agTextColumnFilter', floatingFilter: true
-            }}
-            rowHeight={28}
-            headerHeight={52}
-            floatingFiltersHeight={30}
-            suppressHorizontalScroll={defaultsFit}
-            onGridSizeChanged={(e) => setGridWidth(e.clientWidth)}
-            onFirstDataRendered={autoFitAmounts}
-            tooltipShowDelay={300}
-          />
         )}
       </div>
 
-      {/* ── End of the Trial Balance: add a ledger that is not in it ── */}
-      {Number.isInteger(Number(activeTB?.id)) && (
-        <div className="shrink-0 flex items-center gap-3 px-3 py-2 rounded border border-dashed border-blue-300 bg-blue-50/40 text-xs text-gray-700">
-          <button onClick={() => setAddLedgerOpen(true)}
-            className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 transition whitespace-nowrap"
-            title="Add a ledger that is not in the imported Trial Balance">&#65291; Add Ledger</button>
-          <span>
-            End of the Trial Balance: add a ledger that is not in the imported Trial Balance. Give it a name, map it at every level, and enter its Adjustment
-            (Debit) / (Credit) &mdash; the Revised Closing Balance, Balance Sheet, Profit &amp; Loss, Notes and Annexures follow, like any other ledger.
-          </span>
-        </div>
-      )}
-
       {/* ── Modals ── */}
+      {ajeDialog && (
+        <AJEDialog
+          tb={activeTB} tbLabel={tbDisplayName(activeTB)} period={ajePeriod}
+          entries={ajeEntries} ledgers={ajeLedgers}
+          mode={ajeDialog.mode} entry={ajeDialog.entry}
+          onClose={() => setAjeDialog(null)}
+          onSaved={async () => { await loadAje(); await loadRows(activeTB.id); await refreshAdjSummary() }}
+        />
+      )}
+      {ajeRegisterOpen && (
+        <AJERegister
+          entries={ajeEntries} period={ajePeriod}
+          onClose={() => setAjeRegisterOpen(false)}
+          onView={(e) => openAjeDialog('view', e)}
+          onEdit={(e) => { setAjeRegisterOpen(false); openAjeDialog('edit', e) }}
+          onChanged={async () => { await loadAje(); await loadRows(activeTB.id); await refreshAdjSummary() }}
+        />
+      )}
+      {remarkRow && activeTB?.id && (
+        <RemarkCell
+          hideTrigger forceOpen
+          tbId={activeTB.id} scope="tb" scopeKey={remarkRow.ledger_code || remarkRow.name}
+          initialValue={getRemark('tb', remarkRow.ledger_code || remarkRow.name)}
+          onSaved={(scope, key, value) => { onRemarkSaved(scope, key, value); if (view === 'Remarks') loadRemarkData() }}
+          label={remarkRow.name}
+          onClose={() => setRemarkRow(null)}
+        />
+      )}
       {addLedgerOpen && (
         <OverrideModal
           askLedger

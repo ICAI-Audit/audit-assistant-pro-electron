@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## T-088 follow-up: merged Trial Balance screens, Mapped TB redesign, Pass AJE screen (2 December 2026)
+
+- **Requested (owner brief with design boards):** phase 1 merge and tidy, phase 2 polish, phase 3 Pass AJE. Branch `fix/role-lookup-duplicate-rows`, base `f3d9785`; uncommitted. Task ID T-088 (follow-up).
+- **Done (screen only; protected files changed only as the approved storage proposal says):** Trial Balance menu has two items (old keys `Actual TB`, `Mapped TB (Remarks)` kept as aliases, shortcuts A and R work); Upload and Actual Trial Balance are one screen; Mapped TB has views Mapping, Adjustments, Remarks (read only, replaces the Remarks screen, which is deleted), Custom, one toolbar, combined filters, floating selection bar, one row action; shared Year / Trial Balance / Previous Year bar with the Year check (warns only); branch Auditees open the selected year's Trial Balance; Ledger details drawer replaces Show all; one After upload strip replaces three popups; Pass AJE dialog, register, read-only Adjustments, AJE tags and re-import notice. **Storage approved by the owner and connected**: tables `tb_aje` / `tb_aje_lines`, `electron/fsg/ipc/aje.js`, 2 lines in `index.js`, 5 policy entries, `api.js`; `test:fsg` 455/455. Not built: carrying AJEs to a new TB version ("Import and keep AJEs" stays off), mapping a zero-balance ledger at posting (an unmapped ledger is refused with the way out), lock after sign-off.
+- **Needs the owner:** UAT of Pass AJE; [storage proposal](../proposals/aje-storage-proposal.md) as approved. Open questions: lock AJEs after Balance Sheet sign-off; pre-select the previous year's Trial Balance; Group column in Key fields (board 1 shows it, T-091 test says five fields).
+- **Checks:** `vite build` passed; `lint:fsr-ui` passed (`fsr-scale.css` regenerated); `npx vitest run src/modules/fsg` 133/133; `test:fsg-ui` 231/231. Test script changes: Workings is now a menu, Show all replaced by the drawer, new checks for the merged screens and Pass AJE, schema files 06/07 (removed by T-118) skipped when seeding the upgrade database. Local `node_modules` lacked `sanitize-html`; it was copied in by hand (not committed).
+- **Not verified:** a branch Auditee in the running app, After upload and re-import flows (no UI test uploads through the dialogs), owner UAT.
+
 ## T-118 Security and database fix register (2 December 2026)
 
 - **Requested:** apply the owner's "Action" decisions from the fix register workbook (see [current status](CURRENT_STATUS.md)). Workflows: security-review, database-change. Worktree `../vera-fixes`, branch `fix/security-db-register`, from `0091162`. The owner's uncommitted `feat/client-tally-prefill` work in the main checkout was not touched.
