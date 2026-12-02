@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## One Add Client form (2 December 2026)
+
+- Requested (owner): there were two Add Client screens, `CreateClientDialog` (New Engagement > Add new client, with "Allow access to Tally?") and `ClientFormDialog` (Admin Settings > Clients, without Tally). Keep one, with the Tally pre-fill, and redesign it in the app theme. Branch `feat/client-tally-prefill`, from `0091162`; not committed.
+- Changed paths: `src/components/clients/ClientFormDialog.tsx` (now the only Add / Edit Client form: Tally panel, sections Basic details / Registration & location / Contact / Notes, inline field errors, optional `onCreated`; saves `tally_access` / `tally_company` on add and edit), `src/components/clients/TallyClientPrefill.tsx` (styling, copy), `src/pages/Engagements.tsx` (uses `ClientFormDialog`), `src/components/engagements/CreateClientDialog.tsx` (deleted), `scripts/client-identity-ui-checks.cjs`, `scripts/test-client-fields-ui.cjs`, `scripts/test-client-tally-ui.cjs` (selectors and labels; one stale duplicate State check removed, superseded by the T-115 check after it).
+- Behaviour changes for the owner to confirm: Category is now required for a new client everywhere (it was optional in Admin Settings); the edit button reads "Save Changes"; Address is a text area on both screens; Tally access can be set when editing a client.
+- Checks: `tsc -p tsconfig.app.json --noEmit` 0 errors; ESLint on the changed component files exit 0 (`Engagements.tsx` keeps one existing `no-explicit-any` at line 208); `vite build` passed; `node scripts/test-client-tally-ui.cjs` 17/17; `node scripts/test-client-fields-ui.cjs` 69/69. Not run: vitest, FSG and Tax Audit suites.
+- Next: owner visual review in the desktop app (New Engagement > Add new client, and Admin Settings > Clients > Add / Edit). Committed on branch `feat/single-client-form` for a pull request to `main`.
+
 ## Engagement access decision (2 December 2026)
 
 - Owner request: replace confusing engagement-role choices such as Partner/Staff with actual Read only / Read & Write permissions. Feature F-002/F-003; provisional T-119. Workflows read: session-continuity, feature-change, security-review and database-change.

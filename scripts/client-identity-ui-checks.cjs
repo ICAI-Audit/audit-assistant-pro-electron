@@ -90,7 +90,9 @@ module.exports = (t) => async function identityPart() {
   await focusEnd('llpin'); await typeText('34'); await press('Tab');
   await evaluate(`(${field('pan')}.scrollIntoView({ block: 'center' }), true)`);
   await shot('client-identity', '04-create-valid');
-  // Category is optional here; State and PIN stay usable beside the new boxes.
+  // Category is required for a new client (one Add Client form everywhere); State and PIN stay usable beside the new boxes.
+  const categoryBox = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent.includes('Add New Client')).querySelector('button[role="checkbox"]')`;
+  await evaluate(`(${categoryBox}.click(), true)`);
   await clickReal(addButton);
   await sleep(1500);
   const made = sql(`SELECT pan, cin, constitution FROM clients WHERE name = 'Invented New Company Private Limited'`)[0];
@@ -102,7 +104,7 @@ module.exports = (t) => async function identityPart() {
   await clickReal(t.rowButton(legacy.name));
   await waitFor(`Boolean(${field('pan')})`, 10000);
   await t.setInput(`${dialog}.querySelectorAll('input[placeholder="John Doe"]')[0]`, 'Someone');
-  await clickReal(byText('[role="dialog"] button', 'Update Client'));
+  await clickReal(byText('[role="dialog"] button', 'Save Changes'));
   await sleep(1500);
   const edited = sql('SELECT contact_person, pan, cin FROM clients WHERE id = ?', legacy.id)[0];
   check('another field of a client without PAN can be saved; old numbers untouched', edited.contact_person === 'Someone' && edited.pan === null && edited.cin === 'old-ref', edited);

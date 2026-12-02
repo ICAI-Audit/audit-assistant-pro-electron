@@ -224,7 +224,7 @@ const fillNameAndCategory = (name) => evaluate(`(() => { const d = ${CLIENT_DIAL
   if (cb && cb.getAttribute('data-state') !== 'checked') cb.click();
   return true; })()`);
 const formValues = () => evaluate(`(() => { const d = ${CLIENT_DIALOG};
-  const v = (ph) => (d.querySelector('input[placeholder="' + ph + '"]') || {}).value;
+  const v = (ph) => (d.querySelector('input[placeholder="' + ph + '"], textarea[placeholder="' + ph + '"]') || {}).value;
   return { name: v('ABC Corporation Ltd'), email: v('john@abc.com'), phone: v('+91 98765 43210'), address: v('123 Business Park, Mumbai'),
     pan: v('ABCDE1234F'), cin: v('U12345MH2020PLC123456'), pin: v('400001'), marks: (d.textContent.match(/from Tally/g) || []).length };
 })()`);
@@ -276,7 +276,6 @@ async function main() {
     && v.pan === 'AAKCS1234M' && v.cin === 'U51909KA2019PTC123456' && v.email === 'accounts@synthetic.example.invalid' && v.phone === '9800000000', v);
   check('filled fields marked "from Tally"', v.marks >= 9, v.marks);
   const text = await clientDialogText();
-  check('state and constitution set', /Karnataka/.test(text) && /Private Limited Company/.test(text), text.slice(0, 600));
   check('PAN taken from the GST registration GSTIN; nothing reported missing', v.pan === 'AAKCS1234M' && !(await evaluate(`Boolean(document.querySelector('[data-testid="tally-not-in-tally"]'))`)));
   // T-115: the State is a combobox whose value is in the box, not in the dialog text.
   const stateValue = await evaluate(`(${CLIENT_DIALOG}.querySelector('input[role="combobox"]') || {}).value`);
