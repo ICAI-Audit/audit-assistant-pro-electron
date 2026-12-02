@@ -16,6 +16,13 @@
   - rotating keys still in `.env` history;
   - a packaged-installer check.
 - **First next step:** review the diff on `fix/security-db-register`, then start the app against a copy of a real (anonymised) database and read the integrity issues in the log.
+## One Add Client form (2 December 2026)
+
+- Requested (owner): there were two Add Client screens, `CreateClientDialog` (New Engagement > Add new client, with "Allow access to Tally?") and `ClientFormDialog` (Admin Settings > Clients, without Tally). Keep one, with the Tally pre-fill, and redesign it in the app theme. Branch `feat/client-tally-prefill`, from `0091162`; not committed.
+- Changed paths: `src/components/clients/ClientFormDialog.tsx` (now the only Add / Edit Client form: Tally panel, sections Basic details / Registration & location / Contact / Notes, inline field errors, optional `onCreated`; saves `tally_access` / `tally_company` on add and edit), `src/components/clients/TallyClientPrefill.tsx` (styling, copy), `src/pages/Engagements.tsx` (uses `ClientFormDialog`), `src/components/engagements/CreateClientDialog.tsx` (deleted), `scripts/client-identity-ui-checks.cjs`, `scripts/test-client-fields-ui.cjs`, `scripts/test-client-tally-ui.cjs` (selectors and labels; one stale duplicate State check removed, superseded by the T-115 check after it).
+- Behaviour changes for the owner to confirm: Category is now required for a new client everywhere (it was optional in Admin Settings); the edit button reads "Save Changes"; Address is a text area on both screens; Tally access can be set when editing a client.
+- Checks: `tsc -p tsconfig.app.json --noEmit` 0 errors; ESLint on the changed component files exit 0 (`Engagements.tsx` keeps one existing `no-explicit-any` at line 208); `vite build` passed; `node scripts/test-client-tally-ui.cjs` 17/17; `node scripts/test-client-fields-ui.cjs` 69/69. Not run: vitest, FSG and Tax Audit suites.
+- Next: owner visual review in the desktop app (New Engagement > Add new client, and Admin Settings > Clients > Add / Edit). Committed on branch `feat/single-client-form` for a pull request to `main`.
 
 ## Engagement access decision (2 December 2026)
 
@@ -1685,3 +1692,12 @@ Recorded in the final report of this session: a clean clone of the pushed branch
 ## First executable next step
 
 Reviewer: `git fetch`, check out `integration/handover-2026-11-02`, run `npm ci --no-audit --no-fund`, `npm run docs:check`, `npm run build`, `npm run test:fsg`, `npm run test:fsg-ui`. Then in `npm run electron` with a synthetic client: open Financial Statement Review for an engagement, import and map a trial balance, then open Dashboard (readiness classification), Audit Report setup (Step with capital, reserves and borrowings: the cross-check must equal the Balance Sheet face lines) and Admin → Data Integrity; also open a second engagement of another client and confirm it shows no trial balance. Record acceptance in the owner decision log, then merge through GitHub.
+
+## Tax Audit Split Workbench redesign (2 December 2026)
+
+- Requested: presentation-only redesign of the Tax Audit module (8 tabs) to the Calm Professional pattern, plus resizable panels. Branch `ui-redesign` (used in place of `feat/fsr-ui-redesign` on the owner's instruction), HEAD `8ebe662`; **uncommitted**, not owner-accepted.
+- Changed: `src/pages/TaxAudit.tsx`, `src/components/tax-audit/{AuditProgrammePanel,SectionButton,ProfessionalResponsibilityPanel}.tsx`; new `taxAuditTheme.css` and `PanelResize.tsx`; `docs/project/inventory.json` (refreshed). No protected path changed.
+- Checks: `test:fsg-ui` 222/222, `test:fsg` 438/438, Tax Audit short test 26/26, vitest (`src/components/tax-audit`, `src/lib`) 5,821 passed, type check clean, `docs:check` passed after `docs:inventory`.
+- Not done: Form No. 26 workspace and Review Summary not restructured; one base font size per screen not achieved; reference image 58 was not available.
+- Evidence and screenshots: `Downloads\ICAI-VERA-FSR-UI-Redesign\ICAI-VERA-FSR-UI-Redesign\ICAI-VERA-TaxAudit-Pack\` (FINAL-REPORT.md).
+- Next: owner visual review; then commit on the owner's word.

@@ -33,7 +33,7 @@ interface Props {
 }
 
 /**
- * "Allow access to Tally?" panel for Create Client. Only after the user switches it on does the
+ * "Allow access to Tally?" panel of the Add / Edit Client form. Only after the user switches it on does the
  * app contact Tally (read-only), list the open companies and read the chosen one's details.
  */
 export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
@@ -81,15 +81,24 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
   };
 
   return (
-    <div className="rounded-md border p-3 space-y-3 bg-muted/30">
+    <div
+      className={`rounded-lg border p-4 space-y-3 transition-colors ${
+        value.allowed ? 'border-primary/30 bg-primary/5' : 'bg-muted/30'
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-0.5">
-          <Label htmlFor="client-tally-access" className="flex items-center gap-2">
-            <Database className="h-4 w-4" /> Allow access to Tally?
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            Read this client&apos;s company details from Tally to fill the form. Nothing is written to Tally.
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <Database className="h-4 w-4" />
+          </div>
+          <div className="space-y-0.5">
+            <Label htmlFor="client-tally-access" className="text-sm font-semibold">
+              Allow access to Tally?
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Read this client&apos;s company details from Tally to fill the form. Nothing is written to Tally.
+            </p>
+          </div>
         </div>
         <Switch
           id="client-tally-access"
@@ -106,7 +115,7 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
       )}
 
       {value.allowed && (
-        <div className="space-y-3">
+        <div className="space-y-3 border-t border-primary/15 pt-3">
           <div className="grid grid-cols-[1fr_90px_auto] gap-2 items-end">
             <div className="space-y-1">
               <Label className="text-xs">Tally host</Label>
@@ -146,7 +155,7 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
 
           {fetchedFrom && !error && (
             <p className="text-xs text-muted-foreground">
-              Details read from <span className="font-medium">{fetchedFrom}</span>. Check and edit them below before adding the client.
+              Details read from <span className="font-medium">{fetchedFrom}</span>. Check and edit them below before saving.
             </p>
           )}
           {fetchedFrom && !error && notInTally.length > 0 && (
