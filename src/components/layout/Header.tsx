@@ -1,4 +1,3 @@
-import { BuildInfoLabel } from '@/components/layout/BuildInfoLabel';
 import { ModuleTourHelp } from '@/components/help/ModuleTourHelp';
 import { Bell, Search, User, ChevronDown, LogOut, Settings, Check, Trash2, MessageSquare, FileText, Briefcase, ArrowLeftRight, Keyboard, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -82,7 +81,6 @@ export function Header() {
     <header data-shell="topbar" className="h-[52px] border-b border-border bg-card/50 backdrop-blur-sm flex items-center justify-between gap-2 px-3">
       {/* Left: Current Engagement */}
       <div className="flex items-center gap-2 min-w-0">
-        <BuildInfoLabel compact className="hidden md:block shrink-0 px-2 py-1 text-[11px] leading-tight" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-auto min-w-0 gap-1 py-1 text-foreground hover:bg-muted max-w-xs px-2">

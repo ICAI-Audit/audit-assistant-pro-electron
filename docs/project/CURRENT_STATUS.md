@@ -1,5 +1,31 @@
 # Current status
 
+## Engagement access decision (2 December 2026)
+
+- Owner requested replacing the confusing engagement-role selection with enforced Read only / Read & Write access. Existing assignments must retain their current access; administrators and partners retain their existing broader access. Read-only users may export what they can view. For shared client and comparative data, any Read & Write engagement for that client permits shared-data edits.
+- Not implemented: the existing assignment role is not a read/write permission. Engagement data also exists in renderer localStorage, including Appointment drafts and Audit Execution assignments. The owner approved a protected migration with backup and recovery. No UI-only permission label should be released as if it enforces this policy. See [handoff](SESSION_HANDOFF.md#engagement-access-decision-2-december-2026).
+
+## Main synchronization (2 December 2026)
+
+- Owner requested fetching the latest Git changes, merging them into `main` and publishing the existing local work. Local `main` started at `fbf6778`; the label-removal work was preserved as `a801f34`, and fetched `origin/main` at `6dc44c5` includes PRs #138-#142.
+- Merge `1276314` was pushed normally to `origin/main`; GitHub reported that the account bypassed its pull-request rule. The client/Tally UI runner has one pre-existing obsolete assertion failure; the remaining 17 checks passed.
+- The label removal (F-001, independently numbered T-112) and the incoming T-112 Create Client Tally prefill are distinct tasks. The redesigned login and module-tour control were retained without restoring the retired label. Historical branch and uncommitted-status statements below describe their original sessions, not current publication status.
+- Owner UAT, live Tally, installer checks and recorded product gaps remain open; see the [latest handoff](SESSION_HANDOFF.md).
+
+## T-112 Remove the developer repository-sync label (1 December 2026)
+
+- Owner requested removing the highlighted welcome/repository-sync/update box everywhere and deleting its now-unnecessary code. F-001; local `main` from `fbf6778`, uncommitted/not pushed. Removed it from login and the shared header, including the compact stale version/date badge and its build-details tooltip. Normal product branding, the genuine app-version display and updater remain unchanged.
+- Deleted the dedicated component, message configuration and obsolete label tests; removed the exclusive Vite Git probes/build globals and their declarations. The dependent Tax Audit UI runner now checks absence rather than reading the removed configuration or waiting for the tooltip. Historical label records remain, with superseding warnings on the relevant guides.
+- Fresh checks passed: two real-component render regressions (both failed before removal), zero-diagnostic application typecheck, renderer build, scoped ESLint with zero errors/one verified pre-existing Auth effect warning, UI-runner syntax and absence scans across active source/production JS/HTML. Inventory refreshed/reviewed: 33 routes, 11 schema files, 241 tests; the new consumer regression replaces the retired label test.
+- No financial, authentication, IPC, SQLite, dependency, data-path, icon or installer changes. No full application suites/native launch or owner UAT; exact checks and remaining limits are in the [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
+## Local main synchronization: PRs #133/#137 (1 December 2026)
+
+- Owner requested latest Git changes merged into local `main`, not a push or implementation of the copy-number design proposal. Clean `main` at `3898d3d` fast-forwarded to fetched `origin/main` at `af237da`: 19 incoming commits, 752 paths, no conflicts or local application-source edits. Includes Related Parties T-107/T-108 and UI/report/type work T-109/T-110/T-111; original branch-only statements below are provenance, not outstanding merge requests.
+- Fresh scoped checks passed: 46 tests across Related Parties and Ledger Analysis, renderer build, application typecheck with **zero diagnostics**, syntax of two changed Electron modules and two UI-test runners, inventory/docs and unchanged branding-source/assets comparison. The former 49-diagnostic typecheck baseline is no longer current. Full application/module UI suites were not rerun.
+- Existing build/plugin warnings, lint backlog, owner UAT and live Tally/installer checks remain open. The upstream proposed audit-report column upgrade remains a review-only patch, not an applied schema change. No package/dependency/data-path changes or application-data operations.
+- A local documentation-only sync record updates this file, NEXT_TASKS and the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-133137-1-december-2026). No push requested/performed; the documentation commit is intentionally local. Next: review the incoming screens in the running application.
+
 ## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
 
 - Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.

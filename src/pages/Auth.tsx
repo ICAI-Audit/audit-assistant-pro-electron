@@ -1,4 +1,3 @@
-import { BuildInfoLabel } from '@/components/layout/BuildInfoLabel';
 import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -639,7 +638,6 @@ export default function Auth() {
 
       <div className="auth-aside">
         <AuthPreview />
-        <BuildInfoLabel variant="pill" className="auth-notice" />
       </div>
     </div>
   );
