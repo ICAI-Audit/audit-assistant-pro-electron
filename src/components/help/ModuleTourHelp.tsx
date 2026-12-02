@@ -1,32 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { CirclePlay } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { MODULE_TOURS, tourById, tourFileName, tourForPath, tourMinutes } from '@/lib/moduleTours';
-
-// Vite bundles each GIF into dist/assets and gives its URL; nothing is fetched from outside the app.
-const GIF_URLS = import.meta.glob('../../assets/help-tours/*.gif', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>;
-
-function gifUrl(id: string): string | undefined {
-  const tour = tourById(id);
-  if (!tour) return undefined;
-  const name = tourFileName(tour);
-  const key = Object.keys(GIF_URLS).find((path) => path.endsWith(`/${name}`));
-  return key ? GIF_URLS[key] : undefined;
-}
+import { MODULE_TOURS, tourById, tourForPath, tourLength, tourNumber } from '@/lib/moduleTours';
+import { tourPlayUrl } from './tourGifs';
 
 /**
- * Header button that plays the animated tour of the module on screen (T-114).
- * F1 opens it too. The tour list lets the user watch any other module's tour.
+ * The header's Help button (T-114, redesigned in T-120): plays the animated tour of the module on screen.
+ * F1 opens it too. The tour list lets the user watch any other module's tour; the Help Centre has all of them.
  */
 export function ModuleTourHelp() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const current = useMemo(() => tourForPath(pathname), [pathname]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(current.id);
@@ -51,33 +38,43 @@ export function ModuleTourHelp() {
   }, [show]);
 
   const tour = tourById(selected) ?? current;
-  const base = gifUrl(tour.id);
-  // A fresh query string makes Chromium start the animation again instead of showing it mid-way.
-  const url = base ? `${base}${base.includes('?') ? '&' : '?'}play=${playKey}` : undefined;
+  const url = tourPlayUrl(tour.id, playKey);
+
+  const openHelpCentre = () => {
+    setOpen(false);
+    navigate(`/help?tour=${encodeURIComponent(tour.id)}`);
+  };
 
   return (
     <>
       <Button
-        variant="ghost"
-        size="icon"
-        className="text-muted-foreground hover:text-foreground"
+        size="sm"
+        className="h-8 gap-1.5 rounded-full pl-2.5 pr-1.5 text-[13px] font-semibold shadow-sm"
         onClick={show}
-        title={`Module tour: ${current.title} (F1)`}
-        aria-label={`Module tour: ${current.title}`}
+        title={`Help: tour of ${current.title} (F1)`}
+        aria-label={`Help: tour of ${current.title}`}
+        aria-keyshortcuts="F1"
         data-testid="module-tour-button"
       >
-        <CirclePlay className="h-5 w-5" />
+        <CircleHelp className="h-4 w-4" aria-hidden="true" />
+        Help
+        <kbd
+          className="ml-0.5 rounded-full bg-white/20 px-1.5 py-px font-sans text-[10.5px] font-semibold leading-4"
+          aria-hidden="true"
+        >
+          F1
+        </kbd>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[min(1180px,94vw)] gap-3" data-testid="module-tour-dialog">
           <DialogHeader>
             <DialogTitle>Module tour: {tour.title}</DialogTitle>
             <DialogDescription>
-              {tour.steps} steps, about {tourMinutes(tour)} min. The tour repeats on its own; each step shows for
-              about seven seconds. Example data only: Demo Industries Private Limited, FY 2024-25.
+              {tour.steps} steps, {tourLength(tour)} min. The tour repeats on its own. Example data only: Demo
+              Industries Private Limited, FY 2024-25.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">Show the tour of</span>
             <Select
               value={tour.id}
@@ -92,12 +89,21 @@ export function ModuleTourHelp() {
               <SelectContent>
                 {MODULE_TOURS.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    {String(item.order).padStart(2, '0')}. {item.title}
+                    {tourNumber(item)}. {item.title}
                     {item.id === current.id ? ' (this screen)' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <Button
+              variant="link"
+              className="ml-auto gap-1 px-0"
+              onClick={openHelpCentre}
+              data-testid="module-tour-help-centre"
+            >
+              All tours in the Help Centre
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
           <div className="overflow-hidden rounded-md border bg-muted/30">
             {url ? (

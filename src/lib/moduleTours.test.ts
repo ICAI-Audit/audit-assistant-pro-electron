@@ -1,11 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MODULE_TOURS, tourById, tourFileName, tourForPath } from './moduleTours';
+import {
+  MODULE_TOURS,
+  TOUR_GROUPS,
+  adjacentTour,
+  tourById,
+  tourFileName,
+  tourForPath,
+  tourLength,
+  tourSeconds,
+  toursInGroup,
+} from './moduleTours';
 
 const ASSETS = path.resolve(__dirname, '../assets/help-tours');
 
-describe('module tours (T-114)', () => {
+describe('module tours (T-114, T-120)', () => {
   it('lists 19 tours in left-menu order with unique ids', () => {
     expect(MODULE_TOURS).toHaveLength(19);
     expect(MODULE_TOURS.map((tour) => tour.order)).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));
@@ -24,6 +34,26 @@ describe('module tours (T-114)', () => {
   it('names files with a two-digit position', () => {
     expect(tourFileName(tourById('appointment')!)).toBe('05-appointment.gif');
     expect(tourFileName(tourById('admin-settings')!)).toBe('19-admin-settings.gif');
+  });
+
+  it('puts every tour in exactly one Help Centre group, in menu order', () => {
+    const grouped = TOUR_GROUPS.flatMap((group) => toursInGroup(group.id));
+    expect(grouped.map((tour) => tour.id)).toEqual(MODULE_TOURS.map((tour) => tour.id));
+    expect(TOUR_GROUPS.every((group) => toursInGroup(group.id).length > 0)).toBe(true);
+  });
+
+  it('gives play times at about 3.5 seconds a step', () => {
+    const fsr = tourById('fsr')!;
+    expect(tourSeconds(fsr)).toBe(Math.round(fsr.steps * 3.53));
+    expect(tourLength({ ...fsr, steps: 17 })).toBe('1:00');
+    expect(tourLength({ ...fsr, steps: 5 })).toBe('0:18');
+  });
+
+  it('steps to the previous and next tour, wrapping round', () => {
+    expect(adjacentTour('dashboard', 1).id).toBe('assignments');
+    expect(adjacentTour('dashboard', -1).id).toBe('getting-started');
+    expect(adjacentTour('admin-settings', 1).id).toBe('getting-started');
+    expect(adjacentTour('getting-started', -1).id).toBe('admin-settings');
   });
 
   it.each([
@@ -53,6 +83,7 @@ describe('module tours (T-114)', () => {
     ['/admin/settings', 'admin-settings'],
     ['/select-engagement', 'getting-started'],
     ['/settings', 'getting-started'],
+    ['/help', 'getting-started'],
   ])('opens the right tour for %s', (pathname, id) => {
     expect(tourForPath(pathname).id).toBe(id);
   });
@@ -64,5 +95,7 @@ describe('module tours (T-114)', () => {
 
   it('falls back to Getting Started for an unknown screen', () => {
     expect(tourForPath('/no-such-screen').id).toBe('getting-started');
+    expect(tourById('no-such-tour')).toBeUndefined();
+    expect(tourById(null)).toBeUndefined();
   });
 });
