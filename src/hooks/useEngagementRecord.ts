@@ -37,6 +37,9 @@ export interface LegacyStorageOption<T> {
 
 const ON_CONFLICT = 'engagement_id,record_type,record_key';
 
+/** Raised after any engagement record is saved, so screens showing its status can re-read it. */
+export const ENGAGEMENT_RECORD_SAVED_EVENT = 'vera:engagement-record-saved';
+
 const readLegacy = <T,>(key: string, fromLegacy?: (raw: string) => T | null): { found: boolean; value: T | null } => {
   let raw: string | null = null;
   try {
@@ -81,6 +84,9 @@ export async function saveEngagementRecord<T>(
       { onConflict: ON_CONFLICT },
     )
     .execute();
+  if (!error && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ENGAGEMENT_RECORD_SAVED_EVENT, { detail: { engagementId: address.engagementId, recordType: address.recordType } }));
+  }
   return { error: error ? { message: error.message || 'Failed to save' } : null };
 }
 

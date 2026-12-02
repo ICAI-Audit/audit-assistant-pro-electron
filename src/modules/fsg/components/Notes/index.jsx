@@ -3,7 +3,7 @@ import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { useFinancials, fmtINR, displayAmt as rowAmt } from '../../hooks/useFinancials'
 import { mapSavedRowsToLiveNotes } from '../../utils/savedNoteData'
-import { pointLabel } from '../../utils/pointLabel'
+import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import PYTBSelector from '../shared/PYTBSelector'
 import ManualPYButton from '../shared/ManualPYButton'
 import PYModeSelect from '../shared/PYModeSelect'
@@ -1955,7 +1955,8 @@ export default function Notes({ entity, activeTB, prevTB, activeRsId, onPrevTBCh
       <div className="px-4 py-3 bg-white divide-y divide-gray-100">
         {data.generalNotes.points.map((pt, idx) => (
           <div key={pt.id || idx} className="py-2.5">
-            <div className="text-xs font-bold text-gray-800 mb-1">{pointLabel(idx)} {pt.header || '(untitled)'}</div>
+            {idx === regulatoryStart(data.generalNotes) && <div className="text-sm font-bold text-blue-800 mb-2">{REGULATORY_HEADING}</div>}
+            <div className="text-xs font-bold text-gray-800 mb-1">{noteLabel(data.generalNotes, idx)} {pt.header || '(untitled)'}</div>
             <div className="max-h-[360px] overflow-y-auto overflow-x-auto tiptap-editor pl-4">
               <div className="prose prose-sm max-w-none"
                 dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(pt.contentHtml) }} />

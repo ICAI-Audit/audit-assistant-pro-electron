@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## Misc owner requests: appointment tabs, notes split, vault links (2 December 2026)
+
+- **Requested (owner, pull request #151):** Appointment page opens on Eligibility Cert and all five tabs are light red until filled, green once filled (Other Declarations renamed Independence & Confidentiality; a rejected checklist shows an Engagement Rejected banner on every screen); Partner / Proprietor dropdown lists the engagement's team members and one click generates a letter per member; weighted Engagement Execution Progress on the dashboard; General Notes split into Significant Accounting Policies and Additional Regulatory Information (second section starts at point (p), lettering restarts at (a)); Balance Sheet tab green / light red in Financial Statement Review and the Auditee button renamed Config; Evidence Vault Type and Module link to the source screen and File Type replaces Status.
+- **Branch:** `misc`, from `feat/dashboard-readiness-links` (`cfaba68`), merged with `origin/main`. Not owner-accepted.
+- **Checks:** `tsc -p tsconfig.app.json`, `npm run build`, full Vitest (4,956 passed; three `node:test` files report no suite) and `npm run test:fsg` (441/441) before the later commits; `docs:inventory` and `docs:check` after. **Not run:** `npm run test:fsg-ui` (its fixture reads a schema file removed from `HEAD`), any click-through of the screens in the desktop app.
+- **Open:** the owner could not see the Additional Regulatory Information tab on one screen; cause not confirmed (entity type and a screenshot were asked for). What counts as filled for each Appointment tab is the author's choice and needs owner confirmation.
+- **First next step:** owner reviews the tabs in the desktop app with synthetic or anonymised data, then the pull request is reviewed and merged.
+
 ## T-126 Help button, Help Centre and faster tours (2 December 2026)
 
 - **Requested:** owner, 2 December 2026: faster GIFs (half the time), a visible Help button instead of the play icon, and a Help module in the left menu with every GIF. Choices made by the owner in one question round (solid blue button, list-and-player page, re-record on the new UI, branch `help-centre`). Workflow: feature-change. Feature F-034 (extends F-033).

@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Chip, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { StatTile } from '@/components/dashboard/StatTile';
 import { useEngagementDashboardData } from '@/hooks/useEngagementDashboardData';
+import { computeWeightedProgress } from '@/lib/engagementProgress';
 
 interface EngagementDashboardProps {
   engagementId?: string;
@@ -19,10 +20,7 @@ const formatFileSize = (bytes: number) => {
 
 export function EngagementDashboard({ engagementId }: EngagementDashboardProps) {
   const { data, loading } = useEngagementDashboardData(engagementId);
-  const executionProgress =
-    data.auditExecution.total > 0
-      ? Math.round((data.auditExecution.complete / data.auditExecution.total) * 100)
-      : 0;
+  const executionProgress = computeWeightedProgress(data.readiness);
 
   if (!engagementId && !loading) {
     return (
@@ -71,7 +69,8 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
                     <p className="text-sm font-medium leading-5 text-foreground group-hover:text-primary group-hover:underline">{item.label}</p>
                     {item.detail && <p className="text-xs text-muted-foreground">{item.detail}</p>}
                   </div>
-                  <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                  <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground" title="Weight in overall progress">{item.weight}%</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                   </Link>
                 </li>
               ))}
@@ -83,17 +82,15 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
       <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
         <div className="grid shrink-0 gap-4 md:grid-cols-2">
           <Panel>
-            <PanelHeader icon={Play} title="Audit Execution Progress" className="py-2.5" />
+            <PanelHeader icon={Play} title="Engagement Execution Progress" className="py-2.5" />
             <div className="px-5 py-3">
               {loading ? (
                 <Skeleton className="h-8 w-full" />
               ) : (
                 <>
                   <div className="mb-3 flex items-center justify-between text-sm text-muted-foreground">
-                    <span>Completed</span>
-                    <span className="font-semibold text-foreground">
-                      {data.auditExecution.complete}/{data.auditExecution.total}
-                    </span>
+                    <span>Weighted completion</span>
+                    <span className="font-semibold text-foreground">{executionProgress}%</span>
                   </div>
                   <Progress value={executionProgress} className="h-2" />
                 </>

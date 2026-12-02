@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,13 +26,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { 
-  Upload, 
-  Search, 
-  FileText, 
-  Image, 
-  File, 
-  Download, 
+import {
+  Upload,
+  Search,
+  FileText,
+  Image,
+  File,
+  Download,
   Eye,
   Trash2,
   FolderOpen,
@@ -46,7 +47,7 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ApprovalBadge } from '@/components/audit/ApprovalBadge';
+import { evidenceFileKind, evidenceSources, evidenceTypeLabel } from '@/lib/evidenceSource';
 import { ApprovalActions } from '@/components/audit/ApprovalActions';
 import { UnlockDialog } from '@/components/audit/UnlockDialog';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
@@ -66,14 +67,6 @@ const formatFileSize = (bytes: number) => {
   return `${bytes} B`;
 };
 
-const typeLabels: Record<string, string> = {
-  document: 'Document',
-  screenshot: 'Screenshot',
-  confirmation: 'Confirmation',
-  analysis: 'Analysis',
-  other: 'Other',
-};
-
 export default function EvidenceVault() {
   const { currentEngagement } = useEngagement();
   const { user } = useAuth();
@@ -87,12 +80,12 @@ export default function EvidenceVault() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [moduleTags, setModuleTags] = useState<Record<string, string[]>>({});
 
-  const { 
-    files, 
-    loading, 
-    uploadFile, 
-    deleteFile, 
-    downloadFile, 
+  const {
+    files,
+    loading,
+    uploadFile,
+    deleteFile,
+    downloadFile,
     getFileUrl,
     markPrepared,
     markReviewed,
@@ -364,8 +357,8 @@ export default function EvidenceVault() {
                 </div>
                 <div className="space-y-2">
                   <Label>Workpaper Reference</Label>
-                  <Input 
-                    placeholder="e.g., A.1.1" 
+                  <Input
+                    placeholder="e.g., A.1.1"
                     value={workpaperRef}
                     onChange={(e) => setWorkpaperRef(e.target.value)}
                   />
@@ -376,8 +369,8 @@ export default function EvidenceVault() {
               <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button 
-                onClick={handleUpload} 
+              <Button
+                onClick={handleUpload}
                 disabled={!selectedFile || uploading}
               >
                 {uploading ? (
@@ -451,8 +444,8 @@ export default function EvidenceVault() {
               <TableRow>
                 <TableHead className="w-12"></TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead className="w-28">Type</TableHead>
-                <TableHead className="w-32">Status</TableHead>
+                <TableHead className="w-40">Type</TableHead>
+                <TableHead className="w-28">File Type</TableHead>
                 <TableHead className="w-24">Size</TableHead>
                 <TableHead className="w-24">Workpaper Ref</TableHead>
                 <TableHead className="w-32">Module</TableHead>
@@ -481,8 +474,8 @@ export default function EvidenceVault() {
                     <div className="flex flex-col items-center gap-2 text-muted-foreground">
                       <FolderOpen className="h-8 w-8" />
                       <p>No evidence files found</p>
-                      <Button 
-                        variant="outline" 
+                      <Button
+                        variant="outline"
                         size="sm"
                         onClick={() => setIsUploadDialogOpen(true)}
                       >
@@ -495,7 +488,10 @@ export default function EvidenceVault() {
                 filteredEvidence.map((evidence) => {
                   const FileIcon = getFileIcon(evidence.mime_type);
                   const tags = moduleTags[evidence.file_path] || [];
-                  
+                  const sources = evidenceSources(evidence.file_type, tags);
+                  const typeSource = sources.find((source) => source.href) || null;
+                  const typeLabel = evidenceTypeLabel(evidence.file_type);
+
                   return (
                     <TableRow key={evidence.id}>
                       <TableCell>
@@ -513,15 +509,22 @@ export default function EvidenceVault() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs capitalize">
-                          {typeLabels[evidence.file_type] || evidence.file_type}
-                        </span>
+                        {typeSource?.href ? (
+                          <Link
+                            to={typeSource.href}
+                            title={`Open ${typeSource.module}, where this file was uploaded`}
+                            className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs text-primary underline-offset-2 hover:underline"
+                          >
+                            {typeLabel}
+                          </Link>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs">{typeLabel}</span>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <ApprovalBadge 
-                          stage={evidence.approval_stage || 'draft'} 
-                          locked={evidence.locked} 
-                        />
+                        <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                          {evidenceFileKind(evidence.name, evidence.mime_type)}
+                        </span>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {formatFileSize(evidence.file_size)}
@@ -530,20 +533,22 @@ export default function EvidenceVault() {
                         {evidence.workpaper_ref || '—'}
                       </TableCell>
                       <TableCell>
-                        {tags.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {tags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs text-primary"
+                        <div className="flex flex-wrap gap-1">
+                          {sources.map((source) =>
+                            source.href ? (
+                              <Link
+                                key={source.module}
+                                to={source.href}
+                                title={`Open ${source.module}`}
+                                className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs text-primary underline-offset-2 hover:underline"
                               >
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Vault</span>
-                        )}
+                                {source.module}
+                              </Link>
+                            ) : (
+                              <span key={source.module} className="text-xs text-muted-foreground">{source.module}</span>
+                            ),
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <div className="text-xs text-muted-foreground">
@@ -553,17 +558,17 @@ export default function EvidenceVault() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             className="h-8 w-8"
                             onClick={() => handleView(evidence)}
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             className="h-8 w-8"
                             onClick={() => downloadFile(evidence)}
                           >
