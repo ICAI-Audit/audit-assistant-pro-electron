@@ -146,7 +146,7 @@ async function statePart() {
   await clickReal(combo(dialog)); list = await listState();
   check('it is the first choice in the list', list.first === 'Bombay' && list.count === 37, list);
   await press('Escape');
-  await clickReal(byText('[role=dialog] button', 'Update Client'));
+  await clickReal(byText('[role=dialog] button', 'Save Changes'));
   await sleep(800);
   if (await evaluate(`Boolean(${byText('button', 'Save anyway')})`)) await clickReal(byText('button', 'Save anyway'));
   await sleep(800);

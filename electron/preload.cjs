@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sqliteAuth: (payload) => ipcRenderer.invoke('sqlite-auth', payload),
   sqliteGetCurrentUser: () => ipcRenderer.invoke('sqlite-get-current-user'),
   sqliteQuery: (payload) => ipcRenderer.invoke('sqlite-query', payload),
+  // DB-12: Admin-only permanent deletion of an archived engagement.
+  engagementPermanentDelete: (engagementId) => ipcRenderer.invoke('engagement:permanent-delete', engagementId),
   permanentFile: {
     request: (payload) => ipcRenderer.invoke('permanent-file:request', payload),
   },

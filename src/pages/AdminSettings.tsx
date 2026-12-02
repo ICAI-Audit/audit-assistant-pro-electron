@@ -3,6 +3,7 @@ import { getSQLiteClient } from '@/integrations/sqlite/client';
 
 const db = getSQLiteClient();
 import { useAuth } from '@/contexts/AuthContext';
+import { creatableRolesFor } from '@/hooks/useTeamMembers';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -99,7 +100,9 @@ interface TeamMember {
 }
 
 export default function AdminSettings() {
-  const { user } = useAuth();
+  const { user, role: currentUserRole } = useAuth();
+  // S-05: roles this user may give a new account (enforced again by the main process).
+  const creatableRoles = creatableRolesFor(currentUserRole);
   const { refreshEngagements } = useEngagement();
   const [activeTab, setActiveTab] = useState('firm');
 
@@ -363,9 +366,9 @@ export default function AdminSettings() {
     try {
       const { error } = await db.from('clients').delete().eq('id', id).execute();
       if (error) {
-        // Handle FK violation specifically
-        if (error.code === '23503' || error.message?.includes('violates foreign key constraint')) {
-          toast.error(`Cannot delete "${clientName}": engagements exist. Deactivate client instead.`);
+        // DB-14: the main process refuses to delete a client that still has engagements (archived ones included).
+        if (String(error.message || '').toLowerCase().includes('has engagements')) {
+          toast.error(`Cannot delete "${clientName}": it still has engagements (including archived ones). Deactivate the client instead.`);
         } else {
           throw error;
         }
@@ -857,7 +860,7 @@ export default function AdminSettings() {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {ROLES.map(role => (
+                            {creatableRoles.map(role => (
                               <SelectItem key={role} value={role} className="capitalize">{role}</SelectItem>
                             ))}
                           </SelectContent>

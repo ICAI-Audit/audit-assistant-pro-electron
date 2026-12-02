@@ -190,15 +190,10 @@
     {
       "path": "sqlite/schema/02_audit_workflow_tables.sql",
       "declaredTables": [
-        "audit_procedures",
         "compliance_applicability",
         "evidence_files",
-        "evidence_links",
         "materiality_risk_assessment",
         "notifications",
-        "procedure_assignees",
-        "procedure_checklist_items",
-        "procedure_evidence_requirements",
         "review_notes",
         "risks"
       ]
@@ -216,12 +211,7 @@
     {
       "path": "sqlite/schema/04_audit_report_tables.sql",
       "declaredTables": [
-        "audit_report_comments",
-        "audit_report_document_versions",
         "audit_report_documents",
-        "audit_report_evidence",
-        "audit_report_exports",
-        "audit_report_ifc_content",
         "audit_report_main_content",
         "audit_report_setup",
         "caro_clause_library",
@@ -233,48 +223,14 @@
     {
       "path": "sqlite/schema/05_trial_balance_tables.sql",
       "declaredTables": [
-        "engagement_trial_balance_header",
-        "engagement_trial_balance_lines",
         "trial_balance_lines"
-      ]
-    },
-    {
-      "path": "sqlite/schema/06_going_concern_tables.sql",
-      "declaredTables": [
-        "gc_annexure_borrowings",
-        "gc_annexure_cash_flows",
-        "gc_annexure_net_worth",
-        "gc_annexure_profitability",
-        "gc_annexure_ratios",
-        "going_concern_checklist_items",
-        "going_concern_workpapers"
-      ]
-    },
-    {
-      "path": "sqlite/schema/07_rule_engine_tables.sql",
-      "declaredTables": [
-        "aile_mapping_rules",
-        "aile_rule_sets",
-        "rule_engine_group_rules",
-        "rule_engine_keyword_rules",
-        "rule_engine_override_rules",
-        "rule_engine_validation_rules"
       ]
     },
     {
       "path": "sqlite/schema/08_template_system_tables.sql",
       "declaredTables": [
         "activity_logs",
-        "audit_trail",
-        "feedback_attachments",
-        "feedback_reports",
-        "fs_templates",
-        "procedure_template_checklist_items",
-        "procedure_template_evidence_requirements",
-        "standard_procedures",
-        "standard_programs",
-        "tally_bridge_requests",
-        "tally_bridge_sessions"
+        "audit_trail"
       ]
     },
     {
@@ -285,9 +241,6 @@
         "tax_audit_clause_evidence",
         "tax_audit_clause_responses",
         "tax_audit_engagements",
-        "tax_audit_exports",
-        "tax_audit_qualifications",
-        "tax_audit_review_notes",
         "tax_audit_statutory_versions"
       ]
     },
@@ -308,7 +261,7 @@
         "entity_periods",
         "financial_periods",
         "form_3cd",
-        "fs_snapshots",
+        "fsg_branches",
         "general_notes",
         "global_signatories",
         "it_blocks_custom",
@@ -342,6 +295,25 @@
         "caat_source_files",
         "caat_workspaces"
       ]
+    },
+    {
+      "path": "sqlite/schema/12_permanent_file_tables.sql",
+      "declaredTables": [
+        "permanent_file_documents",
+        "permanent_file_engagements",
+        "permanent_file_entities",
+        "permanent_file_people",
+        "permanent_file_versions"
+      ]
+    },
+    {
+      "path": "sqlite/schema/13_engagement_records.sql",
+      "declaredTables": [
+        "engagement_records",
+        "ifc_clause_library",
+        "ifc_control_responses",
+        "ifc_report_content"
+      ]
     }
   ],
   "mainHandlers": [
@@ -350,6 +322,7 @@
       "channels": [
         "app:exportFile",
         "clients:tally-company-profile",
+        "engagement:permanent-delete",
         "evidence-upload-rollback",
         "file-delete",
         "file-download",
@@ -364,17 +337,6 @@
         "gstzen-login",
         "ledger-analysis:tally-companies",
         "ledger-analysis:tally-fetch",
-        "odbc-check-connection",
-        "odbc-compare-opening-balances",
-        "odbc-disconnect",
-        "odbc-fetch-gst-not-feeded",
-        "odbc-fetch-month-wise",
-        "odbc-fetch-month-wise-data",
-        "odbc-fetch-new-tally-ledgers",
-        "odbc-fetch-old-tally-ledgers",
-        "odbc-fetch-stock-items",
-        "odbc-fetch-trial-balance",
-        "odbc-test-connection",
         "permanent-file:request",
         "sqlite-auth",
         "sqlite-get-current-user",
@@ -393,6 +355,7 @@
   "testFiles": [
     "src/components/clients/ClientDetailsPrompt.test.ts",
     "src/components/engagements/engagementOptions.test.ts",
+    "src/components/layout/startupBranding.test.tsx",
     "src/components/pdf-tools/addedSelection.test.ts",
     "src/components/pdf-tools/bookmarkEdit.test.ts",
     "src/components/pdf-tools/bookmarks/bookmarkKeys.test.ts",
@@ -529,7 +492,6 @@
     "src/data/taxAuditForm26Mapping.test.ts",
     "src/data/taxAuditForm26Version.test.ts",
     "src/integrations/sqlite/client.identity.test.ts",
-    "src/lib/buildInfoLabel.test.ts",
     "src/lib/clientDuplicates.test.ts",
     "src/lib/clientImport.test.ts",
     "src/lib/clientTally.test.ts",
@@ -697,6 +659,7 @@
     "src/components/audit-report/REPORT_PARAMETERS.md",
     "src/components/audit-report/ReportExport.tsx",
     "src/components/audit-report/setup detail explanation.md",
+    "src/components/audit-trail/AuditLogPanel.tsx",
     "src/components/audit/ApprovalActions.tsx",
     "src/components/audit/ApprovalBadge.tsx",
     "src/components/audit/DeferredTax.tsx",
@@ -704,6 +667,7 @@
     "src/components/audit/UnlockDialog.tsx",
     "src/components/audit/WorkingSectionBox.tsx",
     "src/components/auth/AuthPreview.tsx",
+    "src/components/auth/ChangePasswordCard.tsx",
     "src/components/auth/EmailVerificationStatus.tsx",
     "src/components/auth/ProtectedAdminRoute.tsx",
     "src/components/auth/ProtectedEngagementRoute.tsx",
@@ -722,7 +686,6 @@
     "src/components/dashboard/StatTile.tsx",
     "src/components/engagement-letter/EngagementLetterGeneratorUI.tsx",
     "src/components/engagements/ClientCombobox.tsx",
-    "src/components/engagements/CreateClientDialog.tsx",
     "src/components/engagements/EditEngagementDialog.tsx",
     "src/components/engagements/NewEngagementTeamPicker.tsx",
     "src/components/engagements/TeamAssignmentDialog.tsx",
@@ -737,10 +700,10 @@
     "src/components/icons/PdfIcon.tsx",
     "src/components/icons/WordIcon.tsx",
     "src/components/layout/AppSidebar.tsx",
-    "src/components/layout/BuildInfoLabel.tsx",
     "src/components/layout/Header.tsx",
     "src/components/layout/MainLayout.tsx",
     "src/components/layout/sidebar.css",
+    "src/components/layout/startupBranding.test.tsx",
     "src/components/pdf-tools/BookmarkList.tsx",
     "src/components/pdf-tools/FileList.tsx",
     "src/components/pdf-tools/HintButton.tsx",
@@ -1165,7 +1128,6 @@
     "src/components/vera/TabScroller.tsx",
     "src/components/vera/layout.tsx",
     "src/components/vera/veraToolsTheme.css",
-    "src/config/buildMessage.ts",
     "src/contexts/AuthContext.tsx",
     "src/contexts/EngagementContext.tsx",
     "src/contexts/TallyContext.tsx",
@@ -1216,6 +1178,7 @@
     "src/hooks/useEngagementAssignments.ts",
     "src/hooks/useEngagementDashboardData.ts",
     "src/hooks/useEngagementLetterTemplates.ts",
+    "src/hooks/useEngagementRecord.ts",
     "src/hooks/useEngagements.ts",
     "src/hooks/useEvidenceFiles.ts",
     "src/hooks/useFinancialYears.ts",
@@ -1240,9 +1203,11 @@
     "src/hooks/useTeamMembers.ts",
     "src/hooks/useTrialBalance.ts",
     "src/index.css",
+    "src/integrations/sqlite/authTypes.ts",
     "src/integrations/sqlite/client.identity.test.ts",
     "src/integrations/sqlite/client.ts",
     "src/integrations/sqlite/hooks.ts",
+    "src/integrations/sqlite/values.ts",
     "src/lib/__fixtures__/taxAuditForm26/calc.json",
     "src/lib/__fixtures__/taxAuditForm26/fakeTaxAuditDb.ts",
     "src/lib/__fixtures__/taxAuditForm26/page-text.json",
@@ -1255,7 +1220,6 @@
     "src/lib/__fixtures__/taxAuditForm26/word-filled-cat1.doc.html",
     "src/lib/__fixtures__/taxAuditForm26/word-filled-cat2.doc.html",
     "src/lib/__fixtures__/taxAuditForm26/word-values.json",
-    "src/lib/buildInfoLabel.test.ts",
     "src/lib/clientDuplicates.test.ts",
     "src/lib/clientDuplicates.ts",
     "src/lib/clientImport.test.ts",
@@ -1632,6 +1596,7 @@
     "src/modules/fsg/utils/relatedParties.js",
     "src/modules/fsg/utils/relatedParties.test.js",
     "src/modules/fsg/utils/revenueLines.js",
+    "src/modules/fsg/utils/sanitizeHtml.js",
     "src/modules/fsg/utils/savedNoteData.js",
     "src/modules/fsg/utils/settledForStatements.test.js",
     "src/modules/fsg/utils/shareCapitalDisclosures.js",
@@ -1743,6 +1708,7 @@
     "src/vite-env.d.ts",
     "electron/auto-updater-preload.js",
     "electron/auto-updater.cjs",
+    "electron/db-migrations.cjs",
     "electron/dev-user-data.cjs",
     "electron/dev-user-data.test.cjs",
     "electron/export-file-options.cjs",
@@ -1779,11 +1745,13 @@
     "electron/fsg/ipc/tb.js",
     "electron/fsg/ipc/workings.js",
     "electron/fsg/paths.js",
+    "electron/fsg/request-context.js",
     "electron/fsg/services/dbExport.js",
     "electron/fsg/services/excel.js",
     "electron/fsg/services/itrExport.js",
     "electron/fsg/services/mapping-engine.js",
     "electron/fsg/services/missing-alie.js",
+    "electron/fsg/services/sanitizeHtml.js",
     "electron/fsg/services/tally-odbc.js",
     "electron/fsg/services/tally-ppe.js",
     "electron/fsg/shared/investments.js",
@@ -1803,23 +1771,19 @@
     "electron/preload.cjs",
     "electron/run-electron.cjs",
     "electron/sqlite-authorization.cjs",
+    "electron/tally-guard.cjs",
     "electron/taskbar-branding.test.cjs",
     "sqlite/README.md",
-    "sqlite/access-control.ts",
-    "sqlite/database-manager.ts",
-    "sqlite/init-database.ts",
-    "sqlite/migrate-from-supabase.ts",
-    "sqlite/package.json.example",
     "sqlite/schema/01_core_tables.sql",
     "sqlite/schema/02_audit_workflow_tables.sql",
     "sqlite/schema/03_audit_program_tables.sql",
     "sqlite/schema/04_audit_report_tables.sql",
     "sqlite/schema/05_trial_balance_tables.sql",
-    "sqlite/schema/06_going_concern_tables.sql",
-    "sqlite/schema/07_rule_engine_tables.sql",
     "sqlite/schema/08_template_system_tables.sql",
     "sqlite/schema/09_tax_audit_tables.sql",
     "sqlite/schema/10_fsg_tables.sql",
-    "sqlite/schema/11_caat_tables.sql"
+    "sqlite/schema/11_caat_tables.sql",
+    "sqlite/schema/12_permanent_file_tables.sql",
+    "sqlite/schema/13_engagement_records.sql"
   ]
 }

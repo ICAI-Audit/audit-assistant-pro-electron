@@ -1,3 +1,4 @@
+import { isReviewNoteCleared } from '@/hooks/useReviewNotes';
 import { useEffect, useState } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { getFsgEngagementSummary, buildFinancialReviewSnapshot, type FinancialReviewPeriod } from '@/lib/fsgEngagementSummary';
@@ -183,7 +184,7 @@ export function useEngagementDashboardData(engagementId?: string) {
         total: reviewNotes.length,
         open: reviewNotes.filter((note) => note.status === 'open').length,
         responded: reviewNotes.filter((note) => note.status === 'responded').length,
-        cleared: reviewNotes.filter((note) => note.status === 'cleared').length,
+        cleared: reviewNotes.filter((note) => isReviewNoteCleared(note.status)).length,
         priorities: {
           high: reviewNotes.filter((note) => note.priority === 'high').length,
           medium: reviewNotes.filter((note) => note.priority === 'medium').length,

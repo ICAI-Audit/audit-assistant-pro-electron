@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useEngagement } from '@/contexts/EngagementContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useEngagementRecord, useRecordAutosave } from '@/hooks/useEngagementRecord';
 import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { Eye, FileDown, ShieldCheck, UploadCloud } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -83,25 +85,33 @@ export function ConfidentialityDeclaration() {
     ? `confidentiality_declaration_${currentEngagement.id}`
     : null;
 
-  useEffect(() => {
-    if (!storageKey) return;
-    const stored = localStorage.getItem(storageKey);
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored) as ConfidentialityFormState;
-        setFormState({ ...defaultState, ...parsed });
-        return;
-      } catch (error) {
-        console.warn('Unable to parse saved confidentiality data', error);
-      }
-    }
-    setFormState(defaultState);
-  }, [defaultState, storageKey]);
+  // DB-29: a declaration is made by one person, so it is kept per engagement and per user in engagement_records.
+  // The old device-wide localStorage value is moved to the first user who opens it on this device.
+  const { user, profile } = useAuth();
+  const declarantUserId = profile?.user_id || user?.id || null;
+  const record = useEngagementRecord<Partial<ConfidentialityFormState>>(
+    declarantUserId ? currentEngagement?.id : null,
+    'confidentiality_declaration',
+    { recordKey: declarantUserId || '', userId: declarantUserId, legacyStorageKey: storageKey },
+  );
+  const recordAddress = storageKey && declarantUserId ? `${storageKey}:${declarantUserId}` : null;
+  const [hydratedFor, setHydratedFor] = useState<string | null>(null);
+  const hydratedForRef = useRef<string | null>(null);
 
+  // Fill the form once per engagement and user, when the record has loaded; later saves do not refill it.
   useEffect(() => {
-    if (!storageKey) return;
-    localStorage.setItem(storageKey, JSON.stringify(formState));
-  }, [formState, storageKey]);
+    if (!recordAddress || !record.loaded) {
+      hydratedForRef.current = null;
+      setHydratedFor(null);
+      return;
+    }
+    if (hydratedForRef.current === recordAddress) return;
+    hydratedForRef.current = recordAddress;
+    setFormState(record.value ? { ...defaultState, ...record.value } : defaultState);
+    setHydratedFor(recordAddress);
+  }, [defaultState, recordAddress, record.loaded, record.value]);
+
+  useRecordAutosave(record.save, formState, hydratedFor !== null && hydratedFor === recordAddress);
 
   const signedFiles = files.filter(
     (file) => file.file_type === 'confidentiality_undertaking'

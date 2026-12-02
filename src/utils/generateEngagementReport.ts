@@ -195,7 +195,7 @@ export async function generateEngagementReport(engagement: Engagement): Promise<
     total: reviewNotes.length,
     open: reviewNotes.filter(n => n.status === 'open').length,
     responded: reviewNotes.filter(n => n.status === 'responded').length,
-    cleared: reviewNotes.filter(n => n.status === 'cleared').length,
+    cleared: reviewNotes.filter(n => (n.status === 'resolved' || n.status === 'cleared')).length,
   };
 
   yPos += 5;

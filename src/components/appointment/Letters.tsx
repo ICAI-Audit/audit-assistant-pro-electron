@@ -14,6 +14,7 @@ import { Panel, PanelBody, PanelFooter, PanelHeader, railCaption, railColumn, ra
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
+import { useEngagementRecord } from '@/hooks/useEngagementRecord';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { usePartners } from '@/hooks/usePartners';
@@ -162,7 +163,11 @@ export function LettersPage({ engagementId }: LettersPageProps) {
   const [otherLawDetails, setOtherLawDetails] = useState('');
 
   // Draft save/load helpers
+  // DB-29: the draft is kept in engagement_records; the old localStorage key is moved there once.
   const draftKey = useMemo(() => `eng_letter_draft_${engagementId}`, [engagementId]);
+  const draftRecord = useEngagementRecord<Record<string, unknown>>(engagementId, 'engagement_letter_draft', {
+    legacyStorageKey: draftKey,
+  });
   const isCompanyEntity = entityType === 'Company';
   const taxAuditLetterType = isCompanyEntity ? 'tax-audit-partnership-3ca' : 'tax-audit-partnership-3cb';
 
@@ -237,21 +242,21 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     setOtherLawDetails(d.otherLawDetails || '');
   };
 
-  const handleSaveDraft = () => {
-    try {
-      localStorage.setItem(draftKey, JSON.stringify(buildDraft()));
+  const handleSaveDraft = async () => {
+    if (await draftRecord.save(buildDraft())) {
       toast.success('Draft saved');
-    } catch (e) {
+    } else {
       toast.error('Failed to save draft');
     }
   };
 
+  // Apply the saved draft once per engagement, when it has loaded (a later save does not re-apply it).
+  const [draftAppliedFor, setDraftAppliedFor] = useState<string | null>(null);
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(draftKey);
-      if (raw) applyDraft(JSON.parse(raw));
-    } catch {}
-  }, [draftKey]);
+    if (!draftRecord.loaded || draftAppliedFor === draftKey) return;
+    setDraftAppliedFor(draftKey);
+    if (draftRecord.value) applyDraft(draftRecord.value);
+  }, [draftKey, draftRecord.loaded, draftRecord.value, draftAppliedFor]);
 
   useEffect(() => {
     if (!letterType.includes('tax-audit')) return;

@@ -17,7 +17,15 @@ const db = getSQLiteClient();
 const TOOL_URL = `${import.meta.env.BASE_URL}caat/caat-tools.html`;
 
 type SavedFile = { key: string; name: string; kind: string; buf: ArrayBuffer };
-type FileRow = { file_key: string; file_name: string; file_kind: string; content_base64: string | null };
+type FileRow = { file_key: string; file_name: string; file_kind: string; size_bytes?: number | null; content_base64: string | null };
+type SourceFileSummary = { name: string; size: number | null };
+
+const formatBytes = (bytes: number | null | undefined) => {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
 type SaveMessage = {
   state?: unknown;
   keep?: string[];
@@ -62,6 +70,8 @@ export default function CaatTools() {
   const { user, profile } = useAuth();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'loading' });
+  // Source files saved to this engagement (caat_source_files), with their stored size.
+  const [savedFiles, setSavedFiles] = useState<SourceFileSummary[]>([]);
 
   const engagementId = currentEngagement?.id ?? null;
   const userId = user?.id ?? null;
@@ -94,13 +104,14 @@ export default function CaatTools() {
         const [{ data: ws, error: wsError }, { data: fileRows, error: fileError }] = await Promise.all([
           db.from('caat_workspaces').select('*').eq('engagement_id', engagementId).maybeSingle().execute(),
           db.from('caat_source_files')
-            .select('file_key, file_name, file_kind, content_base64')
+            .select('file_key, file_name, file_kind, size_bytes, content_base64')
             .eq('engagement_id', engagementId)
             .execute(),
         ]);
         if (wsError) throw wsError;
         if (fileError) throw fileError;
         if (cancelled) return;
+        setSavedFiles(((fileRows || []) as FileRow[]).map((row) => ({ name: row.file_name, size: row.size_bytes ?? null })));
         loaded = {
           state: parseState(ws?.state),
           files: ((fileRows || []) as FileRow[]).map((row) => ({
@@ -149,7 +160,7 @@ export default function CaatTools() {
 
         // Remove source files the auditor has taken out of the workspace.
         const { data: stored, error: listError } = await db.from('caat_source_files')
-          .select('file_key')
+          .select('file_key, file_name, size_bytes')
           .eq('engagement_id', engagementId)
           .execute();
         if (listError) throw listError;
@@ -166,6 +177,9 @@ export default function CaatTools() {
         }
 
         if (cancelled) return;
+        setSavedFiles(((stored || []) as Array<{ file_key: string; file_name: string; size_bytes?: number | null }>)
+          .filter((row) => keepSet.has(row.file_key))
+          .map((row) => ({ name: row.file_name, size: row.size_bytes ?? null })));
         post({ type: 'caat:saved', ok: true, keys: files.map((f) => f.key), keep });
         setStatus({ kind: 'saved', text: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) });
       } catch (e) {
@@ -220,6 +234,12 @@ export default function CaatTools() {
             </span>
           )}
         </div>
+        {savedFiles.length > 0 && (
+          <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground" data-caat-source-files
+            title={savedFiles.map((file) => `${file.name} (${formatBytes(file.size)})`).join(', ')}>
+            Source files: {savedFiles.map((file) => `${file.name}${file.size !== null ? ` (${formatBytes(file.size)})` : ''}`).join(', ')}
+          </div>
+        )}
         <div className={status.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'} role="status" data-caat-status>
           {statusText}
         </div>

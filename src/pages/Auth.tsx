@@ -1,8 +1,8 @@
-import { BuildInfoLabel } from '@/components/layout/BuildInfoLabel';
 import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { auth as sqliteAuth } from '@/integrations/sqlite/client';
+import { auth as sqliteAuth, getSQLiteClient } from '@/integrations/sqlite/client';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -90,8 +90,120 @@ function PasswordControl(props: Omit<React.ComponentProps<typeof Input>, 'type' 
   );
 }
 
+const SUPPORT_MIN_PASSWORD = 10;
+
+// Hidden super-admin ("support") sign-in. No visible control opens it; Ctrl+Shift+Alt+S does.
+// The first use on an install sets the support password; later uses log in with it.
+function SupportLoginDialog({ open, onOpenChange, onSignIn }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSignIn: (password: string) => Promise<{ error: Error | null }>;
+}) {
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setPassword('');
+    setConfirm('');
+    setDialogError(null);
+    setConfigured(null);
+    let cancelled = false;
+    getSQLiteClient().supportStatus().then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) setDialogError(error.message);
+      setConfigured(Boolean(data?.configured));
+    }).catch((err) => {
+      if (!cancelled) setDialogError(err instanceof Error ? err.message : 'Support status unavailable');
+    });
+    return () => { cancelled = true; };
+  }, [open]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDialogError(null);
+    if (configured === null) return;
+    if (!configured) {
+      if (password.length < SUPPORT_MIN_PASSWORD) {
+        setDialogError(`Support password must be at least ${SUPPORT_MIN_PASSWORD} characters`);
+        return;
+      }
+      if (password !== confirm) {
+        setDialogError("Passwords don't match");
+        return;
+      }
+    } else if (!password) {
+      setDialogError('Enter the support password');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (!configured) {
+        const { error } = await getSQLiteClient().supportSetup(password);
+        if (error) {
+          setDialogError(error.message);
+          return;
+        }
+      }
+      const { error } = await onSignIn(password);
+      if (error) {
+        setDialogError(error.message || 'Support login failed');
+        return;
+      }
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{configured === false ? 'Set support password' : 'Support sign-in'}</DialogTitle>
+          <DialogDescription>
+            {configured === false
+              ? `Set the support password for this installation (at least ${SUPPORT_MIN_PASSWORD} characters). It can be set only once.`
+              : 'Sign in with the support password.'}
+          </DialogDescription>
+        </DialogHeader>
+        {configured === null && !dialogError ? (
+          <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin" /></div>
+        ) : (
+          <form onSubmit={submit} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="support-password">Support password</Label>
+              <PasswordControl id="support-password" value={password} autoFocus autoComplete="off"
+                onChange={(e) => setPassword(e.target.value)} required />
+            </div>
+            {configured === false && (
+              <div className="space-y-1">
+                <Label htmlFor="support-password-confirm">Confirm support password</Label>
+                <PasswordControl id="support-password-confirm" value={confirm} autoComplete="off"
+                  onChange={(e) => setConfirm(e.target.value)} required />
+              </div>
+            )}
+            {dialogError && (
+              <p role="alert" className="text-sm text-destructive">{dialogError}</p>
+            )}
+            <Button type="submit" className="w-full" disabled={busy || configured === null}>
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {configured === false ? 'Set password and sign in' : 'Sign in'}
+            </Button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Auth() {
-  const { user, loading, signIn, signUp } = useAuth();
+  const { user, loading, signIn, signInSupport, signUp } = useAuth();
+  const [signupAllowed, setSignupAllowed] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState('login');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -117,6 +229,33 @@ export default function Auth() {
   // Update password state
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  // Public sign-up is offered only while no user exists yet (first-run setup); the main process enforces it.
+  useEffect(() => {
+    let cancelled = false;
+    getSQLiteClient().signupAllowed().then(({ data }) => {
+      if (!cancelled) setSignupAllowed(Boolean(data?.allowed));
+    }).catch(() => {
+      if (!cancelled) setSignupAllowed(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!signupAllowed && activeTab === 'signup') setActiveTab('login');
+  }, [signupAllowed, activeTab]);
+
+  // Hidden support sign-in shortcut: Ctrl+Shift+Alt+S.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.altKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
+        e.preventDefault();
+        setSupportOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Load remembered email on component mount
   useEffect(() => {
@@ -452,10 +591,12 @@ export default function Auth() {
             </div>
           ) : (
             <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); setError(null); setSuccessMessage(null); }} className="w-full">
-              <TabsList className="auth-tabs">
-                <TabsTrigger value="login">Log In</TabsTrigger>
-                <TabsTrigger value="signup">Sign Up</TabsTrigger>
-              </TabsList>
+              {signupAllowed && (
+                <TabsList className="auth-tabs">
+                  <TabsTrigger value="login">Log In</TabsTrigger>
+                  <TabsTrigger value="signup">Sign Up</TabsTrigger>
+                </TabsList>
+              )}
 
               {/* Error Display */}
               {error && (
@@ -556,7 +697,8 @@ export default function Auth() {
                 </form>
               </TabsContent>
 
-              {/* Signup Form */}
+              {/* Signup Form (first-run only) */}
+              {signupAllowed && (
               <TabsContent value="signup" className="auth-panel auth-signup" tabIndex={-1}>
                 <form onSubmit={handleSignup} className="auth-fields">
                   <div>
@@ -627,19 +769,22 @@ export default function Auth() {
                   </Button>
                 </form>
               </TabsContent>
+              )}
             </Tabs>
           )}
         </div>
         </div>
 
-        <p className="auth-terms">
-          By signing up, you agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
-        </p>
+        {signupAllowed && (
+          <p className="auth-terms">
+            By signing up, you agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
+          </p>
+        )}
       </div>
+      <SupportLoginDialog open={supportOpen} onOpenChange={setSupportOpen} onSignIn={signInSupport} />
 
       <div className="auth-aside">
         <AuthPreview />
-        <BuildInfoLabel variant="pill" className="auth-notice" />
       </div>
     </div>
   );
