@@ -8,6 +8,11 @@
 - The tours were recorded from the production build of `main` at `73bb665` with invented data only, after re-recording for the T-089/T-090/T-105 redesign; the recorder lives on the documentation branch `docs/user-manual`.
 - Verified: unit tests 31/31; whole-project type check 0 errors; ESLint clean on the four changed code files; `npm run build` bundles the 19 GIFs once into `dist/assets` (38 MB); production app on a throw-away profile, 13/13 checks (button on the Dashboard, window opens with the Dashboard tour, GIF loads at 1920 x 1080, list of 19 with the current one marked, switching tours, Escape closes, F1 on Tax Audit, Review Notes, Risk Register, Admin Settings and Financial Statement Review opens the matching tour, no renderer errors).
 - Not verified: packaged installer (size grows by the GIFs), screen-reader use, owner UAT. The tours show defects found while recording (Clear Note, Completion sample items) as they are; they are not fixed here.
+## T-113 New company constitutions accepted by Financial Statement Review and Permanent File (1 December 2026)
+
+- Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
+- Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
+- Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
 
 ## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
 
