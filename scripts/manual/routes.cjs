@@ -1,0 +1,22 @@
+// The screens of the user manual, in the order of the sidebar (T-117).
+module.exports = [
+  { id: 'dashboard', route: '/', tabs: true },
+  { id: 'assignments', route: '/engagements' },
+  { id: 'permanent-file', route: '/permanent-file' },
+  { id: 'appointment', route: '/appointment', tabs: true },
+  { id: 'compliance', route: '/compliance-applicability' },
+  { id: 'materiality', route: '/materiality', tabs: true },
+  { id: 'audit-execution', route: '/audit-execution' },
+  { id: 'fsr', route: '/financial-statement-review', wait: 5000 },
+  { id: 'audit-report', route: '/audit-report', tabs: true },
+  { id: 'tax-audit', route: '/tax-audit', tabs: true, wait: 4000 },
+  { id: 'form26', route: '/tax-audit', engagement: '2026', tabs: true, wait: 5000 },
+  { id: 'review-notes', route: '/review-notes', tabs: true },
+  { id: 'evidence', route: '/evidence' },
+  { id: 'vera-tools', route: '/audit-tools', tabs: true },
+  { id: 'feedback', route: '/feedback' },
+  { id: 'audit-trail', route: '/audit-trail' },
+  { id: 'completion', route: '/completion' },
+  { id: 'admin', route: '/admin' },
+  { id: 'admin-settings', route: '/admin/settings', tabs: true },
+];

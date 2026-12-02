@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { INDIAN_STATES } from '@/data/indianStates';
+import { normalise } from '@/shared/indiaStates';
 import { formatClientCategory, parseClientCategory } from '@/data/clientCategories';
 
 export const downloadClientTemplate = () => {
@@ -36,7 +37,8 @@ export const downloadClientTemplate = () => {
   
   // Add notes about mandatory fields and valid states
   const notesData = [
-    { 'Notes': 'Mandatory Fields: Client Name, Category' },
+    { 'Notes': 'Mandatory Fields: Client Name, Category, PAN (for example ABCDE1234F)' },
+    { 'Notes': 'CIN / LLPIN: a 21-character CIN, or an LLPIN such as AAA-1234; separate CIN and LLPIN columns are also read' },
     { 'Notes': 'Category: one or more of Manufacturer, Trader, Service Provider, separated by commas; anything else is saved as Others' },
     { 'Notes': 'All other fields are optional' },
     { 'Notes': '' },
@@ -105,6 +107,10 @@ export const downloadTeamTemplate = () => {
 };
 
 export interface ParsedClient {
+  /** Row number in the sheet (the headings are row 1). */
+  row?: number;
+  /** The LLPIN column, when the sheet has one. */
+  llpin?: string | null;
   name: string;
   industry: string;
   contact_person: string | null;
@@ -136,6 +142,8 @@ export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
 
         const clients: ParsedClient[] = jsonData.map((row: any) => ({
+          row: typeof row.__rowNum__ === 'number' ? row.__rowNum__ + 1 : undefined,
+          llpin: row['LLPIN']?.toString().trim()?.toUpperCase() || null,
           name: row['Client Name']?.toString().trim() || '',
           industry: formatClientCategory(parseClientCategory((row['Category'] ?? row['Industry'])?.toString())),
           contact_person: row['Contact Person']?.toString().trim() || null,
@@ -144,7 +152,7 @@ export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
           address: row['Address']?.toString().trim() || null,
           pan: row['PAN']?.toString().trim()?.toUpperCase() || null,
           cin: (row['CIN / LLPIN'] ?? row['CIN'])?.toString().trim()?.toUpperCase() || null,
-          state: row['State']?.toString().trim() || null,
+          state: normalise(row['State']?.toString()) || null,
           pin: row['PIN']?.toString().trim() || null,
         })).filter(c => c.name && c.industry);
 

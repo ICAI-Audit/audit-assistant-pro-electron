@@ -199,7 +199,7 @@ export function StockTable({ opening, closing, pyOpening, pyClosing, heads, pyHe
       value={value[type] || ''}
       onChange={e => onValue(section, type, e.target.value)}
       aria-label={`${type} ${{ opening: 'current year opening', closing: 'current year closing', pyOpening: 'previous year opening', pyClosing: 'previous year closing' }[section]}`}
-      className="w-full border border-slate-300 rounded-md px-2 py-1 text-sm text-right tabular-nums focus:ring-2 focus:ring-rose-800 focus:outline-none"
+      className="w-full border border-slate-300 rounded-md px-2 py-1 text-sm text-right tabular-nums focus:ring-2 focus:ring-brand focus:outline-none"
       placeholder="0.00"
     />
   )

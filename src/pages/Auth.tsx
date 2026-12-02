@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Building2, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Trash2 } from 'lucide-react';
+import { FileText, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Trash2, Mail, KeyRound, User, Eye, EyeOff } from 'lucide-react';
+import { AuthPreview } from '@/components/auth/AuthPreview';
+import './auth.css';
 import { z } from 'zod';
 
 // Storage keys for Remember Me functionality
@@ -71,6 +73,21 @@ const updatePasswordSchema = z.object({
   message: "Passwords don't match",
   path: ['confirmPassword'],
 });
+
+// A password box with its key icon and a show / hide button. Only the box's type changes.
+function PasswordControl(props: Omit<React.ComponentProps<typeof Input>, 'type' | 'className'>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="auth-control">
+      <KeyRound aria-hidden="true" />
+      <Input {...props} type={visible ? 'text' : 'password'} className="auth-has-eye" />
+      <button type="button" className="auth-eye" aria-label={visible ? 'Hide password' : 'Show password'} aria-controls={props.id}
+        aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
+        {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
 
 export default function Auth() {
   const { user, loading, signIn, signUp } = useAuth();
@@ -285,22 +302,32 @@ export default function Auth() {
     );
   }
 
+  const showTabs = !showUpdatePassword && !showForgotPassword;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md space-y-8 animate-fade-in">
+    <div className="auth-split">
+      <div className="auth-main">
         {/* Logo */}
-        <div className="text-center">
-          <div className="mx-auto h-16 w-16 rounded-xl bg-primary flex items-center justify-center mb-4">
-            <Building2 className="h-10 w-10 text-primary-foreground" />
+        <div className="auth-brand">
+          <div className="auth-logo">
+            <FileText className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="text-3xl font-bold text-foreground">AuditPro</h1>
-          <p className="text-muted-foreground mt-2">
-            Professional audit management for chartered accountants
-          </p>
+          <div>
+            <h1>AuditPro</h1>
+            <p>Professional audit management for chartered accountants</p>
+          </div>
         </div>
 
-        {/* Auth Card */}
-        <div className="audit-card">
+        <div className="auth-middle">
+        <div className="auth-form animate-fade-in">
+          {showTabs && (
+            <div className="auth-heading">
+              <h2 className="auth-title">{activeTab === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+              <p className="auth-subtitle">
+                {activeTab === 'login' ? 'Sign in to continue to your engagements' : 'Set up AuditPro for your practice'}
+              </p>
+            </div>
+          )}
           {showUpdatePassword ? (
             <div className="space-y-4">
               <div>
@@ -424,7 +451,7 @@ export default function Auth() {
             </div>
           ) : (
             <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); setError(null); setSuccessMessage(null); }} className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
+              <TabsList className="auth-tabs">
                 <TabsTrigger value="login">Log In</TabsTrigger>
                 <TabsTrigger value="signup">Sign Up</TabsTrigger>
               </TabsList>
@@ -446,22 +473,27 @@ export default function Auth() {
               )}
 
               {/* Login Form */}
-              <TabsContent value="login" className="mt-6">
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="login-email">Email</Label>
-                    <Input
-                      id="login-email"
-                      type="email"
-                      placeholder="you@firm.com"
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      required
-                    />
+              <TabsContent value="login" className="auth-panel" tabIndex={-1}>
+                <form onSubmit={handleLogin} className="auth-fields">
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="login-email" className="auth-label">Email</Label>
+                    </div>
+                    <div className="auth-control">
+                      <Mail aria-hidden="true" />
+                      <Input
+                        id="login-email"
+                        type="email"
+                        placeholder="you@firm.com"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="login-password">Password</Label>
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="login-password" className="auth-label">Password</Label>
                       <button
                         type="button"
                         onClick={() => {
@@ -469,14 +501,13 @@ export default function Auth() {
                           setError(null);
                           setSuccessMessage(null);
                         }}
-                        className="text-sm text-primary hover:underline"
+                        className="auth-link"
                       >
                         Forgot password?
                       </button>
                     </div>
-                    <Input
+                    <PasswordControl
                       id="login-password"
-                      type="password"
                       placeholder="••••••••"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
@@ -485,13 +516,13 @@ export default function Auth() {
                   </div>
 
                   {/* Remember Me Checkbox */}
-                  <div className="flex items-center space-x-2 py-2">
+                  <div className="auth-remember">
                     <Checkbox
                       id="remember-me"
                       checked={rememberMe}
                       onCheckedChange={(checked) => setRememberMe(checked as boolean)}
                     />
-                    <Label htmlFor="remember-me" className="font-normal cursor-pointer flex-1">
+                    <Label htmlFor="remember-me">
                       Remember this email
                     </Label>
                     {rememberMe && loginEmail && (
@@ -502,15 +533,16 @@ export default function Auth() {
                           setRememberMe(false);
                           setLoginEmail('');
                         }}
-                        className="p-1 hover:bg-destructive/10 rounded transition-colors"
-                        title="Clear remembered email"
+                        className="auth-clear"
+                        title="Clear saved email"
+                        aria-label="Clear saved email"
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <Trash2 aria-hidden="true" />
                       </button>
                     )}
                   </div>
 
-                  <Button type="submit" className="w-full" disabled={isSubmitting}>
+                  <Button type="submit" className="auth-submit" disabled={isSubmitting}>
                     {isSubmitting ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -524,53 +556,65 @@ export default function Auth() {
               </TabsContent>
 
               {/* Signup Form */}
-              <TabsContent value="signup" className="mt-6">
-                <form onSubmit={handleSignup} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-name">Full Name</Label>
-                    <Input
-                      id="signup-name"
-                      type="text"
-                      placeholder="CA Your Name"
-                      value={signupFullName}
-                      onChange={(e) => setSignupFullName(e.target.value)}
-                      required
-                    />
+              <TabsContent value="signup" className="auth-panel auth-signup" tabIndex={-1}>
+                <form onSubmit={handleSignup} className="auth-fields">
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-name" className="auth-label">Full Name</Label>
+                    </div>
+                    <div className="auth-control">
+                      <User aria-hidden="true" />
+                      <Input
+                        id="signup-name"
+                        type="text"
+                        placeholder="CA Your Name"
+                        value={signupFullName}
+                        onChange={(e) => setSignupFullName(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-email">Email</Label>
-                    <Input
-                      id="signup-email"
-                      type="email"
-                      placeholder="you@firm.com"
-                      value={signupEmail}
-                      onChange={(e) => setSignupEmail(e.target.value)}
-                      required
-                    />
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-email" className="auth-label">Email</Label>
+                    </div>
+                    <div className="auth-control">
+                      <Mail aria-hidden="true" />
+                      <Input
+                        id="signup-email"
+                        type="email"
+                        placeholder="you@firm.com"
+                        value={signupEmail}
+                        onChange={(e) => setSignupEmail(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-password">Password</Label>
-                    <Input
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-password" className="auth-label">Password</Label>
+                    </div>
+                    <PasswordControl
                       id="signup-password"
-                      type="password"
                       placeholder="••••••••"
                       value={signupPassword}
                       onChange={(e) => setSignupPassword(e.target.value)}
                       required
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-confirm">Confirm Password</Label>
-                    <Input
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-confirm" className="auth-label">Confirm Password</Label>
+                    </div>
+                    <PasswordControl
                       id="signup-confirm"
-                      type="password"
                       placeholder="••••••••"
                       value={signupConfirmPassword}
                       onChange={(e) => setSignupConfirmPassword(e.target.value)}
                       required
                     />
                   </div>
-                  <Button type="submit" className="w-full" disabled={isSubmitting}>
+                  <Button type="submit" className="auth-submit" disabled={isSubmitting}>
                     {isSubmitting ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -585,10 +629,15 @@ export default function Auth() {
             </Tabs>
           )}
         </div>
+        </div>
 
-        <p className="text-center text-xs text-muted-foreground">
-          By signing up, you agree to our Terms of Service and Privacy Policy.
+        <p className="auth-terms">
+          By signing up, you agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
         </p>
+      </div>
+
+      <div className="auth-aside">
+        <AuthPreview />
       </div>
     </div>
   );

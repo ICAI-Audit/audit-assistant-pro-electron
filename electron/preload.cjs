@@ -163,6 +163,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Stock Items methods
   odbcFetchStockItems: () => ipcRenderer.invoke('odbc-fetch-stock-items'),
   // Ledger Analysis - read-only Tally HTTP XML export (masters + day book)
+  // Create Client - read-only Tally company profile to pre-fill the form (after the user allows Tally access)
+  clientTally: {
+    companies: (opts) => ipcRenderer.invoke('ledger-analysis:tally-companies', opts),
+    companyProfile: (opts) => ipcRenderer.invoke('clients:tally-company-profile', opts),
+  },
   ledgerAnalysis: {
     tallyCompanies: (opts) => ipcRenderer.invoke('ledger-analysis:tally-companies', opts),
     tallyFetch: (opts) => ipcRenderer.invoke('ledger-analysis:tally-fetch', opts),

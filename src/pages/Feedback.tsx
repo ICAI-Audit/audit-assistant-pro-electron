@@ -8,6 +8,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import posthog from 'posthog-js';
+import { MessageSquare, Paperclip } from 'lucide-react';
+import { PageHeader, Panel, PanelBody, PanelFooter, PanelHeader, VeraPage } from '@/components/vera/layout';
 
 const FEEDBACK_TYPES = [
   'Bug / Defect',
@@ -297,16 +299,15 @@ export default function Feedback() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Feedback Form</h1>
-        <p className="text-muted-foreground mt-1">
-          Share product feedback with your firm context and module details.
-        </p>
-      </div>
+    <VeraPage className="animate-fade-in">
+      <PageHeader title="Feedback Form">
+        <p className="text-sm text-muted-foreground">Share product feedback with your firm context and module details.</p>
+      </PageHeader>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="space-y-4">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+        <Panel>
+          <PanelHeader icon={MessageSquare} tone="info" title="Your feedback" subtitle="Fields marked * are required" />
+          <PanelBody className="space-y-4">
           <div className="space-y-2">
             <Label>Feedback Type *</Label>
             <Select value={feedbackType} onValueChange={setFeedbackType}>
@@ -441,9 +442,12 @@ export default function Feedback() {
               rows={3}
             />
           </div>
-        </div>
+          </PanelBody>
+        </Panel>
 
-        <div className="space-y-4">
+        <Panel>
+          <PanelHeader icon={Paperclip} tone="neutral" title="Supporting files" subtitle="Optional screenshots or documents" />
+          <PanelBody className="space-y-4">
           <div className="space-y-2">
             <Label>Attachments</Label>
             <div className="text-xs text-muted-foreground">
@@ -470,7 +474,7 @@ export default function Feedback() {
               <div className="space-y-2">
                 {files.map((file, idx) => (
                   <div key={`${file.name}-${idx}`} className="flex items-center justify-between text-sm">
-                    <span className="truncate">{file.name}</span>
+                    <span className="min-w-0 break-words">{file.name}</span>
                     <Button variant="ghost" size="sm" onClick={() => removeFile(idx)}>Remove</Button>
                   </div>
                 ))}
@@ -478,13 +482,14 @@ export default function Feedback() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 pt-2">
+          </PanelBody>
+          <PanelFooter className="justify-end">
             <Button variant="outline" onClick={handleSaveDraft}>Save Draft</Button>
             <Button onClick={handleSubmit}>Submit Feedback</Button>
-          </div>
-        </div>
+          </PanelFooter>
+        </Panel>
       </div>
-    </div>
+    </VeraPage>
   );
 }
 

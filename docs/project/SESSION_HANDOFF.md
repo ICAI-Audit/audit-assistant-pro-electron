@@ -1,5 +1,27 @@
 # Latest session handoff
 
+## Main synchronization and publication (2 December 2026)
+
+- Request: fetch latest Git changes, merge into `main` and push the user's existing uncommitted changes. Selected synchronization, not a new backlog task; F-001 label removal (locally T-112), incoming F-002/F-003/F-008 client Tally prefill (independently T-112), F-033 module tours and incoming UI/client changes. Workflow: session-continuity; impact-scoped validation.
+- Branch/base: `main` at `fbf6778`, one local documentation commit ahead of the previous upstream `af237da`, with the T-112 label work uncommitted. Fetched `origin/main` at `6dc44c5` (23 incoming commits, PRs #138-#142). Preserved the user's 16 changed paths in `a801f34`, then merged the fetched branch. No unrelated branches were merged.
+- Conflicts: retained both sets of project records; distinguished the independent T-112 tasks by title; regenerated the inventory; kept the incoming redesigned login and module-tour control, while deleting the upstream-modified label component and removing its new login placement. Added assertions for the redesigned login preview and module-tour button in the existing label-removal regression. Changed merge-resolution paths: CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS, SESSION_HANDOFF, inventory.json, `src/components/layout/BuildInfoLabel.tsx`, `src/components/layout/Header.tsx`, `src/components/layout/startupBranding.test.tsx`, `src/pages/Auth.tsx`. Original local work also changes GSTIN_TEAM_TEST_GUIDE, PDF_TOOLS, `scripts/test-tax-audit-ui.cjs`, `src/config/buildMessage.ts`, `src/lib/buildInfoLabel.test.ts`, `src/vite-env.d.ts`, and `vite.config.ts`; deletions preserved.
+
+| Exact check | Fresh result |
+| --- | --- |
+| `npx vitest run src\components\layout\startupBranding.test.tsx src\lib\moduleTours.test.ts src\lib\clientTally.test.ts src\shared\clientIdentity.test.ts` | Passed 65/65, including redesigned login preview and module-tour control |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed, zero diagnostics |
+| `npx eslint src\pages\Auth.tsx src\components\layout\Header.tsx src\components\layout\startupBranding.test.tsx vite.config.ts` | Exit 0; one previously recorded Auth hook dependency warning |
+| `npm run test:fsg` | Passed 439/439 |
+| `npm run test:fsg-ui` | Build passed with existing warnings; UI passed 222/222 on a synthetic profile |
+| `node scripts\test-tax-audit-ui.cjs --short` | Passed 26/26, including the retired-label check |
+| `node scripts\test-client-tally-ui.cjs` | Failed 17/18: the upstream script has two same-name state/constitution assertions; the older one expects Karnataka in dialog text, but T-115 moved it to an input value. The following combobox-value assertion passed, as did saving the Tally-prefilled client. The script is unchanged from fetched `origin/main`; this pre-existing test failure remains open. |
+| `npm run docs:inventory` | Refreshed and reviewed: 33 routes, 11 schema files, 250 test files |
+| `npm run docs:check` | Passed after the synchronization record |
+| `node --check scripts\test-tax-audit-ui.cjs`; retired component/global source scan | Passed; no remaining active references to the retired label or build globals |
+
+- Limits: no full Vitest, full Tax Audit, CAAT, native or installer suites, live Tally run, new manual visual review or owner UAT. Build/plugin warnings and the Auth lint warning remain. The test failure above is not a successful full client/Tally UI pass. No dependency installation, force push, database reset, user-process shutdown or real client-data test.
+- Next: update the upstream client/Tally UI test by removing its obsolete text-only assertion, rerun it on a synthetic profile, and ask the owner to review the redesigned login, shared header and incoming features. Keep the existing product and UAT gaps open.
+
 ## T-112 Remove the developer repository-sync label (1 December 2026)
 
 - Request/approval: owner screenshot highlighted the welcome/repository-sync/update box and explicitly requested its removal everywhere, including the no-longer-required code. Selected T-112, F-001; session-continuity/feature-change and impact-scoped validation. Normal product branding, actual app-version display and updater are outside the removal scope.
@@ -43,6 +65,47 @@
 - Limits: no full Vitest/FSG/FSG UI/CAAT/Tax Audit UI/native/installer suites or broad lint rerun; upstream's broader results below are provenance, not fresh local results. No owner UAT or live Tally acceptance. Upstream explicitly left the audit-report missing-column upgrade as `docs/proposals/t091-audit-report-columns-upgrade.patch`; recorded CARO/config save gaps remain open, not silently repaired during synchronization. No fresh validation failures.
 - Local closeout: documentation-only commit for these three records, with docs/whitespace checks and no repeated application tests; intentionally not pushed. Local `main` therefore contains the fetched source plus one local documentation commit. No application-source work is left uncommitted.
 - First executable next step: start/restart the development application to inspect the incoming redesigned pages and Related Parties workflow with synthetic data; keep upgrade/UAT decisions open. Push the local documentation record only if requested. No copy-number code was added.
+
+## T-117 UI consistency, walkthrough, screenshots, user manual (2 December 2026)
+
+- Requested: the overnight brief in five parts. Branch `ui-redesign`; checkpoint commits after each part. Report: [Overnight report](../Overnight_Report.md).
+- Checks: `npx vitest run src` 9,734; `test:fsg` 438/438; `test:fsg-ui` 222/222; Tax Audit short 26/26; client fields 69/69; walkthrough 26/26; type check 0; `docs:check` passed; protected files unchanged.
+- Regenerate the manual: `npm run build`, `node scripts/manual/capture.cjs docs/screenshots final`, `node scripts/manual/build-manual.cjs`.
+- Next: owner decisions listed in the report.
+
+## T-113 to T-116: colour swap, sign-in page, State dropdown, client identity (1 December 2026)
+
+- Requested: four workstreams in one session (see [current status](CURRENT_STATUS.md)); then fetch, merge, commit and push. Workflows: session-continuity, feature-change. Features F-002, F-003 (clients), F-004/F-005 (Permanent File, Appointment), F-032 (Tax Audit State fields), shared shell. Branch `ui-redesign`, start `727bcfd`; merged `origin/main` `73bb665` (T-112). Backup before editing: `../backup-before-ws1-ws4-20261201`. The access-fix worktree was not touched; expect overlap in `src/pages/Auth.tsx`, `src/integrations/sqlite/client.ts` and the client forms when it is merged.
+- Not committed (left out on instruction): `docs/project/paf/`, `docs/pr-description.md`, `vite.config.ts.timestamp-*.mjs`.
+- Checks before the merge, each workstream in turn: `test:fsg` 438/438, `test:fsg-ui` 222/222, protected files unchanged, type check 0, `docs:check` passed (after `docs:inventory`); `test-tax-audit-ui.cjs --short` 26/26; new `scripts/test-client-fields-ui.cjs` 69/69; `npx vitest run src` 4,889 of 4,890 (the one failure, an `aria-controls` pointing at the closed State list, was fixed and its files passed). The Excel workbook `~$Mapping_v2.xlsx` lock did not affect `docs:check`.
+- Decisions taken for the owner to confirm: LLPIN stored in `clients.cin`; the pop-up asks only when the PAN is missing or invalid; Playwright is not installed, so screenshots and checks use the repository's Electron / DevTools harness (`scripts/ui-harness.cjs`).
+- Needs the owner: main-process PAN enforcement (`electron/main.cjs` `sqlite-query`, protected); a separate `llpin` column (schema and start-up upgrade, protected); targets for "Terms of Service" and "Privacy Policy"; the three earlier State choices ("Outside India", "Other Territory", "Central Jurisdiction"); the "Soft Pink" theme.
+- Next: owner visual and functional review of the four summaries; then decide the items above.
+## T-114 Module tours as in-app help (2 December 2026)
+
+- Requested outcome (owner): put the 19 module-tour GIFs into the application as the help for every module; push a new branch `GIFs` for review and approval. Feature F-033, task T-114 (numbered T-113 in the first commit and the pull request title; renumbered because pull request #139 from `VP` had already taken T-113). Workflows: session-continuity, feature-change. Branch `GIFs` from `origin/main` at `73bb665`.
+- Changed paths: `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/components/help/ModuleTourHelp.tsx`, `src/components/layout/Header.tsx`, `src/assets/help-tours/*.gif` (19), `docs/project/MODULE_TOURS.md`, `docs/project/FEATURE_REGISTER.md`, `docs/project/NEXT_TASKS.md`, `docs/project/CURRENT_STATUS.md`, `docs/project/README.md`, `docs/project/inventory.json`, this handoff.
+- Checks: `npx vitest run src/lib/moduleTours.test.ts` 31/31; `npx tsc -p tsconfig.app.json --noEmit` 0 errors; ESLint on the four code files exit 0; `npm run build` passed (19 GIFs, 38 MB in `dist/assets`); production app on a throw-away profile 13/13 (see [current status](CURRENT_STATUS.md#t-114-module-tours-as-in-app-help-2-december-2026)); `npm run docs:inventory` and `npm run docs:check` passed. Not run: FSG, Tax Audit and PDF Tools suites (no code they test changed), packaged installer.
+- Recording: the tours were recorded on `docs/user-manual` (`docs/manual/scripts/make_tours.py`) from the production build of `73bb665`; findings from recording are in `docs/manual/_findings.md` there (FND-20 to FND-24), not on this branch.
+- Not done: owner review and UAT; packaged-installer check; re-recording is needed after later UI changes.
+- First next step: open the pull request's build, press F1 on two or three modules and watch one tour to the end.
+## T-113 New company constitutions accepted by FSR and Permanent File (1 December 2026)
+
+- Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
+- Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
+- Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
+
+- Next: owner approval of the pull request; then the Interface review items A1 (engagement-partner dropdown on partner-signed Appointment screens), A2 (draft saving) and C1 (Materiality date blank, optional), which are not started.
+
+## T-112 Create Client: allow access to Tally (1 December 2026)
+
+- Requested outcome (owner): when creating a client for an engagement, allow it access to Tally and, on yes, fetch from Tally the details Create Client asks for. Features F-002 / F-003 / F-008, task T-112. Branch `feat/client-tally-prefill` from `caat_tools` at `d4c381d`; committed and pushed for a pull request into `main`.
+- Changed paths: `electron/ledger-analysis/tally-xml.cjs`, `electron/main.cjs`, `electron/preload.cjs`, `sqlite/schema/01_core_tables.sql`, `src/lib/clientTally.ts`, `src/lib/clientTally.test.ts`, `src/components/clients/TallyClientPrefill.tsx`, `src/components/engagements/CreateClientDialog.tsx`, `scripts/test-client-tally-ui.cjs`, `package.json` (`test:client-tally-ui`), project docs.
+- Checks: `npx vitest run src/lib/clientTally.test.ts src/lib/clientDuplicates.test.ts` 9/9 passed; `node scripts/test-client-tally-ui.cjs` 16/16 passed (real app, throw-away profile, fake Tally on a free port: consent off sends nothing, connection error shown, fill and save with `tally_access = 1`, client without Tally keeps 0, only Export requests); migration run twice on an old-schema in-memory database adds the columns once and keeps rows; `npm run build` passed; eslint on changed files: one pre-existing `no-explicit-any` in `CreateClientDialog.tsx` (`catch (error: any)`), not introduced here.
+- Follow-up: the owner saw "No handler registered for 'clients:tally-company-profile'" because the app had been open since before the handler was added (window reloaded, main process not restarted). Restarting ICAI VERA fixes it; the dialog now says so instead of showing the Electron error. vitest `clientTally.test.ts` 7/7, `test:client-tally-ui` 16/16, build passes.
+- Live Tally check (owner's TallyPrime, company InvIT Demo, read-only probes): Tally returns email, mobile, state and PIN; PAN (`INCOMETAXNUMBER`), phone, TAN and the company `GSTREGISTRATIONNUMBER` come back as empty tags, no `ADDRESS.LIST` is sent, and the company's GST registrations (Tax Unit masters) carry no GSTIN, so those details are not entered in that Tally company. Fix: GSTIN is also read from the Tax Unit (GST registration) masters used by TallyPrime 3.0+, and the Tally panel lists the details not entered in Tally. vitest `clientTally.test.ts` 9/9, `test:client-tally-ui` 17/17 (fake Tally holds the GSTIN on a Tax Unit), build passes.
+- Not done: a live Tally company that has address, PAN and GSTIN entered; Admin Settings client edit does not show the Tally consent; owner UAT.
+- First next step: open Assignments > New Engagement > Add new client against a real Tally company with the XML server on, and compare the filled values with the company master.
 
 ## Gemini VS Code setup (1 December 2026)
 

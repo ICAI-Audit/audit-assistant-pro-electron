@@ -35,6 +35,7 @@ describe('startup branding without the developer sync label', () => {
     expect(html).toContain('Professional audit management for chartered accountants');
     expect(html).toContain('id="login-email"');
     expect(html).toContain('id="login-password"');
+    expect(html).toContain('data-testid="auth-preview"');
     expect(html).not.toMatch(retiredLabel);
   });
 
@@ -43,6 +44,7 @@ describe('startup branding without the developer sync label', () => {
     expect(html).toContain('data-shell="topbar"');
     expect(html).toContain('No engagement selected');
     expect(html).toContain('Search evidence, notes...');
+    expect(html).toContain('data-testid="module-tour-button"');
     expect(html).not.toMatch(retiredLabel);
   });
 });

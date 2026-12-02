@@ -150,9 +150,9 @@ export default function MappedTBWithRemarks({ entity, activeTB, prevTB, onPrevTB
             aria-label="Search mapped trial balance with remarks"
             value={quickFilter}
             onChange={e => setQuickFilter(e.target.value)}
-            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-56 focus:ring-2 focus:ring-rose-800 focus:outline-none"
+            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-56 focus:ring-2 focus:ring-brand focus:outline-none"
           />
-          {quickFilter && <button onClick={() => setQuickFilter('')} aria-label="Clear mapped trial balance search" className="text-slate-500 hover:text-slate-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">✕</button>}
+          {quickFilter && <button onClick={() => setQuickFilter('')} aria-label="Clear mapped trial balance search" className="text-slate-500 hover:text-slate-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">✕</button>}
           <span className="text-[10px] text-gray-400" title={AMOUNT_FILTER_HELP}>Amount filter: &gt;1000 · &lt;500 · 1000-5000</span>
         </div>
       </div>

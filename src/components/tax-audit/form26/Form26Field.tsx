@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { StateSelect } from '@/components/shared/StateSelect';
 import { FORM26_DEFINITION } from '@/data/taxAuditForm26Definition';
 import type { Form26ColumnType, Form26Field as Form26FieldDef } from '@/data/taxAuditForm26Types';
 import {
@@ -42,6 +43,8 @@ export type Form26FieldProps = {
   labelledBy?: string;
   /** Inside a sentence of Parts A and B: the control sits in the line of text. */
   inline?: boolean;
+  /** A State of India: the searchable list replaces the text box; the answer stays a plain string. */
+  stateList?: boolean;
 };
 
 /** The shared look of a compact control, in step with the Tax Audit screens. */
@@ -67,7 +70,7 @@ function setRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
 }
 
 export function Form26Field(props: Form26FieldProps): JSX.Element {
-  const { field, value, locked, unfilled, highlight, conflict, provenance, onCommit, onDraft, onConfirm, onResolve, inputRef, labelledBy, inline } = props;
+  const { field, value, locked, unfilled, highlight, conflict, provenance, onCommit, onDraft, onConfirm, onResolve, inputRef, labelledBy, inline, stateList } = props;
   const id = form26FieldDomId(field.key);
   const hintId = `${id}-hint`;
   const lineId = `${id}-line`;
@@ -187,6 +190,20 @@ export function Form26Field(props: Form26FieldProps): JSX.Element {
       );
       break;
     default: {
+      if (stateList && !locked) {
+        control = (
+          <StateSelect
+            {...shared}
+            ref={(node) => setRef(inputRef, node)}
+            value={value}
+            onChange={commit}
+            clearable
+            className={inline ? 'inline-block w-64 align-baseline' : undefined}
+            inputClassName={cn(FORM26_CONTROL, 'py-0', tint && FORM26_UNFILLED_TINT)}
+          />
+        );
+        break;
+      }
       const type = field.kind === 'date' ? 'date' : field.kind === 'number' ? 'number' : field.kind === 'email' ? 'email' : 'text';
       control = (
         <Input
