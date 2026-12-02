@@ -1,5 +1,48 @@
 # Latest session handoff
 
+## T-126 Help button, Help Centre and faster tours (2 December 2026)
+
+- **Requested:** owner, 2 December 2026: faster GIFs (half the time), a visible Help button instead of the play icon, and a Help module in the left menu with every GIF. Choices made by the owner in one question round (solid blue button, list-and-player page, re-record on the new UI, branch `help-centre`). Workflow: feature-change. Feature F-034 (extends F-033).
+- **Branch/base:** `help-centre` from `main` at `35eaf85` (PR #140 had already merged T-114), merged with `main` at `77fd15a`; task renumbered from T-120 (pull request #146 took T-120 to T-123) and then from T-124 (pull request #149 took T-124 and T-125); the first commits on this branch say T-120, later ones T-124; merged again with `main` at `fde2914`. Commits: Help button and Help Centre, Help Centre refinements, re-recorded GIFs and records, this handoff.
+- **Changed paths:** `src/components/help/ModuleTourHelp.tsx`, `src/components/help/tourGifs.ts` (new), `src/pages/HelpCentre.tsx` (new), `src/pages/HelpCentre.test.tsx` (new), `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/App.tsx`, `src/components/layout/AppSidebar.tsx`, `src/assets/help-tours/*.gif` (19, re-recorded), `docs/project/MODULE_TOURS.md`, `FEATURE_REGISTER.md`, `NEXT_TASKS.md`, `CURRENT_STATUS.md`, `README.md`, `SCREEN_MAP.md`, `inventory.json`.
+- **Recording:** the recorder on the local branch `docs/user-manual` (`docs/manual/scripts/make_tours.py`) after merging this branch; renderer timing 180/50/50/3,250 ms. Since T-118 the renderer CSP forbids `eval`, so the recorder lifts it for its own throw-away window with `Page.setBypassCSP`; the application is unchanged. Getting Started now shows the Help button, its window and the Help Centre, and no longer shows Sign Up (offered only on a new installation). The 3840 x 2160 copies were delivered to the owner's `Desktop\GIFs`, not to the repository.
+- **Checks:** as listed in [current status](CURRENT_STATUS.md#t-126-help-button-help-centre-and-faster-tours-2-december-2026).
+- **First next step:** owner review in the desktop app: the Help button on several screens, F1, Help Centre (list, Previous / Restart / Next, Enlarge) and the speed of the tours; then merge the pull request. After any later UI change, re-record the affected tours as [Module tours and Help Centre](MODULE_TOURS.md) explains.
+
+## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
+
+- Requested (owner): CAAT Tools to pull data from Tally as well as by browsing, reusing Ledger Analysis; Assignments to get an Open / Closed status. Commit on the owner's instruction.
+- Branch `feat/caat-tally-assignment-status`, from `origin/main` at `77fd15a` (the branch was fast-forwarded to `origin/main` during the session). Committed; not pushed.
+- Changed paths: `src/pages/CaatTools.tsx`, `src/pages/caat/tallyToCaat.ts` (+ test), `public/caat/caat-bridge.js`, `electron/db-migrations.cjs` (migration 5), `electron/main.cjs`, `electron/sqlite-authorization.cjs`, `src/hooks/useEngagements.ts`, `src/pages/Engagements.tsx`, `src/contexts/EngagementContext.tsx`, `src/components/layout/AppSidebar.tsx`, these docs.
+- Checks: `tallyToCaat.test.ts` 3/3 with the Ledger Analysis tests (28/28), `test:db-migrations` 4/4, `test:caat-ui` all checks (first run lost `dist/index.html` to a concurrent build in the same checkout; rerun passed), `test-t003-authorization` 28/28, `tsc -p tsconfig.app.json --noEmit` 0 errors. ESLint: no new findings in the changed files (existing `no-explicit-any` in `Engagements.tsx`, `useEngagements.ts`, `AppSidebar.tsx`).
+- Left out of the commit: uncommitted changes to `src/hooks/useEngagementDashboardData.ts` and `src/pages/dashboard/EngagementDashboard.tsx` made by other work in this checkout during the session.
+- Next: owner check in the desktop app with Tally open (Fetch from Tally for each view) and on the Assignments page (close and reopen as manager; staff cannot); then push for a pull request on request.
+## Dashboard synchronization: PR #148 (2 December 2026)
+
+- Owner requested fetching the latest commit, merging locally, and pushing local changes; earlier instruction not to run application tests still applies. Selected synchronization, feature F-003, not a new backlog implementation. Workflow: session-continuity.
+- Clean `main` started at `2975d56` (the local documentation-only record on upstream `77fd15a`). `git fetch origin --prune` found two incoming commits, ending at `aeb99950d08a39f91fcf0221a05dd2e3ba3b7cf7` (PR #148). Merged with no conflicts. Incoming `src/hooks/useEngagementDashboardData.ts` adds readiness destination routes; `src/pages/dashboard/EngagementDashboard.tsx` renders those rows as links. These four project records document the synchronization.
+- No application tests, build, database operations, UAT or owner review in this synchronization. Prior FSG UI test failed before application start because its fixture reads a schema file removed from `HEAD`; see the previous handoff below. `npm run docs:check` and Git whitespace checks are the closeout checks. No force push.
+- First executable next step: owner reviews the dashboard readiness links in the application with synthetic or authorized anonymized data; the existing T-119 and FSG UI fixture issues remain open.
+
+## Local main synchronization: PRs #143-#147 (2 December 2026)
+
+- Owner requested the latest Git changes merged locally, then asked not to test the application further. Selected synchronization, not T-119 implementation. Affected incoming work: database/security T-118, FSG T-120 to T-123, client forms and UI work. Workflow: session-continuity.
+- Clean branch `main`, base `ee6c70ea77f0f26db918b477ab255828949b20f6`; `git fetch origin --prune` found 18 incoming commits. `git merge --ff-only origin/main` advanced to `77fd15a92ca1dd17fd0fa2752457a82dece57817`, PRs #143-#147, without conflicts. Exact incoming paths: `git diff --name-only ee6c70e 77fd15a`. No push, reset or application-data operation.
+- Incoming manifest adds packages. Initial `npm run test:fsg` failed because `sanitize-html` was absent; `npm install --ignore-scripts --no-audit --no-fund` restored dependencies without lifecycle scripts or a lockfile change, and the rerun passed. Native modules were not rebuilt.
+
+| Exact check | Outcome before owner's no-further-testing request |
+| --- | --- |
+| `npm run docs:check` | Passed |
+| `npx vitest run src\contexts\primaryRole.test.ts src\modules\fsg\utils\nilLedger.test.js src\modules\fsg\utils\settledForStatements.test.js src\modules\fsg\utils\tallyGroups.test.js` | Passed 24/24 |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed |
+| `npm run test:db-migrations` | Passed 4/4 using synthetic fresh/old databases |
+| `npm run test:fsg` | First run failed on missing dependency; rerun passed 441/441 |
+| `node --check electron\main.cjs`, `electron\sqlite-authorization.cjs`, `electron\db-migrations.cjs` | Passed |
+| `npm run test:fsg-ui` | Started before the owner's request and moved to the background. Build passed; the UI test failed before starting because its upgrade fixture requests deleted `sqlite/schema/06_going_concern_tables.sql` from `HEAD`. Not rerun at the owner's request. |
+
+- No further application tests were initiated after the request. The FSG UI fixture failure remains unresolved. No owner UAT, real-profile database upgrade, installer or live Tally verification. T-119 remains unimplemented. Documentation-only closeout updates CURRENT_STATUS, NEXT_TASKS and this handoff locally; no push.
+- First executable next step: start the application when appropriate and review incoming changes with synthetic or authorized anonymized data; for an existing database, retain its backup and inspect reported integrity issues.
+
 ## T-123 Tally import: income ledgers lost last year's totals (2 December 2026)
 
 - Owner question: SPARES (RAMPURHAT) (BEEKAY AUTO) imported as Dr 5,686.46 / Cr 382.28; Tally shows 6,448.79 / 3,813.33, closing 2,635.46 Dr.

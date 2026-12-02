@@ -12,6 +12,9 @@ export interface Engagement {
   client_name: string;
   engagement_type: string;
   status: string;
+  /** Set when the assignment is closed (Open / Closed status); null while open. */
+  closed_at?: string | null;
+  closed_by?: string | null;
   financial_year: string;
   start_date: string | null;
   end_date: string | null;
@@ -123,6 +126,30 @@ export function useEngagements() {
     }
   };
 
+  /** Close or reopen an assignment: manager, partner or admin. The main process sets closed_by and enforces the role. */
+  const setEngagementClosed = async (id: string, closed: boolean) => {
+    const engagement = engagements.find(e => e.id === id);
+    try {
+      const { error } = await db
+        .from('engagements')
+        .update({ closed_at: closed ? new Date().toISOString() : null })
+        .eq('id', id)
+        .execute();
+
+      if (error) throw error;
+
+      await logActivity(closed ? 'Closed' : 'Reopened', 'Engagement', `${closed ? 'Closed' : 'Reopened'} assignment: ${engagement?.name || 'Unknown'}`, id, id);
+
+      toast.success(closed ? 'Assignment closed' : 'Assignment reopened');
+      await fetchEngagements();
+      return true;
+    } catch (error: unknown) {
+      console.error('Error changing assignment status:', error);
+      toast.error((error as { message?: string })?.message || 'Failed to change the assignment status');
+      return false;
+    }
+  };
+
   /** Archive (soft delete): manager, partner or admin. The main process sets deleted_by and enforces the role. */
   const archiveEngagement = async (id: string) => {
     const engagement = engagements.find(e => e.id === id);
@@ -209,6 +236,7 @@ export function useEngagements() {
     loading,
     createEngagement,
     updateEngagement,
+    setEngagementClosed,
     archiveEngagement,
     restoreEngagement,
     permanentlyDeleteEngagement,

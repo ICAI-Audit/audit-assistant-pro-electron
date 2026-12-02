@@ -1,5 +1,37 @@
 # Current status
 
+## T-126 Help button, Help Centre and faster tours (2 December 2026)
+
+- **Requested (owner):** halve the time of every module-tour GIF; replace the small play icon with a clearly visible Help button; add a Help module to the left menu with every GIF in one place. Owner choices: solid blue Help button, list-and-player Help Centre, re-record every tour on the redesigned interface, new branch `help-centre`.
+- **Where:** branch `help-centre` from `main` at `35eaf85`, merged with `main` at `77fd15a` (pull requests #146 and #147), for a pull request to `main`. Not owner-accepted. Task renumbered from T-120 (pull request #146 took T-120 to T-123) and then from T-124 (pull request #149 took T-124 and T-125); the first commits on this branch say T-120, later ones T-124. Merged again with `main` at `fde2914` (pull requests #148 and #149).
+- **What changed (F-034):**
+  - Header: solid blue **Help** pill with an F1 hint (`src/components/help/ModuleTourHelp.tsx`); its window links to the Help Centre.
+  - Help Centre page `/help` (`src/pages/HelpCentre.tsx`, route in `src/App.tsx`, signed-in users, no engagement needed) and a **Help** group at the bottom of the left menu (`src/components/layout/AppSidebar.tsx`).
+  - `src/lib/moduleTours.ts`: stages, play times, previous / next; `src/components/help/tourGifs.ts`: shared GIF URLs.
+  - All 19 GIFs re-recorded on the production build of this branch at 180/50/50/3,250 ms a step (half the original); Getting Started 18 steps, Assignments 17, the rest unchanged (257 steps in all). After the merge with `77fd15a`, Financial Statement Review and VERA Tools (redesigned in that merge) were recorded again on the merged build, and after the merge with `fde2914` Assignments (Open / Closed), Dashboard (readiness links) and VERA Tools (CAAT Fetch from Tally) were; step counts did not change.
+- **Checks passed:** scoped Vitest 52/52 after the merge with `77fd15a` (`moduleTours`, `HelpCentre`, `layout`, `primaryRole`); `tsc -p tsconfig.app.json --noEmit` 0; ESLint exit 0 on the changed files; `npm run build` (19 GIFs bundled once, 39 MB), also on the code merged with `77fd15a`; `npm run docs:inventory` (34 routes) and `npm run docs:check`; `node --test scripts/check-project-docs.test.mjs` 3/3; production app on a throw-away profile, 20/20 in-app checks before the merge (Help button in the top bar, filled blue, tooltip names the screen; window opens on the screen's tour with the new play time; GIF 1920 x 1080; link to the Help Centre; 19 tours listed; menu entry active; Next, choosing a tour, Restart, Enlarge, Escape; F1 on Tax Audit, Review Notes, Risk Register, Admin Settings and Financial Statement Review; no renderer errors). Every bundled GIF was checked for 1920 x 1080 and 3.53 s a step.
+- **After the merge with `fde2914`:** type check 0; scoped Vitest 44/44 (`moduleTours`, `HelpCentre`, `layout`, `tallyToCaat`); `npm run build` passed on the merged code; `docs:inventory` and `docs:check` passed.
+- **In-app checks on the build merged with `fde2914`:** 20/20 again. **Not run:** a rebuild after the last asset-only commit (three GIFs). One build attempt between the merges failed for lack of memory with the other applications open; the next one passed.
+- **Full Vitest run:** 4,662 passed, 1 failed (`redactRun.test.ts` R1, PDF Tools; passed 67/67 when run alone, so a load-related flake), and three `node:test` files reported "No test suite found" by Vitest (`electron/dev-user-data.test.cjs`, `electron/taskbar-branding.test.cjs`, `scripts/check-project-docs.test.mjs`); none is touched by this branch.
+- **Not verified:** packaged installer (its size grows by the GIFs, as before), screen-reader use, owner UAT. ESLint still reports the existing `icon: any` in `AppSidebar.tsx` (line 35, present on `main`).
+
+## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
+
+- **Requested (owner):** CAAT Tools to load data both by browsing (already working) and from Tally using the Ledger Analysis code; Assignments to have an Open / Closed status.
+- **Where:** branch `feat/caat-tally-assignment-status`, from `origin/main` at `77fd15a`. Committed on the owner's instruction; not pushed.
+- **T-124:** see [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+- **T-125:** migration 5 adds `engagements.closed_at` / `closed_by` (backup first, existing assignments stay Open); the main process sets `closed_by`; `isProtectedUpdate` refuses `closed_at` / `closed_by` changes below manager. `Engagements.tsx` Open / Closed / All filter, badge and Close / Reopen menu item; `useEngagements.setEngagementClosed`; `EngagementContext` selects `closed_at`; the sidebar Assignments count is now open (not closed) assignments instead of not in the completion stage.
+- **Checks:** `tallyToCaat.test.ts` 3/3 with the Ledger Analysis tests (28/28), `test:db-migrations` 4/4, `test:caat-ui` all checks (first run lost `dist/index.html` to a concurrent build in the same checkout; rerun passed), `test-t003-authorization` 28/28, `tsc -p tsconfig.app.json --noEmit` 0 errors.
+- **Not verified:** live Tally fetch; desktop visual check of both screens; owner UAT.
+## Dashboard synchronization: PR #148 (2 December 2026)
+
+- Owner requested merging the latest remote changes and pushing local work. Remote `aeb9995` adds navigation links from engagement dashboard readiness rows to their related screens; the preceding local synchronization record `2975d56` is retained. No additional application implementation or tests were requested; owner review remains pending. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
+## Local main synchronization: PRs #143-#147 (2 December 2026)
+
+- At the owner's request, clean local `main` fast-forwarded from `ee6c70e` to `77fd15a`, incorporating 18 incoming commits without conflicts. No push or additional feature implementation was requested. Incoming changes include database/security work, shared client forms, Tax Audit and VERA Tools UI changes, and FSG T-120 through T-123.
+- Synthetic migration and FSG integration checks passed; the owner then requested no further application testing. The existing T-119 Read/Write proposal remains unimplemented. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-143-147-2-december-2026) for exact checks and limits.
+
 ## T-118 Security and database fix register (2 December 2026)
 
 - **Requested (owner):** carry out the "Action" column of `ICAI_VERA_Fix_Register_2026-12-02.xlsx`, which is outside the repository. The owner also answered four questions: support password set at install; archive plus permanent delete, with the localStorage records moved into the database; amounts rounded on write; orphans dropped after a backup, only when empty.

@@ -1,18 +1,22 @@
-# Module tours (T-114, F-033)
+# Module tours and Help Centre (T-114, T-126; F-033, F-034)
 
-Owner request, 2 December 2026: include the animated module-tour GIFs in the application as the help for every module, on a new branch `GIFs`, for review and approval through a pull request.
+Owner requests:
+
+- 2 December 2026 (T-114): include the animated module-tour GIFs in the application as the help for every module (branch `GIFs`, pull request #140, merged).
+- 2 December 2026 (T-126): make the tours twice as fast, replace the small play icon with a clearly visible **Help** button, and add a Help module to the left menu with every tour in one place (branch `help-centre`). The owner chose the solid blue Help button, the list-and-player layout, and re-recording every tour on the redesigned interface.
 
 ## What the user sees
 
-- A **Module tour** button (play icon) in the shared top bar, beside the keyboard-shortcuts button, on every screen that has the top bar. Its tooltip names the tour of the screen on view; **F1** opens the same window.
-- The window plays the tour of the current module and repeats it. Each step shows a short heading and explanation on the left and a close-up of the screen with an arrow; a step stays for about seven seconds. A list switches to any other module's tour, marked "(this screen)" for the current one.
-- Screens without their own tour open the nearest one: Select Engagement, sign-in and Settings open Getting Started; Risk Register opens Materiality & Risk Assessment; Misstatements opens Completion; the GST screens open VERA Tools.
+- **Help button.** A solid blue **Help** pill with an **F1** hint in the shared top bar, on every screen that has the top bar. Clicking it, or pressing F1, opens a window that plays the tour of the screen on view and repeats it. A list in the window switches to any other module's tour ("(this screen)" marks the current one), and **All tours in the Help Centre** opens the Help Centre on the tour shown.
+- **Help Centre.** A **Help** group at the bottom of the left menu with one entry, **Help Centre** (`/help`). It is open to every signed-in user, with or without an engagement. The tours are listed on the left by the left menu's colour-coded stages (Start here, Setup, Plan, Execute, Report, Support, Administration), each with its play time. The chosen tour plays on the right with **Previous**, **Restart** and **Next**; **Enlarge** shows it at nearly the full window. `?tour=<id>` opens a given tour.
+- **Speed.** Each step shows for about 3.5 seconds (180, 50, 50 and 3,250 ms: the arrow grows, then the step holds), half the timing of the owner's original sample.
+- Screens without their own tour open the nearest one: Select Engagement, sign-in, Settings and the Help Centre open Getting Started; Risk Register opens Materiality & Risk Assessment; Misstatements opens Completion; the GST screens open VERA Tools.
 
 | No. | Tour | Opens on | Steps |
 | --- | --- | --- | --- |
-| 01 | Getting Started | Select Engagement, Settings, any screen without a tour | 17 |
+| 01 | Getting Started | Select Engagement, Settings, Help Centre, any screen without a tour | 18 |
 | 02 | Dashboard | `/` | 13 |
-| 03 | Assignments | `/engagements` | 16 |
+| 03 | Assignments | `/engagements` | 17 |
 | 04 | Permanent File | `/permanent-file` | 16 |
 | 05 | Appointment & Engagement | `/appointment` | 19 |
 | 06 | Compliance Applicability | `/compliance-applicability` | 13 |
@@ -30,27 +34,30 @@ Owner request, 2 December 2026: include the animated module-tour GIFs in the app
 | 18 | Admin | `/admin` | 6 |
 | 19 | Admin Settings | `/admin/settings` | 11 |
 
-The step counts are those of the recorded GIFs and are kept in `src/lib/moduleTours.ts`.
+The step counts are those of the recorded GIFs and are kept in `src/lib/moduleTours.ts`, which also gives each tour its stage and play time.
 
 ## Implementation
 
-- `src/lib/moduleTours.ts`: the tour list, route-to-tour matching (longest matching route; `/` matches only the Dashboard) and the file names.
-- `src/components/help/ModuleTourHelp.tsx`: the button, the F1 key and the window. The GIFs are imported with `import.meta.glob`, so Vite bundles them into `dist/assets` once; nothing is fetched from outside the application and nothing is stored.
-- `src/components/layout/Header.tsx`: mounts the button in the top bar.
-- `src/assets/help-tours/NN-<id>.gif`: 19 GIFs, 1920 x 1080, recorded from the production build of `main` at the base commit named in the [handoff](SESSION_HANDOFF.md). The 3840 x 2160 originals were delivered to the owner separately and are not in the repository.
-- `src/lib/moduleTours.test.ts`: every tour has a GIF that starts with `GIF89a`, the 19 positions are 1 to 19, and each route opens the right tour.
+- `src/lib/moduleTours.ts`: the tour list with stages, route-to-tour matching (longest matching route; `/` matches only the Dashboard), file names, play times (`STEP_SECONDS` = 3.53) and previous / next.
+- `src/components/help/tourGifs.ts`: the GIF URLs. The GIFs are imported with `import.meta.glob`, so Vite bundles them into `dist/assets` once; nothing is fetched from outside the application and nothing is stored. A play counter in the query string restarts a GIF from its first step.
+- `src/components/help/ModuleTourHelp.tsx`: the Help button, the F1 key and the tour window.
+- `src/pages/HelpCentre.tsx` and the `/help` route in `src/App.tsx` (signed-in users, no engagement needed); the menu entry and its Help stage in `src/components/layout/AppSidebar.tsx`.
+- `src/assets/help-tours/NN-<id>.gif`: 19 GIFs, 1920 x 1080, recorded from the production build named in the [handoff](SESSION_HANDOFF.md). The 3840 x 2160 originals were delivered to the owner separately and are not in the repository.
+- Tests: `src/lib/moduleTours.test.ts` (every tour has a GIF that starts with `GIF89a`, positions 1 to 19, groups, play times, previous / next, route matching) and `src/pages/HelpCentre.test.tsx` (list, default tour, `?tour=`, unknown id). `src/components/layout/startupBranding.test.tsx` checks the Help button is in the top bar.
 
 No IPC, database, main-process or permission change. The bundled GIFs add their size to the installer (see the handoff for the total).
 
 ## How the tours were made
 
-The recorder and renderer are on the documentation branch `docs/user-manual` (`docs/manual/scripts/make_tours.py`, `docs/manual/scripts/tours/`). They start the production build on a throw-away profile restored from the manual's synthetic snapshot, sign in through the real form, drive each module with invented data (Demo Industries Private Limited, Demo Retail Private Limited, FY 2024-25, a synthetic trial balance built from the application's own template) and photograph each step at twice the screen density. The renderer composes the slides in the owner's sample layout and timing (350, 100, 100 and 6,500 ms per step). Requests to the Feedback page's outside analytics service are blocked while recording and Submit Feedback is never pressed.
+The recorder and renderer are on the documentation branch `docs/user-manual` (`docs/manual/scripts/make_tours.py`, `docs/manual/scripts/tours/`). They start the production build on a throw-away profile restored from the manual's synthetic snapshot, sign in through the real form, drive each module with invented data (Demo Industries Private Limited, Demo Retail Private Limited, FY 2024-25, a synthetic trial balance built from the application's own template) and photograph each step at twice the screen density. The renderer composes the slides in the owner's sample layout at half its timing. Requests to the Feedback page's outside analytics service are blocked while recording and Submit Feedback is never pressed.
 
-To refresh the tours after a UI change: on `docs/user-manual`, merge `main`, run `npm run build`, then `python docs/manual/scripts/make_tours.py --keep-going --app-dir <this repository>/src/assets/help-tours`, update the step counts in `src/lib/moduleTours.ts`, and review every tour before committing.
+Since the T-118 security change the renderer's Content Security Policy forbids `eval`, which the recorder's page waits need, so the recorder lifts the policy for its own throw-away window through the DevTools protocol (`Page.setBypassCSP`). The application and its policy are unchanged.
+
+To refresh the tours after a UI change: on `docs/user-manual`, merge the branch that carries the change, run `npm run build`, then `python docs/manual/scripts/make_tours.py --keep-going --app-dir <this repository>/src/assets/help-tours`. Update the step counts in `src/lib/moduleTours.ts`, then review every tour before committing. Getting Started shows the Help window and the Help Centre, so record it again once the new GIFs are in the build.
 
 ## Limits
 
 - The tours show the application as it was at the recording commit. A later UI change makes the affected tour out of date until it is re-recorded.
-- Where a feature did not work at recording time the tour says so rather than hiding it, for example Clear Note in Review Notes and the pre-filled sample items in Completion; these are recorded as defects on the documentation branch (`docs/manual/_findings.md`, FND-20 to FND-24) and are not fixed by this change.
-- Screens drawn without the top bar (the sign-in screen) have no button; Getting Started covers them.
-- The window shows a GIF: it cannot be paused or stepped through, and its text is not read by a screen reader beyond the image description.
+- Where a feature did not work at recording time the tour says so rather than hiding it; these are recorded as defects on the documentation branch (`docs/manual/_findings.md`) and are not fixed by this change.
+- Screens drawn without the top bar (the sign-in screen) have no Help button; Getting Started covers them, and the Help Centre is one click away after signing in.
+- A GIF cannot be paused or stepped through (Restart and Previous / Next work per tour), and its text is not read by a screen reader beyond the image description.
