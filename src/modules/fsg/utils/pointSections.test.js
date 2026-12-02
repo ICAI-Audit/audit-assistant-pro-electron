@@ -17,6 +17,14 @@ describe('Additional Regulatory Information section', () => {
     expect(noteLabel(plain, 1)).toBe('(b)')
   })
 
+  it('a Company note whose Financial Ratios point was renamed still splits at point (p)', () => {
+    const headers = Array.from({ length: 18 }, (_, i) => `Point ${i}`)
+    const renamed = { title: 'Significant Accounting Policies & Additional Regulatory Information', points: pts(...headers) }
+    expect(regulatoryStart(renamed)).toBe(15)
+    expect(noteLabel(renamed, 15)).toBe('(a)')
+    expect(regulatoryStart({ title: 'Significant Accounting Policies', points: pts(...headers) })).toBe(-1)
+  })
+
   it('a stored start wins over the heading, and a stale one is ignored', () => {
     expect(regulatoryStart({ ...note, regulatoryStart: 3 })).toBe(3)
     expect(regulatoryStart({ ...note, regulatoryStart: 99 })).toBe(-1)
