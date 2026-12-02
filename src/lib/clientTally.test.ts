@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'module';
-import { applyTallyProfile, fetchTallyCompanyProfile, guessConstitution, matchState, RESTART_MESSAGE, type TallyCompanyProfile } from './clientTally';
+import { applyTallyProfile, fetchTallyCompanyProfile, guessConstitution, matchState, missingTallyFields, RESTART_MESSAGE, type TallyCompanyProfile } from './clientTally';
 
 const require = createRequire(import.meta.url);
 const tallyXml = require('../../electron/ledger-analysis/tally-xml.cjs');
@@ -48,6 +48,12 @@ describe('applyTallyProfile', () => {
     });
     expect(filled).not.toContain('contact_phone');
     expect(filled).not.toContain('contact_person');
+  });
+
+  it('lists the details the Tally company leaves blank', () => {
+    // As seen on a real TallyPrime company: email, mobile, state and PIN entered; no address, PAN, GSTIN or CIN.
+    const { filled } = applyTallyProfile(EMPTY, profile({ name: 'Demo', state: 'Delhi', pin: '110001', email: 'a@b.example', phone: '9800000000' }));
+    expect(missingTallyFields(filled)).toEqual(['address', 'pan', 'cin']);
   });
 
   it('ignores malformed PAN and PIN', () => {
@@ -99,5 +105,17 @@ describe('fetchTallyCompanyProfile when the app was updated while open', () => {
       companyProfile: async () => ({ success: false, error: 'Company "X" is not open in Tally. Open it and try again.' }),
     } } };
     await expect(fetchTallyCompanyProfile('localhost', '9000', 'X')).rejects.toThrow('is not open in Tally');
+  });
+});
+
+describe('tally-xml GSTIN from a GST registration (Tax Unit)', () => {
+  const { parseCompanyProfile, blocks } = tallyXml._internal;
+  it('takes the GSTIN, and PAN from it, when the company itself has neither', () => {
+    const [b] = blocks('<COMPANY NAME="Demo"><INCOMETAXNUMBER></INCOMETAXNUMBER><GSTREGISTRATIONNUMBER></GSTREGISTRATIONNUMBER></COMPANY>', 'COMPANY');
+    const taxUnits = '<TAXUNIT NAME="Demo Registration"><GSTREGISTRATIONDETAILS.LIST><GSTIN>07AAACD1234E1Z9</GSTIN></GSTREGISTRATIONDETAILS.LIST></TAXUNIT>';
+    const p = parseCompanyProfile(b.open, b.inner, '', taxUnits);
+    expect(p.gstin).toBe('07AAACD1234E1Z9');
+    expect(p.pan).toBe('AAACD1234E');
+    expect(p.cin).toBe('');
   });
 });

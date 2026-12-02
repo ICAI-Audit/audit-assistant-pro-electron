@@ -1,3 +1,4 @@
+import { isReviewNoteCleared } from '@/hooks/useReviewNotes';
 import { useEffect, useState } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 
@@ -144,6 +145,7 @@ export function useOverallDashboardData() {
         db
           .from('engagements')
           .select('id, name, client_name, status, end_date')
+          .is('deleted_at', null)
           .order('updated_at', { ascending: false })
           .order('created_at', { ascending: false })
           .execute(),
@@ -168,7 +170,9 @@ export function useOverallDashboardData() {
       ]);
 
       const engagements = engagementsRes.data || [];
-      const risks = risksRes.data || [];
+      // Archived engagements are excluded, and so are their risks.
+      const activeEngagementIds = new Set(engagements.map((engagement: any) => engagement.id));
+      const risks = (risksRes.data || []).filter((risk: any) => activeEngagementIds.has(risk.engagement_id));
       const evidence = evidenceRes.data || [];
       const reviewNotes = reviewNotesRes.data || [];
 
@@ -227,7 +231,7 @@ export function useOverallDashboardData() {
         total: reviewNotes.length,
         open: reviewNotes.filter((note) => note.status === 'open').length,
         responded: reviewNotes.filter((note) => note.status === 'responded').length,
-        cleared: reviewNotes.filter((note) => note.status === 'cleared').length,
+        cleared: reviewNotes.filter((note) => isReviewNoteCleared(note.status)).length,
         priorities: {
           high: reviewNotes.filter((note) => note.priority === 'high').length,
           medium: reviewNotes.filter((note) => note.priority === 'medium').length,

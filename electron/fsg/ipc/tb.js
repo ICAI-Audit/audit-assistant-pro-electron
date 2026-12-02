@@ -3,6 +3,8 @@ import { userDataPath } from '../paths.js'
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { query, runInTransaction } from '../db/client.js'
+import { currentUserId } from '../request-context.js'
+import tallyGuard from '../../tally-guard.cjs'
 import { parseTBExcel, generateTBTemplate } from '../services/excel.js'
 import { BOOKS_STOCK_LEDGERS_SQL } from '../shared/stockLedgers.js'
 import { checkTallyRunning, getTallyCompanies, listTallyCompanies, getTallyTrialBalance, getTallyLedgerMasters, parseTallyTBXml, parseTallyMasterXml, tcpPing, getTallyDataViaOdbc, getTallyStockTotals, resolveStockFigures, getTallyCompanyBooks, getTallyLedgerBalancesAsOf, periodiseTallyRows, dayBefore, isProfitAndLossLedger } from '../services/tally-odbc.js'
@@ -511,9 +513,9 @@ export function registerTBHandlers() {
       )
       await query(
         `INSERT INTO tb_adjustment_log
-           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [tbId, r.id, `${r.name} (Stock tab)`, r.ledger_code, r.adj_debit, r.adj_credit, d, c, r.closing_balance, after]
+           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after, changed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [tbId, r.id, `${r.name} (Stock tab)`, r.ledger_code, r.adj_debit, r.adj_credit, d, c, r.closing_balance, after, currentUserId()]
       )
     }
 
@@ -930,18 +932,25 @@ export function registerTBHandlers() {
     return { host: 'localhost', port: 9000 }
   }
 
-  ipcMain.handle('tally:check', async (_, cfg) => {
+  // S-12: Tally runs on this computer or another machine in the office network.
+  function guardedTallyTarget(cfg) {
     const { host, port } = cfg || loadTallyConfig()
+    tallyGuard.assertTallyHost(host)
+    return { host, port: tallyGuard.parsePort(port, 9000) }
+  }
+
+  ipcMain.handle('tally:check', async (_, cfg) => {
+    const { host, port } = guardedTallyTarget(cfg)
     return checkTallyRunning(host, port)
   })
 
   ipcMain.handle('tally:tcpPing', async (_, cfg) => {
-    const { host, port } = cfg || loadTallyConfig()
+    const { host, port } = guardedTallyTarget(cfg)
     return tcpPing(host, port)
   })
 
   ipcMain.handle('tally:companies', async (_, cfg) => {
-    const { host, port } = cfg || loadTallyConfig()
+    const { host, port } = guardedTallyTarget(cfg)
     return getTallyCompanies(host, port)
   })
 
@@ -949,14 +958,15 @@ export function registerTBHandlers() {
   // full list, not just the first, so the user can say which branch they are
   // importing when several are open at once.
   ipcMain.handle('tally:listCompanies', async (_, cfg) => {
-    const { host, port } = cfg || loadTallyConfig()
+    const { host, port } = guardedTallyTarget(cfg)
     return listTallyCompanies(host, port)
   })
 
   ipcMain.handle('tally:fetchTB', async (_, { host, port, keepPLLedger, company: chosenCompany, multipleCompanies = false, period: askedPeriod } = {}) => {
     const cfg = loadTallyConfig()
     const h = host || cfg.host
-    const p = port || cfg.port
+    const p = tallyGuard.parsePort(port || cfg.port, 9000)
+    tallyGuard.assertTallyHost(h)
     // T-070: the dates are compulsory; every request below is made for them.
     const period = checkImportPeriod(askedPeriod)
     let httpErr = null

@@ -8,58 +8,31 @@ const CORE_TABLES = new Set([
   'client_gstins',
 ]);
 
-const ENGAGEMENT_TABLES = new Set([
-  'audit_procedures',
-  'procedure_assignees',
-  'procedure_checklist_items',
-  'procedure_evidence_requirements',
+const ENGAGEMENT_TABLES = new Set([
   'evidence_files',
-  'evidence_links',
   'risks',
   'review_notes',
   'compliance_applicability',
   'materiality_risk_assessment',
   'audit_report_setup',
   'audit_report_main_content',
-  'audit_report_documents',
-  'audit_report_document_versions',
-  'audit_report_comments',
-  'audit_report_evidence',
-  'audit_report_exports',
+  'audit_report_documents',
   'key_audit_matters',
   'caro_clause_responses',
-  'trial_balance_lines',
-  'going_concern_workpapers',
-  'going_concern_checklist_items',
-  'gc_annexure_net_worth',
-  'gc_annexure_profitability',
-  'gc_annexure_borrowings',
-  'gc_annexure_cash_flows',
-  'gc_annexure_ratios',
-  'rule_engine_override_rules',
+  'trial_balance_lines',
   'ifc_report_content',
   'ifc_control_responses',
   'tax_audit_engagements',
   'tax_audit_clause_responses',
   'tax_audit_clause_evidence',
-  'tax_audit_acceptance_checks',
-  'tax_audit_qualifications',
-  'tax_audit_review_notes',
-  'tax_audit_exports',
-  'engagement_trial_balance_header',
-  'engagement_trial_balance_lines',
-  'engagement_tb_classification',
+  'tax_audit_acceptance_checks',
   'caat_workspaces',
   'caat_source_files',
+  'engagement_records',
 ]);
 
-const MANAGER_DELETE_TABLES = new Set([
-  'audit_procedures',
-  'procedure_assignees',
-  'procedure_checklist_items',
-  'procedure_evidence_requirements',
+const MANAGER_DELETE_TABLES = new Set([
   'evidence_files',
-  'evidence_links',
   'risks',
   'review_notes',
   'compliance_applicability',
@@ -75,16 +48,7 @@ const AUDIT_PROGRAM_TABLES = new Set([
 
 const GLOBAL_MANAGER_TABLES = new Set([
   'caro_clause_library',
-  'caro_standard_answers',
-  'aile_rule_sets',
-  'aile_mapping_rules',
-  'rule_engine_group_rules',
-  'rule_engine_keyword_rules',
-  'rule_engine_validation_rules',
-  'standard_programs',
-  'standard_procedures',
-  'procedure_template_checklist_items',
-  'procedure_template_evidence_requirements',
+  'caro_standard_answers',
   'engagement_letter_templates',
   'ifc_clause_library',
 ]);
@@ -92,27 +56,17 @@ const GLOBAL_MANAGER_TABLES = new Set([
 const GLOBAL_READ_TABLES = new Set([
   'notifications',
   'activity_logs',
-  'audit_trail',
-  'feedback_reports',
-  'feedback_attachments',
-  'tally_bridge_sessions',
-  'tally_bridge_requests',
-  'fs_templates',
+  'audit_trail',
   'tax_audit_statutory_versions',
+  'audit_log',
 ]);
 
 const PARENT_RELATIONS = {
-  procedure_assignees: ['procedure_id', 'audit_procedures'],
-  procedure_checklist_items: ['procedure_id', 'audit_procedures'],
-  procedure_evidence_requirements: ['procedure_id', 'audit_procedures'],
   audit_program_sections: ['audit_program_id', 'audit_programs_new'],
   audit_program_boxes: ['section_id', 'audit_program_sections'],
   audit_program_attachments: ['audit_program_id', 'audit_programs_new'],
   tax_audit_clause_responses: ['tax_audit_id', 'tax_audit_engagements'],
   tax_audit_acceptance_checks: ['tax_audit_id', 'tax_audit_engagements'],
-  tax_audit_qualifications: ['tax_audit_id', 'tax_audit_engagements'],
-  tax_audit_review_notes: ['tax_audit_id', 'tax_audit_engagements'],
-  engagement_tb_classification: ['tb_line_id', 'engagement_trial_balance_lines'],
 };
 
 const VALID_ROLES = new Set(['admin', 'partner', 'manager', 'senior', 'staff']);
@@ -123,7 +77,7 @@ function getTableColumns(db, table) {
 
 function getAuthorizationContext(db, userId) {
   const profile = db.prepare(
-    'SELECT user_id FROM profiles WHERE user_id = ? AND is_active = 1'
+    'SELECT user_id, is_hidden FROM profiles WHERE user_id = ? AND is_active = 1'
   ).get(userId);
   if (!profile) {
     throw new Error('Authenticated account is inactive or unavailable.');
@@ -148,6 +102,8 @@ function getAuthorizationContext(db, userId) {
     isPartner,
     isManagerOrAbove: isPartner || roleSet.has('manager'),
     hasGlobalEngagementAccess: isPartner,
+    // S-17: the hidden troubleshooting ("support") account.
+    isSupport: profile.is_hidden === 1,
   };
 }
 
@@ -172,9 +128,11 @@ function canAccessTable(context, table, action) {
     return context.isPartner;
   }
   if (table === 'engagements') {
-    if (action === 'select' || action === 'insert') return true;
-    if (action === 'update') return true;
-    return context.isManagerOrAbove;
+    // S-04: only Managers, Partners and Admins open engagements. Delete is the
+    // Admin-only permanent delete of an archived engagement (DB-12).
+    if (action === 'select' || action === 'update') return true;
+    if (action === 'insert') return context.isManagerOrAbove;
+    return context.isAdmin;
   }
   if (table === 'engagement_assignments') {
     return action === 'select' || context.isManagerOrAbove;
@@ -200,6 +158,9 @@ function canAccessTable(context, table, action) {
     }
     if (table === 'activity_logs' || table === 'audit_trail') {
       return action === 'select' || action === 'insert';
+    }
+    if (table === 'audit_log') {
+      return action === 'select' && context.isManagerOrAbove;
     }
     if (table === 'feedback_reports' || table === 'feedback_attachments') {
       if (action === 'select' || action === 'insert') return true;
@@ -227,33 +188,6 @@ function hasEngagementAccess(db, context, engagementId) {
 function getRecordEngagementIds(db, table, row, visited = new Set()) {
   if (!row || visited.has(table)) return [];
   visited.add(table);
-
-  if (table === 'evidence_links') {
-    const procedure = db.prepare(
-      'SELECT engagement_id FROM audit_procedures WHERE id = ?'
-    ).get(row.procedure_id);
-    const evidence = db.prepare(
-      'SELECT engagement_id FROM evidence_files WHERE id = ?'
-    ).get(row.evidence_id);
-    if (!procedure?.engagement_id || procedure.engagement_id !== evidence?.engagement_id) {
-      return [];
-    }
-    if (row.evidence_requirement_id) {
-      const requirement = db.prepare(
-        'SELECT procedure_id FROM procedure_evidence_requirements WHERE id = ?'
-      ).get(row.evidence_requirement_id);
-      if (!requirement || requirement.procedure_id !== row.procedure_id) return [];
-    }
-    return [procedure.engagement_id];
-  }
-
-  if (table === 'engagement_trial_balance_lines') {
-    const header = db.prepare(
-      'SELECT engagement_id FROM engagement_trial_balance_header WHERE id = ?'
-    ).get(row.tb_header_id);
-    if (!header?.engagement_id || header.engagement_id !== row.engagement_id) return [];
-    return [header.engagement_id];
-  }
 
   if (table === 'tax_audit_clause_evidence') {
     const audit = db.prepare(
@@ -304,23 +238,6 @@ function rowIsAuthorized(db, context, table, row) {
 function buildEngagementScope(db, context, table, sourceAlias = table, visited = new Set()) {
   if (visited.has(table)) return null;
   visited.add(table);
-
-  if (table === 'evidence_links') {
-    const assignedClause = context.hasGlobalEngagementAccess
-      ? ''
-      : 'AND p.engagement_id IN (SELECT engagement_id FROM engagement_assignments WHERE user_id = ?)';
-    return {
-      sql: `EXISTS (
-        SELECT 1
-        FROM audit_procedures p
-        JOIN evidence_files e ON e.id = "${sourceAlias}"."evidence_id"
-        WHERE p.id = "${sourceAlias}"."procedure_id"
-          AND p.engagement_id = e.engagement_id
-          ${assignedClause}
-      )`,
-      params: context.hasGlobalEngagementAccess ? [] : [context.userId],
-    };
-  }
 
   if (table === 'tax_audit_clause_evidence') {
     const assignedClause = context.hasGlobalEngagementAccess
@@ -448,6 +365,11 @@ function isProtectedUpdate(table, context, data, row) {
       || keys.some((key) => !['role'].includes(key));
   }
   if (table === 'engagements' && keys.some((key) => ['created_by', 'id'].includes(key))) return true;
+  // S-04: moving an engagement to another client is a Partner/Admin decision.
+  if (table === 'engagements' && keys.includes('client_id') && !context.isPartner) return true;
+  // DB-12: archiving and restoring is for Managers and above.
+  if (table === 'engagements' && keys.some((key) => ['deleted_at', 'deleted_by'].includes(key)) && !context.isManagerOrAbove) return true;
+  if (table === 'engagement_records' && keys.some((key) => ['record_type', 'record_key'].includes(key))) return true;
   if (table === 'engagement_assignments' && keys.some((key) => ['user_id', 'engagement_id', 'id'].includes(key))) return true;
   if (ENGAGEMENT_TABLES.has(table) && keys.some((key) => ['id', 'engagement_id', 'created_by', 'uploaded_by'].includes(key))) {
     return true;

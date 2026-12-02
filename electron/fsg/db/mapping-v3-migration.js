@@ -161,7 +161,17 @@ export async function migrateMappingV3Captions() {
     await query(`UPDATE mapped_tb SET level_format_id = NULL WHERE rule_set_id = $1`, [rsId])
     await query(`
       UPDATE mapped_tb AS mt SET level_format_id = (
-        SELECT lf.id FROM level_format lf
+        -- DB-28b: SQLite (3.50+) rejects an outer-row reference in a correlated
+        -- subquery's ORDER BY, so the former ORDER BY <rank>, lf.id LIMIT 1 is
+        -- computed as MIN(rank * 10^12 + id) and the id taken back with % 10^12:
+        -- same row (lowest rank, then lowest id), NULL when nothing matches.
+        SELECT MIN(
+          (CASE WHEN mt.mapping3_resultant IS NOT NULL AND lf.level3 IS NOT NULL
+                     AND LOWER(TRIM(REPLACE(lf.level3, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping3_resultant, '(specify nature)', ''))) THEN 0
+                WHEN lf.level3 IS NULL THEN 1
+                ELSE 2 END) * 1000000000000 + lf.id
+        ) % 1000000000000
+        FROM level_format lf
         WHERE lf.rule_set_id = mt.rule_set_id
           AND LOWER(TRIM(REPLACE(lf.level1, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping1_resultant, '(specify nature)', '')))
           AND (
@@ -169,13 +179,6 @@ export async function migrateMappingV3Captions() {
             OR (mt.mapping2_resultant IS NOT NULL AND lf.level2 IS NOT NULL
                 AND LOWER(TRIM(REPLACE(lf.level2, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping2_resultant, '(specify nature)', ''))))
           )
-        ORDER BY
-          CASE WHEN mt.mapping3_resultant IS NOT NULL AND lf.level3 IS NOT NULL
-                    AND LOWER(TRIM(REPLACE(lf.level3, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping3_resultant, '(specify nature)', ''))) THEN 0
-               WHEN lf.level3 IS NULL THEN 1
-               ELSE 2 END,
-          lf.id
-        LIMIT 1
       )
       WHERE mt.rule_set_id = $1 AND mt.mapping1_resultant IS NOT NULL
     `, [rsId])

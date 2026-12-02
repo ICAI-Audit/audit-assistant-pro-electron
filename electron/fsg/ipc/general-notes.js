@@ -1,5 +1,6 @@
 import { ipcMain } from '../ipc-registry.js'
 import { query } from '../db/client.js'
+import { sanitizeGeneralNotesDoc } from '../services/sanitizeHtml.js'
 
 // SQLite keeps the JSON document as TEXT; node-pg returned the JSONB column
 // already parsed. A missing or unreadable value reads as null (no saved data).
@@ -31,13 +32,15 @@ export async function getGeneralNotes(entityId, entityPeriodId) {
 
 export async function saveGeneralNotes(entityId, entityPeriodId, noteData) {
   if (!entityId || !entityPeriodId) throw new Error('Missing entity/period')
+  // S-15: note HTML is rendered raw later — store only allow-listed markup.
+  const clean = sanitizeGeneralNotesDoc(noteData)
   await query(
     `INSERT INTO general_notes (entity_id, entity_period_id, segments, updated_at)
      VALUES ($1, $2, $3, now())
      ON CONFLICT(entity_id, entity_period_id) DO UPDATE SET
        segments = EXCLUDED.segments,
        updated_at = now()`,
-    [entityId, entityPeriodId, JSON.stringify(noteData)]
+    [entityId, entityPeriodId, JSON.stringify(clean)]
   )
   return { ok: true }
 }

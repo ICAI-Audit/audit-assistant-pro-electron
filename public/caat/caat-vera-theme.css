@@ -100,3 +100,16 @@ nav a .rec{color:hsl(38 92% 45%)}
    quieter. (The bridge adds class "vera" to <body> only when embedded.) */
 body.vera .logo{display:none}
 body.vera .brand{padding:10px 12px}
+
+
+/* One type scale, as the application's (VERA Tools redesign): 13px text, 12px for captions and table heads,
+ * 14px for headings, 20px for the KPI figures. Every size in the tool follows these four. */
+html,body{font-size:13px}
+*{font-size:13px!important}
+h1,h2,h3,h4,.brand,.cp h1,.cp .card h3,.card h3,#wpDlg h3,.pv b{font-size:14px!important}
+small,th,.mut,.kpi .l,.brand small{font-size:12px!important}
+.kpi .v{font-size:20px!important}
+
+/* VERA Tools redesign: the tool's own header (name, version, collapse button) and the data-summary card above its
+ * navigation are hidden (the tab already names the tool). They stay in the page so its script keeps working. */
+.brand,#dcard{display:none!important}

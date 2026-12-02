@@ -1,0 +1,111 @@
+/*
+ * VERA Tools (Audit Tools page): SaaS-style layout on the shared Tax Audit tokens (taxAuditTheme.css and
+ * taxAuditRound2.css are loaded with it; the page root carries `.tax-audit-ui .vera-tools-ui`).
+ * Presentation only: one font scale, one scroll per tab, one card style, one button height, one dialog frame.
+ * Every rule is scoped to `.vera-tools-ui` or, for the PDF tool dialogs (drawn in a portal), to the dialog's own
+ * data-testid while the page is open.
+ */
+
+/* ---------- tool cards (GST, MCA, Income Tax, Analytics): icon tile, title, two-line description ---------- */
+.vera-tools-ui.vera-tools-ui .space-y-6 > * + * { margin-top: 12px; }
+.vera-tools-ui.vera-tools-ui .grid.gap-4 { gap: 12px; }
+.vera-tools-ui .vt-card.vt-card {
+  min-height: 84px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ta-surface);
+  box-shadow: var(--ta-shadow);
+  transition: box-shadow var(--ta-motion), transform var(--ta-motion);
+}
+.vera-tools-ui .vt-card:not(.vt-card-soon):hover {
+  box-shadow: 0 0 0 1px var(--ta-tint-border), 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+.vera-tools-ui .vt-card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ta-focus); }
+.vera-tools-ui .vt-card-soon { opacity: 0.7; }
+.vera-tools-ui .vt-card-icon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--ta-tint);
+  color: var(--ta-blue);
+}
+.vera-tools-ui .vt-card-icon svg { color: var(--ta-blue); }
+.vera-tools-ui .vt-card-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The CIN / PAN search band above the cards */
+.vera-tools-ui div.rounded-lg.border[class*='bg-muted/50'] {
+  border: 0;
+  border-radius: 14px;
+  background: var(--ta-surface);
+  box-shadow: var(--ta-shadow);
+  padding: 10px 14px;
+}
+
+/* ---------- embedded tools (Related Parties, CAAT Tools): fill the workspace, scroll inside themselves ---------- */
+.vera-tools-ui .vt-embed {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--ta-surface);
+  box-shadow: var(--ta-shadow);
+}
+
+/* ---------- PDF Tools: one white toolbar card, calm groups, 32px buttons ---------- */
+.vera-tools-ui [data-pdf-toolbar] {
+  border: 0;
+  border-radius: 14px;
+  background: var(--ta-surface);
+  box-shadow: var(--ta-shadow);
+  padding: 8px 12px;
+}
+.vera-tools-ui [data-pdf-toolbar] > div { row-gap: 6px; column-gap: 4px; }
+.vera-tools-ui [data-pdf-toolbar] button[data-toolbar-item] { height: 32px; border-radius: 10px; }
+.vera-tools-ui [data-pdf-toolbar] button[data-toolbar-item]:not(:disabled):hover { background: var(--ta-tint); border-color: var(--ta-tint-border); }
+.vera-tools-ui [data-pdf-toolbar] span[aria-hidden='true'] { letter-spacing: 0.06em; }
+.vera-tools-ui .border-dashed { border-radius: 16px; border-color: var(--ta-tint-border); background: var(--ta-surface); }
+
+/* ---------- one button height across the page and its dialogs ---------- */
+.vera-tools-ui button.bg-primary,
+.vera-tools-ui button.border.bg-background,
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] button.bg-primary,
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] button.border.bg-background {
+  min-height: 34px;
+  padding-inline: 14px;
+}
+
+/* ---------- PDF tool dialogs: one frame (head, body, foot), tight and even ---------- */
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] {
+  border-radius: 16px;
+  border: 0;
+  background: #fff;
+}
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .vt-dialog-head { padding: 14px 20px 10px; border-bottom-color: var(--ta-hairline); }
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .vt-dialog-body { padding: 10px 20px; }
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .vt-dialog-body > * + * { margin-top: 10px; }
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .vt-dialog-foot { padding: 10px 20px; background: #f7f9fc; border-top-color: var(--ta-hairline); }
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .space-y-4 > * + * { margin-top: 10px; }
+body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] label { font-size: var(--ta-fs-sm); font-weight: 600; }
+
+/* ---------- embedded tools: one font size inside (weight and colour carry the hierarchy); the duplicate
+   "Related Parties" heading is kept for assistive technology only (the tab names it) ---------- */
+.vera-tools-ui.vera-tools-ui.vera-tools-ui .vt-embed * { font-size: var(--ta-fs) !important; line-height: 1.4; }
+.vera-tools-ui .vt-embed #rp-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

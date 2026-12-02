@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS client_gstins (
     name TEXT,
     taxpayer_type TEXT,
     created_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
     FOREIGN KEY (created_by) REFERENCES profiles(user_id) ON DELETE SET NULL
 );
@@ -29,10 +29,9 @@ CREATE TABLE IF NOT EXISTS tax_audit_statutory_versions (
     rule_reference TEXT,
     form_set TEXT NOT NULL,
     effective_from TEXT,
-    effective_to TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 INSERT OR IGNORE INTO tax_audit_statutory_versions (
@@ -94,8 +93,8 @@ CREATE TABLE IF NOT EXISTS tax_audit_engagements (
     locked_at TEXT,
     unlock_reason TEXT,
     created_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL,
     FOREIGN KEY (created_by) REFERENCES profiles(user_id) ON DELETE SET NULL
@@ -137,8 +136,8 @@ CREATE TABLE IF NOT EXISTS tax_audit_clause_responses (
     locked_by TEXT,
     locked_at TEXT,
     unlock_reason TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (tax_audit_id) REFERENCES tax_audit_engagements(id) ON DELETE CASCADE
 );
 
@@ -155,7 +154,7 @@ CREATE TABLE IF NOT EXISTS tax_audit_clause_evidence (
     workpaper_ref TEXT,
     notes_html TEXT,
     linked_by TEXT,
-    linked_at TEXT NOT NULL DEFAULT (datetime('now')),
+    linked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (tax_audit_id) REFERENCES tax_audit_engagements(id) ON DELETE CASCADE,
     FOREIGN KEY (clause_response_id) REFERENCES tax_audit_clause_responses(id) ON DELETE CASCADE,
     FOREIGN KEY (evidence_file_id) REFERENCES evidence_files(id) ON DELETE CASCADE,
@@ -176,99 +175,34 @@ CREATE TABLE IF NOT EXISTS tax_audit_acceptance_checks (
     reviewed_at TEXT,
     approved_by TEXT,
     approved_at TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (tax_audit_id) REFERENCES tax_audit_engagements(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_tax_audit_acceptance_checks_tax_audit_id ON tax_audit_acceptance_checks(tax_audit_id);
 CREATE INDEX IF NOT EXISTS idx_tax_audit_acceptance_checks_overall_status ON tax_audit_acceptance_checks(overall_status);
 
-CREATE TABLE IF NOT EXISTS tax_audit_qualifications (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    tax_audit_id TEXT NOT NULL,
-    clause_response_id TEXT,
-    clause_key TEXT,
-    qualification_html TEXT NOT NULL,
-    severity TEXT NOT NULL DEFAULT 'observation' CHECK (severity IN ('observation', 'qualification', 'adverse')),
-    include_in_report INTEGER NOT NULL DEFAULT 1,
-    created_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (tax_audit_id) REFERENCES tax_audit_engagements(id) ON DELETE CASCADE,
-    FOREIGN KEY (clause_response_id) REFERENCES tax_audit_clause_responses(id) ON DELETE SET NULL,
-    FOREIGN KEY (created_by) REFERENCES profiles(user_id) ON DELETE SET NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_tax_audit_qualifications_tax_audit_id ON tax_audit_qualifications(tax_audit_id);
-
-CREATE TABLE IF NOT EXISTS tax_audit_review_notes (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    tax_audit_id TEXT NOT NULL,
-    clause_response_id TEXT,
-    clause_key TEXT,
-    note_html TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'responded', 'resolved')),
-    assigned_to TEXT,
-    created_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (tax_audit_id) REFERENCES tax_audit_engagements(id) ON DELETE CASCADE,
-    FOREIGN KEY (clause_response_id) REFERENCES tax_audit_clause_responses(id) ON DELETE CASCADE,
-    FOREIGN KEY (assigned_to) REFERENCES profiles(user_id) ON DELETE SET NULL,
-    FOREIGN KEY (created_by) REFERENCES profiles(user_id) ON DELETE SET NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_tax_audit_review_notes_tax_audit_id ON tax_audit_review_notes(tax_audit_id);
-CREATE INDEX IF NOT EXISTS idx_tax_audit_review_notes_clause_response_id ON tax_audit_review_notes(clause_response_id);
-
-CREATE TABLE IF NOT EXISTS tax_audit_exports (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    tax_audit_id TEXT NOT NULL,
-    export_type TEXT NOT NULL CHECK (export_type IN ('pdf', 'excel', 'json', 'working_paper')),
-    file_name TEXT,
-    file_path TEXT,
-    exported_by TEXT,
-    exported_at TEXT NOT NULL DEFAULT (datetime('now')),
-    export_metadata_json TEXT DEFAULT '{}',
-    FOREIGN KEY (tax_audit_id) REFERENCES tax_audit_engagements(id) ON DELETE CASCADE,
-    FOREIGN KEY (exported_by) REFERENCES profiles(user_id) ON DELETE SET NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_tax_audit_exports_tax_audit_id ON tax_audit_exports(tax_audit_id);
-
 CREATE TRIGGER IF NOT EXISTS update_tax_audit_statutory_versions_timestamp
 AFTER UPDATE ON tax_audit_statutory_versions
 BEGIN
-    UPDATE tax_audit_statutory_versions SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE tax_audit_statutory_versions SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_tax_audit_engagements_timestamp
 AFTER UPDATE ON tax_audit_engagements
 BEGIN
-    UPDATE tax_audit_engagements SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE tax_audit_engagements SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_tax_audit_clause_responses_timestamp
 AFTER UPDATE ON tax_audit_clause_responses
 BEGIN
-    UPDATE tax_audit_clause_responses SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE tax_audit_clause_responses SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_tax_audit_acceptance_checks_timestamp
 AFTER UPDATE ON tax_audit_acceptance_checks
 BEGIN
-    UPDATE tax_audit_acceptance_checks SET updated_at = datetime('now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS update_tax_audit_qualifications_timestamp
-AFTER UPDATE ON tax_audit_qualifications
-BEGIN
-    UPDATE tax_audit_qualifications SET updated_at = datetime('now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS update_tax_audit_review_notes_timestamp
-AFTER UPDATE ON tax_audit_review_notes
-BEGIN
-    UPDATE tax_audit_review_notes SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE tax_audit_acceptance_checks SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;

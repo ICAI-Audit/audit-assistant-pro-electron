@@ -7,6 +7,26 @@ const db = getSQLiteClient();
 
 type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' | 'user';
 
+/**
+ * S-05: roles a signed-in user may give a new account (the main process enforces the same rule on
+ * 'admin_create_user'): a manager creates manager, senior or staff; a partner may also create partners;
+ * only an admin creates admins. Others create nobody. ('viewer' is not a server role.)
+ */
+export function creatableRolesFor(role: string | null | undefined): AppRole[] {
+  switch (role) {
+    case 'admin':
+      return ['admin', 'partner', 'manager', 'senior', 'staff'];
+    case 'partner':
+      return ['partner', 'manager', 'senior', 'staff'];
+    case 'manager':
+      return ['manager', 'senior', 'staff'];
+    default:
+      return [];
+  }
+}
+
+export const canCreateUsers = (role: string | null | undefined) => creatableRolesFor(role).length > 0;
+
 interface TeamMember {
   user_id: string;
   full_name: string;

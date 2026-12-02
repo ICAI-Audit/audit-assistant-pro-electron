@@ -1,4 +1,4 @@
-import { query } from './client.js'
+import { query, runInTransaction } from './client.js'
 
 // ICAI VERA (SQLite) port of FSG_Bharat's src/main/db/schema.js.
 // All DDL (tables, columns, indexes, the tb_rows adjusted-closing CHECK) now
@@ -61,22 +61,48 @@ export async function ensureTbVersionColumns() {
 // T-087: Branch Master - the branches of an Auditee with branches, picked from a list when a Trial Balance is
 // uploaded, so a second upload of branch A is A's next version (_v2), never a new branch "A_v2". Seeded once
 // from the branch names already on Trial Balances; nothing existing is changed.
+// DB-05: the table is declared in sqlite/schema/10_fsg_tables.sql with its
+// foreign key and ISO created_at; this CREATE is the same declaration and only
+// matters if this runs on a connection the schema file has not reached. Older
+// databases keep the table they had (no foreign key): the triggers in the
+// schema file reject a branch for a missing Auditee and remove an Auditee's
+// branches with it, and branches left behind by Auditees deleted before that
+// (unreachable rows) are removed here.
 export async function ensureBranchMaster() {
   await query(`CREATE TABLE IF NOT EXISTS fsg_branches (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    entity_id  INTEGER NOT NULL,
+    entity_id  INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
     name       TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, name COLLATE NOCASE)
   )`)
+  await query(`DELETE FROM fsg_branches WHERE entity_id NOT IN (SELECT id FROM entities)`)
   await query(`INSERT OR IGNORE INTO fsg_branches (entity_id, name)
     SELECT DISTINCT entity_id, TRIM(branch_name) FROM trial_balances
-     WHERE entity_id IS NOT NULL AND TRIM(COALESCE(branch_name, '')) <> ''`)
+     WHERE entity_id IS NOT NULL AND TRIM(COALESCE(branch_name, '')) <> ''
+       AND entity_id IN (SELECT id FROM entities)`)
+}
+
+// DB-05: tb_adjustment_log records the VERA user behind each change
+// (changed_by, filled from the IPC request context — request-context.js).
+// New databases get the column from 10_fsg_tables.sql; an installed database
+// gets it here, once. Adding a nullable column keeps every existing row.
+// The column check, not only the schema_migrations key, decides: a database
+// restored from an older backup can carry the key without the column.
+export async function ensureAdjustmentLogChangedBy() {
+  await runInTransaction(async () => {
+    await tryClaimMigration('tb_adjustment_log_changed_by')
+    const { rows: cols } = await query(`PRAGMA table_info(tb_adjustment_log)`)
+    if (!cols.some(c => c.name === 'changed_by')) {
+      await query(`ALTER TABLE tb_adjustment_log ADD COLUMN changed_by TEXT`)
+    }
+  })
 }
 
 export async function ensureSchema() {
   await ensureTbVersionColumns()
   await ensureBranchMaster()
+  await ensureAdjustmentLogChangedBy()
 
   // ── Backfill ALIE for rows that are missing it ───────────────────────────────
   await query(`
@@ -94,42 +120,55 @@ export async function ensureSchema() {
   // Guarded like the other backfills below: skip rows the user has already
   // reviewed/overridden, so this doesn't silently revert manual reclassification
   // of stock ledgers on every app boot.
-  await query(`
-    UPDATE mapped_tb SET
-      alie = 'Expenses',
-      mapping1_resultant = 'Opening Stock (PL)',
-      mapping2_resultant = 'Opening Stock',
-      mapping3_resultant = 'Opening Stock'
-    WHERE status NOT IN ('user_override', 'user_approved')
-      AND tb_row_id IN (
-      SELECT id FROM tb_rows
-      WHERE upload_nature = 'Stock Entry' AND name LIKE 'Opening Stock -%'
-    )
-  `)
-  await query(`
-    UPDATE mapped_tb SET
-      alie = 'Income',
-      mapping1_resultant = 'Closing Stock (PL)',
-      mapping2_resultant = 'Closing Stock',
-      mapping3_resultant = 'Closing Stock'
-    WHERE status NOT IN ('user_override', 'user_approved')
-      AND tb_row_id IN (
-      SELECT id FROM tb_rows
-      WHERE upload_nature = 'Stock Entry' AND name LIKE 'Closing Stock - PL -%'
-    )
-  `)
-  await query(`
-    UPDATE mapped_tb SET
-      alie = 'ASSETS',
-      mapping1_resultant = 'Current assets',
-      mapping2_resultant = 'Inventories',
-      mapping3_resultant = 'Closing Stock (BS)'
-    WHERE status NOT IN ('user_override', 'user_approved')
-      AND tb_row_id IN (
-      SELECT id FROM tb_rows
-      WHERE upload_nature = 'Stock Entry' AND name LIKE 'Closing Stock - BS -%'
-    )
-  `)
+  // DB-28: this used to rewrite stock mappings on EVERY start. It now runs
+  // once (schema_migrations key, claimed inside the same transaction so a
+  // failure leaves it unclaimed for the next start), never touches a hand-fixed
+  // row, and never touches a Trial Balance whose year is locked or final (a
+  // locked year is immutable). Stock rows uploaded since are mapped when they
+  // are written (ipc/tb.js), so the one-time repair is all old data needs.
+  await runInTransaction(async () => {
+    if (!(await tryClaimMigration('stock_mapping_repair_once'))) return
+    const guard = `status NOT IN ('user_override', 'user_approved')
+      AND hand_fixed IS NOT TRUE
+      AND tb_id NOT IN (SELECT t.id FROM trial_balances t JOIN entity_periods ep ON ep.id = t.entity_period_id
+                         WHERE ep.locked = 1 OR ep.is_final = 1)`
+    await query(`
+      UPDATE mapped_tb SET
+        alie = 'Expenses',
+        mapping1_resultant = 'Opening Stock (PL)',
+        mapping2_resultant = 'Opening Stock',
+        mapping3_resultant = 'Opening Stock'
+      WHERE ${guard}
+        AND tb_row_id IN (
+        SELECT id FROM tb_rows
+        WHERE upload_nature = 'Stock Entry' AND name LIKE 'Opening Stock -%'
+      )
+    `)
+    await query(`
+      UPDATE mapped_tb SET
+        alie = 'Income',
+        mapping1_resultant = 'Closing Stock (PL)',
+        mapping2_resultant = 'Closing Stock',
+        mapping3_resultant = 'Closing Stock'
+      WHERE ${guard}
+        AND tb_row_id IN (
+        SELECT id FROM tb_rows
+        WHERE upload_nature = 'Stock Entry' AND name LIKE 'Closing Stock - PL -%'
+      )
+    `)
+    await query(`
+      UPDATE mapped_tb SET
+        alie = 'ASSETS',
+        mapping1_resultant = 'Current assets',
+        mapping2_resultant = 'Inventories',
+        mapping3_resultant = 'Closing Stock (BS)'
+      WHERE ${guard}
+        AND tb_row_id IN (
+        SELECT id FROM tb_rows
+        WHERE upload_nature = 'Stock Entry' AND name LIKE 'Closing Stock - BS -%'
+      )
+    `)
+  })
 
   // ── Backfill level_format_id on user-decided rows ────────────────────────────
   // Every categorisation screen used to send level_format_id = NULL whenever
@@ -142,7 +181,17 @@ export async function ensureSchema() {
   // Level-2 row > the terminal Level-1 row, mirroring RESOLVE_LF_SQL.
   await query(`
     UPDATE mapped_tb AS mt SET level_format_id = (
-      SELECT lf.id FROM level_format lf
+      -- DB-28b: SQLite (3.50+) rejects an outer-row reference in a correlated
+      -- subquery's ORDER BY, so the former ORDER BY <rank>, lf.id LIMIT 1 is
+      -- computed as MIN(rank * 10^12 + id) and the id taken back with % 10^12:
+      -- same row (lowest rank, then lowest id), NULL when nothing matches.
+      SELECT MIN(
+        (CASE WHEN mt.mapping3_resultant IS NOT NULL AND lf.level3 IS NOT NULL
+                   AND LOWER(TRIM(REPLACE(lf.level3, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping3_resultant, '(specify nature)', ''))) THEN 0
+              WHEN lf.level3 IS NULL THEN 1
+              ELSE 2 END) * 1000000000000 + lf.id
+      ) % 1000000000000
+      FROM level_format lf
       WHERE lf.rule_set_id = mt.rule_set_id
         AND LOWER(TRIM(REPLACE(lf.level1, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping1_resultant, '(specify nature)', '')))
         AND (
@@ -150,13 +199,6 @@ export async function ensureSchema() {
           OR (mt.mapping2_resultant IS NOT NULL AND lf.level2 IS NOT NULL
               AND LOWER(TRIM(REPLACE(lf.level2, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping2_resultant, '(specify nature)', ''))))
         )
-      ORDER BY
-        CASE WHEN mt.mapping3_resultant IS NOT NULL AND lf.level3 IS NOT NULL
-                  AND LOWER(TRIM(REPLACE(lf.level3, '(specify nature)', ''))) = LOWER(TRIM(REPLACE(mt.mapping3_resultant, '(specify nature)', ''))) THEN 0
-             WHEN lf.level3 IS NULL THEN 1
-             ELSE 2 END,
-        lf.id
-      LIMIT 1
     )
     WHERE mt.level_format_id IS NULL
       AND mt.status IN ('user_override', 'user_approved')

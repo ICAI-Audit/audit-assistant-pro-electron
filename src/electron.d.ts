@@ -2,6 +2,8 @@ declare global {
   interface Window {
     electronAPI: {
       platform: string;
+      /** DB-12: admin-only permanent delete of an archived engagement, its cascaded rows and evidence files. */
+      engagementPermanentDelete?: (engagementId: string) => Promise<{ ok: boolean; error?: string }>;
       permanentFile: {
         request: (payload: import('./modules/permanent-file/types').PermanentFileRequest) => Promise<
           { success: true; data: import('./modules/permanent-file/types').PermanentFileData }
