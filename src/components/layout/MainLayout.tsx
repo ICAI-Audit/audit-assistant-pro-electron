@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { AppSidebar } from './AppSidebar';
 import { Header } from './Header';
 import { useGlobalKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { EngagementRejectedStamp } from '@/components/engagements/EngagementRejectedStamp';
 import { KeyboardShortcutsDialog } from '@/components/KeyboardShortcutsDialog';
 
 interface MainLayoutProps {
@@ -19,6 +20,7 @@ export function MainLayout({ children, fullBleed = false }: MainLayoutProps) {
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header />
+        <EngagementRejectedStamp />
         <main className={fullBleed ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 overflow-y-auto scrollbar-thin p-6'}>
           {children}
         </main>

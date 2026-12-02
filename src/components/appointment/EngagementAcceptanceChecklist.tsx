@@ -13,6 +13,7 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { useEngagementRecord } from '@/hooks/useEngagementRecord';
+import { announceAcceptanceDecisionSaved } from '@/hooks/useAcceptanceDecision';
 import { Building2, Check, ChevronDown, ClipboardCheck, Eye, FileDown, Pencil, Plus, Save, Shield, Trash2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
@@ -363,6 +364,7 @@ export function EngagementAcceptanceChecklist() {
       return;
     }
     toast.success('Checklist saved');
+    if (currentEngagement?.id) announceAcceptanceDecisionSaved(currentEngagement.id);
     setIsEditing(false);
     cancelEditCriteria();
   };

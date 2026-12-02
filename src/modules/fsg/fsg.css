@@ -169,6 +169,12 @@
   border-bottom: 3px solid #cbd5e1;
 }
 
+/* The Balance Sheet tab: green when it balances, light red when it does not (the open tab keeps its underline). */
+.fsg-root .fsr-tab.tab-ok, .fsg-root .fsr-tab.tab-ok:hover { background: #dcfce7; color: #166534; }
+.fsg-root .fsr-tab.tab-bad, .fsg-root .fsr-tab.tab-bad:hover { background: #fee2e2; color: #991b1b; }
+.fsg-root .fsr-tab.tab-ok.tab-active { border-bottom-color: #16a34a; }
+.fsg-root .fsr-tab.tab-bad.tab-active { border-bottom-color: #dc2626; }
+
 /* ── Summary card ────────────────────────────────────────────────────────── */
 .fsg-root .summary-card {
   background: #ffffff;

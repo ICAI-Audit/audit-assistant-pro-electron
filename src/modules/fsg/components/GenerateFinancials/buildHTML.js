@@ -12,7 +12,7 @@ import { computeCompanyBSLayout, computeDynamicBSLayout } from '../../utils/bsSt
 // Single source of truth for the non-corporate (constitution=1) PL sequence —
 // shared with the live PL screen and the Excel exporter.
 import { computeNonCorpPLLayout } from '../../utils/plStructureNonCorp'
-import { pointLabel } from '../../utils/pointLabel'
+import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import { withStbCurrentMaturities } from '../../utils/stbCurrentMaturities'
 import { printNoteRows } from '../../utils/noteRowHeaders'
 import { NC_AGEING_TITLE, NC_AGEING_BLOCKS, NC_AGEING_CATEGORIES, ncAgeingResolve } from '../../utils/tradeReceivablesNonCorp'
@@ -2472,11 +2472,13 @@ function buildNotesPages(entity, activeTB, auditor, signatories, signNotes = fal
       const signature = compactSignFooter(entity, auditor, signatories, { enabled: true, signPlace, signDate })
       generalSection = flowSection(header, '', [
         flowBlock('atomic', `<div class="note-block"><div class="note-title" data-flow-title>Note ${data.generalNoteNum}: ${esc(data.generalNotes.title || '')}</div></div>`, { keepNext: true }),
-        ...points.map((pt, idx) => flowBlock('children', `
+        ...points.flatMap((pt, idx) => [
+          ...(idx === regulatoryStart(data.generalNotes) ? [flowBlock('atomic', `<div class="note-block"><div class="note-title" data-flow-title>${REGULATORY_HEADING}</div></div>`, { keepNext: true })] : []),
+          flowBlock('children', `
           <div class="general-note-point">
-            <div class="general-note-point-header" data-flow-title>${pointLabel(idx)} ${esc(pt.header || '')}</div>
+            <div class="general-note-point-header" data-flow-title>${noteLabel(data.generalNotes, idx)} ${esc(pt.header || '')}</div>
             <div class="general-note-body" data-flow-children>${fitRichTextTables(pointBodyHtml(pt))}${idx === points.length - 1 && signature.trim() ? `<div class="policies-signature" data-flow-trailer>${signature}</div>` : ''}</div>
-          </div>`)),
+          </div>`)]),
       ])
     }
 
@@ -3219,8 +3221,9 @@ export function buildColumnarHTML({ entity, branchTBsData, auditor: auditorGiven
   function buildColumnarGeneralNotes() {
     const gn = generalNotes
     if (!gn?.points?.length) return ''
-    const pts = gn.points.map((pt, idx) => `<div class="note-block general-note-point">
-        <div class="note-title">${pointLabel(idx)} ${esc(pt.header || '')}</div>
+    const regStart = regulatoryStart(gn)
+    const pts = gn.points.map((pt, idx) => `${idx === regStart ? `<div class="note-block"><div class="note-title">${REGULATORY_HEADING}</div></div>` : ''}<div class="note-block general-note-point">
+        <div class="note-title">${noteLabel(gn, idx)} ${esc(pt.header || '')}</div>
         <div class="general-note-body">${fitRichTextTables(pointBodyHtml(pt))}</div>
       </div>`).join('')
     return `<div class="general-page">

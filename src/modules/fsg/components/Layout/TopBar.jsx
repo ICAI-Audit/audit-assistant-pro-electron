@@ -31,12 +31,12 @@ function AuditeeButton({ entity, items, activeTab, onOpen }) {
       type="button"
       data-testid="fsr-auditee-button"
       aria-current={isActive ? 'page' : undefined}
-      title="Auditee details, financial periods, auditors, signing authorities, branches and mapping rules (Ctrl+Shift+M)"
+      title="Config: auditee details, financial periods, auditors, signing authorities, branches and mapping rules (Ctrl+Shift+M)"
       onClick={() => onOpen?.('Auditee Details')}
       className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition whitespace-nowrap ${
         isActive ? 'border-brand-border bg-brand-tint text-brand-pressed' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
     >
-      {entity ? <>Auditee<span className="sr-only">: {entity.name}</span></> : 'Opening engagement…'}
+      {entity ? <>Config<span className="sr-only">: {entity.name}</span></> : 'Opening engagement…'}
     </button>
   )
 }
