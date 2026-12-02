@@ -24,6 +24,18 @@ const STATUS_LABEL = {
   user_approved: 'Approved',
   user_override: 'Overridden',
   needs_review:  'Needs Review',
+  not_required:  'Mapping not required',
+}
+
+// T-120: nil opening and nil closing balance (with or without entries during the year), not adjusted, not added by
+// hand - the same test as electron/fsg/shared/nilLedger.js. Such a ledger moves no figure; one the rules could not
+// categorise is "Mapping not required".
+const isNilBalanceLedger = (r) => {
+  const nil = (v) => Math.abs(parseFloat(v) || 0) < 0.005
+  if (!r || !nil(r.opening_balance) || !nil(r.closing_balance)) return false
+  if (r.adj_debit != null || r.adj_credit != null) return false
+  const nature = r.upload_nature || ''
+  return !(nature === 'Manual Ledger' || nature.startsWith('Stock Entry') || nature === 'Opening Stock (Manual)')
 }
 
 const ROW_CLASS = {
@@ -177,6 +189,7 @@ function StatusBadge({ status }) {
     user_approved: 'bg-blue-100 text-blue-800',
     user_override: 'bg-blue-100 text-blue-800',
     needs_review:  'bg-gray-100 text-gray-700',
+    not_required:  'bg-slate-100 text-slate-500',
   }[status] || 'bg-gray-100 text-gray-600'
   return (
     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${cls}`}>
@@ -218,7 +231,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   const [amountWidths, setAmountWidths]     = useState({})   // width each amount column was fitted to (kept, so a re-render does not undo it)
   const [gridWidth, setGridWidth]           = useState(1400)
   const [showColPanel, setShowColPanel]       = useState(false)
-  const [excludedZero, setExcludedZero]       = useState(false)
+  const [hideNil, setHideNil]                 = useState(false)   // T-120: every ledger is listed; this hides the nil-balance ones
   const [levelFormat, setLevelFormat]         = useState([])
   const numFormat = propNumFormat || 'as_is'
   const setNumFormat = onNumFormatChange || (() => {})
@@ -415,36 +428,20 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   }, [])
 
   // ── Run mapping ───────────────────────────────────────────────────────────
-  // Zero-balance ledgers (zero in BOTH Opening and Closing — i.e. zero in
-  // Current Year AND Previous Year) are excluded by default: classifying
-  // them ledger-by-ledger is pure overhead since they never move a figure
-  // anywhere. No blocking prompt each run — "Include Zero Balance" below
-  // stays available for whoever actually wants them mapped too.
+  // T-120: every ledger of the Trial Balance is mapped, nil-balance ones too (they used to be left out by default,
+  // with an "Include Zero Balance" re-run to bring them in). A nil-balance ledger the rules cannot categorise is
+  // "Mapping not required" and blocks nothing; "Hide nil-balance ledgers" keeps the list short.
   const handleRunMapping = () => {
     if (!activeTB)    { setError('Load a Trial Balance first (Actual TB tab).'); return }
     if (!activeRsId)  { setError('No mapping rule set selected (Mapping Rules tab).'); return }
-    executeMapping(true)
+    executeMapping()
   }
 
-  const executeMapping = async (excludeZero) => {
+  const executeMapping = async () => {
     setRunning(true); setError('')
     try {
-      const s = await fsgApi?.runMapping(activeTB.id, activeRsId, { excludeZero })
+      const s = await fsgApi?.runMapping(activeTB.id, activeRsId, {})
       setSummary(s)
-      setExcludedZero(excludeZero)
-      await loadRows(activeTB.id)
-    } catch (err) { setError(err.message || 'Mapping failed.') }
-    finally { setRunning(false) }
-  }
-
-  // ── Include zero-balance ledgers (re-run without exclusion) ───────────────
-  const handleIncludeZeroBalance = async () => {
-    if (!activeTB || !activeRsId) return
-    setRunning(true); setError('')
-    try {
-      const s = await fsgApi?.runMapping(activeTB.id, activeRsId, { excludeZero: false })
-      setSummary(s)
-      setExcludedZero(false)
       await loadRows(activeTB.id)
     } catch (err) { setError(err.message || 'Mapping failed.') }
     finally { setRunning(false) }
@@ -553,16 +550,18 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   const locationMap = useMemo(() => buildLocationMap(rows), [rows])
 
   // ── Filtered rows ─────────────────────────────────────────────────────────
-  const filteredRows = filterStatus === 'all'
+  const statusRows = filterStatus === 'all'
     ? rows
     : rows.filter(r =>
         filterStatus === 'conflict'      ? r.status === 'conflict' :
         filterStatus === 'discrepancy'   ? r.status === 'discrepancy' :
         filterStatus === 'unmapped'      ? r.status === 'unmapped' :
         filterStatus === 'needs_review'  ? r.status === 'needs_review' :
+        filterStatus === 'not_required'  ? r.status === 'not_required' :
         filterStatus === 'approved'      ? (r.status === 'user_approved' || r.status === 'user_override') :
         r.confidence === filterStatus
       )
+  const filteredRows = hideNil ? statusRows.filter(r => !isNilBalanceLedger(r)) : statusRows
 
   // ── Pinned bottom totals row ──────────────────────────────────────────────
   const pinnedBottomRowData = useMemo(() => {
@@ -1134,6 +1133,8 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     unmapped:     rows.filter(r => r.status === 'unmapped').length,
     approved:     rows.filter(r => r.status === 'user_approved' || r.status === 'user_override').length,
     needs_review: rows.filter(r => r.status === 'needs_review').length,
+    not_required: rows.filter(r => r.status === 'not_required').length,
+    nil:          rows.filter(isNilBalanceLedger).length,
   }
 
   const chips = [
@@ -1146,6 +1147,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     { key: 'unmapped',     label: `Unmapped (${counts.unmapped})`,             cls: 'bg-red-100 text-red-800' },
     { key: 'approved',     label: `Approved (${counts.approved})`,             cls: 'bg-blue-100 text-blue-800' },
     { key: 'needs_review', label: `Needs Review (${counts.needs_review})`,     cls: 'bg-gray-100 text-gray-600' },
+    { key: 'not_required', label: `Mapping not required (${counts.not_required})`, cls: 'bg-slate-100 text-slate-600' },
   ]
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -1203,31 +1205,11 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
               </svg>
               Clear Mappings
             </button>
-            {excludedZero ? (
-              <button
-                onClick={handleIncludeZeroBalance}
-                disabled={running}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-amber-400 text-amber-700 text-sm rounded hover:bg-amber-50 disabled:opacity-40 transition font-medium"
-                title="Re-run mapping including ledgers with zero Opening and Closing Balance"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                Include Zero Balance
-              </button>
-            ) : (
-              <button
-                onClick={() => executeMapping(true)}
-                disabled={running}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-amber-400 text-amber-700 text-sm rounded hover:bg-amber-50 disabled:opacity-40 transition font-medium"
-                title="Re-run mapping excluding ledgers with zero Opening and Closing Balance"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 12H6" />
-                </svg>
-                Exclude Zero Balance
-              </button>
-            )}
+            <label className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-gray-700 cursor-pointer select-none"
+              title="Nil-balance ledgers have no opening and no closing balance (with or without entries during the year). They move no figure, and one the rules cannot categorise is 'Mapping not required'.">
+              <input type="checkbox" checked={hideNil} onChange={e => setHideNil(e.target.checked)} className="rounded border-gray-300" />
+              Hide nil-balance ledgers ({counts.nil})
+            </label>
           </>
         )}
 
@@ -1413,6 +1395,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
             { label: 'Conflict',    value: summary.conflict,    cls: 'text-purple-700' },
             { label: 'Discrepancy', value: summary.discrepancy, cls: 'text-amber-700' },
             { label: 'Unmapped',    value: summary.unmapped,    cls: 'text-red-700' },
+            ...(summary.notRequired ? [{ label: 'Mapping not required', value: summary.notRequired, cls: 'text-slate-500' }] : []),
           ].map(({ label, value, cls }) => (
             <div key={label} className="summary-card">
               <div className="text-xs text-gray-500">{label}</div>

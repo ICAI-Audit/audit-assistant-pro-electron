@@ -329,6 +329,11 @@ export function registerMastersHandlers() {
         mt.mapping3_resultant,
         tr.closing_balance,
         tr.adj_debit, tr.adj_credit,
+        -- T-122: for the top-down Tally Group columns of the download
+        tr.opening_balance, tr.debit, tr.credit, tr.upload_nature,
+        COALESCE(tr.imported_closing_balance, tr.closing_balance) AS imported_closing_balance,
+        tr.parent, tr.group_parent, tr.group_parent_1, tr.group_parent_2, tr.group_parent_3,
+        tr.group_parent_4, tr.group_parent_5, tr.group_parent_6, tr.group_parent_7, tr.group_parent_8,
         (SELECT remark FROM remarks WHERE tb_id = $1 AND scope='tb'       AND scope_key = COALESCE(NULLIF(tr.ledger_code, ''), tr.name)) AS tb_remark,
         (SELECT remark FROM remarks WHERE tb_id = $1 AND scope='bs'       AND scope_key = mt.mapping2_resultant)                       AS bs_remark,
         (SELECT remark FROM remarks WHERE tb_id = $1 AND scope='pl'       AND scope_key = mt.mapping2_resultant)                       AS pl_remark,

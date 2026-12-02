@@ -123,6 +123,13 @@ export async function checkTbVersions({ db, root, check, staff, partner, entityI
   check('T-070 an income ledger starts the year at nil', by['Zv Sales Reset'].opening_net === 0 && by['Zv Sales Reset'].closing_net === -500
     && by['Zv Sales Carried'].opening_net === 0 && by['Zv Sales Carried'].closing_net === -500, [by['Zv Sales Reset'], by['Zv Sales Carried']])
   check('T-070 a ledger that fits no reading is reported, not hidden', res.report.unmatched === 1 && res.report.unmatchedNames[0] === 'Zv Odd', res.report)
+  // T-123: an income ledger with entries last year and nothing brought forward (BEEKAY AUTO SPARES (RAMPURHAT)) keeps
+  // Tally's own Debit / Credit for the year; last year's totals are not taken off them.
+  const spares = periodiseTallyRows([A('Zv Spares', 2635.46, 6448.79, 3813.33), A('Zv Bank 2', 150, 100, 50)],
+    [{ name: 'Zv Spares', closing_net: -2668.72, debit: 762.33, credit: 3431.05 }, { name: 'Zv Bank 2', closing_net: 100, debit: 0, credit: 0 }],
+    { 'zv spares': { isRevenue: true } }).rows.find(x => x.name === 'Zv Spares')
+  check('T-123 an income ledger Tally started afresh keeps its own Debit / Credit for the year', spares.debit === 6448.79 && spares.credit === 3813.33
+    && spares.opening_net === 0 && Math.abs(spares.closing_net - 2635.46) < 0.005, spares)
   check('T-070 Dr / Cr columns follow the net figures', by['Zv Sales Carried'].closing_cr === 500 && by['Zv Sales Carried'].closing_dr === 0 && by['Zv Bank'].opening_dr === 100)
 
   // ── T-073 simple Excel format ────────────────────────────────────────────
