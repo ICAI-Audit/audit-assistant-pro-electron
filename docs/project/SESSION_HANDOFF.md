@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
+
+- Requested (owner): CAAT Tools to pull data from Tally as well as by browsing, reusing Ledger Analysis; Assignments to get an Open / Closed status. Commit on the owner's instruction.
+- Branch `feat/caat-tally-assignment-status`, from `origin/main` at `77fd15a` (the branch was fast-forwarded to `origin/main` during the session). Committed; not pushed.
+- Changed paths: `src/pages/CaatTools.tsx`, `src/pages/caat/tallyToCaat.ts` (+ test), `public/caat/caat-bridge.js`, `electron/db-migrations.cjs` (migration 5), `electron/main.cjs`, `electron/sqlite-authorization.cjs`, `src/hooks/useEngagements.ts`, `src/pages/Engagements.tsx`, `src/contexts/EngagementContext.tsx`, `src/components/layout/AppSidebar.tsx`, these docs.
+- Checks: `tallyToCaat.test.ts` 3/3 with the Ledger Analysis tests (28/28), `test:db-migrations` 4/4, `test:caat-ui` all checks (first run lost `dist/index.html` to a concurrent build in the same checkout; rerun passed), `test-t003-authorization` 28/28, `tsc -p tsconfig.app.json --noEmit` 0 errors. ESLint: no new findings in the changed files (existing `no-explicit-any` in `Engagements.tsx`, `useEngagements.ts`, `AppSidebar.tsx`).
+- Left out of the commit: uncommitted changes to `src/hooks/useEngagementDashboardData.ts` and `src/pages/dashboard/EngagementDashboard.tsx` made by other work in this checkout during the session.
+- Next: owner check in the desktop app with Tally open (Fetch from Tally for each view) and on the Assignments page (close and reopen as manager; staff cannot); then push for a pull request on request.
+
 ## T-123 Tally import: income ledgers lost last year's totals (2 December 2026)
 
 - Owner question: SPARES (RAMPURHAT) (BEEKAY AUTO) imported as Dr 5,686.46 / Cr 382.28; Tally shows 6,448.79 / 3,813.33, closing 2,635.46 Dr.

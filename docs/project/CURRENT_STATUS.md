@@ -1,5 +1,14 @@
 # Current status
 
+## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
+
+- **Requested (owner):** CAAT Tools to load data both by browsing (already working) and from Tally using the Ledger Analysis code; Assignments to have an Open / Closed status.
+- **Where:** branch `feat/caat-tally-assignment-status`, from `origin/main` at `77fd15a`. Committed on the owner's instruction; not pushed.
+- **T-124:** see [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+- **T-125:** migration 5 adds `engagements.closed_at` / `closed_by` (backup first, existing assignments stay Open); the main process sets `closed_by`; `isProtectedUpdate` refuses `closed_at` / `closed_by` changes below manager. `Engagements.tsx` Open / Closed / All filter, badge and Close / Reopen menu item; `useEngagements.setEngagementClosed`; `EngagementContext` selects `closed_at`; the sidebar Assignments count is now open (not closed) assignments instead of not in the completion stage.
+- **Checks:** `tallyToCaat.test.ts` 3/3 with the Ledger Analysis tests (28/28), `test:db-migrations` 4/4, `test:caat-ui` all checks (first run lost `dist/index.html` to a concurrent build in the same checkout; rerun passed), `test-t003-authorization` 28/28, `tsc -p tsconfig.app.json --noEmit` 0 errors.
+- **Not verified:** live Tally fetch; desktop visual check of both screens; owner UAT.
+
 ## T-118 Security and database fix register (2 December 2026)
 
 - **Requested (owner):** carry out the "Action" column of `ICAI_VERA_Fix_Register_2026-12-02.xlsx`, which is outside the repository. The owner also answered four questions: support password set at install; archive plus permanent delete, with the localStorage records moved into the database; amounts rounded on write; orphans dropped after a backup, only when empty.

@@ -29,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench, Pencil, Archive, ArchiveRestore, Trash2 } from 'lucide-react';
+import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench, Pencil, Archive, ArchiveRestore, Trash2, Lock, LockOpen } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -85,6 +85,8 @@ export default function Engagements() {
   const [showTeamDialog, setShowTeamDialog] = useState(false);
   const [editingEngagement, setEditingEngagement] = useState<Engagement | null>(null);
   const [view, setView] = useState<'active' | 'archived'>('active');
+  // Open / Closed status of active assignments (closed_at set = Closed).
+  const [statusFilter, setStatusFilter] = useState<'open' | 'closed' | 'all'>('open');
   const [archiveTarget, setArchiveTarget] = useState<Engagement | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<Engagement | null>(null);
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
@@ -96,6 +98,7 @@ export default function Engagements() {
     loading,
     createEngagement,
     updateEngagement,
+    setEngagementClosed,
     archiveEngagement,
     restoreEngagement,
     permanentlyDeleteEngagement,
@@ -149,7 +152,12 @@ export default function Engagements() {
     }
   }, [clientName, clients]);
 
-  const visibleEngagements = view === 'archived' ? archivedEngagements : engagements;
+  const isClosed = (e: Engagement) => Boolean(e.closed_at);
+  const openCount = engagements.filter((e) => !isClosed(e)).length;
+  const closedCount = engagements.length - openCount;
+  const visibleEngagements = view === 'archived'
+    ? archivedEngagements
+    : engagements.filter((e) => statusFilter === 'all' || (statusFilter === 'closed') === isClosed(e));
   const filteredEngagements = visibleEngagements.filter(
     (e) =>
       e.client_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -268,6 +276,15 @@ export default function Engagements() {
         await refreshEngagements();
         setArchiveTarget(null);
       }
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  const handleToggleClosed = async (engagement: Engagement) => {
+    setLifecycleBusy(true);
+    try {
+      if (await setEngagementClosed(engagement.id, !isClosed(engagement))) await refreshEngagements();
     } finally {
       setLifecycleBusy(false);
     }
@@ -456,6 +473,15 @@ export default function Engagements() {
             <TabsTrigger value="archived">Archived ({archivedEngagements.length})</TabsTrigger>
           </TabsList>
         </Tabs>
+        {view === 'active' && (
+          <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'open' | 'closed' | 'all')}>
+            <TabsList aria-label="Assignment status">
+              <TabsTrigger value="open">Open ({openCount})</TabsTrigger>
+              <TabsTrigger value="closed">Closed ({closedCount})</TabsTrigger>
+              <TabsTrigger value="all">All ({engagements.length})</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
       </div>
 
       {/* Engagements Grid */}
@@ -483,7 +509,13 @@ export default function Engagements() {
           <div className="col-span-full rounded-[10px] border bg-card py-12 text-center shadow-sm">
             <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground mb-4">
-              {view === 'archived' ? 'No archived engagements' : 'No engagements found'}
+              {view === 'archived'
+                ? 'No archived engagements'
+                : statusFilter === 'closed'
+                  ? 'No closed assignments'
+                  : statusFilter === 'open' && closedCount > 0 && !searchTerm
+                    ? 'No open assignments'
+                    : 'No engagements found'}
             </p>
             {view === 'active' && canManageEngagements && (
               <Button onClick={() => setIsDialogOpen(true)}>
@@ -609,6 +641,10 @@ export default function Engagements() {
                       {canManageEngagements && (
                         <>
                           <DropdownMenuSeparator />
+                          <DropdownMenuItem disabled={lifecycleBusy} onClick={() => handleToggleClosed(engagement)}>
+                            {isClosed(engagement) ? <LockOpen className="h-4 w-4 mr-2" /> : <Lock className="h-4 w-4 mr-2" />}
+                            {isClosed(engagement) ? 'Reopen Assignment' : 'Close Assignment'}
+                          </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => setArchiveTarget(engagement)}>
                             <Archive className="h-4 w-4 mr-2" />
                             Archive Engagement
@@ -620,6 +656,13 @@ export default function Engagements() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {isClosed(engagement) ? (
+                  <StatusBadge variant="default" className="border border-border">
+                    <span title={`Closed ${formatDisplayDate(engagement.closed_at || '')}`}>Closed</span>
+                  </StatusBadge>
+                ) : (
+                  <StatusBadge variant="success">Open</StatusBadge>
+                )}
                 <StatusBadge variant={getStatusVariant(engagement.status)} className="capitalize">
                   {engagement.status}
                 </StatusBadge>
