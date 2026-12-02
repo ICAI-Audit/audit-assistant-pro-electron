@@ -16,6 +16,7 @@ export function settledForStatements(rows) {
   const out = []
   for (const r of rows || []) {
     if (ACCEPTED_STATUSES.has(r.status)) { out.push(r); continue }
+    if (r.status === 'not_required') continue   // T-120: nil-balance ledger, nothing to show
     const bucket = UNCATEGORISED_BY_ALIE[r.alie]
     if (!bucket) continue   // no usable ALIE: the missing-ALIE report shows it
     out.push({

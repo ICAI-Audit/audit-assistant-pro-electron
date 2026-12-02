@@ -775,8 +775,18 @@ export function periodiseTallyRows(rowsA, rowsB, ledgerMap = {}) {
   // Tally answers one way for the whole company: where a ledger fits both
   // the first two readings (no movement before the period), the way most
   // ledgers fit decides.
-  const onlyPeriod = fits.filter(f => f.period && !f.cumulative).length
-  const onlyCumulative = fits.filter(f => f.cumulative && !f.period).length
+  // T-123 (owner, 2 December 2026): an income or expense ledger that had entries last year and none brought
+  // forward fits reading 2 by arithmetic alone - last year's closing is its own Dr less Cr, so "opening = last
+  // year's closing, totals less last year's" and "opening nil, totals as given" (reading 3) give the same closing.
+  // Read as reading 2 it lost last year's totals from this year's Debit / Credit and the reset below then moved
+  // its closing (BEEKAY AUTO: SPARES (RAMPURHAT) Dr 5,686.46 / Cr 382.28 instead of Tally's 6,448.79 / 3,813.33;
+  // 35 ledgers; Sales, Purchase, Indirect Expenses and Indirect Incomes off Tally's P&L by 32,327.99, 1,78,742.48,
+  // 9,23,472.85 and 15,619.04). Such a ledger says nothing about how Tally answered, so it does not vote, and in a
+  // company that gave the period's totals it is read as started afresh - exactly Tally's own figures.
+  const isRevenueLedger = (a) => ledgerMap[a.name.trim().toLowerCase()]?.isRevenue === true
+  const ambiguousFresh = (f) => f.fresh && isRevenueLedger(f.a)
+  const onlyPeriod = fits.filter(f => !ambiguousFresh(f) && f.period && !f.cumulative).length
+  const onlyCumulative = fits.filter(f => !ambiguousFresh(f) && f.cumulative && !f.period).length
   const tallyMode = onlyCumulative > onlyPeriod ? 'cumulative' : 'period'
 
   const counts = { periodTotals: 0, cumulativeTotals: 0, freshStart: 0, incomeExpenseReset: 0, unmatched: 0, tallyMode }
@@ -785,6 +795,7 @@ export function periodiseTallyRows(rowsA, rowsB, ledgerMap = {}) {
     const isRevenue = ledgerMap[a.name.trim().toLowerCase()]?.isRevenue === true
     let opening, debit = a.debit, credit = a.credit
     const useCumulative = cumulative && (!period || tallyMode === 'cumulative')
+      && !(tallyMode === 'period' && isRevenue && fresh)   // T-123: see above
     if (useCumulative) {
       opening = oB; debit = Math.max(0, a.debit - b.debit); credit = Math.max(0, a.credit - b.credit); counts.cumulativeTotals++
     } else if (period) { opening = oB; counts.periodTotals++ }

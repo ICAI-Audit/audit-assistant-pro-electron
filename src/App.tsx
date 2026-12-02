@@ -31,6 +31,8 @@ import AuditTrail from "./pages/AuditTrail";
 import Completion from "./pages/Completion";
 import Settings from "./pages/Settings";
 import Feedback from "./pages/Feedback";
+import HelpCentre from "./pages/HelpCentre";
+import { HelpMenuBridge } from "@/components/help/HelpMenuBridge";
 import AuditTools from "./pages/AuditTools";
 import PermanentFile from "./pages/PermanentFile";
 import AuditReport from "./pages/AuditReport";
@@ -71,6 +73,7 @@ const App = () => (
         <HashRouter>
           <AuthProvider>
           <AuthRedirector />
+          <HelpMenuBridge />
           <EngagementProvider>
           <ClientDetailsPrompt />
             <TallyProvider>
@@ -305,6 +308,16 @@ const App = () => (
                     <ProtectedRoute>
                       <MainLayout>
                         <Settings />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/help"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <HelpCentre />
                       </MainLayout>
                     </ProtectedRoute>
                   }

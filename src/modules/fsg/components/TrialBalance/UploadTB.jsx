@@ -1141,9 +1141,8 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
       const ruleSets = await fsgApi?.getRuleSets(entity.id)
       const rsId = ruleSets?.find(r => r.is_default)?.id || ruleSets?.[0]?.id || activeRsId
       if (!rsId) return null
-      // Zero-in-both-years ledgers excluded by default (see MappedTB's Run
-      // Auto-Mapping) — "Include Zero Balance" there is the opt-in path.
-      return await fsgApi?.runMapping(tbId, rsId, { excludeZero: true, ...extra })
+      // T-120: every ledger is mapped, nil-balance ones too ("Mapping not required" when the rules cannot categorise them).
+      return await fsgApi?.runMapping(tbId, rsId, { ...extra })
     } catch { return null /* non-fatal — user can re-run manually from Mapped TB */ }
   }
 

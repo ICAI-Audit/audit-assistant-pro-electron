@@ -29,7 +29,7 @@ import { printedDisclosures, disclosureParagraphs } from '../../utils/shareCapit
 import { scaleRatioAmounts } from '../../utils/ratioTable'
 import { buildCashFlow } from '../../utils/cashFlow'
 import { pointBodyHtml } from '../../utils/generalNotePoint'
-import { pointLabel } from '../../utils/pointLabel'
+import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import { withStbCurrentMaturities } from '../../utils/stbCurrentMaturities'
 import { printNoteRows } from '../../utils/noteRowHeaders'
 
@@ -2755,12 +2755,12 @@ function buildAnnexuresSheet(entity, activeTB, prevTB, data, { denomination, aud
 // row-building machinery above.
 // Returns { rows, boldOffsets } for one point — boldOffsets are indices into
 // `rows` (the point's own header line, and each table's header row).
-function pointToRows(pt, idx) {
+function pointToRows(pt, label) {
   const rows = []
   const boldOffsets = []
 
   boldOffsets.push(rows.length)
-  rows.push([`${pointLabel(idx)} ${pt.header || ''}`])
+  rows.push([`${label} ${pt.header || ''}`])
 
   const container = document.createElement('div')
   container.innerHTML = pointBodyHtml(pt)   // body + Financial Ratios comment paragraphs
@@ -2799,8 +2799,14 @@ export function buildGeneralNotesSheet(data, { entity, auditor, signatories, sig
     boldRowIdxs.push(rows.length)
     rows.push([`Note ${data.generalNoteNum}: ${gn.title || ''}`])
     rows.push([])
+    const regStart = regulatoryStart(gn)
     for (const [idx, pt] of gn.points.entries()) {
-      const { rows: ptRows, boldOffsets } = pointToRows(pt, idx)
+      if (idx === regStart) {
+        boldRowIdxs.push(rows.length)
+        rows.push([REGULATORY_HEADING])
+        rows.push([])
+      }
+      const { rows: ptRows, boldOffsets } = pointToRows(pt, noteLabel(gn, idx))
       const base = rows.length
       boldOffsets.forEach(off => boldRowIdxs.push(base + off))
       rows.push(...ptRows)

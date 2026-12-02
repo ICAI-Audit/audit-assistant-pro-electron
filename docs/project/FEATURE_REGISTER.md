@@ -1,10 +1,36 @@
 # Feature register
 
+## F-029 CAAT Tools: Fetch from Tally (T-124, 2 December 2026)
+
+CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+
+## F-003 Assignments: Open / Closed status (T-125, 2 December 2026)
+
+Each active assignment is Open or Closed (`engagements.closed_at`, migration 5). The Assignments page filters Open / Closed / All (Open by default) and shows a badge; Close / Reopen is for manager, partner and admin, enforced in the main process. The sidebar count shows open assignments. Automated checks passed; desktop visual check and owner UAT pending.
+## F-003 Engagement dashboard readiness links (PR #148, 2 December 2026)
+
+The engagement dashboard readiness rows link to their corresponding screens; their existing completion calculations and details remain. Merged from `origin/main`; this synchronization did not rerun application tests or establish owner acceptance. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
+## F-008 Tally import: income ledgers keep the year's own totals (T-123, 2 December 2026)
+
+An income / expense ledger with entries last year and nothing brought forward no longer loses last year's Debit / Credit from this year's on a Tally import for a period after the books' beginning. Replayed on the BEEKAY AUTO responses, every P&L group equals Tally; a live re-import and owner check are pending. See [T-123 handoff](SESSION_HANDOFF.md).
+
+## F-007 Tally groups top-down in the Mapped TB download (T-122, 2 December 2026)
+
+The downloaded Mapped TB and Mapped TB (Remarks) list each ledger's Tally groups from the top down (Tally Group 1 = main group under Primary) and add a Tally Group Totals sheet, so a Tally group total is one filter away. Excel only; automated and database-copy checks passed; owner UAT pending. See [T-122 handoff](SESSION_HANDOFF.md).
+
+## F-007 / F-009 nil-balance ledgers and Annexure recategorisation (T-120, T-121, 1 December 2026)
+
+F-007: every Trial Balance ledger reaches the Mapped TB, nil-balance ones too; one the rules cannot categorise is "Mapping not required" (status `not_required`), pending nowhere and left out of the statements (T-120). F-009: an Annexure ledger click opens Change Categorisation, Consolidated view included, with a link to the full Rectification / Recategorisation screen for that ledger (T-121). Automated and database-copy checks passed; owner UAT pending. See [T-120 / T-121 handoff](SESSION_HANDOFF.md).
 ## F-001 Developer sync label retired (T-112, 1 December 2026)
 
 Status: **Automated verified** before synchronization; owner visual acceptance pending. Owner explicitly retired the highlighted development coordination label and its code. Login and the shared header no longer show the welcome/repository-sync/update banner, compact dated badge or build-details tooltip. Dedicated message/component/test files and exclusive Vite Git-metadata injection are removed. The actual app-version display, updater, product branding and sign-in controls remain unchanged.
 
 Evidence: two login/header component-render regressions failed before removal and pass after it; typecheck/build/scoped lint/runner syntax and source/bundle absence checks passed. Historical label-refresh records below are superseded, not future instructions to recreate or update this label. See [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
+## F-034 Help button, Help Centre and faster tours (T-126, 2 December 2026)
+
+Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. Extends F-033 on the owner's request: the header's play icon becomes a solid blue **Help** button with an F1 hint; **Help > Help Centre** in the application menu at the top (beside About ICAI VERA) and a link in the Help window open the **Help Centre** (`/help`, every signed-in user, no engagement needed), which lists all 19 tours by the menu's stages and plays the chosen one large with Previous, Restart, Next and Enlarge; every tour was re-recorded on the redesigned interface at half the original step time (about 3.5 s a step). Unit tests: `src/lib/moduleTours.test.ts`, `src/pages/HelpCentre.test.tsx`, `src/components/help/helpMenu.test.ts`. One main-to-window menu event (`help:open-help-centre`, no data); no database or permission change. See [Module tours and Help Centre](MODULE_TOURS.md).
 
 ## F-033 Module tours: in-app help (T-114, 2 December 2026)
 

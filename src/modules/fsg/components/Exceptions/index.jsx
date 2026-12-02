@@ -305,7 +305,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     setError('')
     try {
       // Zero-in-both-years ledgers excluded by default — see showZero above.
-      await fsgApi?.runMapping(tbId, activeRsId, { excludeZero: !showZero })
+      await fsgApi?.runMapping(tbId, activeRsId, {})   // T-120: every ledger is mapped; showZero only filters the view
       refresh()
     } catch (e) {
       setError(e?.message || 'Auto-mapping failed')
@@ -447,7 +447,8 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
   const passesFilters = (r, skipKey) => {
     const q = search.trim().toLowerCase()
     if (!showHidden && hiddenComplete.has(r.id) && !notesWhy(r.id)) return false
-    if (!showZero) {
+    // A screen opened for named ledgers (Fix / Recategorise) shows them whatever their balance (T-121).
+    if (!showZero && !fixScope.idScoped) {
       const cb = Math.abs(parseFloat(r.closing_balance) || 0)
       const ob = Math.abs(parseFloat(r.opening_balance) || 0)
       if (cb < 0.005 && ob < 0.005) return false
@@ -1029,7 +1030,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
           </label>
           <label className="flex items-center gap-1.5 text-xs text-gray-600" title="Ledgers with zero balance in both Current Year and Previous Year are hidden by default">
             <input type="checkbox" checked={showZero} onChange={e => setShowZero(e.target.checked)} className="rounded border-gray-300" />
-            Include zero-balance ledgers
+            Include nil-balance ledgers
           </label>
           <span className="ml-auto" />
           <button onClick={refresh}

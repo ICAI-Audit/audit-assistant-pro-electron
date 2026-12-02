@@ -97,7 +97,7 @@ async function mapAtPosting(tbId, lines) {
   const { rows: [rsRow] } = await query(`SELECT rule_set_id FROM mapped_tb WHERE tb_id = $1 AND rule_set_id IS NOT NULL LIMIT 1`, [tbId])
   const rsId = rsRow ? rsRow.rule_set_id : (await query(`SELECT id FROM mapping_rule_sets WHERE is_default = 1 LIMIT 1`)).rows[0]?.id
   if (!rsId) throw new Error('No mapping rule set found for this Trial Balance. Map the ledger manually first (Mapped Trial Balance > Run Auto-Mapping).')
-  const results = await runMappingEngine(tbId, rsId, tb.constitution, { excludeZero: false, businessType: tb.business_type || null })
+  const results = await runMappingEngine(tbId, rsId, tb.constitution, { businessType: tb.business_type || null })
   const picked = results.filter(r => ids.has(r.tb_row_id))
   for (const id of ids) {
     const r = picked.find(x => x.tb_row_id === id)

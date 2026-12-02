@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 
 import TopBar from './components/Layout/TopBar'
 import { fsrPrefs } from '../../lib/fsrPrefs'
 import NavTabs, { TOP_SHORTCUTS } from './components/Layout/NavTabs'
+import BalanceProbe from './components/Layout/BalanceProbe'
 import { ConsolidationContext } from './utils/consolidationSelection'
 import { consolidatedPeriodOf } from './utils/consolidatedPeriod'
 import SettingsModal from './components/shared/SettingsModal'
@@ -116,6 +117,7 @@ export default function App({ context, initialTab }) {
   const [highlightNote, setHighlightNote] = useState(null) // note number to jump to in Notes tab
   const [annexureTarget, setAnnexureTarget] = useState(null) // { noteNum, subnote, key } to jump to in Annexures tab
   const [activeRsId, setActiveRsId]   = useState(null)
+  const [bsBalanced, setBsBalanced]   = useState(null)   // null: nothing to judge yet; the Balance Sheet tab is green / light red from it
   const dbOk = true   // the database is VERA's local SQLite store
   const rootRef = useRef(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -493,7 +495,10 @@ export default function App({ context, initialTab }) {
   // screen (bulk apply, PY toggle, Diagnose, undo/redo, etc.) instead of a
   // cut-down dialog.
   const [rectificationFilter, setRectificationFilter] = useState(null)
-  const handleFixClick = useCallback((filter, title) => {
+  // T-121: opts.tbId - the branch Trial Balance the ledgers belong to (a Recategorise opened from the Consolidated
+  // Annexures): Rectification is a per-branch screen, so that branch is selected first.
+  const handleFixClick = useCallback((filter, title, opts) => {
+    if (opts?.tbId) setSelectedBranchTBId(opts.tbId)
     setRectificationFilter({ ...filter, title, key: Date.now() })
     setActiveTab('Rectification / Recategorisation')
   }, [])
@@ -919,7 +924,11 @@ export default function App({ context, initialTab }) {
         onEntityPeriodChange={handleEntityPeriodChange}
       />
 
-      {dbOk && <NavTabs tabs={TABS} groups={TAB_GROUPS} active={tabKey} onChange={setActiveTab} openRequest={menuRequest} />}
+      {dbOk && <NavTabs tabs={TABS} groups={TAB_GROUPS} active={tabKey} onChange={setActiveTab} openRequest={menuRequest}
+        tabStatus={bsBalanced === null ? undefined : { BS: bsBalanced ? 'ok' : 'bad' }} />}
+      {dbOk && activeTBForDisplay && (
+        <BalanceProbe activeTB={activeTBForDisplay} prevTB={fsMode === 'consolidated' ? null : prevTB} entity={entity} activeRsId={activeRsId} onStatus={setBsBalanced} />
+      )}
 
       {dbOk && !entity?.has_branches && noTBForPeriod && !['Upload TB', 'Auditee Details', 'Auditor', 'Signatory', 'Branch Master', 'Mapping Rules'].includes(tabKey) && (
         <div className="flex items-center gap-3 px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-sm shrink-0">

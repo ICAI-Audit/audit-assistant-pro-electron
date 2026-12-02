@@ -784,6 +784,15 @@ function setAppMenu() {
       label: '&Help',
       submenu: [
         {
+          // T-126: every module tour in one place. The renderer opens its /help screen (no data is sent).
+          label: 'Help Centre',
+          click: (_item, focusedWindow) => {
+            const win = focusedWindow || BrowserWindow.getAllWindows()[0];
+            if (win && !win.isDestroyed()) win.webContents.send('help:open-help-centre');
+          },
+        },
+        { type: 'separator' },
+        {
           label: 'About ICAI VERA',
           click: () => {
             const { dialog } = require('electron');
@@ -1275,6 +1284,9 @@ function registerIpcHandlers() {
         }
         if (table === 'engagements' && 'deleted_at' in out) {
           out.deleted_by = out.deleted_at ? userId : null;
+        }
+        if (table === 'engagements' && 'closed_at' in out) {
+          out.closed_by = out.closed_at ? userId : null;
         }
         return out;
       };

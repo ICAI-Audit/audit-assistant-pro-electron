@@ -4,7 +4,7 @@
  * Each rule re-declares a Tailwind utility the module uses, with its rem value multiplied by --fsr-scale (fsr-tokens.css:
  * 0.9375 up to 1366px, 1 by default, 1.0625 from 1920px, 1.125 from 2560px). Scoped to .fsg-root and its portal root, so
  * no other VERA module is affected, and <html> font-size is untouched. At scale 1 every rule equals the original value.
- * 234 rules from 319 distinct utility classes in 90 files.
+ * 240 rules from 329 distinct utility classes in 92 files.
  * Variants not handled (left unscaled): none.
  */
 .fsg-root .top-1 { top: calc(0.25rem * var(--fsr-scale)); }
@@ -27,6 +27,7 @@
 .fsg-root .my-1 { margin-top: calc(0.25rem * var(--fsr-scale)); margin-bottom: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .my-3 { margin-top: calc(0.75rem * var(--fsr-scale)); margin-bottom: calc(0.75rem * var(--fsr-scale)); }
 .fsg-root .my-4 { margin-top: calc(1rem * var(--fsr-scale)); margin-bottom: calc(1rem * var(--fsr-scale)); }
+.fsg-root .-mt-0\.5 { margin-top: calc(-0.125rem * var(--fsr-scale)); }
 .fsg-root .-mt-1 { margin-top: calc(-0.25rem * var(--fsr-scale)); }
 .fsg-root .-mt-5 { margin-top: calc(-1.25rem * var(--fsr-scale)); }
 .fsg-root .mt-0\.5 { margin-top: calc(0.125rem * var(--fsr-scale)); }
@@ -39,6 +40,7 @@
 .fsg-root .mt-5 { margin-top: calc(1.25rem * var(--fsr-scale)); }
 .fsg-root .mt-6 { margin-top: calc(1.5rem * var(--fsr-scale)); }
 .fsg-root .mt-8 { margin-top: calc(2rem * var(--fsr-scale)); }
+.fsg-root .-mr-1 { margin-right: calc(-0.25rem * var(--fsr-scale)); }
 .fsg-root .mr-1 { margin-right: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .mr-2 { margin-right: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .mr-3 { margin-right: calc(0.75rem * var(--fsr-scale)); }
@@ -57,9 +59,11 @@
 .fsg-root .ml-3 { margin-left: calc(0.75rem * var(--fsr-scale)); }
 .fsg-root .ml-4 { margin-left: calc(1rem * var(--fsr-scale)); }
 .fsg-root .ml-5 { margin-left: calc(1.25rem * var(--fsr-scale)); }
+.fsg-root .h-0\.5 { height: calc(0.125rem * var(--fsr-scale)); }
 .fsg-root .h-1\.5 { height: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .h-10 { height: calc(2.5rem * var(--fsr-scale)); }
 .fsg-root .h-12 { height: calc(3rem * var(--fsr-scale)); }
+.fsg-root .h-2 { height: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .h-3 { height: calc(0.75rem * var(--fsr-scale)); }
 .fsg-root .h-3\.5 { height: calc(0.875rem * var(--fsr-scale)); }
 .fsg-root .h-4 { height: calc(1rem * var(--fsr-scale)); }
@@ -76,15 +80,16 @@
 .fsg-root .max-h-96 { max-height: calc(24rem * var(--fsr-scale)); }
 .fsg-root .max-h-\[360px\] { max-height: calc(22.5rem * var(--fsr-scale)); }
 .fsg-root .max-h-\[420px\] { max-height: calc(26.25rem * var(--fsr-scale)); }
-.fsg-root .min-h-16 { min-height: calc(4rem * var(--fsr-scale)); }
 .fsg-root .min-h-\[60px\] { min-height: calc(3.75rem * var(--fsr-scale)); }
 .fsg-root .min-h-\[6rem\] { min-height: calc(6rem * var(--fsr-scale)); }
 .fsg-root .min-h-\[80px\] { min-height: calc(5rem * var(--fsr-scale)); }
+.fsg-root .w-1 { width: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .w-1\.5 { width: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .w-10 { width: calc(2.5rem * var(--fsr-scale)); }
 .fsg-root .w-12 { width: calc(3rem * var(--fsr-scale)); }
 .fsg-root .w-14 { width: calc(3.5rem * var(--fsr-scale)); }
 .fsg-root .w-16 { width: calc(4rem * var(--fsr-scale)); }
+.fsg-root .w-2 { width: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .w-20 { width: calc(5rem * var(--fsr-scale)); }
 .fsg-root .w-24 { width: calc(6rem * var(--fsr-scale)); }
 .fsg-root .w-28 { width: calc(7rem * var(--fsr-scale)); }
@@ -96,7 +101,6 @@
 .fsg-root .w-40 { width: calc(10rem * var(--fsr-scale)); }
 .fsg-root .w-48 { width: calc(12rem * var(--fsr-scale)); }
 .fsg-root .w-5 { width: calc(1.25rem * var(--fsr-scale)); }
-.fsg-root .w-52 { width: calc(13rem * var(--fsr-scale)); }
 .fsg-root .w-56 { width: calc(14rem * var(--fsr-scale)); }
 .fsg-root .w-6 { width: calc(1.5rem * var(--fsr-scale)); }
 .fsg-root .w-60 { width: calc(15rem * var(--fsr-scale)); }
@@ -122,18 +126,17 @@
 .fsg-root .max-w-5xl { max-width: calc(64rem * var(--fsr-scale)); }
 .fsg-root .max-w-6xl { max-width: calc(72rem * var(--fsr-scale)); }
 .fsg-root .max-w-7xl { max-width: calc(80rem * var(--fsr-scale)); }
+.fsg-root .max-w-\[11rem\] { max-width: calc(11rem * var(--fsr-scale)); }
 .fsg-root .max-w-\[120rem\] { max-width: calc(120rem * var(--fsr-scale)); }
 .fsg-root .max-w-\[140px\] { max-width: calc(8.75rem * var(--fsr-scale)); }
+.fsg-root .max-w-\[14rem\] { max-width: calc(14rem * var(--fsr-scale)); }
 .fsg-root .max-w-\[16rem\] { max-width: calc(16rem * var(--fsr-scale)); }
-.fsg-root .max-w-\[180px\] { max-width: calc(11.25rem * var(--fsr-scale)); }
-.fsg-root .max-w-\[18rem\] { max-width: calc(18rem * var(--fsr-scale)); }
 .fsg-root .max-w-\[28rem\] { max-width: calc(28rem * var(--fsr-scale)); }
 .fsg-root .max-w-lg { max-width: calc(32rem * var(--fsr-scale)); }
 .fsg-root .max-w-md { max-width: calc(28rem * var(--fsr-scale)); }
 .fsg-root .max-w-sm { max-width: calc(24rem * var(--fsr-scale)); }
 .fsg-root .max-w-xl { max-width: calc(36rem * var(--fsr-scale)); }
 .fsg-root .max-w-xs { max-width: calc(20rem * var(--fsr-scale)); }
-.fsg-root .p-0\.5 { padding: calc(0.125rem * var(--fsr-scale)); }
 .fsg-root .p-1 { padding: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .p-1\.5 { padding: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .p-2 { padding: calc(0.5rem * var(--fsr-scale)); }
@@ -149,6 +152,7 @@
 .fsg-root .px-2 { padding-left: calc(0.5rem * var(--fsr-scale)); padding-right: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .px-2\.5 { padding-left: calc(0.625rem * var(--fsr-scale)); padding-right: calc(0.625rem * var(--fsr-scale)); }
 .fsg-root .px-3 { padding-left: calc(0.75rem * var(--fsr-scale)); padding-right: calc(0.75rem * var(--fsr-scale)); }
+.fsg-root .px-3\.5 { padding-left: calc(0.875rem * var(--fsr-scale)); padding-right: calc(0.875rem * var(--fsr-scale)); }
 .fsg-root .px-4 { padding-left: calc(1rem * var(--fsr-scale)); padding-right: calc(1rem * var(--fsr-scale)); }
 .fsg-root .px-5 { padding-left: calc(1.25rem * var(--fsr-scale)); padding-right: calc(1.25rem * var(--fsr-scale)); }
 .fsg-root .px-6 { padding-left: calc(1.5rem * var(--fsr-scale)); padding-right: calc(1.5rem * var(--fsr-scale)); }
@@ -224,6 +228,8 @@
 .fsg-root .gap-4 { gap: calc(1rem * var(--fsr-scale)); }
 .fsg-root .gap-5 { gap: calc(1.25rem * var(--fsr-scale)); }
 .fsg-root .gap-6 { gap: calc(1.5rem * var(--fsr-scale)); }
+.fsg-root .gap-x-0\.5 { column-gap: calc(0.125rem * var(--fsr-scale)); }
+.fsg-root .gap-x-1 { column-gap: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .gap-x-2 { column-gap: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .gap-x-3 { column-gap: calc(0.75rem * var(--fsr-scale)); }
 .fsg-root .gap-x-4 { column-gap: calc(1rem * var(--fsr-scale)); }

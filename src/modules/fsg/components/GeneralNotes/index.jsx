@@ -39,6 +39,7 @@ import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, 
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { pointLabel } from '../../utils/pointLabel'
+import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import PolicyIndex from './PolicyIndex'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { preparedTable, relatedPartyTarget, withRelatedPartyTable, friendlyError, fmtAmt } from '../../utils/relatedParties'
@@ -460,6 +461,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   // The index on the left (PolicyIndex): its search, the point in view, and the scroll pane it follows.
   const [indexQuery, setIndexQuery] = useState('')
   const [activePointId, setActivePointId] = useState(null)
+  const [section, setSection] = useState('policies')   // 'policies' | 'regulatory' (a Company's note has both)
   const pointsPaneRef = useRef(null)
   const indexSearchRef = useRef(null)
   const scrollLock = useRef(0)
@@ -531,21 +533,34 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     persist({ ...note, points })
   }
 
+  // A Company's note has two sections in one list of points: Significant Accounting Policies, then Additional Regulatory
+  // Information from `split` on (-1: one section only). An edit keeps the split where it belongs, and pins it on the note.
+  const split = regulatoryStart(note)
+  const withSplit = (next, nextSplit) => (nextSplit >= 0 ? { ...next, regulatoryStart: nextSplit } : { ...next, regulatoryStart: undefined })
+
   const addPoint = () => {
-    persist({ ...note, points: [...note.points, { id: newPointId(), header: '', contentHtml: '<p></p>' }] })
+    const blank = { id: newPointId(), header: '', contentHtml: '<p></p>' }
+    if (split >= 0 && section === 'policies') {
+      const points = [...note.points.slice(0, split), blank, ...note.points.slice(split)]
+      persist(withSplit({ ...note, points }, split + 1))
+      return
+    }
+    persist(withSplit({ ...note, points: [...note.points, blank] }, split))
   }
 
   const removePoint = (idx) => {
     if (!window.confirm('Remove this point?')) return
-    persist({ ...note, points: note.points.filter((_, i) => i !== idx) })
+    persist(withSplit({ ...note, points: note.points.filter((_, i) => i !== idx) }, split >= 0 && idx < split ? split - 1 : split))
   }
 
   const movePoint = (idx, dir) => {
     const points = [...note.points]
     const target = idx + dir
     if (target < 0 || target >= points.length) return
+    // A point moves within its own section only.
+    if (split >= 0 && (idx < split) !== (target < split)) return
     ;[points[idx], points[target]] = [points[target], points[idx]]
-    persist({ ...note, points })
+    persist(withSplit({ ...note, points }, split))
   }
 
   // The default template (defaultPoints, above) only ever seeds a BRAND NEW
@@ -560,7 +575,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       `Reset "${note.title || 'this note'}" to the tool's current standard template?\n\n` +
       `This replaces every point below with the default wording for ${entity?.constitution_display || 'this constitution'} — anything you've typed or changed here will be gone. This cannot be undone.`
     )) return
-    persist({ title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, computeRatios(finData)) })
+    persist({ title: defaultTitleFor(entity), position: 'first', regulatoryStart: undefined, points: defaultPoints(entity, computeRatios(finData)) })
   }
 
   // Scoped alternative to resetToDefault: only the Financial Ratios point's
@@ -626,7 +641,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         (warnings.length ? `\n\nNote:\n${warnings.slice(0, 5).join('\n')}` : '') +
         `\n\nThe current ${note.points.length} section${note.points.length !== 1 ? 's are' : ' is'} replaced. Download "Policy Format (Filled)" first if you want a copy.`)
       if (!ok) return
-      persist({ ...note, points: points.map(p => ({ ...p, id: newPointId() })) })
+      persist({ ...note, regulatoryStart: undefined, points: points.map(p => ({ ...p, id: newPointId() })) })
     } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
   }
 
@@ -761,6 +776,12 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     signatoryName: primarySignatory ? `${primarySignatory.name || ''}${primarySignatory.designation ? ' (' + primarySignatory.designation + ')' : ''}` : '',
   }
 
+  // The points the open tab shows (all of them when the note has one section only).
+  const showRegulatory = split >= 0 && section === 'regulatory'
+  const rangeStart = showRegulatory ? split : 0
+  const rangeEnd = split >= 0 && !showRegulatory ? split : note.points.length
+  const visiblePoints = note.points.slice(rangeStart, rangeEnd)
+
   const toolBtn = 'px-2.5 py-1 border border-gray-300 text-gray-600 rounded bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition text-xs font-medium'
 
   return (
@@ -849,7 +870,9 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         </div>
         <div className="flex items-center gap-4 mt-2">
           <span className="text-xs text-gray-500">
-            This whole section is a single note, with every point below lettered (a), (b), (c)... within it.
+            {split >= 0
+              ? `This whole section is a single note: the points of each tab are lettered (a), (b), (c)... and ${REGULATORY_HEADING} starts again at (a).`
+              : 'This whole section is a single note, with every point below lettered (a), (b), (c)... within it.'}
           </span>
           <span className="text-xs font-medium text-gray-600">Place as</span>
           <div className="flex items-center gap-1 rounded border border-gray-300 overflow-hidden shrink-0">
@@ -870,13 +893,30 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         </div>
       </div>
 
+      {split >= 0 && (
+        <div className="flex-shrink-0 flex gap-1 border-b border-gray-300 bg-gray-50 px-6 pt-2" role="tablist" aria-label="General Notes sections">
+          {[
+            { id: 'policies', label: 'Significant Accounting Policies', count: split },
+            { id: 'regulatory', label: REGULATORY_HEADING, count: note.points.length - split },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={section === tab.id}
+              onClick={() => { setSection(tab.id); setActivePointId(null); if (pointsPaneRef.current) pointsPaneRef.current.scrollTop = 0 }}
+              className={`px-4 py-2 text-xs font-semibold rounded-t border border-b-0 transition ${section === tab.id ? 'bg-white text-blue-700 border-gray-300 -mb-px' : 'bg-gray-100 text-gray-600 border-transparent hover:bg-white'}`}
+            >{tab.label} <span className="ml-1 text-[10px] font-normal text-gray-400">({tab.count})</span></button>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0">
       <PolicyIndex
-        points={note.points}
-        activeId={activePointId ?? note.points[0]?.id}
+        points={visiblePoints}
+        activeId={activePointId ?? visiblePoints[0]?.id}
         onSelect={selectPoint}
         onMove={(idx, dir, id) => {
-          movePoint(idx, dir)
+          movePoint(idx + rangeStart, dir)
           // The moved point stays the active one and the editor follows it to its new place.
           setTimeout(() => selectPoint(id), 0)
         }}
@@ -885,21 +925,24 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         searchRef={indexSearchRef}
       />
       <div ref={pointsPaneRef} onScroll={onPointsScroll} className="fsg-policy-points relative flex-1 min-w-0 overflow-y-auto p-6">
-        {note.points.map((pt, idx) => (
+        {visiblePoints.map((pt, i) => {
+          const idx = rangeStart + i
+          return (
           <div key={pt.id} data-point-id={pt.id} className="rounded-lg transition-shadow">
           <Point
             point={pt}
-            displayNum={pointLabel(idx)}
+            displayNum={noteLabel(note, idx)}
             onChange={(updated) => updatePoint(idx, updated)}
             onRemove={() => removePoint(idx)}
             onMove={(dir) => movePoint(idx, dir)}
-            isFirst={idx === 0}
-            isLast={idx === note.points.length - 1}
+            isFirst={i === 0}
+            isLast={i === visiblePoints.length - 1}
             quickInsert={quickInsert}
           />
           </div>
-        ))}
-        {note.points.length === 0 && (
+          )
+        })}
+        {visiblePoints.length === 0 && (
           <div className="text-center text-gray-400 text-sm py-10">No points yet — click "+ Add Point" to start.</div>
         )}
       </div>

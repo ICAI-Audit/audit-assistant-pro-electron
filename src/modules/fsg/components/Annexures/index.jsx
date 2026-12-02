@@ -444,11 +444,21 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
                 const ledgerName = row.ledger_name || row.name || ''
                 const isLastInGroup = ri === g.rows.length - 1
                 const remarkKey = code || ledgerName
+                // T-121: a real ledger can be recategorised from here. On the Consolidated view only a branch's own
+                // ledger: the merged "Inter-branch / Head Office balances (net)" line stands for several.
+                const canEdit = !!(onEditLedger && row.mapped_id && (!showBranchCol || (row.branch_name && row.tb_id)))
                 return (
                   <tr key={`${gi}-${row.ledger_code || ri}`} className={`border-b border-gray-100 hover:bg-gray-50 ${isUncat ? 'bg-red-50/40' : ''} ${isTargetGroup ? 'bg-amber-50' : ''}`}>
                     <td className={`py-0.5 px-4 ${isUncat ? 'text-red-700' : 'text-gray-800'}`}>
-                      {shown(ledgerName)}
-                      {onEditLedger && row.mapped_id && (
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditLedger(row)}
+                          className="fsg-annex-ledger text-left hover:underline hover:text-blue-700 cursor-pointer"
+                          title="Recategorise this ledger"
+                        >{shown(ledgerName)}</button>
+                      ) : shown(ledgerName)}
+                      {canEdit && (
                         <button
                           type="button"
                           onClick={() => onEditLedger(row)}
@@ -548,15 +558,21 @@ export default function Annexures({ view = 'annex', entity, activeTB, prevTB, ac
   const [showEmptyAnnex, setShowEmptyAnnex] = useState(false)
   // "Fix" jumps to the full Rectification / Recategorisation screen, scoped
   // to just the clicked category — same screen/features as the Mapping menu.
-  const openFix = (filter, title) => onFixNavigate?.(filter, title)
+  const openFix = (filter, title, opts) => onFixNavigate?.(filter, title, opts)
   const { get: getRemark, set: setRemark } = useRemarks(activeTB?.id)
   const onRemarkSaved = (scope, key, value) => setRemark(scope, key, value)
 
   // T-039: change a ledger's categorisation right here, with the same dialog
   // and the same saved override as Mapped TB (mappedTB:override), then reload.
-  // Not offered on the Consolidated view, where one line can stand for a
-  // ledger of several branches: change it on that branch's own view.
+  // T-121: clicking the ledger name opens it too, the Consolidated view included (a branch's own ledger; the
+  // merged inter-branch line is not offered), and the dialog can open the full Rectification / Recategorisation
+  // screen with just that ledger - on its own branch's Trial Balance when it came from the Consolidated view.
   const [editRow, setEditRow] = useState(null)
+  const openFullRecategorisation = (row) => {
+    const name = row.ledger_name || row.name || ''
+    setEditRow(null)
+    openFix({ mappedIds: [Number(row.mapped_id)] }, `Recategorise: ${name}`, isConsolidated ? { tbId: row.tb_id } : undefined)
+  }
   const openEdit = (row) => setEditRow({ ...row, id: row.mapped_id, level_format_id: row.lf_id ?? row.level_format_id ?? '' })
   const saveEdit = async (id, payload) => {
     await fsgApi.overrideRow(id, payload)   // a refusal (e.g. a locked year) is shown in the dialog
@@ -633,7 +649,7 @@ export default function Annexures({ view = 'annex', entity, activeTB, prevTB, ac
                   onFix={openFix} jumpTarget={jumpTarget} onJumpHandled={onJumpHandled}
                   hasSeparatePYTB={!!prevTB?.id} prevMapL3={data.prevMapL3} prevRowsByLedger={data.prevRowsByLedger}
                   showBranchCol={isConsolidated} levelFormat={data.levelFormat}
-                  onEditLedger={isConsolidated ? null : openEdit} />
+                  onEditLedger={openEdit} />
               ))}
 
               {noteList.length > 0 && (
@@ -652,7 +668,12 @@ export default function Annexures({ view = 'annex', entity, activeTB, prevTB, ac
           entity={entity}
           rsId={activeRsId || null}
           showSaveErrors
-          headerNote={`Ledger: ${editRow.ledger_name || editRow.name || ''}. The change is saved as a categorisation override, exactly as in Mapped TB, and every statement, note and annexure is refreshed.`}
+          headerNote={`Ledger: ${editRow.ledger_name || editRow.name || ''}${isConsolidated && editRow.branch_name ? ` (branch: ${editRow.branch_name})` : ''}. The change is saved as a categorisation override, exactly as in Mapped TB, and every statement, note and annexure is refreshed.`}
+          secondaryAction={onFixNavigate ? {
+            label: 'Open in Rectification / Recategorisation',
+            title: 'Open this ledger on the full Rectification / Recategorisation screen (bulk apply, Mapping 4-7, undo)',
+            onClick: () => openFullRecategorisation(editRow),
+          } : null}
           onSave={saveEdit}
           onClose={() => setEditRow(null)}
         />

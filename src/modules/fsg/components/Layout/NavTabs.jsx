@@ -101,7 +101,7 @@ const typing = () => {
   return tag === 'input' || tag === 'textarea' || tag === 'select' || !!el?.isContentEditable
 }
 
-export default function NavTabs({ tabs, groups, active, onChange, openRequest }) {
+export default function NavTabs({ tabs, groups, active, onChange, openRequest, tabStatus }) {
   const btnRefs = useRef([])
   const navRef = useRef(null)
   const dropdownRef = useRef(null)
@@ -291,13 +291,14 @@ export default function NavTabs({ tabs, groups, active, onChange, openRequest })
             tabIndex={topActive ? 0 : -1}
             data-key={tab}
             aria-label={labelOf(tab)}
-            title={`${labelOf(tab)} (Ctrl+Shift+${key || '?'})`}
+            title={`${labelOf(tab)} (Ctrl+Shift+${key || '?'})${tabStatus?.[tab] === 'ok' ? ' - balances' : tabStatus?.[tab] === 'bad' ? ' - does not balance' : ''}`}
+            data-status={tabStatus?.[tab] || undefined}
             onClick={() => handleTopClick(tab, idx)}
             onMouseEnter={() => children && openGroupAt(tab, idx)}
             onMouseLeave={() => children && scheduleClose()}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={`fsr-tab ${compact ? 'px-1.5' : 'px-2.5'} text-[13px] whitespace-nowrap transition-colors duration-150 flex items-center gap-1
-              ${topActive ? 'tab-active' : 'tab-inactive'}`}
+              ${topActive ? 'tab-active' : 'tab-inactive'} ${tabStatus?.[tab] ? `tab-${tabStatus[tab]}` : ''}`}
           >
             <KeyLabel text={(compact ? COMPACT_LABEL[tab] : TAB_LABEL[tab]) || tab} k={key} />
             {children && <Chevron open={openGroup === tab} />}
