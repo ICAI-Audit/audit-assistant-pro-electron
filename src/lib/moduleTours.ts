@@ -43,9 +43,9 @@ export interface ModuleTour {
 }
 
 export const MODULE_TOURS: ModuleTour[] = [
-  { id: 'getting-started', title: 'Getting Started', order: 1, steps: 17, group: 'start', routes: ['/select-engagement', '/auth', '/settings', '/help'] },
+  { id: 'getting-started', title: 'Getting Started', order: 1, steps: 18, group: 'start', routes: ['/select-engagement', '/auth', '/settings', '/help'] },
   { id: 'dashboard', title: 'Dashboard', order: 2, steps: 13, group: 'setup', routes: ['/'] },
-  { id: 'assignments', title: 'Assignments', order: 3, steps: 16, group: 'setup', routes: ['/engagements'] },
+  { id: 'assignments', title: 'Assignments', order: 3, steps: 17, group: 'setup', routes: ['/engagements'] },
   { id: 'permanent-file', title: 'Permanent File', order: 4, steps: 16, group: 'setup', routes: ['/permanent-file'] },
   { id: 'appointment', title: 'Appointment & Engagement', order: 5, steps: 19, group: 'setup', routes: ['/appointment'] },
   { id: 'compliance', title: 'Compliance Applicability', order: 6, steps: 13, group: 'plan', routes: ['/compliance-applicability'] },
