@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -23,7 +23,9 @@ import {
 } from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { INDIAN_STATES } from '@/data/indianStates';
+import { ClientIdentityFields, useDuplicatePan, useIdentityFields } from '@/components/clients/ClientIdentityFields';
+import { entityKind, normaliseLlpin, normalisePan, registrationColumn } from '@/shared/clientIdentity';
+import { StateSelect } from '@/components/shared/StateSelect';
 import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
@@ -72,6 +74,7 @@ export function CreateClientDialog({
   onClientCreated,
 }: CreateClientDialogProps) {
   const { user } = useAuth();
+  const stateId = useId();
   const [saving, setSaving] = useState(false);
   const [category, setCategory] = useState<ClientCategorySelection>(emptyCategorySelection);
   const [duplicates, setDuplicates] = useState<PossibleDuplicate[]>([]);
@@ -81,6 +84,11 @@ export function CreateClientDialog({
 
   const handleTallyProfile = (profile: TallyCompanyProfile) => {
     const { form: next, filled } = applyTallyProfile(form, profile);
+    // Tally holds one registration number; an LLP's belongs in the LLPIN box.
+    if (entityKind(next.constitution) === 'llp' && next.cin) {
+      setLlpin(normaliseLlpin(next.cin));
+      next.cin = '';
+    }
     setForm(next);
     setTallyFilled(new Set(filled));
     if (filled.length) {
@@ -90,6 +98,11 @@ export function CreateClientDialog({
     }
   };
   const fromTally = (f: TallyFilledField) => tally.allowed && tallyFilled.has(f);
+
+  const [llpin, setLlpin] = useState('');
+  const identity = useIdentityFields({ pan: form.pan, cin: form.cin, llpin }, form.constitution);
+  const duplicatePan = useDuplicatePan(form.pan, undefined, open);
+  const registration = () => registrationColumn(entityKind(form.constitution), form.cin, llpin);
 
   const handleSave = async () => {
     if (!form.name.trim()) {
@@ -101,13 +114,14 @@ export function CreateClientDialog({
       toast.error(categoryError);
       return;
     }
+    if (!identity.submit()) return;
 
     // Warn (do not block) when the client may already exist.
     setSaving(true);
     try {
       const { data: existing } = await db.from('clients').select('id, name, pan, cin').execute();
       const matches = findPossibleDuplicateClients(
-        { name: form.name, pan: form.pan, cin: form.cin },
+        { name: form.name, pan: form.pan, cin: registration() },
         existing || []
       );
       if (matches.length > 0) {
@@ -136,8 +150,8 @@ export function CreateClientDialog({
           contact_email: form.contact_email || null,
           contact_phone: form.contact_phone || null,
           address: form.address || null,
-          pan: form.pan || null,
-          cin: form.cin || null,
+          pan: normalisePan(form.pan),
+          cin: registration(),
           state: form.state || null,
           pin: form.pin || null,
           tally_access: tally.allowed ? 1 : 0,
@@ -159,6 +173,8 @@ export function CreateClientDialog({
       setTally({ allowed: false, company: '' });
       setTallyFilled(new Set());
       setCategory(emptyCategorySelection);
+      setLlpin('');
+      identity.reset();
       onOpenChange(false);
     } catch (error: any) {
       toast.error(error.message || 'Failed to create client');
@@ -237,44 +253,23 @@ export function CreateClientDialog({
                 placeholder="123 Business Park, Mumbai"
               />
             </div>
+            <ClientIdentityFields
+              values={{ pan: form.pan, cin: form.cin, llpin }}
+              onChange={(field, value) => (field === 'llpin' ? setLlpin(value) : setForm((f) => ({ ...f, [field]: value })))}
+              entityType={form.constitution}
+              state={identity}
+              duplicateOf={duplicatePan}
+              marks={{ pan: <FromTally show={fromTally('pan')} />, cin: <FromTally show={fromTally('cin')} /> }}
+            />
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>PAN<FromTally show={fromTally('pan')} /></Label>
-                <Input
-                  value={form.pan}
-                  onChange={(e) => setForm((f) => ({ ...f, pan: e.target.value.toUpperCase() }))}
-                  placeholder="ABCDE1234F"
-                  maxLength={10}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>CIN / LLPIN<FromTally show={fromTally('cin')} /></Label>
-                <Input
-                  value={form.cin}
-                  onChange={(e) => setForm((f) => ({ ...f, cin: e.target.value.toUpperCase() }))}
-                  placeholder="U12345MH2020PLC123456"
-                  maxLength={21}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>State<FromTally show={fromTally('state')} /></Label>
-                <Select
+                <Label htmlFor={stateId}>State<FromTally show={fromTally('state')} /></Label>
+                <StateSelect
+                  id={stateId}
                   value={form.state}
-                  onValueChange={(value) => setForm((f) => ({ ...f, state: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select state" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INDIAN_STATES.map((state) => (
-                      <SelectItem key={state.gstCode} value={state.name}>
-                        {state.name} ({state.gstCode})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(value) => setForm((f) => ({ ...f, state: value }))}
+                  clearable
+                />
               </div>
               <div className="space-y-2">
                 <Label>PIN<FromTally show={fromTally('pin')} /></Label>

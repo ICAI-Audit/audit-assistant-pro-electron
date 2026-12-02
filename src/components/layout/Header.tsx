@@ -120,7 +120,7 @@ export function Header() {
                       <span>
                         <span className="font-medium">{period.label}</span>{' '}
                         <span className="text-xs text-muted-foreground">{period.range}</span>
-                        {period.locked && <span className="ml-1 text-xs text-muted-foreground">(locked)</span>}
+                        {Boolean(period.locked) && <span className="ml-1 text-xs text-muted-foreground">(locked)</span>}
                       </span>
                       {period.id === fsr.selectedPeriodId && <Check className="h-4 w-4 shrink-0" aria-label="Selected" />}
                     </div>

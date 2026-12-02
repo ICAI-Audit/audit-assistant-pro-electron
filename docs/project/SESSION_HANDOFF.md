@@ -1,5 +1,20 @@
 # Latest session handoff
 
+## T-117 UI consistency, walkthrough, screenshots, user manual (2 December 2026)
+
+- Requested: the overnight brief in five parts. Branch `ui-redesign`; checkpoint commits after each part. Report: [Overnight report](../Overnight_Report.md).
+- Checks: `npx vitest run src` 9,734; `test:fsg` 438/438; `test:fsg-ui` 222/222; Tax Audit short 26/26; client fields 69/69; walkthrough 26/26; type check 0; `docs:check` passed; protected files unchanged.
+- Regenerate the manual: `npm run build`, `node scripts/manual/capture.cjs docs/screenshots final`, `node scripts/manual/build-manual.cjs`.
+- Next: owner decisions listed in the report.
+
+## T-113 to T-116: colour swap, sign-in page, State dropdown, client identity (1 December 2026)
+
+- Requested: four workstreams in one session (see [current status](CURRENT_STATUS.md)); then fetch, merge, commit and push. Workflows: session-continuity, feature-change. Features F-002, F-003 (clients), F-004/F-005 (Permanent File, Appointment), F-032 (Tax Audit State fields), shared shell. Branch `ui-redesign`, start `727bcfd`; merged `origin/main` `73bb665` (T-112). Backup before editing: `../backup-before-ws1-ws4-20261201`. The access-fix worktree was not touched; expect overlap in `src/pages/Auth.tsx`, `src/integrations/sqlite/client.ts` and the client forms when it is merged.
+- Not committed (left out on instruction): `docs/project/paf/`, `docs/pr-description.md`, `vite.config.ts.timestamp-*.mjs`.
+- Checks before the merge, each workstream in turn: `test:fsg` 438/438, `test:fsg-ui` 222/222, protected files unchanged, type check 0, `docs:check` passed (after `docs:inventory`); `test-tax-audit-ui.cjs --short` 26/26; new `scripts/test-client-fields-ui.cjs` 69/69; `npx vitest run src` 4,889 of 4,890 (the one failure, an `aria-controls` pointing at the closed State list, was fixed and its files passed). The Excel workbook `~$Mapping_v2.xlsx` lock did not affect `docs:check`.
+- Decisions taken for the owner to confirm: LLPIN stored in `clients.cin`; the pop-up asks only when the PAN is missing or invalid; Playwright is not installed, so screenshots and checks use the repository's Electron / DevTools harness (`scripts/ui-harness.cjs`).
+- Needs the owner: main-process PAN enforcement (`electron/main.cjs` `sqlite-query`, protected); a separate `llpin` column (schema and start-up upgrade, protected); targets for "Terms of Service" and "Privacy Policy"; the three earlier State choices ("Outside India", "Other Territory", "Central Jurisdiction"); the "Soft Pink" theme.
+- Next: owner visual and functional review of the four summaries; then decide the items above.
 ## T-114 Module tours as in-app help (2 December 2026)
 
 - Requested outcome (owner): put the 19 module-tour GIFs into the application as the help for every module; push a new branch `GIFs` for review and approval. Feature F-033, task T-114 (numbered T-113 in the first commit and the pull request title; renumbered because pull request #139 from `VP` had already taken T-113). Workflows: session-continuity, feature-change. Branch `GIFs` from `origin/main` at `73bb665`.

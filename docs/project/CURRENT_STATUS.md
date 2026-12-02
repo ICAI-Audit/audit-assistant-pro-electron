@@ -1,5 +1,19 @@
 # Current status
 
+## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
+
+- Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.
+- Done: wrapped labels (sidebar, clause lists, programme, review summary), Feedback on the shared layout, Form No. 26 header styling, Setup labels tied to boxes, calmer AY notice, Status/name hint, stray "0" badges removed; layout audit 0 findings at 1280, 1366, 1440 and 1920; walkthrough 26/26. Manual: `docs/User_Manual.docx` and `.pdf` (40 pages) from `scripts/manual/`; 34 screenshots in `docs/screenshots/`.
+- Not fixed (see [Overnight report](../Overnight_Report.md)): Financial Statement Review does not open for Private Limited / Unlisted Public constitutions (`electron/fsg/index.js`, protected); Status shows a raw code; Admin pages and Form No. 26 tabs keep older patterns.
+
+## T-113 to T-116: brand colour, sign-in page, State dropdown, client identity numbers (1 December 2026)
+
+- Requested (owner, one brief, four workstreams): crimson to blue; Log In / Sign Up redesign (UI only); a State dropdown wherever a State is asked; PAN mandatory for new clients with CIN / LLPIN capture. On `ui-redesign`; committed and pushed with `origin/main` (T-112) merged. Not owner-accepted, no UAT. Task numbers T-113 to T-116 are provisional.
+- T-113 [colour swap](../colour-swap/summary.md): tokens `--brand*` / `--danger*`; brand = #2265C3, the existing primary; semantic red kept.
+- T-114 [sign-in redesign](../ui-refresh/login/summary.md): markup and styles only. "Terms of Service" and "Privacy Policy" are text, not links (no target exists).
+- T-115 [State dropdown](../state-dropdown/summary.md): `src/shared/indiaStates.ts`, `StateSelect`; client forms, Permanent File, Form 3CD clause 2, Form No. 26 Part C, ITR details tables, Excel import.
+- T-116 [client identity](../client-identity/summary.md): `src/shared/clientIdentity.ts`; the LLPIN is kept in `clients.cin`; PAN enforced in the forms, the pop-up, the import and the renderer database client. **Not enforced in the main process** (`electron/main.cjs` `sqlite-query`, protected): owner decision.
+- Checks after the merge: see the [handoff](SESSION_HANDOFF.md). The incoming `scripts/test-client-tally-ui.cjs` was adapted (State is now a combobox; a manual client needs a PAN).
 ## T-114 Module tours as in-app help (2 December 2026)
 
 - Requested (owner): include the module-tour GIFs in the application as the help for every module, on a new branch `GIFs`, for approval through a pull request.

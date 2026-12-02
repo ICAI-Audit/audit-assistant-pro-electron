@@ -7,6 +7,7 @@ import { Lock } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Form26Field } from '@/components/tax-audit/form26/Form26Field';
+import { isIndia } from '@/shared/indiaStates';
 import { Form26Prose, Form26Wording } from '@/components/tax-audit/form26/Form26Prose';
 import { Form26Table } from '@/components/tax-audit/form26/Form26Table';
 import type { Form26ClauseUnit } from '@/data/taxAuditForm26Clauses';
@@ -145,6 +146,8 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
         onResolve={(keep) => props.onResolve?.(key, keep)}
         labelledBy={options.labelledBy}
         inline={options.inline}
+        // Part C address: the State is chosen from the list unless the Country box names another country.
+        stateList={key === 'C.a6' && isIndia(getField(values, 'C.a1'))}
       />
     );
     return note ? (

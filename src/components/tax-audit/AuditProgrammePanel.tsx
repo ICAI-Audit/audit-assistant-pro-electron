@@ -62,7 +62,7 @@ function ProgrammeMetricCard({
         tone === 'info' && 'border-info/40 bg-info-soft/40'
       )}
     >
-      <p className="flex items-center gap-1.5 truncate text-xs font-medium text-muted-foreground">
+      <p className="flex items-center gap-1.5 break-words text-xs font-medium text-muted-foreground">
         {dot && (
           <span
             aria-hidden="true"
@@ -74,11 +74,11 @@ function ProgrammeMetricCard({
             )}
           />
         )}
-        <span className="truncate">{label}</span>
+        <span className="break-words">{label}</span>
       </p>
       <p className="flex items-baseline gap-2">
         <span className={cn('text-lg font-bold leading-6 tabular-nums', value === 0 && 'text-muted-foreground')}>{value}</span>
-        {note && <span className="truncate text-xs text-muted-foreground">{note}</span>}
+        {note && <span className="break-words text-xs text-muted-foreground">{note}</span>}
       </p>
     </div>
   );
@@ -308,14 +308,14 @@ export function AuditProgrammePanel({
                                       </span>
                                     )}
                                   </p>
-                                  <p className="truncate text-[13px] text-muted-foreground" title={checklistItem.description}>{checklistItem.description}</p>
-                                  <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                  <p className="break-words text-[13px] text-muted-foreground" title={checklistItem.description}>{checklistItem.description}</p>
+                                  <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                                     <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    <span className="min-w-0 truncate" title={`Suggested Evidence: ${checklistItem.suggestedEvidence}`}>{checklistItem.suggestedEvidence}</span>
+                                    <span className="min-w-0 break-words" title={`Suggested Evidence: ${checklistItem.suggestedEvidence}`}>{checklistItem.suggestedEvidence}</span>
                                     <span aria-hidden="true">·</span>
                                     <button
                                       type="button"
-                                      className="max-w-[60%] shrink-0 truncate font-semibold text-info-ink hover:underline"
+                                      className="max-w-[60%] shrink-0 break-words font-semibold text-info-ink hover:underline"
                                       title={`Open Area: ${checklistItem.referenceArea}`}
                                       onClick={() => onNavigate(checklistItem.linkedTab, checklistItem.linkedClauseKey)}
                                     >

@@ -768,7 +768,7 @@ export default function Materiality() {
   // T-088 presentation refresh (owner request, 27 Nov 2026): the Risk Assessment view fits one screen at 1100px and wider;
   // only the questionnaire list scrolls. Handlers, values, labels and placeholders are unchanged.
   const viewBtn = (active: boolean) =>
-    `inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition ${active ? 'bg-white text-[#9f1239] shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+    `inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition ${active ? 'bg-white text-brand shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
   const riskPill = (risk: string) =>
     risk === 'High Risk' ? 'bg-red-50 text-red-700 border-red-200'
       : risk === 'Medium Risk' ? 'bg-orange-50 text-orange-700 border-orange-200'
@@ -806,7 +806,7 @@ export default function Materiality() {
             Export to Excel
           </Button>
           <Button
-            className="h-9 gap-2 bg-[#9f1239] text-white hover:bg-[#881337]"
+            className="h-9 gap-2 bg-brand text-white hover:bg-brand-pressed"
             onClick={handleSaveDraft}
             disabled={saving}
           >
@@ -918,7 +918,7 @@ export default function Materiality() {
           <div className="flex min-w-0 flex-col gap-4 min-[1100px]:min-h-0 min-[1100px]:overflow-y-auto">
             <section aria-label="Risk Conclusion" className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
               <header className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-[#9f1239]" aria-hidden="true">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-tint text-brand" aria-hidden="true">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <h3 className="text-[15px] font-semibold text-foreground">Risk Conclusion</h3>
@@ -964,7 +964,7 @@ export default function Materiality() {
                 </div>
 
                 <Button
-                  className="h-10 w-full gap-2 bg-[#9f1239] text-white hover:bg-[#881337]"
+                  className="h-10 w-full gap-2 bg-brand text-white hover:bg-brand-pressed"
                   onClick={finalizeRisk}
                   disabled={isRiskFinalized}
                 >
