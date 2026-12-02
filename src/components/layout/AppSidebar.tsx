@@ -65,7 +65,7 @@ const secondaryNavItems: SidebarItem[] = [
   { name: 'Completion', href: '/completion', icon: Lock, requiresEngagement: true },
   { name: 'Admin', href: '/admin', icon: Shield, adminOnly: true },
   { name: 'Admin Settings', href: '/admin/settings', icon: Settings, adminOnly: true },
-  // T-120: every module tour in one place; open to everyone, with or without an engagement.
+  // T-124: every module tour in one place; open to everyone, with or without an engagement.
   { name: 'Help Centre', href: '/help', icon: CircleHelp },
 ];
 

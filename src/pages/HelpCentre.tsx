@@ -18,7 +18,7 @@ import {
 import { cn } from '@/lib/utils';
 
 /**
- * Help Centre (T-120): every module tour in one place. The list on the left follows the left menu's stages; the
+ * Help Centre (T-124): every module tour in one place. The list on the left follows the left menu's stages; the
  * chosen tour plays large on the right. `?tour=<id>` opens a given tour (the header's Help window links here).
  */
 export default function HelpCentre() {

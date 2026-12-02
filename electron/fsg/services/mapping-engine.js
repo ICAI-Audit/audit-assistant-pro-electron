@@ -1,4 +1,5 @@
 import { query, runInTransaction } from '../db/client.js'
+import { markNotRequired } from '../shared/nilLedger.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -346,13 +347,11 @@ function deriveAlieForRow(row) {
  *   auto_low    — Stage 1 only (Stage 2 missed)
  *   unmapped    — Stage 1 failed
  */
-export async function runMappingEngine(tbId, rsId, constitution, { excludeZero = false, businessType = null } = {}) {
-  const tbQuery = excludeZero
-    // A ledger the CA has adjusted stays in even if the adjustment nets its balance to nil -
-    // it must stay on the Mapped TB, where the adjustment can be seen and changed.
-    ? query(`SELECT * FROM tb_rows WHERE tb_id = $1
-              AND (opening_balance != 0 OR closing_balance != 0 OR adj_debit IS NOT NULL OR adj_credit IS NOT NULL OR upload_nature = 'Manual Ledger') ORDER BY id`, [tbId])
-    : query(`SELECT * FROM tb_rows WHERE tb_id = $1 ORDER BY id`, [tbId])
+// T-120: every ledger of the Trial Balance is mapped - nil-balance ledgers too (they used to be left out by
+// default, so they never reached the Mapped TB). One the rules cannot settle is "Mapping not required"
+// (shared/nilLedger.js). The old excludeZero option is accepted and ignored.
+export async function runMappingEngine(tbId, rsId, constitution, { businessType = null } = {}) {
+  const tbQuery = query(`SELECT * FROM tb_rows WHERE tb_id = $1 ORDER BY id`, [tbId])
   const [tbRes, m1Res, m2Res, m3Res, lfRes] = await Promise.all([
     tbQuery,
     query(`SELECT * FROM map1 WHERE rule_set_id=$1 AND constitution=$2`, [rsId, constitution]),
@@ -964,6 +963,7 @@ export async function runMappingEngine(tbId, rsId, constitution, { excludeZero =
   }
 
   reclassifyAbnormalBalances(results, tbRowsById, lf)
+  markNotRequired(results, tbRowsById)
 
   return results
 }

@@ -1,12 +1,23 @@
 # Feature register
 
+## F-008 Tally import: income ledgers keep the year's own totals (T-123, 2 December 2026)
+
+An income / expense ledger with entries last year and nothing brought forward no longer loses last year's Debit / Credit from this year's on a Tally import for a period after the books' beginning. Replayed on the BEEKAY AUTO responses, every P&L group equals Tally; a live re-import and owner check are pending. See [T-123 handoff](SESSION_HANDOFF.md).
+
+## F-007 Tally groups top-down in the Mapped TB download (T-122, 2 December 2026)
+
+The downloaded Mapped TB and Mapped TB (Remarks) list each ledger's Tally groups from the top down (Tally Group 1 = main group under Primary) and add a Tally Group Totals sheet, so a Tally group total is one filter away. Excel only; automated and database-copy checks passed; owner UAT pending. See [T-122 handoff](SESSION_HANDOFF.md).
+
+## F-007 / F-009 nil-balance ledgers and Annexure recategorisation (T-120, T-121, 1 December 2026)
+
+F-007: every Trial Balance ledger reaches the Mapped TB, nil-balance ones too; one the rules cannot categorise is "Mapping not required" (status `not_required`), pending nowhere and left out of the statements (T-120). F-009: an Annexure ledger click opens Change Categorisation, Consolidated view included, with a link to the full Rectification / Recategorisation screen for that ledger (T-121). Automated and database-copy checks passed; owner UAT pending. See [T-120 / T-121 handoff](SESSION_HANDOFF.md).
 ## F-001 Developer sync label retired (T-112, 1 December 2026)
 
 Status: **Automated verified** before synchronization; owner visual acceptance pending. Owner explicitly retired the highlighted development coordination label and its code. Login and the shared header no longer show the welcome/repository-sync/update banner, compact dated badge or build-details tooltip. Dedicated message/component/test files and exclusive Vite Git-metadata injection are removed. The actual app-version display, updater, product branding and sign-in controls remain unchanged.
 
 Evidence: two login/header component-render regressions failed before removal and pass after it; typecheck/build/scoped lint/runner syntax and source/bundle absence checks passed. Historical label-refresh records below are superseded, not future instructions to recreate or update this label. See [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
 
-## F-034 Help button, Help Centre and faster tours (T-120, 2 December 2026)
+## F-034 Help button, Help Centre and faster tours (T-124, 2 December 2026)
 
 Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. Extends F-033 on the owner's request: the header's play icon becomes a solid blue **Help** button with an F1 hint; a **Help** group at the bottom of the left menu opens the **Help Centre** (`/help`, every signed-in user, no engagement needed), which lists all 19 tours by the menu's stages and plays the chosen one large with Previous, Restart, Next and Enlarge; every tour was re-recorded on the redesigned interface at half the original step time (about 3.5 s a step). Unit tests: `src/lib/moduleTours.test.ts`, `src/pages/HelpCentre.test.tsx`. No IPC, database or permission change. See [Module tours and Help Centre](MODULE_TOURS.md).
 

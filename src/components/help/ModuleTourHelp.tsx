@@ -8,7 +8,7 @@ import { MODULE_TOURS, tourById, tourDuration, tourForPath, tourNumber } from '@
 import { tourPlayUrl } from './tourGifs';
 
 /**
- * The header's Help button (T-114, redesigned in T-120): plays the animated tour of the module on screen.
+ * The header's Help button (T-114, redesigned in T-124): plays the animated tour of the module on screen.
  * F1 opens it too. The tour list lets the user watch any other module's tour; the Help Centre has all of them.
  */
 export function ModuleTourHelp() {

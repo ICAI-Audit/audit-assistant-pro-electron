@@ -40,7 +40,8 @@ import { useDialogKeys } from '../useDialogKeys';
 import { frameEscape, ignoreHeldKey } from '../dialogKeys';
 import { focusQuietly } from '../quietFocus';
 
-const SIZES = { md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-3xl', '2xl': 'sm:max-w-4xl' } as const;
+// Two widths only (VERA Tools redesign): 768px for single-column tools, 896px for tools with a preview beside the options.
+const SIZES = { md: 'sm:max-w-3xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-3xl', '2xl': 'sm:max-w-4xl' } as const;
 /** From this many seconds a run shows how long it has taken. */
 const ELAPSED_FROM_S = 10;
 
@@ -450,7 +451,7 @@ export function ToolDialog<T extends ToolId>({
         ref={content}
         data-testid="pdf-tools-dialog"
         data-tool={tool}
-        className={cn('flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 focus:outline-none', SIZES[size])}
+        className={cn('flex max-h-[calc(100vh-24px)] flex-col gap-0 overflow-hidden p-0 focus:outline-none', SIZES[size])}
         onOpenAutoFocus={(event) => {
           // Focus the dialog itself: its title is read out and Tab reaches the first option. Focusing
           // the first field instead would open with that field's text selected.
@@ -476,7 +477,7 @@ export function ToolDialog<T extends ToolId>({
           focusQuietly(document.querySelector<HTMLElement>(`[data-testid="pdf-tools-tool-${tool}"]`), { preventScroll: true });
         }}
       >
-        <DialogHeader className="space-y-1 border-b px-6 pb-3.5 pr-12 pt-5 text-left">
+        <DialogHeader className="vt-dialog-head space-y-1 border-b px-6 pb-3.5 pr-12 pt-5 text-left">
           <DialogTitle className="flex items-center gap-2.5 text-base">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10" aria-hidden="true">
               <Icon className="h-4 w-4 text-primary" />
@@ -486,7 +487,7 @@ export function ToolDialog<T extends ToolId>({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+        <div className="vt-dialog-body min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {showFile && files.length === 1 && <FileChip file={files[0]} />}
           {signed.length > 0 && (
             <Notice tone="warning" icon={FileSignature} title="Digital signature" testId="pdf-tools-signed-warning">
@@ -515,7 +516,7 @@ export function ToolDialog<T extends ToolId>({
           </div>
         )}
 
-        <DialogFooter className="items-center gap-2 border-t bg-muted/30 px-6 py-3 sm:space-x-0">
+        <DialogFooter className="vt-dialog-foot items-center gap-2 border-t bg-muted/30 px-6 py-3 sm:space-x-0">
           {busy ? (
             <div className="flex w-full items-center gap-4" data-testid="pdf-tools-progress" data-phase={run.phase}>
               <div className="min-w-0 flex-1 space-y-1.5">

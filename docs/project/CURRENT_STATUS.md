@@ -1,6 +1,6 @@
 # Current status
 
-## T-120 Help button, Help Centre and faster tours (2 December 2026)
+## T-124 Help button, Help Centre and faster tours (2 December 2026)
 
 - **Requested (owner):** halve the time of every module-tour GIF; replace the small play icon with a clearly visible Help button; add a Help module to the left menu with every GIF in one place. Owner choices: solid blue Help button, list-and-player Help Centre, re-record every tour on the redesigned interface, new branch `help-centre`.
 - **Where:** branch `help-centre` from `main` at `35eaf85`, for a pull request to `main`. Not owner-accepted.
@@ -206,6 +206,10 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
+- T-123 fixed on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): the Tally import took last year's Debit / Credit off this year's for 35 income / expense ledgers of BEEKAY AUTO (e.g. SPARES (RAMPURHAT)); replayed on the saved Tally responses every P&L group now equals Tally. Re-import from Tally to correct the stored TB. Owner check pending.
+- T-122 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): the downloaded Mapped TB (and Remarks) shows Tally groups from the top down (Tally Group 1 = main group under Primary), so one filter gives any Tally group total, plus a Tally Group Totals sheet. No database change. Owner check pending. Finding on BEEKAY AUTO: Sales Accounts 34,72,02,389.63 against Tally's P&L 34,72,34,717.62 (32,327.99 short); Purchase Accounts 1,78,742.48 more; Indirect Expenses 9,23,472.85 short; Indirect Incomes 15,619.04 short; Direct Expenses equal. No opening balance, adjustment or missing group explains them, cause found and fixed in T-123 (the Tally import misread 35 income/expense ledgers); re-import from Tally to correct the stored TB.
+- T-120 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): every Trial Balance ledger now reaches the Mapped TB, including nil-balance ledgers (nil opening and closing, with or without entries in the year), which auto-mapping used to skip; one the rules cannot categorise is "Mapping not required" and blocks nothing. Mapped TB lists all ledgers with a Hide nil-balance filter. TB 8 (database copy): 2,903 of 2,903 mapped (1,122 before), statements unchanged (-0.03). Owner check pending.
+- T-121 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): clicking an Annexure ledger opens Change Categorisation (Consolidated view included), with **Open in Rectification / Recategorisation** for that one ledger. Checks passed; owner check pending.
 - T-106 built on `FSG-AM`, committed and pushed for a pull request: ledgers in Conflict / Discrepancy / Unmapped / Needs review with a known ALIE now appear as Uncategorised Assets / Equity and Liabilities / Income / Expenses instead of being left out, so the Balance Sheet tallies (TB 8: -0.03, was 2,32,50,199.76). Owner check pending.
 - T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
 - T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.

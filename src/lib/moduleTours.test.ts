@@ -16,7 +16,7 @@ import {
 
 const ASSETS = path.resolve(__dirname, '../assets/help-tours');
 
-describe('module tours (T-114, T-120)', () => {
+describe('module tours (T-114, T-124)', () => {
   it('lists 19 tours in left-menu order with unique ids', () => {
     expect(MODULE_TOURS).toHaveLength(19);
     expect(MODULE_TOURS.map((tour) => tour.order)).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));

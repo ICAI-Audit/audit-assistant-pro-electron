@@ -377,23 +377,20 @@ export default function RelatedPartiesWorking({ entity, activeTB, financialPerio
       className="fsg-rp-working relative flex flex-col h-full bg-white"
       onKeyDown={(e) => { if (e.key === 'Escape' && dialog && !posting) { e.stopPropagation(); setDialog(null) } }}
     >
-        <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
-          <div>
-            <h2 id="rp-title" className="text-base font-bold text-gray-900">Related Parties</h2>
-            <p className="text-xs text-gray-500">{entity?.name}{period.from ? ` · ${fmtDate(period.from)} to ${fmtDate(period.to)}` : ''} · {data.rpLedgers.length} ledger{data.rpLedgers.length === 1 ? '' : 's'} marked{data.sentAt ? ` · last posted to Notes ${fmtStamp(data.sentAt)}` : ''}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            {status && <span className={`text-xs ${status.startsWith('Not saved') ? 'text-red-600 font-medium' : 'text-gray-400'}`}>{status.startsWith('Not saved') ? status : `✓ ${status}`}</span>}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 px-5 pt-2 border-b border-gray-200" role="tablist">
+        <h2 id="rp-title" className="sr-only">Related Parties</h2>
+        <div className="flex items-end justify-between gap-3 px-5 pt-2 border-b border-gray-200">
+        <div className="flex items-center gap-1" role="tablist">
           {STEPS.map((s) => (
             <button key={s.key} role="tab" aria-selected={step === s.key} onClick={() => goTo(s.key)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-t border-b-2 -mb-px ${step === s.key ? 'border-blue-600 text-blue-700 bg-blue-50' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
               {s.label}
             </button>
           ))}
+        </div>
+          <div className="flex items-center gap-3 pb-1.5">
+            <p className="text-xs text-gray-500">{period.from ? `${fmtDate(period.from)} to ${fmtDate(period.to)} · ` : ''}{data.rpLedgers.length} ledger{data.rpLedgers.length === 1 ? '' : 's'} marked{data.sentAt ? ` · last posted to Notes ${fmtStamp(data.sentAt)}` : ''}</p>
+            {status && <span className={`text-xs ${status.startsWith('Not saved') ? 'text-red-600 font-medium' : 'text-gray-400'}`}>{status.startsWith('Not saved') ? status : `✓ ${status}`}</span>}
+          </div>
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-3 overflow-hidden">

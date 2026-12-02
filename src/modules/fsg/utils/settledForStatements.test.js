@@ -25,6 +25,10 @@ describe('settledForStatements', () => {
     expect(out[0].closing_balance).toBe(-100)
   })
 
+  it('leaves a Mapping not required (nil-balance) ledger out of the statements', () => {
+    expect(settledForStatements([row('not_required', 'ASSETS', { closing_balance: 0 })])).toEqual([])
+  })
+
   it('leaves a ledger with no usable ALIE to the missing-ALIE report', () => {
     expect(settledForStatements([row('conflict', null), row('unmapped', 'Something else')])).toEqual([])
   })

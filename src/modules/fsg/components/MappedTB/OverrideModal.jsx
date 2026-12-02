@@ -9,6 +9,7 @@ export default function OverrideModal({
   askLedger = false,   // adding a ledger: also asks its name and adjustment (Mapped TB > Add Ledger)
   saving: externalSaving = false,
   showSaveErrors = false, // T-039: show a refused save (e.g. a locked year) in the dialog instead of rethrowing
+  secondaryAction = null, // T-121: { label, title, onClick } - e.g. Annexures' "Open in Rectification / Recategorisation"
 }) {
   const [lf, setLf]         = useState([])
   const [m1, setM1]         = useState(row.mapping1_resultant || '')
@@ -245,6 +246,15 @@ export default function OverrideModal({
         )}
 
         {error && <p className="mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</p>}
+
+        {secondaryAction && (
+          <button
+            type="button"
+            onClick={secondaryAction.onClick}
+            title={secondaryAction.title || ''}
+            className="fsg-override-secondary w-full mt-4 py-1.5 border border-blue-300 text-blue-700 rounded text-sm hover:bg-blue-50 transition"
+          >{secondaryAction.label}</button>
+        )}
 
         <div className="flex gap-2 mt-4">
           <button

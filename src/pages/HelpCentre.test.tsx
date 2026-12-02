@@ -6,7 +6,7 @@ import { MODULE_TOURS } from '@/lib/moduleTours';
 
 const render = (location: string) => renderToStaticMarkup(<StaticRouter location={location}><HelpCentre /></StaticRouter>);
 
-describe('Help Centre (T-120)', () => {
+describe('Help Centre (T-124)', () => {
   it('lists every module tour, grouped like the left menu', () => {
     const html = render('/help');
     for (const tour of MODULE_TOURS) expect(html).toContain(`data-testid="help-tour-${tour.id}"`);

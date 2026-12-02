@@ -492,6 +492,22 @@ async function main() {
   await evaluate(`([...document.querySelectorAll('.fsg-root .modal-box button')].find(b => b.textContent.trim() === 'Cancel')?.click(), true)`);
   await waitFor(`!(${modalOpen})`, 5000);
 
+  // T-121: clicking an annexure ledger's name opens Recategorisation too, and the dialog can open that one ledger on
+  // the full Rectification / Recategorisation screen.
+  {
+    const ledgerLinks = `[...document.querySelectorAll('.fsg-root button.fsg-annex-ledger')]`;
+    check('T-121 annexure ledger names are clickable', await waitFor(`${ledgerLinks}.length > 0`, 10000));
+    const linkName = await evaluate(`${ledgerLinks}[0]?.textContent.trim() || ''`);
+    await evaluate(`(${ledgerLinks}[0]?.click(), true)`);
+    check('T-121 clicking the ledger name opens the categorisation dialog', await waitFor(modalOpen, 5000));
+    check('T-121 the dialog offers the full Rectification / Recategorisation screen',
+      await waitFor(`!!document.querySelector('.fsg-root .modal-box button.fsg-override-secondary')`, 3000));
+    await evaluate(`(document.querySelector('.fsg-root .modal-box button.fsg-override-secondary')?.click(), true)`);
+    check('T-121 the full screen opens with just that ledger',
+      await waitFor(`!(${modalOpen}) && /Showing\\s+1\\s+of\\s+1\\s+rows/.test(document.querySelector('.fsg-root')?.innerText || '') && (document.querySelector('.fsg-root')?.innerText || '').includes(${JSON.stringify(linkName)})`, 20000),
+      await evaluate(`(document.querySelector('.fsg-root')?.innerText || '').match(/Showing[^.]*\\./)?.[0] || 'no Showing line'`));
+  }
+
   // T-038: run after the Notes checks, since opening Policy saves its default text
   // (whose ratio and useful-life tables still use Current/Previous Year headings).
   await evaluate(`(document.activeElement?.blur?.(), true)`);
