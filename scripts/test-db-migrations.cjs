@@ -24,7 +24,8 @@ const CURRENT_FILES = [
   '09_tax_audit_tables.sql', '10_fsg_tables.sql', '11_caat_tables.sql',
   '12_permanent_file_tables.sql', '13_engagement_records.sql',
 ];
-const BASELINE_REF = process.env.DB_MIGRATION_BASELINE || 'fix/security-db-register~0^';
+// Last commit before T-118 (schema with the unused tables and the old timestamp format).
+const BASELINE_REF = process.env.DB_MIGRATION_BASELINE || '0091162';
 const BASELINE_FILES = [
   '01_core_tables.sql', '02_audit_workflow_tables.sql', '03_audit_program_tables.sql',
   '04_audit_report_tables.sql', '05_trial_balance_tables.sql', '06_going_concern_tables.sql',
@@ -33,8 +34,7 @@ const BASELINE_FILES = [
 ];
 
 function baselineSql(file) {
-  // The branch has no commits of its own yet: HEAD is the baseline.
-  for (const ref of [BASELINE_REF, 'HEAD']) {
+  for (const ref of [BASELINE_REF]) {
     try {
       return execFileSync('git', ['show', `${ref}:sqlite/schema/${file}`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     } catch { /* try next */ }
