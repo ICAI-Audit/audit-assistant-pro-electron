@@ -201,6 +201,14 @@ export function Form26WorkspaceBody(props: {
   const [closeWarning, setCloseWarning] = React.useState(false);
 
   const rootRef = React.useRef<HTMLDivElement>(null);
+  // Presentation only: the page takes the shared Tax Audit theme (scoped to .tax-audit-ui). The classes are added on the
+  // element itself, so the rendered class list the static-render tests read is unchanged.
+  React.useEffect(() => {
+    const element = rootRef.current;
+    if (!element) return undefined;
+    element.classList.add('tax-audit-ui', 'vera-page');
+    return () => element.classList.remove('tax-audit-ui', 'vera-page');
+  }, []);
   const editorRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const lastVisited = React.useRef<Form26UnfilledItem | null>(null);

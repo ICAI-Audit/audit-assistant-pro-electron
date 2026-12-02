@@ -153,7 +153,7 @@ async function main() {
   })
   check('module registers its channels', started.channels.length > 150, started.channels.length)
   check('Cloudtail MCA publishing and history IPC channels are not registered', !handlers.has('fsg:fsSnapshot:publish') && !handlers.has('fsg:fsSnapshot:list'))
-  check('Retired snapshot storage is preserved without exposing Cloudtail', !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='fs_snapshots'").get())
+  check('Retired snapshot table fs_snapshots is no longer created by the schema', !db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='fs_snapshots'").get())
 
   const invoke = (userId, channel, ...args) => handlers.get(`fsg:${channel}`)({ userId, trusted: true }, ...args)
   const staff = (channel, ...args) => invoke('u-staff', channel, ...args)
@@ -219,8 +219,8 @@ async function main() {
   r = await staff('entity:save', { ...ctx.entity, has_branches: false, business_type: 'Manufacturer' })
   check('entity:save keeps VERA client identity and saves FSG fields', r.ok && r.result.name === 'Synthetic Industries Private Limited' && r.result.business_type === 'Manufacturer', r)
   r = await partner('entity:save', { ...r.result, name: 'Synthetic Industries Renamed Limited' })
-  check('entity:save refuses a partner who is not assigned to the client, with a readable reason',
-    r.ok === false && /assigned to one of its engagements/.test(r.error), r)
+  // S-04 owner decision (2 Dec 2026): Partners and Admins have organisation-wide client access.
+  check('entity:save accepts a partner who is not assigned to the client (organisation-wide access)', r.ok === true, r)
   db.prepare("INSERT INTO engagement_assignments (engagement_id, user_id, role) VALUES ('e1', 'u-partner', 'partner')").run()
   const fsgFields = (await staff('entity:getAll')).result[0]
   r = await partner('entity:save', { ...fsgFields, name: 'Synthetic Industries Renamed Limited', address: '9 Synthetic Road' })
@@ -288,6 +288,8 @@ async function main() {
       && row.imported_closing_balance === -60000 && Math.abs(row.closing_balance - (-61000.1)) < 0.005, { r, row })
     const log = db.prepare('SELECT COUNT(*) AS c FROM tb_adjustment_log WHERE tb_id = ?').get(tbId)
     check('adjustment is logged', log.c === 1, log)
+    const who = db.prepare('SELECT changed_by FROM tb_adjustment_log WHERE tb_id = ? ORDER BY id DESC LIMIT 1').get(tbId)
+    check('adjustment log records the signed-in user (DB-05)', who?.changed_by === 'u-staff', who)
   }
 
   // Period lock is respected and only managers unlock.

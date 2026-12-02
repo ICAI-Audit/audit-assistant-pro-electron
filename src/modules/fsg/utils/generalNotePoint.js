@@ -1,10 +1,13 @@
+import { sanitizeNoteHtml } from './sanitizeHtml'
+
 // ── What a General Notes point prints ───────────────────────────────────────
 // A point is its rich-text body (contentHtml) plus, for Financial Ratios, the
 // CA's comment paragraphs written below the ratio table (point.comments —
 // [{ id, html }], added with "+ Add Comment Paragraph", 30 Sep 2026). They are
 // kept apart from the body so that bringing the ratio table up to date
 // (utils/ratioTable.js) can never touch them. One definition for the PDF and
-// the Excel export. An empty paragraph prints nothing.
+// the Excel export. An empty paragraph prints nothing. The result is
+// sanitised (S-15) because both exports insert it as raw HTML.
 const isBlank = (html) => {
   const h = String(html || '')
   if (/<table/i.test(h)) return false
@@ -16,5 +19,5 @@ export function pointComments(point) {
 }
 
 export function pointBodyHtml(point) {
-  return (point?.contentHtml || '') + pointComments(point).map(c => c.html).join('')
+  return sanitizeNoteHtml((point?.contentHtml || '') + pointComments(point).map(c => c.html).join(''))
 }

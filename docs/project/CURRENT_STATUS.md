@@ -1,5 +1,59 @@
 # Current status
 
+## T-118 Security and database fix register (2 December 2026)
+
+- **Requested (owner):** carry out the "Action" column of `ICAI_VERA_Fix_Register_2026-12-02.xlsx`, which is outside the repository. The owner also answered four questions: support password set at install; archive plus permanent delete, with the localStorage records moved into the database; amounts rounded on write; orphans dropped after a backup, only when empty.
+- **Where:** branch `fix/security-db-register` in a separate worktree, from `0091162`, with `origin/main` merged in. Committed and pushed for review in a pull request; not owner-accepted. Task number provisional.
+- **What changed:** see the [fix register](FIX_REGISTER_2026-12-02.md).
+  - Versioned migrations and start-up guards: `electron/db-migrations.cjs`.
+  - Orphan tables and columns removed when empty.
+  - Archive and Admin-only permanent delete; append-only data-change log.
+  - Closed sign-up, hidden support login, Change password.
+  - Sandbox, CSP and no DevTools in packaged builds.
+  - Tally/ODBC input checks; Supabase removed; SheetJS 0.20.3.
+  - FSG note sanitising; localStorage records moved into `engagement_records`.
+- **Checks passed:**
+  - type check 0;
+  - build;
+  - `test:db-migrations` 4/4 (new);
+  - `test:native`;
+  - `test:fsg` 440/440;
+  - Permanent File 10/10;
+  - `npx vitest run`: 4,936 of 4,936 tests;
+  - T-003 authorization 28/28;
+  - CAAT UI 41/41;
+  - `test:fsg-ui` 222/222.
+- **Checks failing, caused before this branch:**
+  - client Tally UI 17/18: a stale duplicate "state and constitution set" check, which assumes the State is text (T-115 made it a combobox);
+  - PDF Tools UI 7/8: the T-116 PAN pop-up covers the toolbar, because the fixture client has no PAN.
+- **Not verified:** the packaged installer (CSP, sandbox, DevTools off, support login set at install), and owner UAT of the new screens.
+
+## Engagement access decision (2 December 2026)
+
+- Owner requested replacing the confusing engagement-role selection with enforced Read only / Read & Write access. Existing assignments must retain their current access; administrators and partners retain their existing broader access. Read-only users may export what they can view. For shared client and comparative data, any Read & Write engagement for that client permits shared-data edits.
+- Not implemented: the existing assignment role is not a read/write permission. Engagement data also exists in renderer localStorage, including Appointment drafts and Audit Execution assignments. The owner approved a protected migration with backup and recovery. No UI-only permission label should be released as if it enforces this policy. See [handoff](SESSION_HANDOFF.md#engagement-access-decision-2-december-2026).
+
+## Main synchronization (2 December 2026)
+
+- Owner requested fetching the latest Git changes, merging them into `main` and publishing the existing local work. Local `main` started at `fbf6778`; the label-removal work was preserved as `a801f34`, and fetched `origin/main` at `6dc44c5` includes PRs #138-#142.
+- Merge `1276314` was pushed normally to `origin/main`; GitHub reported that the account bypassed its pull-request rule. The client/Tally UI runner has one pre-existing obsolete assertion failure; the remaining 17 checks passed.
+- The label removal (F-001, independently numbered T-112) and the incoming T-112 Create Client Tally prefill are distinct tasks. The redesigned login and module-tour control were retained without restoring the retired label. Historical branch and uncommitted-status statements below describe their original sessions, not current publication status.
+- Owner UAT, live Tally, installer checks and recorded product gaps remain open; see the [latest handoff](SESSION_HANDOFF.md).
+
+## T-112 Remove the developer repository-sync label (1 December 2026)
+
+- Owner requested removing the highlighted welcome/repository-sync/update box everywhere and deleting its now-unnecessary code. F-001; local `main` from `fbf6778`, uncommitted/not pushed. Removed it from login and the shared header, including the compact stale version/date badge and its build-details tooltip. Normal product branding, the genuine app-version display and updater remain unchanged.
+- Deleted the dedicated component, message configuration and obsolete label tests; removed the exclusive Vite Git probes/build globals and their declarations. The dependent Tax Audit UI runner now checks absence rather than reading the removed configuration or waiting for the tooltip. Historical label records remain, with superseding warnings on the relevant guides.
+- Fresh checks passed: two real-component render regressions (both failed before removal), zero-diagnostic application typecheck, renderer build, scoped ESLint with zero errors/one verified pre-existing Auth effect warning, UI-runner syntax and absence scans across active source/production JS/HTML. Inventory refreshed/reviewed: 33 routes, 11 schema files, 241 tests; the new consumer regression replaces the retired label test.
+- No financial, authentication, IPC, SQLite, dependency, data-path, icon or installer changes. No full application suites/native launch or owner UAT; exact checks and remaining limits are in the [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
+## Local main synchronization: PRs #133/#137 (1 December 2026)
+
+- Owner requested latest Git changes merged into local `main`, not a push or implementation of the copy-number design proposal. Clean `main` at `3898d3d` fast-forwarded to fetched `origin/main` at `af237da`: 19 incoming commits, 752 paths, no conflicts or local application-source edits. Includes Related Parties T-107/T-108 and UI/report/type work T-109/T-110/T-111; original branch-only statements below are provenance, not outstanding merge requests.
+- Fresh scoped checks passed: 46 tests across Related Parties and Ledger Analysis, renderer build, application typecheck with **zero diagnostics**, syntax of two changed Electron modules and two UI-test runners, inventory/docs and unchanged branding-source/assets comparison. The former 49-diagnostic typecheck baseline is no longer current. Full application/module UI suites were not rerun.
+- Existing build/plugin warnings, lint backlog, owner UAT and live Tally/installer checks remain open. The upstream proposed audit-report column upgrade remains a review-only patch, not an applied schema change. No package/dependency/data-path changes or application-data operations.
+- A local documentation-only sync record updates this file, NEXT_TASKS and the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-133137-1-december-2026). No push requested/performed; the documentation commit is intentionally local. Next: review the incoming screens in the running application.
+
 ## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
 
 - Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.
@@ -139,10 +193,10 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
-- T-123 fixed on `FSG-AM`, not committed: the Tally import took last year's Debit / Credit off this year's for 35 income / expense ledgers of BEEKAY AUTO (e.g. SPARES (RAMPURHAT)); replayed on the saved Tally responses every P&L group now equals Tally. Re-import from Tally to correct the stored TB. Owner check pending.
-- T-122 built on `FSG-AM`, not committed: the downloaded Mapped TB (and Remarks) shows Tally groups from the top down (Tally Group 1 = main group under Primary), so one filter gives any Tally group total, plus a Tally Group Totals sheet. No database change. Owner check pending. Finding on BEEKAY AUTO: Sales Accounts 34,72,02,389.63 against Tally's P&L 34,72,34,717.62 (32,327.99 short); Purchase Accounts 1,78,742.48 more; Indirect Expenses 9,23,472.85 short; Indirect Incomes 15,619.04 short; Direct Expenses equal. No opening balance, adjustment or missing group explains them, cause found and fixed in T-123 (the Tally import misread 35 income/expense ledgers); re-import from Tally to correct the stored TB.
-- T-120 built on `FSG-AM`, not committed: every Trial Balance ledger now reaches the Mapped TB, including nil-balance ledgers (nil opening and closing, with or without entries in the year), which auto-mapping used to skip; one the rules cannot categorise is "Mapping not required" and blocks nothing. Mapped TB lists all ledgers with a Hide nil-balance filter. TB 8 (database copy): 2,903 of 2,903 mapped (1,122 before), statements unchanged (-0.03). Owner check pending.
-- T-121 built on `FSG-AM`, not committed: clicking an Annexure ledger opens Change Categorisation (Consolidated view included), with **Open in Rectification / Recategorisation** for that one ledger. Checks passed; owner check pending.
+- T-123 fixed on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): the Tally import took last year's Debit / Credit off this year's for 35 income / expense ledgers of BEEKAY AUTO (e.g. SPARES (RAMPURHAT)); replayed on the saved Tally responses every P&L group now equals Tally. Re-import from Tally to correct the stored TB. Owner check pending.
+- T-122 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): the downloaded Mapped TB (and Remarks) shows Tally groups from the top down (Tally Group 1 = main group under Primary), so one filter gives any Tally group total, plus a Tally Group Totals sheet. No database change. Owner check pending. Finding on BEEKAY AUTO: Sales Accounts 34,72,02,389.63 against Tally's P&L 34,72,34,717.62 (32,327.99 short); Purchase Accounts 1,78,742.48 more; Indirect Expenses 9,23,472.85 short; Indirect Incomes 15,619.04 short; Direct Expenses equal. No opening balance, adjustment or missing group explains them, cause found and fixed in T-123 (the Tally import misread 35 income/expense ledgers); re-import from Tally to correct the stored TB.
+- T-120 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): every Trial Balance ledger now reaches the Mapped TB, including nil-balance ledgers (nil opening and closing, with or without entries in the year), which auto-mapping used to skip; one the rules cannot categorise is "Mapping not required" and blocks nothing. Mapped TB lists all ledgers with a Hide nil-balance filter. TB 8 (database copy): 2,903 of 2,903 mapped (1,122 before), statements unchanged (-0.03). Owner check pending.
+- T-121 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): clicking an Annexure ledger opens Change Categorisation (Consolidated view included), with **Open in Rectification / Recategorisation** for that one ledger. Checks passed; owner check pending.
 - T-106 built on `FSG-AM`, committed and pushed for a pull request: ledgers in Conflict / Discrepancy / Unmapped / Needs review with a known ALIE now appear as Uncategorised Assets / Equity and Liabilities / Income / Expenses instead of being left out, so the Balance Sheet tallies (TB 8: -0.03, was 2,32,50,199.76). Owner check pending.
 - T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
 - T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.

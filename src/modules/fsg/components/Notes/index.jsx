@@ -38,6 +38,7 @@ import OwnersCapitalAccountForm from './OwnersCapitalAccountForm'
 import { NoteFormatRefButton } from '../shared/FormatReference'
 import { depStoreFor, isConsolidatedTB } from '../../utils/depStore'
 import { withNet } from '../../utils/depCompNet'
+import { sanitizeNoteHtml } from '../../utils/sanitizeHtml'
 import { plNoteShowsLines, plNoteLineLabel, plNoteLineDisplay, plNoteTotalLabel, isPrintedPlNoteLine, bsNoteFallbackLines } from '../../utils/annexureGrouping'
 import { plLineFix, bsRowFix } from '../../utils/notesFixQueue'
 import { fsgApi } from '../../api.js'
@@ -1957,7 +1958,7 @@ export default function Notes({ entity, activeTB, prevTB, activeRsId, onPrevTBCh
             <div className="text-xs font-bold text-gray-800 mb-1">{pointLabel(idx)} {pt.header || '(untitled)'}</div>
             <div className="max-h-[360px] overflow-y-auto overflow-x-auto tiptap-editor pl-4">
               <div className="prose prose-sm max-w-none"
-                dangerouslySetInnerHTML={{ __html: pt.contentHtml || '' }} />
+                dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(pt.contentHtml) }} />
             </div>
           </div>
         ))}

@@ -11,6 +11,12 @@ The downloaded Mapped TB and Mapped TB (Remarks) list each ledger's Tally groups
 ## F-007 / F-009 nil-balance ledgers and Annexure recategorisation (T-120, T-121, 1 December 2026)
 
 F-007: every Trial Balance ledger reaches the Mapped TB, nil-balance ones too; one the rules cannot categorise is "Mapping not required" (status `not_required`), pending nowhere and left out of the statements (T-120). F-009: an Annexure ledger click opens Change Categorisation, Consolidated view included, with a link to the full Rectification / Recategorisation screen for that ledger (T-121). Automated and database-copy checks passed; owner UAT pending. See [T-120 / T-121 handoff](SESSION_HANDOFF.md).
+## F-001 Developer sync label retired (T-112, 1 December 2026)
+
+Status: **Automated verified** before synchronization; owner visual acceptance pending. Owner explicitly retired the highlighted development coordination label and its code. Login and the shared header no longer show the welcome/repository-sync/update banner, compact dated badge or build-details tooltip. Dedicated message/component/test files and exclusive Vite Git-metadata injection are removed. The actual app-version display, updater, product branding and sign-in controls remain unchanged.
+
+Evidence: two login/header component-render regressions failed before removal and pass after it; typecheck/build/scoped lint/runner syntax and source/bundle absence checks passed. Historical label-refresh records below are superseded, not future instructions to recreate or update this label. See [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
 ## F-033 Module tours: in-app help (T-114, 2 December 2026)
 
 Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. A **Module tour** button in the shared top bar, and the F1 key, open a window that plays the animated tour of the module on screen; a list switches to any of the 19 tours. The tours are 1920 x 1080 GIFs recorded from the production build with invented data only and bundled by Vite (`src/assets/help-tours`). Route matching and file presence are unit-tested (`src/lib/moduleTours.test.ts`). No IPC, database or permission change. The tours show the interface at the recording commit and must be re-recorded after a UI change; see [Module tours](MODULE_TOURS.md).

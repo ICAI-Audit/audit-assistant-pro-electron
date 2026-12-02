@@ -8,12 +8,13 @@
 - Evidence: saved Tally responses of the BEEKAY AUTO import replayed: 35 ledgers corrected, Sales / Purchase / Direct Expenses / Indirect Expenses / Indirect Incomes now equal Tally's P&L to the paisa (were off by 32,327.99 / 1,78,742.48 / 0 / 9,23,472.85 / 15,619.04); `test:fsg` 436/436.
 - Owner re-import (TB 10, 2 December 2026): Balance Sheet tallies, closing balance after adjustments 0.00 once the Stock tab is saved. As uploaded the TB is out by Opening Stock less Closing Stock (4,40,54,590.90): BEEKAY keeps stock in Stock-in-hand ledgers and Tally carries the change in its P&L, not in a ledger; the Stock tab entries (Adjustment columns, T-098) cover it exactly.
 - Deferred by the owner ("leave momentarily"): create the stock entries automatically on a Tally import when Tally's stock figures agree with the Stock-in-hand ledgers (default head Stock-in-Trade), and explain the as-uploaded difference under the Trial Balance cards.
+- Publication (owner instruction, 2 December 2026): T-120 to T-123 committed as `1f982c8` (renumbered from T-119 to T-122: `main` took T-119) and merged with `origin/main` `35eaf85` (PRs #143 to #145). Conflicts only in NEXT_TASKS, SESSION_HANDOFF and FEATURE_REGISTER (both sides kept); `mapped-tb.js` and `test-fsg-ui.cjs` merged automatically. Main's new dependencies installed from its lock file (lock unchanged) and native modules rebuilt. Merged checks: `test:fsg` 437/437, `test:fsg-ui` 226/226, FSG vitest 53/53, `vite build`, `lint:fsr-ui`, `docs:check` passed.
 - Next: owner check of T-120 to T-123 in the app.
 
 ## T-122 Tally groups top-down in the downloaded Mapped TB (2 December 2026)
 
 - Requested (owner): cross-check Tally main group totals from the downloaded Mapped TB; Sales Accounts sat in Parent, Group Parent or Group Parent 1 depending on depth, so no single filter gave its total. Excel only, no database change. Defaults confirmed: new columns after the amounts, old columns kept at the end, a Tally Group Totals sheet, the Remarks download too.
-- Branch `FSG-AM` at `origin/main` `6dc44c5` plus uncommitted T-120 / T-121 / T-122. No commit or push without the owner's OK.
+- Branch `FSG-AM` at `origin/main` `6dc44c5` plus T-120 / T-121 / T-122, committed and pushed for a pull request (2 December 2026).
 - Built: `electron/fsg/shared/tallyGroups.js` (path from the top, "&#4; Primary" removed, Stock Entry rows labelled, ledger under Primary shown as its own line, group totals in tree order); used by `mappedTB:downloadExcel` and the Remarks download (the renderer imports the pure helper).
 - Checks: unit tests `tallyGroups.test.js` 5/5 (FSG unit tests 53/53), `test:fsg` 435/435, `test:fsg-ui` 226/226, `vite build`, `lint:fsr-ui` passed; TB 9 database copy: Tally Group 1 = Sales Accounts gives 108 ledgers, 34,72,02,389.63; the Remarks data gives the same.
 - Finding for the owner: Sales Accounts 34,72,02,389.63 against Tally's P&L 34,72,34,717.62 (32,327.99 short); Purchase Accounts 1,78,742.48 more; Indirect Expenses 9,23,472.85 short; Indirect Incomes 15,619.04 short; Direct Expenses equal. No opening balance, adjustment or missing group explains them, cause found and fixed in T-123 (the Tally import misread 35 income/expense ledgers); re-import from Tally to correct the stored TB.
@@ -22,10 +23,113 @@
 ## T-120 nil-balance ledgers in the Mapped TB and T-121 Annexure recategorisation (1 December 2026)
 
 - Requested (owner): bring every Trial Balance ledger in, although mapping may not be needed; then a recategorisation option on each Annexure ledger click. Decisions (owner): nil-balance = no opening or closing balance but entries during the year; those and ledgers with no figure at all get "Mapping not required"; Mapped TB shows all with a filter to hide; Annexure click = quick dialog plus a link to the full screen.
-- Branch `FSG-AM`, fast-forwarded to `origin/main` `af237da`, then to `6dc44c5` (2 December 2026; main had taken T-112 to T-118, so these were renumbered from T-112/T-113). Work is uncommitted; no commit or push without the owner's OK.
+- Branch `FSG-AM`, fast-forwarded to `origin/main` `af237da`, then to `6dc44c5` (2 December 2026; main had taken T-112 to T-118, so these were renumbered from T-112/T-113). Committed and pushed for a pull request on the owner's instruction (2 December 2026), after merging `main` at `35eaf85`.
 - Cause: uploads stored every ledger (TB 8: 2,903), but auto-mapping ran with `excludeZero`, so ledgers with nil opening and closing (1,112 with no figure, 670 with entries in the year) never reached the Mapped TB or anything after it.
 - Checks: unit tests `nilLedger.test.js` 4/4 and `settledForStatements.test.js` 4/4 (FSG unit tests 48/48), `test:fsg` 435/435, `test:fsg-ui` 226/226 (4 new T-121 checks; rerun after pulling `main` at `6dc44c5`), `vite build`, `lint:fsr-ui` passed; real TB 8 on a database copy: 2,903 mapped, 16 not required, user decisions kept, every statement head unchanged.
 - Next: owner check in the app (re-run Auto-Mapping on the current TB to bring the nil ledgers in; try an Annexure ledger click, single and Consolidated). Then commit and push on request with the usual sync with `origin/main`.
+## T-118 Security and database fix register (2 December 2026)
+
+- **Requested:** apply the owner's "Action" decisions from the fix register workbook (see [current status](CURRENT_STATUS.md)). Workflows: security-review, database-change. Worktree `../vera-fixes`, branch `fix/security-db-register`, from `0091162`. The owner's uncommitted `feat/client-tally-prefill` work in the main checkout was not touched.
+- **Read first:** [fix register](FIX_REGISTER_2026-12-02.md), then `electron/db-migrations.cjs` (migrations 1-4 and the ensure steps).
+- **On the first start of an existing database:**
+  - A backup is written to `userData/backups`.
+  - Conflicts are listed in `schema_integrity_issues` and the log (duplicate PAN, orphan tables that hold data, and so on).
+  - Nothing is rewritten to satisfy a guard.
+- **Checks:** as listed in current status. Pre-existing failures: client Tally UI (stale check) and PDF Tools UI (PAN pop-up). Run `npm run docs:inventory` after schema or IPC changes.
+- **Needs the owner:**
+  - UAT of the archive and permanent delete, the support login, Change password and Audit Trail → Data changes;
+  - financial-year label normalisation;
+  - major-version dependency upgrades;
+  - rotating keys still in `.env` history;
+  - a packaged-installer check.
+- **First next step:** review the diff on `fix/security-db-register`, then start the app against a copy of a real (anonymised) database and read the integrity issues in the log.
+## One Add Client form (2 December 2026)
+
+- Requested (owner): there were two Add Client screens, `CreateClientDialog` (New Engagement > Add new client, with "Allow access to Tally?") and `ClientFormDialog` (Admin Settings > Clients, without Tally). Keep one, with the Tally pre-fill, and redesign it in the app theme. Branch `feat/client-tally-prefill`, from `0091162`; not committed.
+- Changed paths: `src/components/clients/ClientFormDialog.tsx` (now the only Add / Edit Client form: Tally panel, sections Basic details / Registration & location / Contact / Notes, inline field errors, optional `onCreated`; saves `tally_access` / `tally_company` on add and edit), `src/components/clients/TallyClientPrefill.tsx` (styling, copy), `src/pages/Engagements.tsx` (uses `ClientFormDialog`), `src/components/engagements/CreateClientDialog.tsx` (deleted), `scripts/client-identity-ui-checks.cjs`, `scripts/test-client-fields-ui.cjs`, `scripts/test-client-tally-ui.cjs` (selectors and labels; one stale duplicate State check removed, superseded by the T-115 check after it).
+- Behaviour changes for the owner to confirm: Category is now required for a new client everywhere (it was optional in Admin Settings); the edit button reads "Save Changes"; Address is a text area on both screens; Tally access can be set when editing a client.
+- Checks: `tsc -p tsconfig.app.json --noEmit` 0 errors; ESLint on the changed component files exit 0 (`Engagements.tsx` keeps one existing `no-explicit-any` at line 208); `vite build` passed; `node scripts/test-client-tally-ui.cjs` 17/17; `node scripts/test-client-fields-ui.cjs` 69/69. Not run: vitest, FSG and Tax Audit suites.
+- Next: owner visual review in the desktop app (New Engagement > Add new client, and Admin Settings > Clients > Add / Edit). Committed on branch `feat/single-client-form` for a pull request to `main`.
+
+## Engagement access decision (2 December 2026)
+
+- Owner request: replace confusing engagement-role choices such as Partner/Staff with actual Read only / Read & Write permissions. Feature F-002/F-003; provisional T-119. Workflows read: session-continuity, feature-change, security-review and database-change.
+- Owner confirmed: enforce permissions across the engagement, preserve existing assignment access, exempt administrators and partners from the new restriction, permit read-only export/download, and allow edits of shared client and comparative data if the person has Read & Write on any engagement of that client. Owner approved migrating existing local engagement drafts to protected storage with backup and recovery.
+- Follow-up: owner explicitly requested implementing and validating the feature, then pushing it to `main`; obsolete-file cleanup is limited to this task. That implementation is not yet complete and must not be presented as shipped.
+- Checkout: `main`, base `a9f1cc7180fe3bda41079ea7c1a4bfe7ce8c0d37`; clean on entry. Only CURRENT_STATUS, NEXT_TASKS and this handoff were edited. No application, schema or client data was changed.
+- Findings: `TeamAssignmentDialog.tsx` and `NewEngagementTeamPicker.tsx` offer separate engagement role labels; `useEngagementAssignments.ts` persists `engagement_assignments.role`. In the inspected SQLite, FSG and Permanent File authorization paths, assignment membership and account roles control access rather than this label. `src/components/appointment/Letters.tsx`, `IndependenceDeclaration.tsx`, `ConfidentialityDeclaration.tsx`, `EngagementAcceptanceChecklist.tsx` and `src/pages/AuditExecution.tsx` store engagement data in renderer localStorage. FSG `context:open` also creates or updates records on opening, so a read-only implementation must handle that path, not merely its named write channels.
+- Additional inventory: `src/modules/fsg/utils/consolidationSelection.js` stores per-period consolidation choices locally and those choices feed statement generation. The migration and access design must distinguish financial-output choices from harmless viewer preferences, preserve existing values, and protect the main-process evidence save/delete/rollback handlers as well as SQLite and FSG calls.
+- Not implemented: no read/write authorization or UI change has been made. Avoid presenting a new Read only option before backend, file and local-data paths are enforced and tested. Existing broader permissions and data remain unchanged.
+- Checks: static inspection, `git status --short --branch`, `npm run docs:check` and `git -c core.whitespace=cr-at-eol diff --check` passed; no application, security or migration tests run. Previous client/Tally UI test failure and owner UAT limits remain as documented below.
+- Next: inventory all engagement-scoped write paths and localStorage keys; design an idempotent, backed-up migration and authorization matrix covering SQLite CRUD/upserts, evidence bytes, FSG context and client/year writes, Permanent File, local drafts and both team pickers. Implement and test old/new databases, rollback/recovery, cross-engagement and direct IPC denial with synthetic data before exposing the new permission choices.
+
+## Main synchronization and publication (2 December 2026)
+
+- Request: fetch latest Git changes, merge into `main` and push the user's existing uncommitted changes. Selected synchronization, not a new backlog task; F-001 label removal (locally T-112), incoming F-002/F-003/F-008 client Tally prefill (independently T-112), F-033 module tours and incoming UI/client changes. Workflow: session-continuity; impact-scoped validation.
+- Branch/base: `main` at `fbf6778`, one local documentation commit ahead of the previous upstream `af237da`, with the T-112 label work uncommitted. Fetched `origin/main` at `6dc44c5` (23 incoming commits, PRs #138-#142). Preserved the user's 16 changed paths in `a801f34`, then merged the fetched branch. No unrelated branches were merged.
+- Publication: merge `1276314` was pushed with `git push origin main` after a fresh fetch showed divergence `3 0`. GitHub accepted the normal push but reported bypass of its pull-request rule. The worktree was clean immediately before the push; the subsequent closeout changes only CURRENT_STATUS and this handoff. No force push.
+- Conflicts: retained both sets of project records; distinguished the independent T-112 tasks by title; regenerated the inventory; kept the incoming redesigned login and module-tour control, while deleting the upstream-modified label component and removing its new login placement. Added assertions for the redesigned login preview and module-tour button in the existing label-removal regression. Changed merge-resolution paths: CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS, SESSION_HANDOFF, inventory.json, `src/components/layout/BuildInfoLabel.tsx`, `src/components/layout/Header.tsx`, `src/components/layout/startupBranding.test.tsx`, `src/pages/Auth.tsx`. Original local work also changes GSTIN_TEAM_TEST_GUIDE, PDF_TOOLS, `scripts/test-tax-audit-ui.cjs`, `src/config/buildMessage.ts`, `src/lib/buildInfoLabel.test.ts`, `src/vite-env.d.ts`, and `vite.config.ts`; deletions preserved.
+
+| Exact check | Fresh result |
+| --- | --- |
+| `npx vitest run src\components\layout\startupBranding.test.tsx src\lib\moduleTours.test.ts src\lib\clientTally.test.ts src\shared\clientIdentity.test.ts` | Passed 65/65, including redesigned login preview and module-tour control |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed, zero diagnostics |
+| `npx eslint src\pages\Auth.tsx src\components\layout\Header.tsx src\components\layout\startupBranding.test.tsx vite.config.ts` | Exit 0; one previously recorded Auth hook dependency warning |
+| `npm run test:fsg` | Passed 439/439 |
+| `npm run test:fsg-ui` | Build passed with existing warnings; UI passed 222/222 on a synthetic profile |
+| `node scripts\test-tax-audit-ui.cjs --short` | Passed 26/26, including the retired-label check |
+| `node scripts\test-client-tally-ui.cjs` | Failed 17/18: the upstream script has two same-name state/constitution assertions; the older one expects Karnataka in dialog text, but T-115 moved it to an input value. The following combobox-value assertion passed, as did saving the Tally-prefilled client. The script is unchanged from fetched `origin/main`; this pre-existing test failure remains open. |
+| `npm run docs:inventory` | Refreshed and reviewed: 33 routes, 11 schema files, 250 test files |
+| `npm run docs:check` | Passed after the synchronization record |
+| `node --check scripts\test-tax-audit-ui.cjs`; retired component/global source scan | Passed; no remaining active references to the retired label or build globals |
+
+- Limits: no full Vitest, full Tax Audit, CAAT, native or installer suites, live Tally run, new manual visual review or owner UAT. Build/plugin warnings and the Auth lint warning remain. The test failure above is not a successful full client/Tally UI pass. No dependency installation, force push, database reset, user-process shutdown or real client-data test.
+- Next: update the upstream client/Tally UI test by removing its obsolete text-only assertion, rerun it on a synthetic profile, and ask the owner to review the redesigned login, shared header and incoming features. Keep the existing product and UAT gaps open.
+
+## T-112 Remove the developer repository-sync label (1 December 2026)
+
+- Request/approval: owner screenshot highlighted the welcome/repository-sync/update box and explicitly requested its removal everywhere, including the no-longer-required code. Selected T-112, F-001; session-continuity/feature-change and impact-scoped validation. Normal product branding, actual app-version display and updater are outside the removal scope.
+- Branch/base: clean `main` at `fbf6778` (the preceding local sync-documentation commit above upstream `af237da`). This task remains uncommitted/not pushed. No unrelated changes existed or were reverted; no dependency installation, user-process shutdown, database/evidence access or financial/authentication/IPC/schema change.
+- Changed source: `src/pages/Auth.tsx`, `src/components/layout/Header.tsx`; deleted `src/components/layout/BuildInfoLabel.tsx`, `src/config/buildMessage.ts`, `src/lib/buildInfoLabel.test.ts`; removed exclusive Git probes/defines from `vite.config.ts` and declarations from `src/vite-env.d.ts`; updated the obsolete label scenario in `scripts/test-tax-audit-ui.cjs`; added `src/components/layout/startupBranding.test.tsx`.
+- Changed records: project CURRENT_STATUS, FEATURE_REGISTER, NEXT_TASKS, this handoff, inventory.json and superseding warnings in GSTIN_TEAM_TEST_GUIDE/PDF_TOOLS. Historical screenshots, old commit/task evidence and label records are preserved, not treated as current guidance.
+
+| Exact check | Fresh outcome |
+| --- | --- |
+| `npx vitest run src\components\layout\startupBranding.test.tsx` | Passed 2/2; actual Auth/Header rendered with stubbed context hooks. Both regressions failed before removal. Login fields/tagline and shared engagement/search controls remain |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed, zero diagnostics |
+| `npm run build` | Passed; log `%TEMP%\vera-t112-build.txt`; existing Browserslist age, dynamic/static import and bundle-size warnings |
+| `npx eslint src\pages\Auth.tsx src\components\layout\Header.tsx src\components\layout\startupBranding.test.tsx vite.config.ts` | Exit 0: zero errors, one pre-existing missing `error` effect dependency in Auth |
+| `git show HEAD:src/pages/Auth.tsx` piped to `npx eslint --stdin --stdin-filename src\pages\Auth.tsx` | Same single Auth warning on the unchanged base; not repaired as part of label removal |
+| `node --check scripts\test-tax-audit-ui.cjs` | Passed; no removed-config read or tooltip wait remains |
+| `rg -n -e BuildInfoLabel -e buildMessage -e buildDetailLines -e __BUILD_COMMIT__ -e __BUILD_DIRTY__ -e readBuildInfo src scripts vite.config.ts` | No matches (exit 1 expected); no remaining active module/global references |
+| Production JS/HTML absence scan for retired label/test IDs, welcome/repository-sync/update strings and removed build globals | No matches (exit 1 expected); checks are absence assertions, not a live GitHub check |
+| `npm run docs:inventory` | Refreshed/reviewed: 33 routes, 11 schema files, 241 tests; old label test replaced with consumer-render regressions, deleted source files removed |
+| `npm run docs:check`; `git -c core.whitespace=cr-at-eol diff --check` | Passed: required documents, local links/adapters/inventory; removed the trailing blank line left by deleting build-global declarations before the final whitespace pass |
+
+- Limits/skips: no full Vitest/FSG/Tax Audit UI/native/installer suites or new interactive desktop/screenshot run. The two focused tests render actual consumer components, not an end-to-end sign-in or updater check. The full Tax Audit runner was updated/syntax-checked, not executed. Existing Auth lint and build/plugin warnings remain; no outstanding new code/type/test failures. Owner UAT is not accepted.
+- First executable next step: review login and the shared header in the development application to confirm the final visual layout; the developer banner/badge/tooltip must be absent and normal version/updater available. Commit/push the local changes only when requested. The copy-number proposal remains unimplemented.
+
+## Local main synchronization: PRs #133/#137 (1 December 2026)
+
+- Request/scope: owner requested fetching latest Git changes and merging into local `main`. Selected a synchronization follow-up, not a new feature task; incoming tasks T-107/T-108 (Related Parties) and T-109/T-110/T-111 (UI, reports and types). Session-continuity and the existing impact-scoped testing policy apply. The preceding copy-number discussion remains a design proposal, not implementation approval. No push requested/performed.
+- Branch/base: clean `main` at `3898d3d`; `git fetch origin --prune` found 19 incoming commits. `git merge --ff-only --quiet origin/main` advanced to `af237dacda94d702f7d810b6f3d96215ef1e5b90`, including PRs #137/#133. Verified HEAD/tracking equality and divergence `0 0` immediately after fast-forward; no conflicts or manual source resolution.
+- Changed paths: upstream's 752-path delta `3898d3d..af237da` (including responsive screenshots, UI/export/type changes, Related Parties/Tally modules and tests); exact list via `git diff --name-only 3898d3d..af237da`. Only additional local edits are CURRENT_STATUS, NEXT_TASKS and this handoff. No dependency installation, package/lock/schema change, reset, stash, force push, user process shutdown or client-data operation.
+
+| Exact check | Fresh local outcome |
+| --- | --- |
+| `npx vitest run src\modules\fsg\utils\relatedParties.test.js src\modules\ledger-analysis\ledgerAnalysis.test.ts` | Passed 2 files / 46 tests; Vite plugin optimizeDeps deprecation warning |
+| `npm run build` | Passed once; existing Browserslist age, dynamic/static import and bundle-size warnings; log `%TEMP%\vera-main-sync-build.txt` |
+| `npx tsc -p tsconfig.app.json --noEmit` | Passed with zero diagnostics; supersedes the former 49-diagnostic baseline |
+| `node --check electron\fsg\ipc\related-parties.js`; `node --check electron\ledger-analysis\tally-xml.cjs`; `node --check scripts\test-fsg-ui.cjs`; `node --check scripts\test-tax-audit-ui.cjs` | All passed |
+| `git diff --exit-code 3898d3d -- .gitignore electron\main.cjs electron\taskbar-branding.test.cjs build\icon.ico build\icon.png` | Passed; tracked icon assets and the missing-icon guard are unchanged |
+| `npm run docs:inventory` | Refreshed/reviewed: 33 routes, 11 schema files, 241 test files; no content diff |
+| `npm run docs:check` | Passed: 31 required documents, local links/adapters/inventory; repeated after this local record |
+| `git -c core.whitespace=cr-at-eol diff --check`; `git -c core.whitespace=cr-at-eol diff --cached --check` | Passed for the three-document local record |
+
+- Limits: no full Vitest/FSG/FSG UI/CAAT/Tax Audit UI/native/installer suites or broad lint rerun; upstream's broader results below are provenance, not fresh local results. No owner UAT or live Tally acceptance. Upstream explicitly left the audit-report missing-column upgrade as `docs/proposals/t091-audit-report-columns-upgrade.patch`; recorded CARO/config save gaps remain open, not silently repaired during synchronization. No fresh validation failures.
+- Local closeout: documentation-only commit for these three records, with docs/whitespace checks and no repeated application tests; intentionally not pushed. Local `main` therefore contains the fetched source plus one local documentation commit. No application-source work is left uncommitted.
+- First executable next step: start/restart the development application to inspect the incoming redesigned pages and Related Parties workflow with synthetic data; keep upgrade/UAT decisions open. Push the local documentation record only if requested. No copy-number code was added.
+
 ## T-117 UI consistency, walkthrough, screenshots, user manual (2 December 2026)
 
 - Requested: the overnight brief in five parts. Branch `ui-redesign`; checkpoint commits after each part. Report: [Overnight report](../Overnight_Report.md).
@@ -1615,3 +1719,12 @@ Recorded in the final report of this session: a clean clone of the pushed branch
 ## First executable next step
 
 Reviewer: `git fetch`, check out `integration/handover-2026-11-02`, run `npm ci --no-audit --no-fund`, `npm run docs:check`, `npm run build`, `npm run test:fsg`, `npm run test:fsg-ui`. Then in `npm run electron` with a synthetic client: open Financial Statement Review for an engagement, import and map a trial balance, then open Dashboard (readiness classification), Audit Report setup (Step with capital, reserves and borrowings: the cross-check must equal the Balance Sheet face lines) and Admin → Data Integrity; also open a second engagement of another client and confirm it shows no trial balance. Record acceptance in the owner decision log, then merge through GitHub.
+
+## Tax Audit Split Workbench redesign (2 December 2026)
+
+- Requested: presentation-only redesign of the Tax Audit module (8 tabs) to the Calm Professional pattern, plus resizable panels. Branch `ui-redesign` (used in place of `feat/fsr-ui-redesign` on the owner's instruction), HEAD `8ebe662`; **uncommitted**, not owner-accepted.
+- Changed: `src/pages/TaxAudit.tsx`, `src/components/tax-audit/{AuditProgrammePanel,SectionButton,ProfessionalResponsibilityPanel}.tsx`; new `taxAuditTheme.css` and `PanelResize.tsx`; `docs/project/inventory.json` (refreshed). No protected path changed.
+- Checks: `test:fsg-ui` 222/222, `test:fsg` 438/438, Tax Audit short test 26/26, vitest (`src/components/tax-audit`, `src/lib`) 5,821 passed, type check clean, `docs:check` passed after `docs:inventory`.
+- Not done: Form No. 26 workspace and Review Summary not restructured; one base font size per screen not achieved; reference image 58 was not available.
+- Evidence and screenshots: `Downloads\ICAI-VERA-FSR-UI-Redesign\ICAI-VERA-FSR-UI-Redesign\ICAI-VERA-TaxAudit-Pack\` (FINAL-REPORT.md).
+- Next: owner visual review; then commit on the owner's word.

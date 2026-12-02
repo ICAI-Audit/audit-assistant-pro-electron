@@ -119,6 +119,7 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
       const { data, error } = await db
         .from('engagements')
         .select('id, name, client_id, client_name, financial_year, engagement_type, status, partner_id, materiality_amount, performance_materiality')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .execute();
 

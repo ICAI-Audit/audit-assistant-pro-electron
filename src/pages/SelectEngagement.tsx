@@ -10,7 +10,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function SelectEngagement() {
   const navigate = useNavigate();
-  const { profile, signOut } = useAuth();
+  const { profile, signOut, role } = useAuth();
+  // S-04: only manager, partner or admin can create engagements (enforced by the main process).
+  const canCreateEngagement = role === 'manager' || role === 'partner' || role === 'admin';
   const { engagements, loading, setCurrentEngagement, clearEngagement } = useEngagement();
   
   const [searchQuery, setSearchQuery] = useState('');
@@ -99,10 +101,12 @@ export default function SelectEngagement() {
             </div>
           </button>
           <div className="flex items-center gap-4">
-            <Button onClick={() => navigate('/engagements')} className="gap-2">
-              <Plus className="h-4 w-4" />
-              New Engagement
-            </Button>
+            <span title={canCreateEngagement ? undefined : 'Only a manager, partner or admin can create engagements'}>
+              <Button onClick={() => navigate('/engagements')} className="gap-2" disabled={!canCreateEngagement}>
+                <Plus className="h-4 w-4" />
+                New Engagement
+              </Button>
+            </span>
             <div className="text-right">
               <p className="text-sm font-medium text-foreground">{profile?.full_name}</p>
               <p className="text-xs text-muted-foreground">{profile?.email}</p>
@@ -181,7 +185,7 @@ export default function SelectEngagement() {
                 ? 'Create your first engagement to get started.'
                 : 'Try adjusting your filters or search query.'}
             </p>
-            {engagements.length === 0 && (
+            {engagements.length === 0 && canCreateEngagement && (
               <Button onClick={() => navigate('/engagements')} className="gap-2">
                 <Plus className="h-4 w-4" />
                 Create Engagement

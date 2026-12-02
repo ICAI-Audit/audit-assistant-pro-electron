@@ -117,7 +117,7 @@ const GSTTools = () => {
   const [bulkLookupProgress, setBulkLookupProgress] = useState<{ completed: number; total: number } | null>(null);
   const [isBulkLookupRunning, setIsBulkLookupRunning] = useState(false);
   const cancelBulkLookupRef = useRef(false);
-  const [gstins, setGstins] = useState<{ id: string; gstin: string; created_at: string }[]>([]);
+  const [gstins, setGstins] = useState<{ id: string; gstin: string; taxpayer_type?: string | null; created_at: string }[]>([]);
   const [isLoadingGstins, setIsLoadingGstins] = useState(false);
   const [isSavingGstin, setIsSavingGstin] = useState(false);
   const [editingGstinId, setEditingGstinId] = useState<string | null>(null);
@@ -137,7 +137,7 @@ const GSTTools = () => {
     try {
       const { data, error } = await db
         .from("client_gstins")
-        .select("id, gstin, created_at")
+        .select("id, gstin, taxpayer_type, created_at")
         .eq("client_id", clientId)
         .order("created_at", { ascending: false });
 
@@ -409,7 +409,7 @@ const GSTTools = () => {
           taxpayer_type: result.taxpayerType,
           created_by: user.id,
         })))
-        .select("id, gstin, created_at");
+        .select("id, gstin, taxpayer_type, created_at");
       if (error) throw error;
 
       setGstins((current) => [...(data || []), ...current]);
@@ -485,7 +485,7 @@ const GSTTools = () => {
           taxpayer_type: taxpayerType,
           created_by: user.id,
         })
-        .select("id, gstin, created_at")
+        .select("id, gstin, taxpayer_type, created_at")
         .single();
 
       if (error) throw error;
@@ -550,7 +550,7 @@ const GSTTools = () => {
         .update({ gstin: normalized })
         .eq("id", editingGstinId)
         .eq("client_id", clientId)
-        .select("id, gstin, created_at")
+        .select("id, gstin, taxpayer_type, created_at")
         .single();
 
       if (error) throw error;
@@ -897,7 +897,14 @@ const GSTTools = () => {
                           </div>
                         </div>
                       ) : (
-                        <div className="font-mono text-sm">{gstin.gstin}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-sm">{gstin.gstin}</span>
+                          {gstin.taxpayer_type && (
+                            <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                              {GSTIN_TAXPAYER_TYPE_LABELS[gstin.taxpayer_type as keyof typeof GSTIN_TAXPAYER_TYPE_LABELS] || gstin.taxpayer_type}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
                     <div className="flex items-center gap-3">

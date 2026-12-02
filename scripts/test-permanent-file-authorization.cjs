@@ -35,10 +35,10 @@ test('administrators can access existing clients but not non-existent clients', 
   assert.equal(canAccessPermanentFile(db, admin, 'missing'), false);
 });
 
-test('partners without an assignment are not granted global client access', (t) => {
+test('partners have organisation-wide client access (S-04 owner decision)', (t) => {
   const db = makeDb();
   t.after(() => db.close());
-  assert.equal(canAccessPermanentFile(db, { userId: 'partner', isAdmin: false, isPartner: true }, 'client-a'), false);
+  assert.equal(canAccessPermanentFile(db, { userId: 'partner', isAdmin: false, isPartner: true }, 'client-a'), true);
 });
 
 test('missing authentication and client IDs fail explicitly', (t) => {

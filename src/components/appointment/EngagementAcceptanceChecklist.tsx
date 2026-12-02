@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
+import { useEngagementRecord } from '@/hooks/useEngagementRecord';
 import { Building2, Check, ChevronDown, ClipboardCheck, Eye, FileDown, Pencil, Plus, Save, Shield, Trash2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
@@ -129,9 +130,15 @@ export function EngagementAcceptanceChecklist() {
 
   const [formState, setFormState] = useState<ChecklistFormState>(defaultState);
 
+  // DB-29: kept in engagement_records; the old localStorage key is moved there once.
   const storageKey = currentEngagement?.id
     ? `engagement_acceptance_checklist_${currentEngagement.id}`
     : null;
+  const checklistRecord = useEngagementRecord<ChecklistFormState & { version?: number }>(
+    currentEngagement?.id,
+    'acceptance_checklist',
+    { legacyStorageKey: storageKey },
+  );
 
   useEffect(() => {
     setIsEditing(true);
@@ -141,10 +148,11 @@ export function EngagementAcceptanceChecklist() {
 
   useEffect(() => {
     if (!storageKey) return;
-    const stored = localStorage.getItem(storageKey);
+    if (!checklistRecord.loaded) return;
+    const stored = checklistRecord.value;
     if (stored) {
       try {
-        const parsed = JSON.parse(stored) as ChecklistFormState & { version?: number };
+        const parsed = stored;
         const parsedVersion = typeof parsed.version === 'number' ? parsed.version : 1;
         const normalizedDecision = normalizeDecision(parsed.decision);
         const legacyRemarks = typeof (parsed as any).remarks === 'string' ? (parsed as any).remarks : '';
@@ -215,11 +223,11 @@ export function EngagementAcceptanceChecklist() {
       }
     }
     setFormState(defaultState);
-  }, [defaultState, storageKey]);
+  }, [defaultState, storageKey, checklistRecord.loaded, checklistRecord.value]);
 
-  const persistChecklist = (value: ChecklistFormState) => {
-    if (!storageKey) return;
-    localStorage.setItem(storageKey, JSON.stringify({ version: CHECKLIST_VERSION, ...value }));
+  const persistChecklist = async (value: ChecklistFormState) => {
+    if (!storageKey) return false;
+    return checklistRecord.save({ version: CHECKLIST_VERSION, ...value });
   };
 
   const signedChecklistFiles = files.filter(
@@ -341,7 +349,7 @@ export function EngagementAcceptanceChecklist() {
     }
   };
 
-  const handleSaveChecklist = () => {
+  const handleSaveChecklist = async () => {
     if (!storageKey) {
       toast.error('Select an engagement before saving.');
       return;
@@ -350,7 +358,10 @@ export function EngagementAcceptanceChecklist() {
       ...formState,
       items: formState.items.map((item) => ({ ...item })),
     };
-    persistChecklist(snapshot);
+    if (!(await persistChecklist(snapshot))) {
+      toast.error('Checklist could not be saved. Please try again.');
+      return;
+    }
     toast.success('Checklist saved');
     setIsEditing(false);
     cancelEditCriteria();

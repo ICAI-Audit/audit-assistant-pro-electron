@@ -1056,7 +1056,9 @@ async function main() {
   // ── Database file ───────────────────────────────────────────────────────
   const db = inspectDatabase();
   check('legacy schedule_iii_config / tb_new_* tables are gone', db.legacyTables.length === 0, db.legacyTables);
-  check('shared trial balance tables are kept', db.sharedTables.length === 3, db.sharedTables);
+  // Orphan clean-up (2 Dec 2026): the unused engagement_trial_balance_* tables are dropped when empty.
+  check('shared trial balance table is kept and unused engagement TB tables are gone',
+    db.sharedTables.length === 1 && db.sharedTables[0] === 'trial_balance_lines', db.sharedTables);
   check('existing client data survived the upgrade', db.existingClient);
   check('FSG tables exist with the saved data', db.fsgTables === 6 && db.tbRows === 9 && db.mappedRows === 9, db);
   check('database integrity and foreign keys', db.integrity === 'ok' && db.fk === 0, db);
