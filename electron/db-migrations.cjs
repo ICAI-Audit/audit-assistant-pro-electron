@@ -477,6 +477,20 @@ const MIGRATIONS = [
       // Which office the client's address is: Registered Office or Head Office. Blank for existing clients.
       addColumn(db, 'clients', 'address_type', 'TEXT');
       log('   migration 6: added clients.address_type where missing');
+    name: 'team-designations',
+    up(db, log) {
+      // Designation master (Partner, Manager, Audit Executive, Associate, Articled Assistant) and one designation per team member.
+      addColumn(db, 'profiles', 'designation', 'TEXT');
+      db.exec(`CREATE TABLE IF NOT EXISTS designation_master (
+        id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+        name TEXT NOT NULL UNIQUE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`);
+      db.exec(`INSERT OR IGNORE INTO designation_master (name, sort_order) VALUES
+        ('Partner', 1), ('Manager', 2), ('Audit Executive', 3), ('Associate', 4), ('Articled Assistant', 5)`);
+      log('   migration 6: added profiles.designation and the designation master');
     },
   },
 ];
