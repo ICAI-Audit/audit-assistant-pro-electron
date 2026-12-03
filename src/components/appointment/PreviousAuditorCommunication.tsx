@@ -25,7 +25,12 @@ import {
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
+import { FIRM_CONSTITUTIONS, firmVoice, normalizeFirmConstitution } from '@/lib/firmConstitution';
+import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
+import { Checkbox } from '@/components/ui/checkbox';
 import { usePartners } from '@/hooks/usePartners';
+import { SavedDraftNotice } from '@/components/appointment/SavedDraftNotice';
+import { SignatoryCombobox } from '@/components/appointment/SignatoryCombobox';
 import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { usePreviousAuditorCommunication } from '@/hooks/usePreviousAuditorCommunication';
 import {
@@ -464,8 +469,18 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
   const [firmRegNo, setFirmRegNo] = useState('');
   const [partnerName, setPartnerName] = useState('');
   const [partnerMemNo, setPartnerMemNo] = useState('');
+  const [constitutionOverride, setConstitutionOverride] = useState('');
+  const constitution = constitutionOverride || normalizeFirmConstitution(firmSettings?.constitution);
+  const voice = useMemo(() => firmVoice(constitution), [constitution]);
   const [previousAuditorName, setPreviousAuditorName] = useState('');
   const [previousAuditorFirmRegNo, setPreviousAuditorFirmRegNo] = useState('');
+  const { setup: reportSetup, saveSetup: saveReportSetup } = useAuditReportSetup(currentEngagement?.id);
+  // Applicability is the Audit Report setup's "Predecessor auditor" flag, so both screens always agree.
+  const communicationApplicable = Boolean(reportSetup?.has_predecessor_auditor);
+  const syncPredecessorToReport = (patch: { has_predecessor_auditor?: boolean; predecessor_auditor_name?: string }) =>
+    saveReportSetup(patch, true);
+  const [previousAuditorAddress, setPreviousAuditorAddress] = useState('');
+  const [previousAuditorEmail, setPreviousAuditorEmail] = useState('');
   const [exporting, setExporting] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -517,7 +532,16 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
   useEffect(() => {
     setPreviousAuditorName('');
     setPreviousAuditorFirmRegNo('');
+    setPreviousAuditorAddress('');
+    setPreviousAuditorEmail('');
   }, [currentEngagement?.id]);
+
+  // Bring in the predecessor auditor's name already recorded in the Audit Report setup.
+  useEffect(() => {
+    if (reportSetup?.predecessor_auditor_name) {
+      setPreviousAuditorName((prev) => prev || reportSetup.predecessor_auditor_name || '');
+    }
+  }, [reportSetup?.predecessor_auditor_name]);
 
   const templateValues = useMemo(() => {
     return {
@@ -538,6 +562,9 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
       partner_name: formatFieldForTemplate(partnerName, FIELD_PLACEHOLDERS.partner_name),
       partner_mem_no: formatFieldForTemplate(partnerMemNo, FIELD_PLACEHOLDERS.partner_mem_no),
       previous_auditor_name: formatFieldForTemplate(previousAuditorName, FIELD_PLACEHOLDERS.previous_auditor_name),
+      previous_auditor_address: formatFieldForTemplate(previousAuditorAddress, '___________________'),
+      previous_auditor_email: formatFieldForTemplate(previousAuditorEmail, '___________________'),
+      designation: voice.designation,
       previous_auditor_firm_reg_no: formatFieldForTemplate(
         previousAuditorFirmRegNo,
         FIELD_PLACEHOLDERS.previous_auditor_firm_reg_no
@@ -556,6 +583,9 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
     partnerMemNo,
     previousAuditorName,
     previousAuditorFirmRegNo,
+    previousAuditorAddress,
+    previousAuditorEmail,
+    voice,
   ]);
 
   const templateHtml = useMemo(() => populateTemplate(templateValues), [templateValues]);
@@ -635,6 +665,9 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
     }
     const saved = await saveDocument(draftHtml, 'Communication with Previous Auditor');
     if (saved) {
+      if (communicationApplicable && previousAuditorName.trim()) {
+        await syncPredecessorToReport({ predecessor_auditor_name: previousAuditorName.trim() });
+      }
       toast.success('Draft saved');
     }
   };
@@ -806,6 +839,25 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
             Generate the communication to the previous auditor using the engagement letter flow. The template
             pre-fills client and firm master data while keeping the To field editable.
           </p>
+          <div className="flex items-start gap-2 rounded-lg border px-4 py-3">
+            <Checkbox
+              id="prev-auditor-applicable"
+              checked={communicationApplicable}
+              onCheckedChange={(v) => syncPredecessorToReport({ has_predecessor_auditor: !!v })}
+              data-tip="Tick if the entity had a previous auditor. This also marks 'Predecessor auditor' in the Audit Report setup and adds the predecessor Other Matter paragraph."
+            />
+            <div>
+              <Label htmlFor="prev-auditor-applicable" className="font-medium">
+                Communication with the previous auditor is applicable
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {communicationApplicable
+                  ? 'Linked to the Audit Report setup (Predecessor auditor).'
+                  : 'Not applicable, for example a first audit. Tick it if the entity had a previous auditor.'}
+              </p>
+            </div>
+          </div>
+          <SavedDraftNotice document={savedDocument} onOpen={() => setEditorOpen(true)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setEditorOpen(true)}>Generate Communication</Button>
             <Button variant="outline" size="sm" onClick={() => communicationInputRef.current?.click()}>
@@ -927,15 +979,66 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
                   />
                 </div>
                 <div>
-                  <Label>Partner / signatory</Label>
+                  <Label>Previous auditor name</Label>
                   <Input
-                    placeholder="Partner Name"
-                    value={partnerName}
-                    onChange={(event) => setPartnerName(event.target.value)}
+                    placeholder="Previous auditor / firm name"
+                    value={previousAuditorName}
+                    onChange={(event) => setPreviousAuditorName(event.target.value)}
+                    onBlur={() => {
+                      if (communicationApplicable && previousAuditorName.trim()) {
+                        syncPredecessorToReport({ predecessor_auditor_name: previousAuditorName.trim() });
+                      }
+                    }}
                   />
                 </div>
                 <div>
-                  <Label>Partner membership number</Label>
+                  <Label>Previous auditor firm registration number</Label>
+                  <Input
+                    placeholder="Previous auditor FRN"
+                    value={previousAuditorFirmRegNo}
+                    onChange={(event) => setPreviousAuditorFirmRegNo(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Previous auditor address</Label>
+                  <Input
+                    placeholder="Previous auditor address"
+                    value={previousAuditorAddress}
+                    onChange={(event) => setPreviousAuditorAddress(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Previous auditor email</Label>
+                  <Input
+                    type="email"
+                    placeholder="Previous auditor email"
+                    value={previousAuditorEmail}
+                    onChange={(event) => setPreviousAuditorEmail(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Firm constitution</Label>
+                  <Select value={constitution} onValueChange={setConstitutionOverride}>
+                    <SelectTrigger data-tip="Sets I/We, am/are, me/us and Partner/Proprietor in the letter. Defaults to Settings > Firm details.">
+                      <SelectValue placeholder="Select constitution" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FIRM_CONSTITUTIONS.map((c) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>{voice.designation} / signatory</Label>
+                  <SignatoryCombobox
+                    value={partnerName}
+                    onChange={setPartnerName}
+                    onSelectMember={(m) => { if (m.membershipNumber) setPartnerMemNo(m.membershipNumber); }}
+                  />
+                </div>
+                <div>
+                  <Label>{voice.designation} membership number</Label>
                   <Input
                     placeholder="M. No."
                     value={partnerMemNo}

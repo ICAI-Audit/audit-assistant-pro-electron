@@ -173,7 +173,7 @@ Nothing below is applied. Each item needs your approval.
 | A2 | Lock / unlock role check and audit entry | Periods | No |
 | A3 | Register APIs: list as on a date, add, end, correct, link person, export | Registers | PAF IPC design |
 
-**Already in the working copy (uncommitted, from earlier in this session):** `clients.address_type` (migration 6) and two triggers keeping the auditee business type in step with Category, plus a one-time backfill. Say if you want them set aside.
+**Already in the working copy (uncommitted, from earlier in this session):** `clients.address_type` (migration 7) and two triggers keeping the auditee business type in step with Category, plus a one-time backfill. Say if you want them set aside.
 
 ## 11. Validation rules (consolidated)
 
@@ -255,6 +255,6 @@ Each phase ends with a type check, FSR lint, scoped unit tests and the UI script
 | 7 | D10 sequencing | **On the PAF tables** (PAF step 3.3) |
 | 8 | D11 maker-checker | **Off by default**, switchable per PAF policy 02 |
 | 9 | A1 save path and roles | **One main-process save** (`clients:save`). Admin, partner and manager add and edit; senior and staff view only. Built. Note: the generic table authoriser already allowed only manager or above to write `clients`, so no role loses access |
-| 10 | Migration 6 and the two Category / business-type triggers | **Keep**, commit with this work |
+| 10 | Migration 7 and the two Category / business-type triggers | **Keep**, commit with this work |
 
 Built for these decisions: items 1 (name protection), 3, 9 and 10. Items 2, 4, 5, 6, 7 and 8 take effect when Ownership & Management is built (PAF step 3.3).

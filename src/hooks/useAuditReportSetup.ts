@@ -146,7 +146,7 @@ export function useAuditReportSetup(engagementId: string | undefined) {
     }
   };
 
-  const createSetup = async (data: Partial<AuditReportSetup>) => {
+  const createSetup = async (data: Partial<AuditReportSetup>, silent = false) => {
     if (!engagementId || !user) return null;
 
     try {
@@ -161,7 +161,7 @@ export function useAuditReportSetup(engagementId: string | undefined) {
       if (error) throw error;
       const normalized = normalizeSetup(newSetup);
       setSetup(normalized);
-      toast.success('Audit report setup created');
+      if (!silent) toast.success('Audit report setup created');
       return normalized;
     } catch (error: any) {
       console.error('Error creating audit report setup:', error);
@@ -170,7 +170,7 @@ export function useAuditReportSetup(engagementId: string | undefined) {
     }
   };
 
-  const updateSetup = async (data: Partial<AuditReportSetup>) => {
+  const updateSetup = async (data: Partial<AuditReportSetup>, silent = false) => {
     if (!setup) return null;
 
     try {
@@ -182,7 +182,7 @@ export function useAuditReportSetup(engagementId: string | undefined) {
       if (error) throw error;
       const normalized = normalizeSetup(updatedSetup) || { ...setup, ...data } as AuditReportSetup;
       setSetup(normalized);
-      toast.success('Setup updated');
+      if (!silent) toast.success('Setup updated');
       return normalized;
     } catch (error: any) {
       console.error('Error updating audit report setup:', error);
@@ -191,11 +191,11 @@ export function useAuditReportSetup(engagementId: string | undefined) {
     }
   };
 
-  const saveSetup = async (data: Partial<AuditReportSetup>) => {
+  const saveSetup = async (data: Partial<AuditReportSetup>, silent = false) => {
     if (setup) {
-      return updateSetup(data);
+      return updateSetup(data, silent);
     } else {
-      return createSetup(data);
+      return createSetup(data, silent);
     }
   };
 

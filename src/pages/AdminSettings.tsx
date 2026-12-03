@@ -62,6 +62,8 @@ import {
 import { toast } from 'sonner';
 import { BulkClientImportDialog } from '@/components/admin/BulkClientImportDialog';
 import { BulkTeamImportDialog } from '@/components/admin/BulkTeamImportDialog';
+import { DesignationMasterDialog } from '@/components/admin/DesignationMasterDialog';
+import { useDesignations } from '@/hooks/useDesignations';
 import { ClientFormDialog, ClientFormData } from '@/components/clients/ClientFormDialog';
 import { PartnersTabContent } from '@/components/admin/PartnersTabContent';
 import { DataIntegrityPanel } from '@/components/admin/DataIntegrityPanel';
@@ -98,12 +100,15 @@ interface TeamMember {
   email: string;
   phone: string | null;
   role: string;
+  designation: string | null;
 }
 
 export default function AdminSettings({ embedded = false }: { embedded?: boolean } = {}) {
   const { user, role: currentUserRole } = useAuth();
   // S-05: roles this user may give a new account (enforced again by the main process).
   const creatableRoles = creatableRolesFor(currentUserRole);
+  const { designations, activeDesignations, refetch: refetchDesignations } = useDesignations();
+  const canSetDesignation = ['admin', 'partner', 'manager'].includes(currentUserRole || '');
   const { refreshEngagements } = useEngagement();
   const [activeTab, setActiveTab] = useState('firm');
   // The firm details fold away to one line; the choice is remembered on this computer.
@@ -411,10 +416,17 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
   const fetchMembers = async () => {
     setLoadingMembers(true);
     try {
-      const { data: profiles, error: profilesError } = await db
+      // An older database without the designation column still loads (designation is then empty).
+      let { data: profiles, error: profilesError } = await db
         .from('profiles')
-        .select('user_id, full_name, email, phone')
+        .select('user_id, full_name, email, phone, designation')
         .execute();
+      if (profilesError) {
+        ({ data: profiles, error: profilesError } = await db
+          .from('profiles')
+          .select('user_id, full_name, email, phone')
+          .execute());
+      }
 
       if (profilesError) throw profilesError;
 
@@ -428,6 +440,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
       const membersWithRoles = (profiles || []).map(p => ({
         ...p,
         phone: p.phone || null,
+        designation: p.designation || null,
         role: roles?.find(r => r.user_id === p.user_id)?.role || 'staff'
       }));
 
@@ -437,6 +450,16 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
     } finally {
       setLoadingMembers(false);
     }
+  };
+
+  const handleSetDesignation = async (member: TeamMember, designation: string | null) => {
+    const { error } = await db.from('profiles').update({ designation }).eq('user_id', member.user_id).execute();
+    if (error) {
+      toast.error(error.message || 'Could not update the designation');
+      return;
+    }
+    setMembers((prev) => prev.map((m) => (m.user_id === member.user_id ? { ...m, designation } : m)));
+    toast.success('Designation updated');
   };
 
   const handleSaveTeamMember = async () => {
@@ -811,6 +834,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                 <CardDescription>Add team members manually or bulk import via Excel.</CardDescription>
               </div>
               <div className="flex items-center gap-2">
+                {canSetDesignation && <DesignationMasterDialog onChanged={() => { refetchDesignations(); fetchMembers(); }} />}
                 <BulkTeamImportDialog onSuccess={fetchMembers} />
                 <Dialog open={teamDialogOpen} onOpenChange={setTeamDialogOpen}>
                   <DialogTrigger asChild>
@@ -882,6 +906,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Phone</TableHead>
+                    <TableHead>Designation</TableHead>
                     <TableHead>Role</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -892,12 +917,13 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                         <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-40" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-28" /></TableCell>
+                        <TableCell><Skeleton className="h-6 w-24" /></TableCell>
                         <TableCell><Skeleton className="h-6 w-20" /></TableCell>
                       </TableRow>
                     ))
                   ) : members.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center py-8">
+                      <TableCell colSpan={5} className="text-center py-8">
                         <div className="flex flex-col items-center gap-3">
                           <Users className="h-10 w-10 text-muted-foreground/50" />
                           <p className="text-muted-foreground">No team members yet</p>
@@ -950,6 +976,28 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                                 </Button>
                               )}
                             </div>
+                          </TableCell>
+                          <TableCell>
+                            {canSetDesignation ? (
+                              <Select
+                                value={member.designation || 'none'}
+                                onValueChange={(value) => handleSetDesignation(member, value === 'none' ? null : value)}
+                              >
+                                <SelectTrigger className="h-8 w-44" data-tip="Set this team member's designation. Customise the list with the Designations button.">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="none">Not set</SelectItem>
+                                  {designations
+                                    .filter((d) => d.is_active === 1 || d.name === member.designation)
+                                    .map((d) => (
+                                      <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <span className="text-muted-foreground">{member.designation || '—'}</span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Badge variant="outline" className="capitalize">{member.role}</Badge>

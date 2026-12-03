@@ -18,7 +18,7 @@ import { Building2, Check, ChevronDown, ClipboardCheck, Eye, FileDown, Pencil, P
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
+import { Document, HeightRule, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 
 const CHECKLIST_CRITERIA = [
   'The reputation of the company and its management',
@@ -512,6 +512,17 @@ export function EngagementAcceptanceChecklist() {
             ...(remarksLabel
               ? [new Paragraph(`${remarksLabel} - ${remarksValue || ''}`)]
               : []),
+            new Paragraph(''),
+            new Paragraph(''),
+            new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              rows: [
+                new TableRow({ children: [makeCell('Prepared by', true), makeCell('Reviewed by', true)] }),
+                new TableRow({ children: [makeCell(`Name: ${formState.preparedBy || ''}`), makeCell(`Name: ${formState.reviewedBy || ''}`)] }),
+                new TableRow({ height: { value: 900, rule: HeightRule.ATLEAST }, children: [makeCell('Signature:'), makeCell('Signature:')] }),
+                new TableRow({ children: [makeCell('Date:'), makeCell('Date:')] }),
+              ],
+            }),
           ],
         },
       ],
@@ -600,6 +611,18 @@ export function EngagementAcceptanceChecklist() {
       currentY = writeWrappedText(`${remarksLabel} - ${remarksValue || ''}`, currentY);
     }
 
+    autoTable(doc, {
+      startY: currentY + 24,
+      head: [['Prepared by', 'Reviewed by']],
+      body: [
+        [`Name: ${formState.preparedBy || ''}`, `Name: ${formState.reviewedBy || ''}`],
+        ['Signature:\n\n', 'Signature:\n\n'],
+      ],
+      theme: 'grid',
+      styles: { fontSize: 9 },
+      headStyles: { fillColor: [230, 230, 230], textColor: 20 },
+    });
+
     const clientName = formState.clientName || currentEngagement?.client_name || 'Client';
     const financialYear = currentEngagement?.financial_year || 'FY';
     doc.save(`Engagement_Acceptance_Checklist_${clientName.replace(/\\s+/g, '_')}_${financialYear}.pdf`);
@@ -674,6 +697,29 @@ export function EngagementAcceptanceChecklist() {
       {formState.decision === 'reject' && (
         <p>Remarks for not accepting - {formState.rejectRemarks}</p>
       )}
+
+      <table className="w-full table-fixed border-collapse">
+        <thead>
+          <tr className="bg-muted/40">
+            <th className="border px-2 py-1 text-left">Prepared by</th>
+            <th className="border px-2 py-1 text-left">Reviewed by</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="border px-2 py-1">Name: {formState.preparedBy}</td>
+            <td className="border px-2 py-1">Name: {formState.reviewedBy}</td>
+          </tr>
+          <tr>
+            <td className="h-16 border px-2 py-1 align-top">Signature:</td>
+            <td className="h-16 border px-2 py-1 align-top">Signature:</td>
+          </tr>
+          <tr>
+            <td className="border px-2 py-1">Date:</td>
+            <td className="border px-2 py-1">Date:</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 
