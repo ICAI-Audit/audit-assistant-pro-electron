@@ -36,6 +36,14 @@ interface TeamMember {
   role: AppRole;
 }
 
+/** Reads profiles with the designation; an older database without that column still loads (designation is then empty). */
+async function fetchProfiles() {
+  const withDesignation = await db.from('profiles').select('user_id, full_name, email, avatar_url, designation').execute();
+  if (!withDesignation.error) return withDesignation;
+  const legacy = await db.from('profiles').select('user_id, full_name, email, avatar_url').execute();
+  return { ...legacy, data: (legacy.data || []).map((p: Record<string, unknown>) => ({ ...p, designation: null })) };
+}
+
 export function useTeamMembers(engagementId?: string) {
   const { user, role: currentUserRole } = useAuth();
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -67,7 +75,7 @@ export function useTeamMembers(engagementId?: string) {
 
       // Fetch all profiles and roles, filter in JavaScript if needed
       const [{ data: allProfiles, error: profilesError }, { data: allRoles, error: rolesError }] = await Promise.all([
-        db.from('profiles').select('user_id, full_name, email, avatar_url, designation').execute(),
+        fetchProfiles(),
         db.from('user_roles').select('user_id, role').execute(),
       ]);
       

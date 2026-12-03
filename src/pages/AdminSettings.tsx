@@ -416,10 +416,17 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
   const fetchMembers = async () => {
     setLoadingMembers(true);
     try {
-      const { data: profiles, error: profilesError } = await db
+      // An older database without the designation column still loads (designation is then empty).
+      let { data: profiles, error: profilesError } = await db
         .from('profiles')
         .select('user_id, full_name, email, phone, designation')
         .execute();
+      if (profilesError) {
+        ({ data: profiles, error: profilesError } = await db
+          .from('profiles')
+          .select('user_id, full_name, email, phone')
+          .execute());
+      }
 
       if (profilesError) throw profilesError;
 
