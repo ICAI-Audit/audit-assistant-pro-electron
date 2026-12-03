@@ -269,7 +269,7 @@ export default function Appointment() {
                 <Panel className="lg:min-h-0">
                   <PanelHeader icon={FileSignature} tone="primary" title="Appointment Letter" />
                   <PanelBody className="space-y-3">
-                    <p className="text-sm leading-6 text-muted-foreground">Upload or generate the signed appointment letter.</p>
+                    <p className="text-sm leading-6 text-muted-foreground">Upload the Signed Appointment Letter</p>
                 <input
                   ref={appointmentLetterInputRef}
                   type="file"

@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     avatar_url TEXT,
     phone TEXT,
     membership_number TEXT,
+    designation TEXT,
     firm_id TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
     password_hash TEXT,
@@ -58,6 +59,18 @@ CREATE TABLE IF NOT EXISTS user_roles (
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_roles_user_id ON user_roles(user_id);
+
+-- Designation master (customisable; assigned per team member in profiles.designation)
+CREATE TABLE IF NOT EXISTS designation_master (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    name TEXT NOT NULL UNIQUE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+INSERT OR IGNORE INTO designation_master (name, sort_order) VALUES
+    ('Partner', 1), ('Manager', 2), ('Audit Executive', 3), ('Associate', 4), ('Articled Assistant', 5);
 
 -- Partners
 CREATE TABLE IF NOT EXISTS partners (
