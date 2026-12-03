@@ -102,7 +102,7 @@ const getRoleBadgeVariant = (role: string) => {
   }
 };
 
-export default function AdminDashboard() {
+export default function AdminDashboard({ embedded = false }: { embedded?: boolean } = {}) {
   const { user: currentUser, role: currentRole } = useAuth();
   const [users, setUsers] = useState<UserWithRole[]>([]);
   const [stats, setStats] = useState<SystemStats | null>(null);
@@ -551,8 +551,8 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center gap-3">
+      {/* Header (hidden when shown as a tab of the Dashboard) */}
+      {!embedded && <div className="flex items-center gap-3">
         <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
           <Shield className="h-5 w-5 text-primary" />
         </div>
@@ -560,7 +560,7 @@ export default function AdminDashboard() {
           <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
           <p className="text-muted-foreground">Manage users and view system statistics</p>
         </div>
-      </div>
+      </div>}
 
       {/* System Stats - Clickable Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">

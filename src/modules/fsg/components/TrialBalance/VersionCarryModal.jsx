@@ -23,7 +23,8 @@ function YesNo({ name, value, onChange }) {
   )
 }
 
-export default function VersionCarryModal({ newTb, priorVersions, loadAreas, onConfirm }) {
+// onCancel: the dialog is opened by "Carry over…" in the After upload strip, so it can be closed without answering.
+export default function VersionCarryModal({ newTb, priorVersions, loadAreas, onConfirm, onCancel }) {
   const [fromId, setFromId] = useState(priorVersions[0]?.id)
   const [areas, setAreas] = useState(null)
   const [copyDetails, setCopyDetails] = useState(true)
@@ -54,7 +55,7 @@ export default function VersionCarryModal({ newTb, priorVersions, loadAreas, onC
       await onConfirm({ fromTbId: from.id, include: copyDetails && hasDetails ? [...chosen] : [], carryRules })
     } catch (e) { setError(String(e?.message || e)); setBusy(false) }
   }
-  const containerRef = useModalKeys({ onClose: () => {}, onConfirm: confirm })
+  const containerRef = useModalKeys({ onClose: () => onCancel?.(), onConfirm: confirm })
 
   return (
     <div className="modal-backdrop">
@@ -111,7 +112,8 @@ export default function VersionCarryModal({ newTb, priorVersions, loadAreas, onC
         </div>
 
         {error && <p className="mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</p>}
-        <div className="flex mt-4">
+        <div className="flex gap-2 mt-4">
+          {onCancel && <button onClick={onCancel} disabled={busy} className="px-4 py-2 border border-gray-300 text-gray-700 rounded text-sm hover:bg-gray-50 disabled:opacity-40">Cancel</button>}
           <button onClick={confirm} disabled={busy || areas === null}
             className="fsg-version-carry-confirm flex-1 py-2 text-white rounded text-sm font-medium hover:opacity-90 disabled:opacity-40" style={{ background: 'var(--color-primary)' }}>
             {busy ? 'Working…' : 'Continue'}

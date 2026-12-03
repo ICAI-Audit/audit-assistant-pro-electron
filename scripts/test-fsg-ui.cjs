@@ -56,6 +56,8 @@ function seedUpgradeDatabase() {
   fs.mkdirSync(dir);
   for (const file of files) {
     const sql = spawnSync('git', ['show', `HEAD:sqlite/schema/${file}`], { cwd: projectRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    // 06 and 07 were retired from the schema by the T-118 fix register; a file HEAD no longer has is left out of the seed.
+    if (sql.status !== 0 && /does not exist in/.test(sql.stderr)) continue;
     if (sql.status !== 0) throw new Error(`git show failed for ${file}: ${sql.stderr}`);
     fs.writeFileSync(path.join(dir, file), sql.stdout);
   }
@@ -858,7 +860,11 @@ async function main() {
   await evaluate(`(document.querySelector('.fsg-root [role=tablist] > button[data-key="TB"]')?.click(), true)`);
   await waitFor(`document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]').length > 0`, 5000);
   await evaluate(`(document.querySelector('.fsg-root [role=menu] [role=menuitem][data-key="Upload TB"]')?.click(), true)`);
-  check('T-044 Upload TB offers Download all workings and Upload all workings', await waitFor(`!!document.querySelector('.fsg-root .fsg-workings-download') && !!document.querySelector('.fsg-root .fsg-workings-upload')`, 10000));
+  // The Trial Balance screen is one merged screen: its Workings button opens a menu with the two items (they used to be two buttons).
+  await waitFor(`!!document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]')`, 10000);
+  await evaluate(`(document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]')?.click(), true)`);
+  check('T-044 Upload TB offers Download all workings and Upload all workings', await waitFor(`!!document.querySelector('[role=menu] [role=menuitem][data-key="workings-download"]') && !!document.querySelector('[role=menu] [role=menuitem][data-key="workings-upload"]')`, 10000));
+  await evaluate(`(document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]')?.getAttribute('aria-expanded') === 'true' && document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]').click(), true)`);
 
   const tbGrid = `document.querySelector('[data-testid="actual-tb-grid"]')`;
   const tbHeaders = `[...${tbGrid}.querySelectorAll('.ag-header-cell[col-id]')].map(e => e.getAttribute('col-id'))`;
@@ -866,7 +872,7 @@ async function main() {
   check('T-091 TB defaults to Ledger Name, opening/debit/credit/closing values and one actions column',
     await waitFor(`JSON.stringify(${tbHeaders}) === JSON.stringify(['name','opening_balance','debit','credit','closing_balance','actions'])`));
   check('T-091 TB selector formats dates and retains its source filename in a tooltip',
-    await evaluate(`(() => { const s = document.querySelector('[aria-label="Trial Balance"] select'); return s?.selectedOptions[0].text.includes('01-Apr-24 to 31-Mar-25') && s.title.includes('synthetic-tb.xlsx') })()`));
+    await evaluate(`(() => { const s = document.querySelector('button[aria-label="Trial Balance"][aria-haspopup="menu"]'); return s?.title.includes('01-Apr-24 to 31-Mar-25') && s.title.includes('synthetic-tb.xlsx') })()`));
   for (const [width, height] of [[1280, 720], [1536, 864], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const fit = await waitFor(`(() => {
@@ -928,14 +934,18 @@ async function main() {
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
   await setInputValue('.fsg-root input[aria-label="Search trial balance"]', 'ABC Traders');
-  await clickFsgButton('Show all');
-  check('T-091 Show all reveals Period and metadata without clearing search',
-    await waitFor(`${tbHeaders}.includes('period') && document.querySelector('.fsg-root input[aria-label="Search trial balance"]').value === 'ABC Traders'`));
-  check('T-091 a blank imported row period displays the TB header financial year',
-    await waitFor(`[...${tbGrid}.querySelectorAll('.ag-cell[col-id="period"]')].some(e => e.textContent.trim() === '24-25')`));
-  await clickFsgButton('Show key fields');
-  check('T-091 compact mode restores five fields and keeps row icons accessible',
-    await waitFor(`!${tbHeaders}.includes('period') && !!${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]') && !!${tbGrid}.querySelector('button[aria-label="Delete ABC Traders"]')`));
+  // T-088 phase 2: the Ledger details drawer replaces "Show all". A click on a ledger shows everything imported for it, beside the grid.
+  // the search narrows the grid to the one ledger before it is clicked (the filter applies a moment after typing)
+  await waitFor(`[...${tbGrid}.querySelectorAll('.ag-cell[col-id="name"]')].filter(e => e.textContent.trim() === 'ABC Traders').length === 1 && ${tbGrid}.querySelectorAll('.ag-center-cols-container .ag-row').length === 1`, 10000);
+  await evaluate(`([...${tbGrid}.querySelectorAll('.ag-cell[col-id="name"]')].find(e => e.textContent.trim() === 'ABC Traders')?.click(), true)`);
+  check('T-091 clicking a ledger opens the Ledger details drawer with its period and imported fields, without clearing search',
+    await waitFor(`(() => { const d = document.querySelector('[aria-label="Ledger details"]'); return !!d && d.innerText.includes('ABC Traders') && /Period\\s+24-25/.test(d.innerText) && /Group path/i.test(d.innerText) && document.querySelector('.fsg-root input[aria-label="Search trial balance"]').value === 'ABC Traders' })()`),
+    await evaluate(`document.querySelector('[aria-label="Ledger details"]')?.innerText`));
+  check('T-091 a blank imported row period displays the TB header financial year in the drawer',
+    await evaluate(`/Period\\s+24-25/.test(document.querySelector('[aria-label="Ledger details"]')?.innerText || '')`));
+  await evaluate(`(document.querySelector('[aria-label="Ledger details"] button[aria-label="Close details"]')?.click(), true)`);
+  check('T-091 closing the drawer leaves the five key fields, with row icons accessible and no Show all button',
+    await waitFor(`!document.querySelector('[aria-label="Ledger details"]') && !${tbHeaders}.includes('period') && ![...document.querySelectorAll('.fsg-root button')].some(b => b.textContent.trim() === 'Show all') && !!${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]') && !!${tbGrid}.querySelector('button[aria-label="Delete ABC Traders"]')`));
   await evaluate(`${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]').click()`);
   check('T-091 compact remark icon opens the existing editor', await waitFor(`!!document.querySelector('.fsg-root .modal-backdrop textarea')`));
   await clickFsgButton('Cancel');
@@ -962,6 +972,48 @@ async function main() {
   check('T-091 confirmed icon deletion removes only the added synthetic row',
     await waitFor(`!${tbGrid}.querySelector('button[aria-label="Delete Synthetic T091 row"]')`)
       && JSON.stringify((await fsg('tb:rows', up.result.tb.id)).result) === beforeTBRows);
+
+  // T-088 (owner brief, merged Trial Balance screens): two menu items, old keys still work, Mapped Trial Balance has four views,
+  // read-only Remarks and Adjustments, one toolbar, and the Pass AJE dialog.
+  const menuItems = `JSON.stringify([...document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]')].map(b => b.textContent.trim()).filter(Boolean))`;
+  await evaluate(`(document.querySelector('.fsg-root [role=tablist] > button[data-key="TB"]')?.click(), true)`);
+  await waitFor(`document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]').length > 0`, 5000);
+  check('T-088 the Trial Balance menu has exactly two items: Trial Balance and Mapped Trial Balance',
+    await evaluate(menuItems) === JSON.stringify(['Trial Balance', 'Mapped Trial Balance']), await evaluate(menuItems));
+  await evaluate(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true })), true)`);
+  const mappedView = `document.querySelector('[data-testid="mapped-tb-grid"]')?.getAttribute('data-view')`;
+  check('T-088 the old key R (Mapped TB (Remarks)) still opens Mapped Trial Balance on its Remarks tab', await waitFor(`${mappedView} === 'Remarks'`, 15000), await evaluate(mappedView));
+  check('T-088 Mapped Trial Balance has the views Mapping, Adjustments, Remarks and Custom',
+    await evaluate(`JSON.stringify([...document.querySelectorAll('.fsg-root [role=tablist][aria-label="Mapped Trial Balance views"] [role=tab]')].map(b => b.textContent.trim()))`) === JSON.stringify(['Mapping', 'Adjustments', 'Remarks', 'Custom']));
+  check('T-088 the Remarks view is read only: no remark button, no editor, every remark column present',
+    await waitFor(`(() => { const g = document.querySelector('[data-testid="mapped-tb-grid"]'); if (!g) return false;
+      const heads = [...g.querySelectorAll('.ag-header-cell-text')].map(e => e.textContent.trim());
+      return ['TB remark', 'BS remark', 'P&L remark', 'Notes remark', 'Annexure remark'].every(h => heads.includes(h)) && !g.querySelector('.ag-cell button, .ag-cell textarea, .ag-cell-inline-editing') })()`, 15000));
+  await evaluate(`(document.querySelector('[role=tab][data-view="Mapping"]')?.click(), true)`);
+  check('T-088 Mapping view: toolbar holds Add Ledger, Pass AJE, Export, split Run Auto-Mapping and the more menu; filters show All, High, Medium, Low and the review meter',
+    await waitFor(`(() => { const t = document.querySelector('[role=toolbar][aria-label="Mapped Trial Balance actions"]'); const f = document.querySelector('[role=group][aria-label="Filters"]');
+      if (!t || !f) return false; const txt = t.innerText; const ft = f.innerText;
+      return /Add Ledger/.test(txt) && /Pass AJE/.test(txt) && /Export/.test(txt) && /Run Auto-Mapping/.test(txt) && !!t.querySelector('button[aria-label="Run options"]') && !!t.querySelector('button[aria-label="More actions"]')
+        && !!f.querySelector('button[aria-label="Filter ledgers"]') && /Reviewed \\d+ of \\d+/.test(f.textContent) })()`, 15000));
+  check('T-088 a mapped row has one contextual action button and a row menu, and Clear Mappings is no longer beside Download Excel',
+    await waitFor(`(() => { const g = document.querySelector('[data-testid="mapped-tb-grid"]'); const row = g?.querySelector('.ag-pinned-right-cols-container .ag-row[row-index="0"]'); if (!row) return false;   // Action is pinned right
+      const acts = row.querySelectorAll('button[data-row-action]'); return acts.length === 1 && ['Resolve', 'Review', 'Override', 'Approve'].includes(acts[0].dataset.rowAction) && (acts[0].dataset.rowAction === 'Override') === /^(Unmapped|✓ Approved)$/.test(row.querySelector('[col-id="status"]')?.textContent.trim() || '') && !!row.querySelector('button[aria-label^="Row menu for"]')
+        && ![...document.querySelectorAll('[role=toolbar][aria-label="Mapped Trial Balance actions"] > button')].some(b => /Clear Mappings|Download Excel/.test(b.textContent)) })()`, 15000));
+  await evaluate(`(document.querySelector('[role=tab][data-view="Adjustments"]')?.click(), true)`);
+  check('T-088 Adjustments view: the Adj Dr and Adj Cr columns are read only (lock in the header, no editor opens)',
+    await waitFor(`(() => { const g = document.querySelector('[data-testid="mapped-tb-grid"]'); if (!g) return false;
+      const heads = [...g.querySelectorAll('.ag-header-cell-text')].map(e => e.textContent.trim());
+      const cell = g.querySelector('.ag-cell[col-id="adj_debit"]'); if (cell) { cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); cell.click() }
+      return heads.some(h => h.startsWith('🔒') && /Debit/.test(h)) && heads.some(h => h.startsWith('🔒') && /Credit/.test(h)) && !g.querySelector('.ag-cell-inline-editing') })()`, 15000));
+  await evaluate(`(Array.from(document.querySelectorAll('[role=toolbar][aria-label="Mapped Trial Balance actions"] button')).find(b => b.textContent.trim() === 'Pass AJE')?.click(), true)`);
+  check('T-088 Pass AJE opens: number locked, date at the period end, reason required, Post disabled until the entry balances',
+    await waitFor(`(() => { const d = document.querySelector('[data-testid="aje-dialog"]'); if (!d) return false;
+      const no = d.querySelector('#aje-no'), date = d.querySelector('#aje-date'), post = d.querySelector('[data-testid="aje-post"]');
+      return no?.readOnly && /^AJE-001$/.test(no.value) && date?.value === '2025-03-31' && date.min === '2024-04-01' && date.max === '2025-03-31'
+        && d.querySelector('#aje-reason')?.getAttribute('aria-required') === 'true' && post?.disabled && !d.querySelector('[data-testid="aje-not-connected"]') })()`, 10000),
+    await evaluate(`document.querySelector('[data-testid="aje-dialog"]')?.innerText.slice(0, 400)`));
+  await evaluate(`(document.querySelector('[data-testid="aje-dialog"] button[aria-label="Close"]')?.click(), true)`);
+  check('T-088 Pass AJE closes without a prompt when nothing was entered', await waitFor(`!document.querySelector('[data-testid="aje-dialog"]')`, 5000));
 
   check('Statement of Profit and Loss renders', pl, (await evaluate(`document.querySelector('.fsg-root')?.innerText || ''`)).slice(0, 1200));
   check('T-055 the Exception report is shown as Check Control', await clickFsgButton('Check Control') && await waitFor(`/Check Control/.test(document.querySelector('.fsg-root h2')?.textContent || '') && !/variance/i.test(document.querySelector('.fsg-root')?.innerText || '')`, 15000));

@@ -11,7 +11,6 @@ import { TallyProvider } from "@/contexts/TallyContext";
 import { AppUpdaterManager } from "@/components/AppUpdaterManager";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { ProtectedEngagementRoute } from "@/components/auth/ProtectedEngagementRoute";
-import { ProtectedAdminRoute } from "@/components/auth/ProtectedAdminRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { ClientDetailsPrompt } from "@/components/clients/ClientDetailsPrompt";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
@@ -34,8 +33,6 @@ import Settings from "./pages/Settings";
 import Feedback from "./pages/Feedback";
 import HelpCentre from "./pages/HelpCentre";
 import { HelpMenuBridge } from "@/components/help/HelpMenuBridge";
-import AdminDashboard from "./pages/AdminDashboard";
-import AdminSettings from "./pages/AdminSettings";
 import AuditTools from "./pages/AuditTools";
 import PermanentFile from "./pages/PermanentFile";
 import AuditReport from "./pages/AuditReport";
@@ -353,26 +350,8 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/admin"
-                  element={
-                    <ProtectedAdminRoute>
-                      <MainLayout>
-                        <AdminDashboard />
-                      </MainLayout>
-                    </ProtectedAdminRoute>
-                  }
-                />
-                <Route
-                  path="/admin/settings"
-                  element={
-                    <ProtectedAdminRoute>
-                      <MainLayout>
-                        <AdminSettings />
-                      </MainLayout>
-                    </ProtectedAdminRoute>
-                  }
-                />
+                <Route path="/admin" element={<Navigate to="/?view=admin" replace />} />
+                <Route path="/admin/settings" element={<Navigate to="/?view=admin&section=settings" replace />} />
                 <Route
                   path="/compliance-applicability"
                   element={

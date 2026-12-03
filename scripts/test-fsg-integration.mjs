@@ -292,6 +292,78 @@ async function main() {
     check('adjustment log records the signed-in user (DB-05)', who?.changed_by === 'u-staff', who)
   }
 
+  // T-088 phase 3: Year-End Adjustment Entries feed the adjustment path; a posted entry is never edited or deleted.
+  {
+    const other = mapped.find((m) => m.name !== 'Cash' && m.name)
+    const closing = (id) => db.prepare('SELECT closing_balance FROM tb_rows WHERE id = ?').get(id).closing_balance
+    const cashRow = db.prepare('SELECT id FROM tb_rows WHERE name = ? AND tb_id = ?').get('Cash', tbId)
+    const otherRow = db.prepare('SELECT id FROM tb_rows WHERE name = ? AND tb_id = ?').get(other.name, tbId)
+    const base = closing(cashRow.id), baseOther = closing(otherRow.id)
+    const entry = (extra = {}) => ({ tb_id: tbId, date: '2025-03-31', reason: 'Accrual', narration: 'synthetic',
+      lines: [{ side: 'dr', tb_row_id: cashRow.id, amount: 500 }, { side: 'cr', tb_row_id: otherRow.id, amount: 500 }], ...extra })
+    r = await staff('aje:post', entry({ lines: [{ side: 'dr', tb_row_id: cashRow.id, amount: 500 }, { side: 'cr', tb_row_id: otherRow.id, amount: 499.99 }] }))
+    check('AJE: debit and credit must be equal to the paisa', r.ok === false && /equal/i.test(r.error), r)
+    r = await staff('aje:post', entry({ date: '2030-01-01' }))
+    check('AJE: the date must fall inside the period', r.ok === false && /period/i.test(r.error), r)
+    r = await staff('aje:post', entry({ reason: '' }))
+    check('AJE: a reason is required', r.ok === false && /reason/i.test(r.error), r)
+    r = await staff('aje:post', entry({ lines: [{ side: 'dr', tb_row_id: cashRow.id, amount: 0 }, { side: 'cr', tb_row_id: otherRow.id, amount: 0 }] }))
+    check('AJE: zero amounts are refused', r.ok === false, r)
+    check('AJE: nothing changed by the refused entries', closing(cashRow.id) === base && closing(otherRow.id) === baseOther)
+    r = await staff('aje:saveDraft', entry())
+    const draftId = r.ok ? r.result.id : null
+    check('AJE: a draft is numbered and changes no figure', r.ok && r.result.no === 'AJE-001' && r.result.status === 'draft' && closing(cashRow.id) === base, r)
+    // a ledger with no mapped row (a zero-balance one) is mapped at posting by the Auto-Mapping rules, in the same transaction
+    db.prepare('DELETE FROM mapped_tb WHERE tb_row_id = ?').run(otherRow.id)
+    r = await staff('aje:post', entry({ id: draftId }))
+    check('AJE: posting feeds the adjustments, keeps the number and records who passed it',
+      r.ok && r.result.no === 'AJE-001' && r.result.status === 'posted' && Math.abs(closing(cashRow.id) - (base - 500)) < 0.005
+        && Math.abs(closing(otherRow.id) - (baseOther + 500)) < 0.005 && db.prepare('SELECT passed_by FROM tb_aje WHERE id = ?').get(draftId).passed_by === 'u-staff', r)
+    check('AJE: the unmapped ledger was mapped at posting', !!db.prepare('SELECT 1 FROM mapped_tb WHERE tb_row_id = ? AND mapping1_resultant IS NOT NULL').get(otherRow.id))
+    r = await staff('aje:post', entry({ id: draftId }))
+    check('AJE: a posted entry is never edited', r.ok === false, r)
+    r = await staff('aje:delete', draftId)
+    check('AJE: a posted entry is never deleted', r.ok === false && /Draft/.test(r.error), r)
+    r = await staff('aje:saveDraft', entry({ id: draftId }))
+    check('AJE: a posted entry cannot be saved as a draft again', r.ok === false, r)
+    r = await staff('aje:reverse', draftId, { date: '2025-03-31' })
+    check('AJE: reversal is a new linked posted entry and the revised balances return',
+      r.ok && r.result.reversal.no === 'AJE-002' && r.result.reversal.reverses_id === draftId && r.result.original.status === 'reversed'
+        && Math.abs(closing(cashRow.id) - base) < 0.005 && Math.abs(closing(otherRow.id) - baseOther) < 0.005, r)
+    r = await staff('aje:reverse', draftId, {})
+    check('AJE: an entry is reversed once', r.ok === false, r)
+    r = await staff('mappedTB:clearAdjustments', tbId)
+    check('AJE: posted entries are not cleared with Clear all adjustments', r.ok === false && /Posted AJEs/.test(r.error), r)
+    // "Import and keep AJEs": a second version of the year receives the posted entries, numbers and reversal links intact
+    const tb2 = await staff('tb:uploadRealBooks', { entityId, entityPeriodId: periodId, tbRows, fileName: 'synthetic-v2.xlsx' })
+    check('AJE carry: a second version of the year is uploaded', tb2.ok, tb2)
+    if (tb2.ok) {
+      const tb2Id = tb2.result.tb.id
+      await staff('mappedTB:run', tb2Id, defaultRs, {})
+      const adjBefore = db.prepare('SELECT COUNT(*) AS c FROM tb_rows WHERE tb_id = ? AND (adj_debit IS NOT NULL OR adj_credit IS NOT NULL)').get(tb2Id).c
+      const carried = await staff('aje:carry', tbId, tb2Id)
+      check('AJE carry: both posted entries are copied, nothing is skipped', carried.ok && carried.result.copied === 2 && carried.result.skipped.length === 0, carried)
+      const list2 = await staff('aje:list', tb2Id)
+      const e1 = list2.ok && list2.result.find((e) => e.no === 'AJE-001'), e2 = list2.ok && list2.result.find((e) => e.no === 'AJE-002')
+      check('AJE carry: numbers, status, who passed them and the reversal links are kept',
+        e1 && e2 && e1.status === 'reversed' && e2.status === 'posted' && e1.reversal_id === e2.id && e2.reverses_id === e1.id
+          && e1.passed_by && e1.reversed_by && e1.tb_id === tb2Id, list2)
+      const c2 = db.prepare('SELECT closing_balance, imported_closing_balance, adj_debit, adj_credit FROM tb_rows WHERE tb_id = ? AND name = ?').get(tb2Id, 'Cash')
+      check('AJE carry: adjustments are recomputed on the new version (the pair nets to nothing) and logged',
+        adjBefore === 0 && c2.adj_debit === 500 && c2.adj_credit === 500 && Math.abs(c2.closing_balance - c2.imported_closing_balance) < 0.005
+          && db.prepare('SELECT COUNT(*) AS c FROM tb_adjustment_log WHERE tb_id = ?').get(tb2Id).c >= 2, c2)
+      const again = await staff('aje:carry', tbId, tb2Id)
+      check('AJE carry: carrying twice is refused', again.ok === false, again)
+    }
+    r = await staff('aje:list', tbId)
+    check('AJE: the register lists both entries', r.ok && r.result.length === 2 && r.result.every((e) => e.status !== 'draft'), r)
+    const two = (await staff('aje:saveDraft', entry())).result
+    r = await staff('aje:delete', two.id)
+    check('AJE: a draft can be deleted (its never-posted number is taken again by the next entry)', r.ok && (await staff('aje:saveDraft', entry())).result.no === 'AJE-003', r)
+    const logRows = db.prepare('SELECT COUNT(*) AS c FROM tb_adjustment_log WHERE tb_id = ?').get(tbId).c
+    check('AJE: every ledger change is in the adjustment log', logRows >= 5, logRows)
+  }
+
   // Period lock is respected and only managers unlock.
   r = await staff('entityPeriod:lock', periodId)
   check('staff can lock their financial year', r.ok && r.result.locked === true, r)

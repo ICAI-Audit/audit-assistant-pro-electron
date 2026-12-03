@@ -608,3 +608,43 @@ CREATE TABLE IF NOT EXISTS cash_flow_entries (
     UNIQUE (entity_id, entity_period_id)
 );
 CREATE INDEX IF NOT EXISTS idx_cash_flow_entries_entity_period ON cash_flow_entries(entity_period_id);
+
+-- ── T-088 phase 3: Year-End Adjustment Entries (AJE) ─────────────────────────
+-- A posted entry feeds tb_rows.adj_debit / adj_credit (and tb_adjustment_log) exactly as mappedTB:setAdjustment does; see
+-- electron/fsg/ipc/aje.js and docs/proposals/aje-storage-proposal.md. Additive: empty on an existing database.
+CREATE TABLE IF NOT EXISTS tb_aje (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    tb_id            INTEGER NOT NULL REFERENCES trial_balances(id) ON DELETE CASCADE,
+    seq              INTEGER NOT NULL,
+    aje_no           TEXT    NOT NULL,
+    aje_date         TEXT,
+    narration        TEXT    NOT NULL DEFAULT '',
+    reason           TEXT CHECK (reason IS NULL OR reason IN
+                       ('Accrual','Prepayment','Provision','Depreciation','Reclass','Error correction','Reversal')),
+    status           TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','reversed')),
+    reverses_aje_id  INTEGER REFERENCES tb_aje(id),
+    reversal_aje_id  INTEGER REFERENCES tb_aje(id),
+    attachment_name  TEXT,
+    attachment_path  TEXT,
+    created_by       TEXT,
+    created_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    passed_by        TEXT,
+    passed_at        TEXT,
+    reversed_by      TEXT,
+    reversed_at      TEXT,
+    UNIQUE (tb_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_tb_aje_tb ON tb_aje(tb_id);
+
+CREATE TABLE IF NOT EXISTS tb_aje_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    aje_id      INTEGER NOT NULL REFERENCES tb_aje(id) ON DELETE CASCADE,
+    line_no     INTEGER NOT NULL,
+    side        TEXT    NOT NULL CHECK (side IN ('dr','cr')),
+    tb_row_id   INTEGER NOT NULL REFERENCES tb_rows(id) ON DELETE CASCADE,
+    ledger_name TEXT,
+    ledger_code TEXT,
+    amount      NUMERIC NOT NULL CHECK (amount > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_tb_aje_lines_aje ON tb_aje_lines(aje_id);
+CREATE INDEX IF NOT EXISTS idx_tb_aje_lines_row ON tb_aje_lines(tb_row_id);

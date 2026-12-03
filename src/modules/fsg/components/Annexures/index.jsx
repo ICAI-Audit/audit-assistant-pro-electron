@@ -12,7 +12,7 @@ import OverrideModal from '../MappedTB/OverrideModal'
 import { fsgApi } from '../../api.js'
 
 function Guard({ activeTB, loading, error, children }) {
-  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
+  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance on the Trial Balance screen first.</div>
   if (loading) return <div className="flex items-center justify-center h-full text-gray-400">Loading financial data...</div>
   if (error) return <div className="flex items-center justify-center h-full text-red-500 text-sm px-8 text-center">{error}</div>
   return children

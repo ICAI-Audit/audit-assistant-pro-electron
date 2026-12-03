@@ -41,7 +41,9 @@ export const TOP_SHORTCUTS = {
 // Item -> its key, per dropdown (unique within the dropdown it is in)
 const ITEM_SHORTCUTS = {
   'Master': { 'Auditee Details': 'A', 'Financial Period': 'F', 'Auditor': 'U', 'Signatory': 'S', 'Branch Master': 'B', 'Mapping Rules': 'M' },
-  'TB': { 'Upload TB': 'U', 'Actual TB': 'A', 'Mapped TB': 'M', 'Mapped TB (Remarks)': 'R' },
+  // The Trial Balance menu lists two screens. 'A' (Actual TB) and 'R' (Mapped TB (Remarks)) are no longer items but still work:
+  // see ALIAS_SHORTCUTS.
+  'TB': { 'Upload TB': 'U', 'Mapped TB': 'M' },
   'Mapping': { 'Rectification / Recategorisation': 'R', 'Mapped TB': 'M', 'Mapping Rules': 'U' },
   'Dep': { 'Dep (Books)': 'B', 'Dep (Income Tax)': 'I' },
   'Features': { 'ITR': 'I', 'Tax Computation': 'T', 'Deferred Tax': 'D', 'Ratio': 'R', 'Reco': 'C', 'Format': 'F', 'ICAI Guidance Note': 'G' },
@@ -54,14 +56,17 @@ const ITEM_SHORTCUTS = {
 // Display names (T-088, owner request 27 Nov 2026). Internal keys ('TB', 'BS', ...) are unchanged: App.jsx, shortcuts and
 // tests use the key (data-key). Full names are shown whenever the bar has room; when it would have to scroll, a few long
 // names fall back to COMPACT_LABEL (the full name stays in the tooltip and the accessible name).
+// Keys of screens that were merged into another: the letter still works in the open dropdown (Ctrl+Shift+T, then A or R).
+const ALIAS_SHORTCUTS = { 'TB': { 'A': 'Actual TB', 'R': 'Mapped TB (Remarks)' } }
+
 export const TAB_LABEL = {
   'TB': 'Trial Balance', 'Dep': 'Depreciation', 'BS': 'Balance Sheet', 'PL': 'Profit & Loss',
   'CFS': 'Cash Flow Statement', 'Annex': 'Annexures',
 }
 const COMPACT_LABEL = { ...TAB_LABEL, 'CFS': 'Cash Flow', 'Check Control': 'Checks' }
 export const ITEM_LABEL = {
-  'Upload TB': 'Upload Trial Balance', 'Actual TB': 'Actual Trial Balance', 'Mapped TB': 'Mapped Trial Balance',
-  'Mapped TB (Remarks)': 'Mapped Trial Balance (Remarks)', 'Dep (Books)': 'Depreciation (Books)',
+  'Upload TB': 'Trial Balance', 'Actual TB': 'Trial Balance', 'Mapped TB': 'Mapped Trial Balance',
+  'Mapped TB (Remarks)': 'Mapped Trial Balance', 'Dep (Books)': 'Depreciation (Books)',
   'Dep (Income Tax)': 'Depreciation (Income Tax)',
 }
 export const labelOf = (key) => TAB_LABEL[key] || ITEM_LABEL[key] || key
@@ -234,7 +239,7 @@ export default function NavTabs({ tabs, groups, active, onChange, openRequest, t
       if (k.length === 1) {
         const want = k.toUpperCase()
         const map = ITEM_SHORTCUTS[parent] || {}
-        const item = list.find(c => map[c] === want)
+        const item = list.find(c => map[c] === want) || ALIAS_SHORTCUTS[parent]?.[want]
         if (item) { e.preventDefault(); choose(item) }
       }
     }

@@ -13,6 +13,7 @@ import {
   ClipboardList,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Wrench,
   Briefcase,
   Shield,
@@ -62,8 +63,6 @@ const navItems: SidebarItem[] = [
 const secondaryNavItems: SidebarItem[] = [
   { name: 'Audit Trail', href: '/audit-trail', icon: History, requiresEngagement: true },
   { name: 'Completion', href: '/completion', icon: Lock, requiresEngagement: true },
-  { name: 'Admin', href: '/admin', icon: Shield, adminOnly: true },
-  { name: 'Admin Settings', href: '/admin/settings', icon: Settings, adminOnly: true },
 ];
 
 // The menu is shown in colour-coded stages. Items keep their order and links; only the grouping and colours are new.
@@ -73,7 +72,7 @@ const GROUPS: { id: string; label: string; color: string; items: string[] }[] = 
   { id: 'execute', label: 'Execute', color: '#FBBF24', items: ['Audit Execution', 'Financial Statement Review'] },
   { id: 'report', label: 'Report', color: '#34D399', items: ['Audit Report', 'Tax Audit'] },
   { id: 'support', label: 'Support', color: '#94A3B8', items: ['Review Notes', 'Evidence Vault', 'VERA Tools', 'Feedback'] },
-  { id: 'admin', label: 'Administration', color: '#F472B6', items: ['Audit Trail', 'Completion', 'Admin', 'Admin Settings'] },
+  { id: 'admin', label: 'Administration', color: '#F472B6', items: ['Audit Trail', 'Completion'] },
 ];
 
 /**
@@ -94,6 +93,16 @@ export function AppSidebar() {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 1439px)').matches);
   const collapsed = manualCollapsed ?? narrow;
   const [altHeld, setAltHeld] = useState(false);
+  // Section headers fold their items away. The choice is remembered on this computer; the section that holds the open page
+  // always keeps that page showing.
+  const [closedGroups, setClosedGroups] = useState<string[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem('vera-sidebar-closed') || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+  });
+  const toggleGroup = (id: string) => setClosedGroups((prev) => {
+    const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+    try { localStorage.setItem('vera-sidebar-closed', JSON.stringify(next)); } catch { /* not remembered */ }
+    return next;
+  });
   const location = useLocation();
   const navigate = useNavigate();
   const { role, user, profile } = useAuth();
@@ -240,12 +249,23 @@ export function AppSidebar() {
           {GROUPS.map((group) => {
             const items = group.items.map((n) => all.find((i) => i.name === n)).filter(Boolean) as SidebarItem[];
             if (items.length === 0) return null;
+            const folded = !collapsed && closedGroups.includes(group.id);
+            const shown = folded ? items.filter((item) => location.pathname === item.href || Boolean(item.children?.some((child) => location.pathname === child.href))) : items;
+            const panelId = `sb-group-${group.id}`;
             return (
-              <div className="sb-group" key={group.id} style={{ ['--g' as string]: group.color }}>
+              <div className="sb-group" key={group.id} data-folded={folded ? 'true' : 'false'} style={{ ['--g' as string]: group.color }}>
                 {collapsed ? <div className="sb-divider" aria-hidden="true" /> : (
-                  <p className="sb-label"><span className="sb-label-dot" aria-hidden="true" />{group.label}</p>
+                  <button type="button" className="sb-label" onClick={() => toggleGroup(group.id)} aria-expanded={!folded} aria-controls={panelId}
+                    title={folded ? `Show ${group.label}` : `Hide ${group.label}`}>
+                    <span className="sb-label-dot" aria-hidden="true" />
+                    <span className="sb-label-text">{group.label}</span>
+                    {folded && <span className="sb-label-count" aria-hidden="true">{items.length}</span>}
+                    <ChevronDown className="sb-label-chevron" aria-hidden="true" />
+                  </button>
                 )}
-                {items.map((item) => renderItem(item, group.color))}
+                <div id={panelId} className="sb-group-items">
+                  {shown.map((item) => renderItem(item, group.color))}
+                </div>
               </div>
             );
           })}

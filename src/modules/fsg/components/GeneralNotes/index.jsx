@@ -736,7 +736,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
+  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance on the Trial Balance screen first.</div>
   // VERA Tools > Related Parties prepares the Related Party table; this brings
   // it into the Related Party point here (asks first, on screen). The time is
   // recorded on the working, so Financial Statement Review does not offer it again.

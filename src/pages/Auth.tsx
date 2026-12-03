@@ -6,10 +6,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
-import { FileText, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Trash2, Mail, KeyRound, User, Eye, EyeOff } from 'lucide-react';
+import { Loader2, AlertCircle, CheckCircle2, ArrowLeft, ArrowRight, UserPlus, Trash2, Mail, KeyRound, User, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { AuthPreview } from '@/components/auth/AuthPreview';
+import iCAILogo from '@/assets/icai-logo.png';
 import './auth.css';
 import { z } from 'zod';
 
@@ -201,7 +202,7 @@ function SupportLoginDialog({ open, onOpenChange, onSignIn }: {
 }
 
 export default function Auth() {
-  const { user, loading, signIn, signInSupport, signUp } = useAuth();
+  const { user, loading, role, signIn, signInSupport, signUp } = useAuth();
   const [signupAllowed, setSignupAllowed] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [searchParams] = useSearchParams();
@@ -303,7 +304,8 @@ export default function Auth() {
 
   // Redirect if already logged in (but not during password reset)
   if (user && !loading && !showUpdatePassword) {
-    return <Navigate to="/" replace />;
+    // An admin lands on the Admin tab of the Dashboard.
+    return <Navigate to={role === 'admin' ? '/?view=admin' : '/'} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -446,25 +448,34 @@ export default function Auth() {
 
   return (
     <div className="auth-split">
-      <div className="auth-main">
-        {/* Logo */}
-        <div className="auth-brand">
-          <div className="auth-logo">
-            <FileText className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <div>
-            <h1>AuditPro</h1>
-            <p>Professional audit management for chartered accountants</p>
-          </div>
-        </div>
+      <svg className="auth-waves" viewBox="0 0 1440 320" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,224 C240,160 420,300 720,236 C1000,176 1180,120 1440,200 L1440,320 L0,320 Z" fill="rgba(37,99,235,0.10)" />
+        <path d="M0,264 C300,200 520,320 820,262 C1080,214 1240,180 1440,244 L1440,320 L0,320 Z" fill="rgba(37,99,235,0.14)" />
+      </svg>
 
+      <header className="auth-top">
+        <img src={iCAILogo} alt="The Institute of Chartered Accountants of India" className="auth-emblem" />
+        <span className="auth-top-rule" aria-hidden="true" />
+        <div className="auth-brand">
+          <h1>AuditPro</h1>
+          <p>Professional audit management for chartered accountants</p>
+        </div>
+      </header>
+
+      <div className="auth-stage">
+        <section className="auth-hero" aria-label="ICAI VERA">
+          <AuthPreview />
+        </section>
+
+        <section className="auth-main">
         <div className="auth-middle">
         <div className="auth-form animate-fade-in">
+          <div className="auth-badge" aria-hidden="true"><ShieldCheck /></div>
           {showTabs && (
             <div className="auth-heading">
-              <h2 className="auth-title">{activeTab === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+              <h2 className="auth-title">{activeTab === 'login' ? 'Sign In to VERA' : 'Create your account'}</h2>
               <p className="auth-subtitle">
-                {activeTab === 'login' ? 'Sign in to continue to your engagements' : 'Set up AuditPro for your practice'}
+                {activeTab === 'login' ? 'Welcome back. Sign in to continue to your engagements' : 'Set up AuditPro for your practice'}
               </p>
             </div>
           )}
@@ -591,12 +602,6 @@ export default function Auth() {
             </div>
           ) : (
             <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); setError(null); setSuccessMessage(null); }} className="w-full">
-              {signupAllowed && (
-                <TabsList className="auth-tabs">
-                  <TabsTrigger value="login">Log In</TabsTrigger>
-                  <TabsTrigger value="signup">Sign Up</TabsTrigger>
-                </TabsList>
-              )}
 
               {/* Error Display */}
               {error && (
@@ -691,9 +696,18 @@ export default function Auth() {
                         Signing in...
                       </>
                     ) : (
-                      'Sign In'
+                      <>Sign In<ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></>
                     )}
                   </Button>
+                  {/* Always shown. Public sign-up is open only on a first-run install; otherwise accounts are created by an administrator (T-118). */}
+                  <div className="auth-or" aria-hidden="true"><span>or</span></div>
+                  <button type="button" className="auth-secondary" onClick={() => {
+                    setSuccessMessage(null);
+                    if (signupAllowed) { setActiveTab('signup'); setError(null); }
+                    else setError('Sign-up is closed on this installation. Ask your administrator to create your account.');
+                  }}>
+                    <UserPlus aria-hidden="true" />Create an Account
+                  </button>
                 </form>
               </TabsContent>
 
@@ -767,6 +781,9 @@ export default function Auth() {
                       'Create Account'
                     )}
                   </Button>
+                  <button type="button" className="auth-secondary" onClick={() => { setActiveTab('login'); setError(null); setSuccessMessage(null); }}>
+                    <ArrowLeft aria-hidden="true" />Back to Sign In
+                  </button>
                 </form>
               </TabsContent>
               )}
@@ -780,12 +797,9 @@ export default function Auth() {
             By signing up, you agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
           </p>
         )}
+        </section>
       </div>
       <SupportLoginDialog open={supportOpen} onOpenChange={setSupportOpen} onSignIn={signInSupport} />
-
-      <div className="auth-aside">
-        <AuthPreview />
-      </div>
     </div>
   );
 }

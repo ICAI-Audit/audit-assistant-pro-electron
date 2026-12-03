@@ -771,6 +771,9 @@ export function registerMappedTBHandlers() {
   // Back to the imported figures: every adjustment on the TB removed in one go.
   ipcMain.handle('mappedTB:clearAdjustments', async (_, tbId) => {
     await assertPeriodUnlockedForTB(tbId)
+    // T-088: a posted AJE is never cleared - it is reversed, which leaves both entries in the register.
+    const { rows: [posted] } = await query(`SELECT 1 AS x FROM tb_aje WHERE tb_id = $1 AND status <> 'draft' LIMIT 1`, [tbId])
+    if (posted) throw new Error('Posted AJEs cannot be cleared. Reverse them from the AJE register instead.')
     // SQLite has no data-modifying CTEs: the log lines (from the pre-update
     // values) and the reset run as two statements in one transaction.
     const { rowCount: cleared } = await runInTransaction(async () => {
@@ -1100,7 +1103,7 @@ export function registerMappedTBHandlers() {
       ...groupColumns(paths[i], depth),
       'Is Revenue': r.is_revenue,
       'Is Deemed Positive': r.is_deemed_positive,
-      'Trail Balance': r.trail_balance,
+      'Trial Balance': r.trail_balance,
       'Parent': r.parent,
       'Group Parent': r.group_parent,
       'Group Parent 1': r.group_parent_1,

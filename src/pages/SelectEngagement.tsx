@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Building2, Search, Calendar, Briefcase, ArrowRight, LogOut, Plus } from 'lucide-react';
+import { Shield, Building2, Search, Calendar, Briefcase, ArrowRight, LogOut, Plus } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function SelectEngagement() {
@@ -101,6 +101,12 @@ export default function SelectEngagement() {
             </div>
           </button>
           <div className="flex items-center gap-4">
+            {role === 'admin' && (
+              <Button variant="outline" onClick={() => navigate('/?view=admin')} className="gap-2">
+                <Shield className="h-4 w-4" />
+                Admin Dashboard
+              </Button>
+            )}
             <span title={canCreateEngagement ? undefined : 'Only a manager, partner or admin can create engagements'}>
               <Button onClick={() => navigate('/engagements')} className="gap-2" disabled={!canCreateEngagement}>
                 <Plus className="h-4 w-4" />
