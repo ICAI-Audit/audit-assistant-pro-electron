@@ -5,7 +5,7 @@ const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday } = r
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
 const { addHistory, readHistory, endHistory } = require('./records.cjs');
-const { readEntity, saveEntity, saveClientMaster } = require('./entities.cjs');
+const { readEntity, saveEntity, saveClientMaster, saveClient } = require('./entities.cjs');
 
 function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }) {
   return async (event, request) => {
@@ -135,4 +135,24 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir }
   };
 }
 
-module.exports = { createPermanentFileHandler };
+/**
+ * Add or edit a client from the Add / Edit Client workspace (decision A1, 3 December 2026): one main-process save with the client
+ * master rules, instead of the renderer writing the table directly. request = { clientId: string | null, master: {...} }.
+ */
+function createClientSaveHandler({ getDb, getContext }) {
+  return async (event, request) => {
+    try {
+      const db = getDb();
+      if (!db) throw new Error('Database is unavailable.');
+      const context = getContext(db, event);
+      if (!request || typeof request !== 'object' || Array.isArray(request)) throw new TypeError('Invalid client request.');
+      const { clientId, master } = request;
+      if (clientId != null && (typeof clientId !== 'string' || !clientId.trim())) throw new TypeError('Invalid client ID.');
+      return { success: true, data: { id: saveClient(db, context, clientId ?? null, master) } };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+module.exports = { createPermanentFileHandler, createClientSaveHandler };

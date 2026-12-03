@@ -48,14 +48,14 @@ export type Form26FieldProps = {
 };
 
 /** The shared look of a compact control, in step with the Tax Audit screens. */
-export const FORM26_CONTROL = 'h-8 rounded-md border-input bg-background px-2 text-sm text-foreground md:text-sm';
+export const FORM26_CONTROL = 'h-8 rounded-md border-input bg-card px-2 text-sm text-foreground md:text-sm';
 /** "Highlight unfilled": the file's tint in the soft warning colour, and a dashed edge so colour is not the only sign. */
 export const FORM26_UNFILLED_TINT = 'border-dashed border-warning/70 bg-warning-soft';
 /** A read-only control after approval: calm, readable, still focusable where the control allows it. */
 export const FORM26_LOCKED = 'bg-muted/40 disabled:cursor-default disabled:opacity-100';
 // The global stylesheet forces every table cell to nowrap, 11 px and a 250 px cut with `!important`
 // (src/index.css 190-209). These overrides keep Form 26 headings and cells whole, as ui/data-table.tsx does.
-export const FORM26_TH = '!whitespace-normal !px-2 !py-1.5 !text-xs !leading-4 border-b border-r border-border bg-muted/60 text-center align-bottom font-semibold text-subtle last:border-r-0';
+export const FORM26_TH = '!whitespace-normal !px-2 !py-1.5 !text-sm !leading-5 border-b border-r border-border text-center align-bottom font-semibold text-subtle last:border-r-0';
 export const FORM26_TD = '!max-w-none !overflow-visible !whitespace-normal !p-1 !text-[13px] !leading-5 border-b border-r border-border align-top last:border-r-0';
 const NUMBER = 'text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
@@ -235,23 +235,23 @@ export function Form26Field(props: Form26FieldProps): JSX.Element {
         </span>
       )}
       {hasLine && (
-        <span id={line ? lineId : undefined} role={line ? 'status' : undefined} className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs leading-4">
+        <span id={line ? lineId : undefined} role={line ? 'status' : undefined} className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-sm leading-4">
           {line ? (
             <>
               <span className={locked ? 'text-danger-ink' : 'text-warning-ink'}>{line.text}</span>
               {line.actions.map((keep) => (
-                <Button key={keep} type="button" variant="link" className="h-4 p-0 text-xs" onClick={() => onResolve?.(keep)}>
+                <Button key={keep} type="button" variant="link" className="h-4 p-0 text-sm" onClick={() => onResolve?.(keep)}>
                   {FORM26_CONFLICT_ACTION_LABEL[keep]}
                 </Button>
               ))}
             </>
           ) : provenance ? (
             <>
-              <span className={cn(badgeVariants({ variant: provenance === 'client-master' ? 'neutral' : 'info' }), 'px-1.5 py-0 text-[11px] font-medium')}>
+              <span className={cn(badgeVariants({ variant: provenance === 'client-master' ? 'neutral' : 'info' }), 'px-1.5 py-0 text-sm font-medium')}>
                 {FORM26_PROVENANCE_LABEL[provenance]}
               </span>
               {provenance === 'brought-from-3cd' && !locked && (
-                <Button type="button" variant="link" className="h-4 gap-1 p-0 text-xs" onClick={() => onConfirm?.()}>
+                <Button type="button" variant="link" className="h-4 gap-1 p-0 text-sm" onClick={() => onConfirm?.()}>
                   <Check aria-hidden="true" className="!size-3" />
                   Confirm
                 </Button>
@@ -272,7 +272,7 @@ export function Form26AddRow({ full, limitId, onAdd }: { full: boolean; limitId:
         type="button"
         variant="outline"
         size="sm"
-        className={cn('h-7 gap-1 px-2 text-xs', full && 'cursor-default opacity-60 hover:bg-background hover:text-foreground')}
+        className={cn('h-7 gap-1 px-2 text-sm', full && 'cursor-default opacity-60 hover:bg-card hover:text-foreground')}
         aria-disabled={full || undefined}
         aria-describedby={full ? limitId : undefined}
         onClick={full ? undefined : onAdd}
@@ -281,7 +281,7 @@ export function Form26AddRow({ full, limitId, onAdd }: { full: boolean; limitId:
         Add row
       </Button>
       {full && (
-        <span id={limitId} className="text-xs text-subtle">
+        <span id={limitId} className="text-sm text-subtle">
           {rowLimitText()}
         </span>
       )}

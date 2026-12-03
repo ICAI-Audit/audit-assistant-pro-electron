@@ -509,9 +509,9 @@ export function Form26WorkspaceBody(props: {
     yearUpdate && !(yearRow && isRowLocked(yearRow))
       ? {
           'C.ty': (
-            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs leading-5 text-subtle" data-f26-year-update="">
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm leading-5 text-subtle" data-f26-year-update="">
               <span>{yearUpdate.text}</span>
-              <Button type="button" variant="link" className="h-4 p-0 text-xs" onClick={() => form26.setField('C.ty', yearUpdate.year)} data-f26-year-update-button="">
+              <Button type="button" variant="link" className="h-4 p-0 text-sm" onClick={() => form26.setField('C.ty', yearUpdate.year)} data-f26-year-update-button="">
                 {yearUpdate.action}
               </Button>
             </p>
@@ -573,9 +573,9 @@ export function Form26WorkspaceBody(props: {
                 fieldNotes={yearNote}
                 bodyNotice={
                   beside.some((entry) => entry.clauseKey === unit.key) ? (
-                    <p className="flex flex-wrap items-baseline gap-x-2 text-xs leading-5 text-subtle" data-f26-3cd-answer-line="">
+                    <p className="flex flex-wrap items-baseline gap-x-2 text-sm leading-5 text-subtle" data-f26-3cd-answer-line="">
                       <span>{FORM26_THREE_CD_DRAFT_TEXT.hasAnswer}</span>
-                      <Button type="button" variant="link" className="h-4 p-0 text-xs" onClick={openThreeCdDraftTab} data-f26-3cd-answer-link="">
+                      <Button type="button" variant="link" className="h-4 p-0 text-sm" onClick={openThreeCdDraftTab} data-f26-3cd-answer-link="">
                         {FORM26_THREE_CD_DRAFT_TEXT.openTab}
                       </Button>
                     </p>

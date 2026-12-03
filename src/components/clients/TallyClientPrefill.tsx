@@ -82,7 +82,7 @@ export function TallyClientPrefill({ value, onChange, onProfile }: Props) {
 
   return (
     <div
-      className={`rounded-lg border p-4 space-y-3 transition-colors ${
+      className={`rounded-lg border p-3 space-y-2 transition-colors ${
         value.allowed ? 'border-primary/30 bg-primary/5' : 'bg-muted/30'
       }`}
     >

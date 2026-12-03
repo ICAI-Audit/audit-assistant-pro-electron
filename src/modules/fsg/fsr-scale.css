@@ -4,7 +4,7 @@
  * Each rule re-declares a Tailwind utility the module uses, with its rem value multiplied by --fsr-scale (fsr-tokens.css:
  * 0.9375 up to 1366px, 1 by default, 1.0625 from 1920px, 1.125 from 2560px). Scoped to .fsg-root and its portal root, so
  * no other VERA module is affected, and <html> font-size is untouched. At scale 1 every rule equals the original value.
- * 240 rules from 329 distinct utility classes in 92 files.
+ * 242 rules from 334 distinct utility classes in 93 files.
  * Variants not handled (left unscaled): none.
  */
 .fsg-root .top-1 { top: calc(0.25rem * var(--fsr-scale)); }
@@ -62,6 +62,7 @@
 .fsg-root .h-0\.5 { height: calc(0.125rem * var(--fsr-scale)); }
 .fsg-root .h-1\.5 { height: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .h-10 { height: calc(2.5rem * var(--fsr-scale)); }
+.fsg-root .h-11 { height: calc(2.75rem * var(--fsr-scale)); }
 .fsg-root .h-12 { height: calc(3rem * var(--fsr-scale)); }
 .fsg-root .h-2 { height: calc(0.5rem * var(--fsr-scale)); }
 .fsg-root .h-3 { height: calc(0.75rem * var(--fsr-scale)); }
@@ -72,6 +73,7 @@
 .fsg-root .h-7 { height: calc(1.75rem * var(--fsr-scale)); }
 .fsg-root .h-8 { height: calc(2rem * var(--fsr-scale)); }
 .fsg-root .h-9 { height: calc(2.25rem * var(--fsr-scale)); }
+.fsg-root .max-h-32 { max-height: calc(8rem * var(--fsr-scale)); }
 .fsg-root .max-h-48 { max-height: calc(12rem * var(--fsr-scale)); }
 .fsg-root .max-h-60 { max-height: calc(15rem * var(--fsr-scale)); }
 .fsg-root .max-h-64 { max-height: calc(16rem * var(--fsr-scale)); }
@@ -83,9 +85,9 @@
 .fsg-root .min-h-\[60px\] { min-height: calc(3.75rem * var(--fsr-scale)); }
 .fsg-root .min-h-\[6rem\] { min-height: calc(6rem * var(--fsr-scale)); }
 .fsg-root .min-h-\[80px\] { min-height: calc(5rem * var(--fsr-scale)); }
-.fsg-root .w-1 { width: calc(0.25rem * var(--fsr-scale)); }
 .fsg-root .w-1\.5 { width: calc(0.375rem * var(--fsr-scale)); }
 .fsg-root .w-10 { width: calc(2.5rem * var(--fsr-scale)); }
+.fsg-root .w-11 { width: calc(2.75rem * var(--fsr-scale)); }
 .fsg-root .w-12 { width: calc(3rem * var(--fsr-scale)); }
 .fsg-root .w-14 { width: calc(3.5rem * var(--fsr-scale)); }
 .fsg-root .w-16 { width: calc(4rem * var(--fsr-scale)); }

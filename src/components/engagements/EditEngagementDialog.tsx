@@ -28,9 +28,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
-import { ENGAGEMENT_TYPES, engagementTypeLabel } from './engagementOptions';
+import { ENGAGEMENT_TYPES, engagementTypeLabel, toSentenceCase } from './engagementOptions';
 
 export interface EditableEngagement {
   id: string;
@@ -50,6 +50,8 @@ interface EditEngagementDialogProps {
   engagement: EditableEngagement | null;
   onOpenChange: (open: boolean) => void;
   onSave: (id: string, edits: EngagementEdits) => Promise<void>;
+  /** Opens the engagement's client for editing; a pencil shows beside the client when it is given. */
+  onEditClient?: () => void;
 }
 
 /**
@@ -57,7 +59,7 @@ interface EditEngagementDialogProps {
  * changed here. Saving asks for confirmation first, because the
  * engagement's existing work stays linked to it unchanged.
  */
-export function EditEngagementDialog({ engagement, onOpenChange, onSave }: EditEngagementDialogProps) {
+export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditClient }: EditEngagementDialogProps) {
   const { financialYears } = useFinancialYears();
   const [form, setForm] = useState<EngagementEdits>({ name: '', engagement_type: 'statutory', financial_year: '' });
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -105,7 +107,7 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave }: EditE
   const handleConfirm = async () => {
     setSaving(true);
     try {
-      await onSave(engagement.id, { ...form, name: form.name.trim() });
+      await onSave(engagement.id, { ...form, name: toSentenceCase(form.name) });
       setConfirmOpen(false);
       onOpenChange(false);
     } finally {
@@ -124,7 +126,14 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave }: EditE
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label>Client</Label>
-              <Input value={engagement.client_name} disabled />
+              <div className="flex gap-2">
+                <Input value={engagement.client_name} disabled />
+                {onEditClient && (
+                  <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={onEditClient} aria-label={`Edit ${engagement.client_name}`} title="Edit client details">
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground">The client cannot be changed for an existing engagement.</p>
             </div>
             <div className="space-y-2">
@@ -133,6 +142,7 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave }: EditE
                 id="editEngagementName"
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                onBlur={() => setForm((f) => ({ ...f, name: toSentenceCase(f.name) }))}
               />
             </div>
             <div className="space-y-2">

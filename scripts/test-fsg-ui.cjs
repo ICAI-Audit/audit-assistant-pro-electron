@@ -750,11 +750,11 @@ async function main() {
   // ── T-088 (owner request, 27 Nov 2026): the Auditee page, every action clicked through the screen ──────────────────
   // Helpers in the page: fill a dialog field by its label, click a button by its text; confirm() answers yes (restored after).
   await evaluate(`(window.__t = {
-    modal: () => { const b = [...document.querySelectorAll('.modal-backdrop')].pop(); return b ? b.firstElementChild : null },
+    modal: () => { const b = [...document.querySelectorAll('.modal-backdrop, [role=dialog]')].pop(); return b ? (b.classList.contains('modal-backdrop') ? b.firstElementChild : b) : null },
     fill(label, value) {
       const root = window.__t.modal(); if (!root) return false;
       const l = [...root.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(label));
-      const el = l && l.parentElement.querySelector('input, textarea'); if (!el) return false;
+      const el = l && (l.parentElement.querySelector('input, textarea') || l.parentElement.parentElement.querySelector('input, textarea')); if (!el) return false;
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
       el.dispatchEvent(new Event('input', { bubbles: true })); return true;
@@ -841,9 +841,11 @@ async function main() {
   const t88ClientAddress = () => evaluate(`globalThis.electronAPI.sqliteQuery({table:'clients',action:'select',columns:'*'}).then(r => r.data?.find(c => c.id === ${JSON.stringify(client.id)})?.address)`);
   const t88EditAddress = async (value) => {
     await evaluate(`window.__t.click('Edit', window.__t.card('master-auditee'))`);
-    await waitFor(`!!window.__t.modal() && !window.__t.modal().querySelector('textarea')?.disabled`, 5000);
+    // Edit Auditee is the Edit Client workspace: the address is in the Locations & branches section, and Save changes is enabled once something changed.
+    await waitFor(`!!window.__t.modal() && !!window.__t.modal().querySelector('textarea')`, 8000);
+    await evaluate(`window.__t.click('Locations & branches', window.__t.modal())`);
     await evaluate(`window.__t.fill('Address', ${JSON.stringify(value)})`);
-    await evaluate(`window.__t.click('Save Changes', window.__t.modal())`);
+    await evaluate(`window.__t.click('Save changes', window.__t.modal())`);
     return waitFor(`!window.__t.modal()`, 8000);
   };
   const t88Saved = await t88EditAddress('2 Synthetic Lane, Bengaluru');

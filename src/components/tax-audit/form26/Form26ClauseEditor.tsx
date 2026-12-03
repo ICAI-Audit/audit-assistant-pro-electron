@@ -213,14 +213,14 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
             {block.comparison.length > 0 && (
               // The quiet line(s) of the comparison with Form 3CD, under the wording (and the answer, in three
               // columns), with one small "Last year" where there is a Form 3CD answer to see.
-              <div className={cn('col-start-2 space-y-1 text-xs leading-5 text-subtle', layout === 'columns' && 'col-span-2')} data-f26-comparison="">
+              <div className={cn('col-start-2 space-y-1 text-sm leading-5 text-subtle', layout === 'columns' && 'col-span-2')} data-f26-comparison="">
                 {block.comparison.map((line, lineIndex) => {
                   const lastWithThreeCd = block.comparison.map((entry) => entry.hasThreeCd).lastIndexOf(true);
                   return (
                     <p key={line.rowId} className="flex flex-wrap items-baseline gap-x-2">
                       <span className="min-w-0 break-words">{line.text}</span>
                       {lineIndex === lastWithThreeCd && (
-                        <Button type="button" variant="link" className="h-4 p-0 text-xs" onClick={props.onOpenLastYear} data-f26-last-year-link="">
+                        <Button type="button" variant="link" className="h-4 p-0 text-sm" onClick={props.onOpenLastYear} data-f26-last-year-link="">
                           Last year
                         </Button>
                       )}
@@ -250,10 +250,10 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
             id={form26ScheduleDomId(block.scheduleId)}
             aria-labelledby={headingId}
             tabIndex={-1}
-            className="my-2 scroll-mt-3 rounded-md border border-border bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="my-2 scroll-mt-3 rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <header className="border-b border-border bg-muted/30 px-3 py-2">
-              {group && <p className="text-xs leading-4 text-subtle">{group.title}</p>}
+            <header className="border-b border-border px-3 py-2">
+              {group && <p className="text-sm leading-4 text-subtle">{group.title}</p>}
               <h3 id={headingId} className="text-sm font-semibold leading-5">
                 <KeepRefsWhole text={block.title} />
               </h3>
@@ -291,7 +291,7 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
                 const nameId = `${form26FieldDomId(field.key)}-name`;
                 return (
                   <div key={field.key} className="flex min-w-0 flex-col gap-1">
-                    <label id={nameId} htmlFor={form26FieldDomId(field.key)} className="text-xs font-semibold leading-4">
+                    <label id={nameId} htmlFor={form26FieldDomId(field.key)} className="text-sm font-semibold leading-5">
                       {field.label}
                     </label>
                     {renderField(field.key, { labelledBy: nameId })}
@@ -304,8 +304,8 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
         );
       case 'notes':
         return (
-          <div key={`notes${index}`} className="my-2 rounded-md border border-border bg-muted/20 px-3 py-2">
-            <Form26Prose nodes={block.nodes} renderField={() => null} className="text-xs leading-5" />
+          <div key={`notes${index}`} className="my-2 rounded-md border border-border px-3 py-2">
+            <Form26Prose nodes={block.nodes} renderField={() => null} className="text-sm leading-5" />
           </div>
         );
     }
@@ -314,8 +314,8 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
   return (
     // `overflow-clip`, not `overflow-hidden`: clipped to its rounded frame but not a scrolling box, so bringing a
     // control into view (scrollIntoView) scrolls only the body below and the title and review bar stay in view.
-    <section aria-labelledby={titleId} className="flex h-full min-h-0 flex-col overflow-clip rounded-md border border-border bg-background">
-      <header className="shrink-0 border-b border-border bg-background px-3 py-2">
+    <section aria-labelledby={titleId} className="flex h-full min-h-0 flex-col overflow-clip rounded-md border border-border bg-card">
+      <header className="shrink-0 border-b border-border bg-card px-3 py-2">
         <div className="flex flex-wrap items-start justify-between gap-3">
           {/* 12rem at least: in a narrow editor the review bar goes under the title instead of squeezing it. */}
           <div className="min-w-[12rem] flex-1">
@@ -330,10 +330,10 @@ export function Form26ClauseEditor(props: Form26ClauseEditorProps): JSX.Element 
               </h2>
               {locked && <Lock aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-subtle" />}
             </div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-subtle">
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-subtle">
               <span>{FORM26_REVIEW_LABEL[row.review_status] ?? FORM26_REVIEW_LABEL.draft}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-[11px]">{row.workpaper_ref || unit.workpaperRef}</span>
+              <span className="font-mono text-sm">{row.workpaper_ref || unit.workpaperRef}</span>
               {locked && (
                 <>
                   <span aria-hidden="true">·</span>

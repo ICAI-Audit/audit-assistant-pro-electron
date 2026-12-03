@@ -27,9 +27,9 @@ import { cn } from '@/lib/utils';
 const UNIT_OF_CLAUSE = new Map(FORM26_CLAUSE_UNITS.map((unit) => [unit.no, unit.key]));
 // The application's global table rule keeps every cell on one line and cuts it with "…" (src/index.css):
 // here every heading and cell wraps, whole words first.
-const TH = '!max-w-none !overflow-visible !whitespace-normal !px-2 !py-1.5 !text-xs !leading-4 break-words align-bottom font-semibold';
+const TH = '!max-w-none !overflow-visible !whitespace-normal !px-2 !py-1.5 !text-sm !leading-4 break-words align-bottom font-semibold';
 const TD = '!max-w-none !overflow-visible !whitespace-normal !px-2 !py-1.5 !text-[13px] !leading-5 break-words align-top';
-const TD_SMALL = '!text-xs !leading-5';
+const TD_SMALL = '!text-sm !leading-5';
 
 export function Form26WhatChanged({ openClause, initialFilter = 'all' }: Form26TabPanelProps & { initialFilter?: Form26ChangeFilter }): JSX.Element {
   const [filter, setFilter] = React.useState<Form26ChangeFilter>(initialFilter);
@@ -54,13 +54,13 @@ export function Form26WhatChanged({ openClause, initialFilter = 'all' }: Form26T
   };
 
   return (
-    <section aria-labelledby="f26-what-changed-title" className="space-y-3 rounded-md border bg-background p-3" data-f26-what-changed="">
+    <section aria-labelledby="f26-what-changed-title" className="space-y-3 rounded-md border bg-card p-3" data-f26-what-changed="">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[12rem] flex-1">
           <h2 id="f26-what-changed-title" className="text-base font-semibold">
             What changed
           </h2>
-          <p className="text-xs text-subtle">Form No. 26 beside Form No. 3CD, clause by clause.</p>
+          <p className="text-sm text-subtle">Form No. 26 beside Form No. 3CD, clause by clause.</p>
         </div>
         <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => void download()} aria-disabled={busy || undefined} data-f26-briefing="">
           <Download aria-hidden="true" className="h-4 w-4" />
@@ -75,7 +75,7 @@ export function Form26WhatChanged({ openClause, initialFilter = 'all' }: Form26T
             size="sm"
             variant={filter === chip.id ? 'default' : 'outline'}
             aria-pressed={filter === chip.id}
-            className="h-7 gap-1 px-2 text-xs"
+            className="h-7 gap-1 px-2 text-sm"
             onClick={() => setFilter(chip.id)}
             data-f26-change-chip={chip.id}
           >

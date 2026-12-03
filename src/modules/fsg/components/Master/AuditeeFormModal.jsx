@@ -1,345 +1,157 @@
 import React, { useState, useEffect } from 'react'
-import { useModalKeys } from '../../hooks/useModalKeys'
-import UnlockConfirmModal from '../shared/UnlockConfirmModal'
-import GlobalAuditorPicker from '../shared/GlobalAuditorPicker'
-import { isValidPan, normalizePan } from '../../utils/pan'
+import FirmPartnerPicker from './FirmPartnerPicker'
+import BranchMaster from '../BranchMaster'
 import { fsgApi } from '../../api.js'
 import { formatDisplayDate } from '../../../../utils/displayDate.js'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ClientFormDialog } from '@/components/clients/ClientFormDialog'
+import { getSQLiteClient } from '@/integrations/sqlite/client'
 
-const CONSTITUTION_OPTIONS = [
-  { label: 'Individual', value: 'Individual', code: 1 },
-  { label: 'Proprietorship', value: 'Proprietorship', code: 1 },
-  { label: 'Partnership', value: 'Partnership', code: 1 },
-  { label: 'LLP', value: 'LLP', code: 2 },
-  { label: 'Company', value: 'Company', code: 3 },
-]
-
-const BUSINESS_TYPE_OPTIONS = ['Manufacturer', 'Trader', 'Service Provider', 'Mixed']
-
-function fmtPeriod(p) {
-  return `${p.year_label} (${formatDisplayDate(p.date_from)} to ${formatDisplayDate(p.date_till)})`
+// The Category (Manufacturer / Trader / Service Provider / Others, one or more) is also the auditee's nature of business: one standard
+// category is that business type, two or more are 'Mixed', and a category that is only 'Others' leaves the business type as it was.
+const STANDARD = ['Manufacturer', 'Trader', 'Service Provider']
+function businessTypeFrom(category, current) {
+  const picked = [...(category?.categories || []).filter(c => STANDARD.includes(c)), ...(category?.others ? ['Others'] : [])]
+  if (picked.length > 1) return 'Mixed'
+  return picked.length === 1 && STANDARD.includes(picked[0]) ? picked[0] : current
 }
 
-// One row for picking/creating a Financial Period to attach.
-function PeriodPickRow({ globalPeriods, alreadyAttachedIds, value, onChange, onRemove }) {
-  const [creatingNew, setCreatingNew] = useState(false)
-  const [newLabel, setNewLabel] = useState('')
-  const [newFrom, setNewFrom] = useState('')
-  const [newTill, setNewTill] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState('')
-
-  const available = globalPeriods.filter(p => !alreadyAttachedIds.includes(p.id) || p.id === value?.id)
-
-  const createNew = async () => {
-    setErr('')
-    if (!newLabel.trim() || !newFrom || !newTill) { setErr('All fields are required.'); return }
-    setSaving(true)
-    try {
-      const created = await fsgApi?.saveFinancialPeriod({ year_label: newLabel.trim(), date_from: newFrom, date_till: newTill })
-      onChange(created)
-      setCreatingNew(false)
-    } catch (e) {
-      setErr(e.message || 'Failed to create period.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  if (creatingNew) {
-    return (
-      <div className="border border-blue-200 rounded p-3 bg-blue-50/50 mb-2">
-        <div className="grid grid-cols-3 gap-2 mb-2">
-          <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="Year label e.g. FY 2025-26"
-            className="border border-gray-300 rounded px-2 py-1.5 text-xs col-span-3 bg-white" />
-          <div>
-            <label className="block text-[10px] text-gray-500 mb-0.5">Date From</label>
-            <input type="date" value={newFrom} onChange={e => setNewFrom(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" />
-          </div>
-          <div>
-            <label className="block text-[10px] text-gray-500 mb-0.5">Date Till</label>
-            <input type="date" value={newTill} onChange={e => setNewTill(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" />
-          </div>
-        </div>
-        {err && <p className="text-red-500 text-xs mb-2">{err}</p>}
-        <div className="flex gap-2">
-          <button onClick={() => setCreatingNew(false)} className="px-2 py-1 text-xs border border-gray-300 rounded text-gray-600 hover:bg-gray-50">Cancel</button>
-          <button onClick={createNew} disabled={saving} className="px-2 py-1 text-xs bg-blue-700 text-white rounded hover:bg-blue-800 disabled:opacity-40">
-            {saving ? 'Saving...' : 'Create & Use'}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex items-center gap-2 mb-2">
-      <select
-        value={value?.id || ''}
-        onChange={e => {
-          const id = parseInt(e.target.value)
-          onChange(globalPeriods.find(p => p.id === id) || null)
-        }}
-        className="flex-1 border border-gray-300 rounded px-2 py-1.5 text-xs bg-white"
-      >
-        <option value="">— Select existing Financial Period —</option>
-        {available.map(p => <option key={p.id} value={p.id}>{fmtPeriod(p)}</option>)}
-      </select>
-      <button onClick={() => setCreatingNew(true)} className="text-xs text-blue-600 hover:underline whitespace-nowrap">+ New</button>
-      {onRemove && <button onClick={onRemove} className="text-xs text-red-500 hover:underline">Remove</button>}
-    </div>
-  )
+// The client's constitution (as the client form keeps it) -> the Auditee's constitution and its code in Financial Statement Review.
+// A constitution with no Financial Statement Review format (a trust, a society...) keeps what the auditee already has.
+const FSR_CONSTITUTION = {
+  company: { display: 'Company', code: 3 },
+  private_limited_company: { display: 'Company', code: 3 },
+  unlisted_public_company: { display: 'Company', code: 3 },
+  llp: { display: 'LLP', code: 2 },
+  partnership: { display: 'Partnership', code: 1 },
+  proprietorship: { display: 'Proprietorship', code: 1 },
 }
 
-// ICAI VERA (T-019): an Auditee is a VERA client. Name, constitution, address,
-// PAN and CIN are kept on the client record in VERA. T-088 (owner, 27 Nov 2026): they are editable here and the
-// main process saves a change to that client record (electron/fsg/index.js, applyClientFieldsToEntitySave); financial years come from the client's
-// engagements, so no period is attached here. Nature of business, branches
-// and the auditor remain FSG settings.
-const veraManaged = true
-
-export default function AuditeeFormModal({ mode, editing, onSaved, onClose }) {
-  const [name, setName] = useState(editing?.name || '')
-  const [constitutionDisplay, setConstitutionDisplay] = useState(editing?.constitution_display || 'Company')
-  const [businessType, setBusinessType] = useState(editing?.business_type || 'Trader')
-  const [hasBranches, setHasBranches] = useState(!!editing?.has_branches)
-  const [address, setAddress] = useState(editing?.address || '')
-  const [cin, setCin] = useState(editing?.cin || '')
-  const [pan, setPan] = useState(editing?.pan || '')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-
-  const [globalPeriods, setGlobalPeriods] = useState([])
-  const [newPicks, setNewPicks] = useState([null])       // periods being newly attached
-  const [attached, setAttached] = useState([])            // existing entity_periods (edit mode)
-  const [unlockTarget, setUnlockTarget] = useState(null)  // entity_period row pending unlock confirm
-  // Auditor picked from the Global list (firm → partner / proprietor), saved on the auditee.
+// Edit Auditee is the Edit Client screen (src/components/clients/ClientFormDialog.tsx): the same sections and fields, so a
+// client reads and edits the same way wherever it is opened. This wrapper loads the auditee's client record, supplies the
+// Financial Statement Review settings (Branches, Auditor, Financial periods) to that screen, and saves
+// them after the client record is saved.
+//
+// ICAI VERA (T-019): an Auditee is a VERA client. The client record holds the identity fields; the auditee takes them from it
+// (electron/fsg/index.js, applyClientFieldsToEntitySave). Financial years come from the client's engagements and are locked or
+// unlocked on the Master page.
+export default function AuditeeFormModal({ editing, onSaved, onClose }) {
+  const [client, setClient] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [branchesOpen, setBranchesOpen] = useState(false)
+  const [attached, setAttached] = useState([])            // existing entity_periods, shown read-only
   const [pickedAuditor, setPickedAuditor] = useState(null)
   const [currentAuditors, setCurrentAuditors] = useState([])
 
-  const selectedConst = CONSTITUTION_OPTIONS.find(o => o.value === constitutionDisplay)
-
   useEffect(() => {
-    fsgApi?.listFinancialPeriods().then(list => setGlobalPeriods(list || [])).catch(() => {})
-    if (mode === 'edit' && editing?.id) {
-      fsgApi?.listEntityPeriods(editing.id).then(list => setAttached(list || [])).catch(() => {})
-      fsgApi?.listAuditors(editing.id).then(list => setCurrentAuditors(list || [])).catch(() => {})
-    }
-  }, [mode, editing?.id])
-
-  const containerRef = useModalKeys({ onClose, onConfirm: () => handleSave() })
-
-  const attachedIds = attached.map(a => a.financial_period_id)
-  const pickedIds = newPicks.filter(Boolean).map(p => p.id)
-
-  const handleSave = async () => {
-    if (!name.trim()) { setError('Auditee name is required.'); return }
-    if (!isValidPan(pan)) { setError('PAN must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F) - or leave it blank.'); return }
-    if (!veraManaged && mode === 'create' && newPicks.filter(Boolean).length === 0) {
-      setError('At least one Financial Period is required.')
-      return
-    }
-    setSaving(true); setError('')
-    try {
-      const saved = await fsgApi.saveEntity({
-        id: mode === 'edit' ? editing?.id : undefined,
-        name: name.trim(),
-        constitution: selectedConst?.code || 3,
-        constitution_display: constitutionDisplay,
-        business_type: businessType,
-        has_branches: hasBranches ? 1 : 0,
-        address: address.trim(),
-        cin: (constitutionDisplay === 'Company' || constitutionDisplay === 'LLP') ? cin.trim().toUpperCase() : '',
-        pan: normalizePan(pan),
+    let off = false
+    if (!editing?.client_id) { setLoadError('This auditee is not linked to a client record, so it cannot be edited here.'); return }
+    getSQLiteClient().from('clients').select('*').eq('id', editing.client_id).execute()
+      .then(({ data }) => {
+        if (off) return
+        const row = Array.isArray(data) ? data[0] : data
+        if (row) setClient(row); else setLoadError('The client record of this auditee could not be found.')
       })
-      if (!veraManaged) {
-        for (const p of newPicks.filter(Boolean)) {
-          await fsgApi?.attachEntityPeriod(saved.id, p.id)
-        }
-      }
-      // The auditor chosen from the Global list — added unless this auditee already has that person.
-      if (pickedAuditor?.name && pickedAuditor?.membership_number &&
-          !currentAuditors.some(a => (a.membership_number || '').trim() === pickedAuditor.membership_number.trim())) {
-        await fsgApi?.saveAuditor({ entity_id: saved.id, ...pickedAuditor })
-      }
-      onSaved?.(saved)
-    } catch (err) {
-      setError(err.message || 'Failed to save Auditee.')
-    } finally {
-      setSaving(false)
+      .catch(e => { if (!off) setLoadError(e?.message || 'The client record could not be loaded.') })
+    if (editing?.id) {
+      fsgApi?.listEntityPeriods(editing.id).then(list => { if (!off) setAttached(list || []) }).catch(() => {})
+      fsgApi?.listAuditors(editing.id).then(list => { if (!off) setCurrentAuditors(list || []) }).catch(() => {})
     }
+    return () => { off = true }
+  }, [editing?.client_id, editing?.id])
+
+  const afterSave = async ({ name, constitution, address, pan, cin, category }) => {
+    const fsr = FSR_CONSTITUTION[constitution]
+    const saved = await fsgApi.saveEntity({
+      id: editing.id,
+      name,
+      constitution: fsr?.code ?? editing.constitution,
+      constitution_display: fsr?.display ?? editing.constitution_display,
+      business_type: businessTypeFrom(category, editing?.business_type || 'Trader'),
+      address,
+      cin: ['Company', 'LLP'].includes(fsr?.display) ? cin : '',
+      pan,
+    })
+    // The auditor chosen from the firm's partners: added unless this auditee already has that person.
+    if (pickedAuditor?.name && pickedAuditor?.membership_number &&
+        !currentAuditors.some(a => (a.membership_number || '').trim() === pickedAuditor.membership_number.trim())) {
+      await fsgApi?.saveAuditor({ entity_id: saved.id, ...pickedAuditor })
+    }
+    onSaved?.(saved)
   }
 
-  const doLock = async (ep) => {
-    await fsgApi?.lockEntityPeriod(ep.id)
-    setAttached(prev => prev.map(a => a.id === ep.id ? { ...a, locked: 1 } : a))
+  if (!client) {
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) onClose?.() }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Client</DialogTitle>
+            <DialogDescription>{editing?.name || ''}</DialogDescription>
+          </DialogHeader>
+          <p role={loadError ? 'alert' : undefined} className={loadError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+            {loadError || 'Loading the client…'}
+          </p>
+          <div className="flex justify-end"><Button variant="outline" onClick={onClose}>Close</Button></div>
+        </DialogContent>
+      </Dialog>
+    )
   }
-  const doUnlock = async (ep) => {
-    await fsgApi?.unlockEntityPeriod(ep.id)
-    setAttached(prev => prev.map(a => a.id === ep.id ? { ...a, locked: 0, is_final: false } : a))
-    setUnlockTarget(null)
+
+  const extras = {
+    branches: (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
+          <p className="text-sm text-muted-foreground">Branches of this client. Adding the first branch marks the client as having branches.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setBranchesOpen(true)}>Show branches</Button>
+        </div>
+        <Dialog open={branchesOpen} onOpenChange={setBranchesOpen}>
+          <DialogContent className="max-w-2xl overflow-y-auto" style={{ maxHeight: "calc(var(--fsr-viewport-h, 100%) * 0.88)" }}>
+            <DialogHeader>
+              <DialogTitle>Branches of {editing?.name}</DialogTitle>
+              <DialogDescription>Add, rename or delete the branches. Changes here are saved straight away.</DialogDescription>
+            </DialogHeader>
+            <BranchMaster entity={{ ...editing, has_branches: 1 }} embedded />
+          </DialogContent>
+        </Dialog>
+      </div>
+    ),
+    auditor: (
+      <div className="space-y-4">
+        {currentAuditors.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Current: {currentAuditors.map(a => `${a.name}${a.firm_name ? ` (${a.firm_name})` : ''}`).join('; ')}
+          </p>
+        )}
+        <FirmPartnerPicker onPick={setPickedAuditor} />
+      </div>
+    ),
+    periods: (
+      <div>
+        {attached.length > 0 ? (
+          <ul className="grid gap-2 sm:grid-cols-2" aria-label="Financial periods">
+            {attached.map(ep => (
+              <li key={ep.id} className="flex items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+                <span className="min-w-0 truncate font-medium" title={`${formatDisplayDate(ep.date_from)} – ${formatDisplayDate(ep.date_till)}`}>{ep.year_label}</span>
+                <span className={ep.locked ? 'shrink-0 font-medium text-destructive' : 'shrink-0 text-muted-foreground'}>{ep.locked ? 'Locked' : 'Open'}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Financial years come from this client's engagements in ICAI VERA.</p>
+        )}
+      </div>
+    ),
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box max-w-lg max-h-[88%] overflow-y-auto" ref={containerRef} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-blue-900">{mode === 'edit' ? 'Edit Auditee' : 'Create Auditee'}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
-        </div>
-
-        <div className="space-y-3">
-          {veraManaged && (
-            <p className="text-xs text-gray-600 bg-blue-50 border border-blue-100 rounded px-3 py-2">
-              Name, constitution, address, PAN and CIN/LLPIN are saved to this client's record in ICAI VERA, so the change
-              shows everywhere in VERA. Changing them needs a manager, partner or admin. Changing the constitution changes
-              the format of the financial statements.
-            </p>
-          )}
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">Auditee / Client Name</label>
-            <input
-              type="text" value={name} onChange={e => setName(e.target.value)}
-              placeholder="e.g. ABC Pvt Ltd"
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">Constitution of Entity</label>
-            <select
-              value={constitutionDisplay} onChange={e => setConstitutionDisplay(e.target.value)}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-            >
-              {CONSTITUTION_OPTIONS.filter(o => !veraManaged || o.value !== 'Individual').map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">Nature of Business</label>
-            <select
-              value={businessType} onChange={e => setBusinessType(e.target.value)}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-            >
-              {BUSINESS_TYPE_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">Address</label>
-            <textarea
-              value={address} onChange={e => setAddress(e.target.value)}
-              placeholder="Registered / business address"
-              rows={2}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">PAN <span className="text-gray-400">(optional)</span></label>
-            <input
-              type="text" value={pan} onChange={e => setPan(normalizePan(e.target.value))} maxLength={10}
-              placeholder="e.g. ABCDE1234F"
-              className={`w-full border rounded px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 uppercase ${isValidPan(pan) || pan.length < 10 ? 'border-gray-300 focus:ring-blue-400' : 'border-red-400 focus:ring-red-300'}`}
-            />
-            {pan.length === 10 && !isValidPan(pan) && <p className="text-xs text-red-600 mt-1">5 letters, then 4 digits, then 1 letter.</p>}
-          </div>
-          {(constitutionDisplay === 'Company' || constitutionDisplay === 'LLP') && (
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">{constitutionDisplay === 'LLP' ? 'LLPIN' : 'CIN'}</label>
-              <input
-                type="text" value={cin} onChange={e => setCin(e.target.value)}
-                placeholder={constitutionDisplay === 'LLP' ? 'e.g. AAA-0000' : 'e.g. U12345MH2020PTC123456'}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-              />
-            </div>
-          )}
-          <div>
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input type="checkbox" checked={hasBranches} onChange={e => setHasBranches(e.target.checked)} className="rounded border-gray-300" />
-              <span className="text-sm text-gray-700">Has Branches</span>
-            </label>
-          </div>
-
-          {/* ── Auditor, from the Global list ── */}
-          <div className="border-t border-gray-200 pt-3">
-            <label className="block text-xs font-semibold text-gray-700 mb-2">Auditor</label>
-            {currentAuditors.length > 0 && (
-              <p className="text-xs text-gray-600 mb-2">
-                Current: {currentAuditors.map(a => `${a.name}${a.firm_name ? ` (${a.firm_name})` : ''}`).join('; ')}
-                <span className="text-gray-400"> — pick below to add another; manage in Master → Auditor.</span>
-              </p>
-            )}
-            <GlobalAuditorPicker onPick={setPickedAuditor} />
-            {pickedAuditor && (
-              <p className="text-[11px] text-gray-500 mt-1.5">
-                {pickedAuditor.name}{pickedAuditor.designation ? `, ${pickedAuditor.designation}` : ''} · M.No. {pickedAuditor.membership_number || '—'} · {pickedAuditor.firm_name}{pickedAuditor.frn ? ` · FRN ${pickedAuditor.frn}` : ''}
-              </p>
-            )}
-          </div>
-
-          {/* ── Financial Periods ── */}
-          <div className="border-t border-gray-200 pt-3">
-            <label className="block text-xs font-semibold text-gray-700 mb-2">Financial Period{mode === 'create' ? ' (required)' : ''}</label>
-
-            {mode === 'edit' && attached.length > 0 && (
-              <ul className="space-y-1.5 mb-3">
-                {attached.map(ep => (
-                  <li key={ep.id} className="flex items-center justify-between text-xs bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5">
-                    <span className="text-gray-700">{ep.year_label} ({formatDisplayDate(ep.date_from)} to {formatDisplayDate(ep.date_till)})</span>
-                    {ep.locked ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-red-600 font-medium" title={ep.is_final ? 'Marked Final when the PDF / Excel was generated: Place and Date of Signing are fixed' : undefined}>🔒 Locked{ep.is_final ? ` · Final (signed at ${ep.final_sign_place || ''} on ${ep.final_sign_date || ''})` : ''}</span>
-                        <button onClick={() => setUnlockTarget(ep)} className="text-blue-600 hover:underline">Unlock</button>
-                      </div>
-                    ) : (
-                      <button onClick={() => doLock(ep)} className="text-gray-500 hover:underline">Lock</button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {veraManaged ? (
-              <p className="text-xs text-gray-500">Financial years come from this client's engagements in ICAI VERA.</p>
-            ) : (
-              <>
-                {newPicks.map((pick, i) => (
-                  <PeriodPickRow
-                    key={i}
-                    globalPeriods={globalPeriods}
-                    alreadyAttachedIds={[...attachedIds, ...pickedIds.filter((_, j) => j !== i)]}
-                    value={pick}
-                    onChange={p => setNewPicks(prev => prev.map((x, j) => j === i ? p : x))}
-                    onRemove={newPicks.length > 1 ? () => setNewPicks(prev => prev.filter((_, j) => j !== i)) : null}
-                  />
-                ))}
-                <button
-                  onClick={() => setNewPicks(prev => [...prev, null])}
-                  className="text-xs text-blue-600 hover:underline"
-                >
-                  + Additional Period
-                </button>
-              </>
-            )}
-          </div>
-
-          {error && <p className="text-red-500 text-xs">{error}</p>}
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="w-full py-2 bg-blue-700 text-white rounded font-medium text-sm disabled:opacity-40 hover:bg-blue-800 transition"
-            title="Save (Ctrl+Enter)"
-          >
-            {saving ? 'Saving...' : mode === 'edit' ? 'Save Changes' : 'Create Auditee'}
-          </button>
-        </div>
-        <p className="text-xs text-gray-400 text-center mt-3">Ctrl+Enter to confirm | Esc to close</p>
-      </div>
-
-      {unlockTarget && (
-        <UnlockConfirmModal
-          periodLabel={`${unlockTarget.year_label} (${formatDisplayDate(unlockTarget.date_from)} to ${formatDisplayDate(unlockTarget.date_till)})`}
-          onConfirm={() => doUnlock(unlockTarget)}
-          onClose={() => setUnlockTarget(null)}
-        />
-      )}
-    </div>
+    <ClientFormDialog
+      open
+      onOpenChange={(o) => { if (!o) onClose?.() }}
+      client={client}
+      extras={extras}
+      afterSave={afterSave}
+      extrasDirty={!!pickedAuditor?.membership_number && !currentAuditors.some(a => (a.membership_number || '').trim() === pickedAuditor.membership_number.trim())}
+    />
   )
 }

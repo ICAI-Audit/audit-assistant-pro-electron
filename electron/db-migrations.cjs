@@ -488,6 +488,19 @@ const MIGRATIONS = [
       log('   migration 6: added profiles.designation and the designation master');
     },
   },
+  {
+    version: 7,
+    name: 'client-address-type',
+    up(db, log) {
+      // Which office the client's address is: Registered Office or Head Office. Blank for existing clients.
+      addColumn(db, 'clients', 'address_type', 'TEXT');
+      // This step was first numbered 6 on a development branch, beside the team-designations step that kept the number. A database
+      // that ran the earlier numbering skips step 6, so its column is added here too (a no-op everywhere else; the
+      // designation_master table itself is created by the schema files at every start).
+      addColumn(db, 'profiles', 'designation', 'TEXT');
+      log('   migration 7: added clients.address_type (and profiles.designation) where missing');
+    },
+  },
 ];
 
 const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

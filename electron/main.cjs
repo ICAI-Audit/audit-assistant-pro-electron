@@ -865,7 +865,7 @@ class QueryRejection extends Error {}
 function registerIpcHandlers() {
   const { ipcMain } = require('electron');
 
-  const { createPermanentFileHandler } = require('./permanent-file/ipc.cjs');
+  const { createPermanentFileHandler, createClientSaveHandler } = require('./permanent-file/ipc.cjs');
   // S-12: Tally ODBC channels require a signed-in user.
   const handleWithSession = (channel, handler) => ipcMain.handle(channel, async (event, ...args) => {
     if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
@@ -878,6 +878,9 @@ function registerIpcHandlers() {
     backupDir: path.join(app.getPath('userData'), 'backups'),
     storageDir: path.join(app.getPath('userData'), 'files', 'permanent-file'),
   }));
+
+  // A1: Add / Edit Client saves through one main-process function (manager or above, the client master validations).
+  ipcMain.handle('clients:save', createClientSaveHandler({ getDb: getSqliteDb, getContext: getAuthorizedSession }));
 
   // --- SQLite AUTH & QUERY HANDLERS ---
   ipcMain.handle('sqlite-auth', async (event, payload) => {

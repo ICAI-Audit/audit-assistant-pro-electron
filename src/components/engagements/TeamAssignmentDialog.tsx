@@ -21,7 +21,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Users, Plus, Trash2, Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ENGAGEMENT_ROLES } from './engagementOptions';
+import { ENGAGEMENT_ROLES, defaultEngagementRole } from './engagementOptions';
 
 interface TeamAssignmentDialogProps {
   engagementId: string;
@@ -129,7 +129,11 @@ export function TeamAssignmentDialog({
           {/* Add new assignment */}
           {canManageAssignments && (
             <div className="flex gap-2">
-              <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+              <Select value={selectedUserId} onValueChange={(id) => {
+                setSelectedUserId(id);
+                const picked = members.find((m) => m.user_id === id);
+                if (picked) setSelectedRole(defaultEngagementRole(picked.role));
+              }}>
                 <SelectTrigger className="flex-1">
                   <SelectValue placeholder="Select team member" />
                 </SelectTrigger>

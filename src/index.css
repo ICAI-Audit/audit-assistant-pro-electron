@@ -358,6 +358,17 @@ body:has(.tax-audit-ui) > :not(#root) table td {
   font-size: 11.5px !important;
 }
 
+/* Form No. 26: its tables use the same size as the rest of the form (the 11.5px floor above is for the other Tax Audit tables). */
+.tax-audit-ui [data-f26-workspace] table th,
+.tax-audit-ui [data-f26-workspace] table td,
+.tax-audit-ui [data-f26-what-changed] table th,
+.tax-audit-ui [data-f26-what-changed] table td,
+.tax-audit-ui [data-f26-summary] table th,
+.tax-audit-ui [data-f26-summary] table td {
+  font-size: 0.875rem !important;
+  line-height: 1.4;
+}
+
 /* White fields and secondary buttons with a visible edge, as in the mockups. */
 .vera-page,
 body:has(.vera-page) > :not(#root) {
