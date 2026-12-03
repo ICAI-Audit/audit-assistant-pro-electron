@@ -4,7 +4,7 @@ The repository previously had no shared project workflow index or agent entry in
 
 | Workflow | Trigger | Procedure |
 | --- | --- | --- |
-| session-continuity | Use at every new coding session, context reset, agent switch, and task close. | [Resume and close a coding session](workflows/session-continuity.md) |
+| session-continuity | Use at every new coding session, context reset, agent switch, task close, and before committing or pushing. | [Resume and close a coding session](workflows/session-continuity.md) |
 | feature-change | Use for a new capability, behavioural change, or defect fix. | [Specify and implement a bounded feature change](workflows/feature-change.md) |
 | financial-rules | Use for TB import, classification, materiality, statement totals, notes or financial export calculations. | [Change financial data and calculations](workflows/financial-rules.md) |
 | statutory-content | Use for applicability, tax-audit fields, forms, CARO, standards, thresholds or report wording. | [Maintain statutory rules and audit wording](workflows/statutory-content.md) |

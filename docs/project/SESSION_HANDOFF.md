@@ -1,5 +1,32 @@
 # Latest session handoff
 
+## Publication of recovery and PR #159 merge (3 December 2026)
+
+- **Request:** push all pending changes and leave the working tree clean. Selected task: Git publication; no new backlog task ID. Affected features F-001/F-002 (Admin recovery) and F-008 (previously merged FSG updates); no new product behavior. Workflow: [session continuity](workflows/session-continuity.md).
+- **Branch/source:** `main`, source `76afb32`; fetched `origin/main` at `48eeb1e`, with the upstream already contained in `HEAD` (2 ahead, 0 behind before the documentation commit). The owner explicitly authorized a push. Verify publication and cleanliness with `git status --short --branch` and `git ls-remote origin refs/heads/main`.
+- **Pending paths reviewed for publication:** `.agents/README.md`, `docs/project/CURRENT_STATUS.md`, `docs/project/NEXT_TASKS.md`, `docs/project/SESSION_HANDOFF.md`, `docs/project/SKILLS_INDEX.md`, and `docs/project/workflows/session-continuity.md`. These preserve previous synchronization notes and add the Git preflight workflow. The tagged `src/hooks/useAuditExecution.ts` had no pending change.
+- **Checks:** `git fetch origin --prune`, `git rev-list --left-right --count HEAD...@{upstream}`, `npm run docs:check` and `git diff --check`. No application tests were rerun for this documentation-only publication. The previous merge's `test:fsg` 457/463 and `test:fsg-ui` 237/238 failures remain unresolved; the renderer build and FSG unit tests passed as recorded below.
+- **First next step after publication:** investigate the six integration failures and the policy-order UI failure against the relevant baseline; live Tally, owner UAT and packaged-app validation remain unverified. Recovery stashes remain as local safety copies and are not part of the pushed commits.
+
+## Local main synchronization: PR #159 (3 December 2026)
+
+- **Request:** fetch the latest Git changes and merge them locally, including the pending local recovery commit. Selected task: Git synchronization only; no new backlog task ID. Affected feature F-008 (T-127 to T-131), alongside the existing F-001/F-002 recovery. Workflow: [session continuity](workflows/session-continuity.md); checks selected using [testing](TESTING.md).
+- **Git:** branch `main`, prior local head `2311add` based on `98d0f5a`; fetched `origin/main` at `48eeb1e`. Merged as `76afb32` with parents `2311add` and `48eeb1e`; no push. The upstream commit is an ancestor of the merge (2 ahead, 0 behind at verification). Three committed documentation conflicts were resolved retaining both branches' entries.
+- **Preserved work:** the overlapping pending status, task and handoff edits were saved in the path-limited stash `On main: preserve local project docs before PR 159 merge 2026-12-03`, reapplied and reconciled; the stash is retained as a recovery copy. Uncommitted paths are `.agents/README.md`, `docs/project/CURRENT_STATUS.md`, `docs/project/NEXT_TASKS.md`, `docs/project/SESSION_HANDOFF.md`, `docs/project/SKILLS_INDEX.md`, and `docs/project/workflows/session-continuity.md`.
+- **Incoming scope:** 43 changed paths from `98d0f5a` to `48eeb1e`, including FSG mapping, Trial Balance stock and Tally opening handling, lock tick, dialog UI, tests and documentation. No database or application data was modified by the merge.
+- **Checks passed:** `npx vitest run src/modules/fsg` (13 files, 111 tests); the production renderer build within `npm run test:fsg-ui`; `npm run docs:inventory` (34 routes, 11 schema files, 266 test files; no inventory or screen-map content diff); `npm run docs:check`; `git merge-base --is-ancestor origin/main HEAD`, `git diff --cached --check` and `git diff --check`.
+- **Checks failed:** `npm run test:fsg` returned 457/463 (six failures: two locked/final-year override assertions and four engagement-summary assertions); the incoming handoff records six failures also on its earlier untouched base. `npm run test:fsg-ui` returned 237/238: `PI the order is saved` failed, the same failure recorded in the incoming handoff. No failures were fixed as part of this merge.
+- **Not run:** a fresh comparison of those failures against upstream or the earlier base, live Tally, owner UAT, or packaged-app validation. The FSG UI test used an isolated synthetic profile.
+- **Next step:** investigate the six FSG integration failures and the policy-order UI failure against the relevant baseline, and perform owner review with synthetic data; live Tally and owner UAT remain unverified. Review the retained uncommitted documentation and request authorization before any push.
+
+## Git commit workflow (3 December 2026)
+
+- **Request:** add shared instructions to fetch and integrate current Git changes before committing, check for conflicts, and write informative commit messages. Selected task: documentation-only workflow update; no feature or backlog task ID. Workflow: [session continuity](workflows/session-continuity.md).
+- **Changed:** `docs/project/workflows/session-continuity.md`, `docs/project/SKILLS_INDEX.md`, `.agents/README.md`, `docs/project/CURRENT_STATUS.md`, `docs/project/NEXT_TASKS.md`, and this handoff. All remain uncommitted; earlier uncommitted synchronization notes in the last three files remain. No application behavior changed.
+- **Git:** the preceding Admin recovery fix was committed as `2311add` on `main`, based on `98d0f5a`; not pushed. A subsequent `git fetch origin --prune` found `origin/main` at `48eeb1e` (local ahead 1, behind 3). `git merge-tree --write-tree HEAD @{upstream}` reported conflicts in CURRENT_STATUS, FEATURE_REGISTER and SESSION_HANDOFF. No merge, reset, rebase or push was performed; the local documentation edits are preserved.
+- **Checks:** `npm run docs:check` passed (31 required documents, local links, adapters and source inventory); `git diff --check` passed. The merge preview reported conflicts as described above; no application tests or build were run for this documentation-only update.
+- **Next step:** integrate fetched `origin/main` with the local commit and preserved documentation when authorized, resolve the reported documentation overlaps, then run appropriate checks on the combined work. Do not treat the merge preview as proof about uncommitted changes.
+
 ## Admin access recovery (3 December 2026)
 
 - **Request:** investigate loss of Admin Settings access and restore the specified account to Admin. Selected task: account-specific recovery and T-100 role-management follow-up; no new backlog task ID. Affected features F-001 and F-002. Branch `main`, source `98d0f5ae77f76ddb2c4886f76abdf88d15a8f245`. Workflows: [session continuity](workflows/session-continuity.md), [security review](workflows/security-review.md) and [database change](workflows/database-change.md).
@@ -23,25 +50,45 @@
 - **Not verified:** live Tally import; owner UAT. BK needs re-import then Inventory save; BK_BARD and BEEKAY AUTO (TB 12) need an Inventory save.
 - **First next step:** owner checks the six points in the app.
 
+## Local main synchronization: PRs #155, #156 and #158 (3 December 2026)
+
+- **Request:** update local code from Git and execute the application once. Selected task: Git synchronization only; no new feature task ID. Workflow: [session continuity](workflows/session-continuity.md) and [desktop validation](workflows/desktop-validation.md).
+- **Branch/source:** local `main` fast-forwarded from `d61b3891a057aa75acf4f91427225be52a1fb134` to fetched `origin/main` at `98d0f5ae77f76ddb2c4886f76abdf88d15a8f245` (10 commits, 69 changed paths). Incoming commits include PRs #155/#156/#158 and the client master / designation changes. No push, reset or application-data operation.
+- **Preserved edits:** the three pre-existing documentation edits were saved in a path-limited stash and reapplied after the fast-forward. Overlapping status/handoff entries were reconciled; the stash remains as a recovery copy. The retained local documentation paths are `docs/project/CURRENT_STATUS.md`, `docs/project/NEXT_TASKS.md` and this handoff.
+- **Incoming areas:** role-lookup duplicate-row fix; ERD/data dictionary; client master workspace and forms; FSG master/stock changes; team designation UI. See `git log --oneline d61b389..98d0f5a` and `git diff --name-only d61b389 98d0f5a`.
+- **Validation:** `git fetch origin --prune` and `git merge --ff-only origin/main` completed; `HEAD` and `origin/main` both equal `98d0f5ae77f76ddb2c4886f76abdf88d15a8f245` (0 ahead / 0 behind). `git diff --check` passed after reconciling the existing docs. `npm run docs:inventory` completed (34 routes, 11 schema files, 264 test files); reviewed `inventory.json` and `SCREEN_MAP.md`, with no content changes needed. `npm run docs:check` passed (31 required documents, local links, adapters and source inventory).
+- **Application launch:** ran `npm run electron:dev` once on Windows with a unique `%TEMP%\icai-vera-sync-<guid>` development user-data path. Vite 5.4.21 became ready; Electron initialized the sign-in window, loaded `better-sqlite3` and `bcrypt`, opened the isolated database, initialized 90 tables, and completed schema migrations through version 7 with 0 integrity issues. No sign-in was performed by this session. Electron then exited with code 0; `concurrently -k` stopped Vite, which exited with code 1, so the overall npm command returned code 1 after the successful app exit. Startup emitted existing `url.parse`, `electron-log.resolvePath`, and stale Browserslist-data warnings; the development updater correctly skipped its check.
+- **Not run:** application test suites and renderer production build. Launch is a startup smoke check, not feature verification or owner UAT. No push.
+- **Next step:** owner review of incoming client/FSG/designation changes in the running desktop app using synthetic data; owner review/UAT remains pending.
+- **First next step:** review the incoming client/FSG/designation changes in the desktop app with synthetic data; owner review/UAT remains pending.
+
 ## Team designations: the remaining screens (3 December 2026)
 
 - **Requested (owner, this session):** build the open designation item from the appointment review entry below. Feature F-002; workflow feature-change; no backlog task ID.
-- **Branch/base:** `ui-redesign`, fast-forwarded to `origin/main` at `8737a6b`; committed and pushed for a pull request to `main` on the owner's instruction. First pushed as `feat/team-designation-fields` (pull request #157), then moved here because the owner asked for the existing UI redesign branch.
+- **Branch/base:** `ui-redesign`, fast-forwarded to `origin/main` at `8737a6b`; committed and pushed for review on the owner's instruction. First pushed as `feat/team-designation-fields` (pull request #157), then moved here because the owner asked for the existing UI redesign branch. The resulting designation changes are now present on local `main` at `98d0f5a`.
 - **Done:** optional Designation field in both Add Member dialogs (Admin > Team and Settings), new `src/components/admin/DesignationSelect.tsx`; `admin_create_user` in `electron/main.cjs` stores it and refuses a name that is not active in `designation_master` (no account is created); bulk import template, parser and preview carry a Designation column; the team assignment dialog shows each person's designation (picker badge falls back to role). Engagement role is unchanged.
 - **Changed paths:** the above, `src/integrations/sqlite/client.ts`, `src/utils/excelTemplates.ts`, `src/components/engagements/TeamAssignmentDialog.test.tsx` (new), `scripts/test-t003-authorization.cjs`, `docs/project/{CURRENT_STATUS,SESSION_HANDOFF}.md`, `inventory.json`. No schema or migration change.
 - **Checks:** `tsc -p tsconfig.app.json --noEmit` 0 errors; `test-t003-authorization` 28/28 (with new designation assertions); `test:db-migrations` 4/4; `npm run build`; `vitest run src/components src/hooks src/pages src/utils` 3812 passed, 3 failed: `pageWordsReader.test.ts` timed out under load (passed alone), the other two are the copy under `.claude/worktrees`. ESLint: no new findings (existing errors in touched files remain). Throwaway-profile click-through of Settings > Add Member: 6/6.
 - **Not verified:** Admin > Team dialog, bulk import preview and team assignment dialog in the running app; owner UAT.
 - **Open:** Bulk team import creates no accounts (every row fails, "Email invitations require edge functions"), so its designation is previewed only; whether it should create accounts is an owner decision. The New member form inside New Engagement does not ask for a designation.
-- **First next step:** reviewer and owner check the screens listed as not verified, then merge the pull request.
+- **Remaining owner step:** reviewer and owner check the screens listed as not verified. The branch's earlier instruction to merge the pull request is superseded by the current synchronization above.
 
 ## State check of `fix/role-lookup-duplicate-rows` (3 December 2026)
 
 - **Requested:** continue the work in progress on the branch, report the uncommitted changes and finish what is started. No backlog task ID selected; workflow: session-continuity.
-- **Branch/base:** `fix/role-lookup-duplicate-rows` at `8b26188`, level with its upstream. After `git fetch`, the commit is already in `origin/main` (pull request #155); `main` is 3 commits ahead (#155 merge and #156, ERD documents).
+- **Branch/base:** `fix/role-lookup-duplicate-rows` at `8b26188`, level with its upstream. At that snapshot, `main` was 3 commits ahead (#155 merge and #156, ERD documents); both are included in the current source above.
 - **Found:** no tracked changes on entry. Untracked and left as they were: `docs/project/paf/` (21 files; same text as commit `ca0425e` on `claude/paf-implementation-635a9b`, where only `PAF_CHANGELOG.md` has since changed), `docs/pr-description.md` (for `ui-redesign`, already merged) and a `vite.config.ts.timestamp-*.mjs` temporary file.
 - **Checks:** `node --check` on the main, preload, migrations and authorization files; `tsc -p tsconfig.app.json --noEmit` 0 errors; `test:db-migrations` 4/4; `test-t003-authorization` 28/28; `docs:check` passed. Not run: Vitest, FSG suites, build, desktop click-through.
 - **Changed:** this handoff entry only; not committed.
-- **First next step:** owner decides whether to build the open designation item below (Add Team Member, bulk import, TeamAssignmentDialog), on a new branch from `origin/main`.
+- **Current synchronization result:** PR #154 is part of the history preceding the `d61b389` source commit above. Its original checks and app-review limits remain documented in the appointment entry and prior synchronization notes below.
+
+## Previous local main synchronization: PR #154 (3 December 2026)
+
+- Request: fetch the latest Git changes and merge locally. Selected task: synchronization only; no new local feature task ID. Incoming work was the appointment/signatory, saved-draft, team-designation and migration changes.
+- Branch/source: `main`, `6df9883180997f008eb884d45db5004e7834b9e7`; fetched `origin/main` at `d61b3891a057aa75acf4f91427225be52a1fb134`. `git merge --ff-only origin/main` fast-forwarded five commits (PR #154), 25 paths. No push, reset, database operation or local application implementation. Incoming paths: `git diff --name-only 6df9883 d61b389`.
+- Preserved the three local project-document edits using a path-limited stash and reapplied them, reconciling overlapping handoff content. The stash remains as a recovery copy; the local documentation paths were CURRENT_STATUS, NEXT_TASKS and SESSION_HANDOFF.
+- Validation then passed: `git fetch origin --prune`; `git merge --ff-only origin/main`; `npm run docs:check` (31 required documents, local links, shared adapters and source inventory); `git diff --check`. Final `HEAD` and `origin/main` both equalled `d61b3891a057aa75acf4f91427225be52a1fb134` (0 ahead / 0 behind). No application tests/build or push; owner review remained pending.
+- First executable next step at that time: owner review of designation master, appointment letters and saved-draft flows in the desktop app.
 
 ## Appointment review observations and team designations (3 December 2026)
 
@@ -59,6 +106,14 @@
 - **Checks:** `tsc -p tsconfig.app.json`, eslint on the two new files, `vitest run src/components/appointment src/pages` (7/7). **Not run:** desktop click-through, full test suite. Other screens rely on the automatic tips, not hand-written explanations.
 - **Saved drafts (owner follow-up):** new `SavedDraftNotice.tsx`; the start screens of Eligibility Certificate, Communication with Previous Auditor, Form 3CA and Form 3CB now show "Saved draft available / Last saved ..." with an Open saved draft button. Form 3CA / 3CB Generate used to overwrite the saved draft silently; it now asks first. Not changed: Engagement Letter (draft already restores on open), audit-report editors (no Save draft button). Eligibility: a draft from an older template version still opens on the current template.
 - **First next step:** owner checks the dropdown and tooltips in the desktop app, then decides how far to hand-write tips for other screens.
+
+## Previous local main synchronization: PRs #150-#153 (3 December 2026)
+
+- Request: fetch the latest Git changes and merge them locally. Selected task: Git synchronization only; no new feature task ID. Workflow: [session continuity](workflows/session-continuity.md). Incoming feature areas include F-034 / T-126 Help Centre, the PR #151 Appointment/dashboard/Evidence Vault updates, T-088 Financial Statement Review Pass AJE, and the PR #153 role-lookup duplicate-row fix.
+- Branch and source: `main`, `fde2914b686fc46ec29d684a8081f2cd8d6b3f8f`; fetched `origin/main` at `6df9883180997f008eb884d45db5004e7834b9e7`. `git merge --ff-only origin/main` fast-forwarded 27 commits with no merge conflicts. Incoming diff: 130 paths; list with `git diff --name-only fde2914 6df9883`. No push, reset, database operation or application implementation.
+- Preserved the three pre-existing uncommitted project-document edits using a path-limited stash, then reapplied them. Resolved overlap by retaining the new upstream records and the prior PR #149 synchronization note; stash remains as a recovery copy. Local uncommitted paths: `docs/project/CURRENT_STATUS.md`, `docs/project/NEXT_TASKS.md`, `docs/project/SESSION_HANDOFF.md`.
+- Validation passed: `git fetch origin --prune`; `git merge --ff-only origin/main`; `npm run docs:check` (31 required documents, local links, shared adapters and source inventory); `git diff --check`. Final `HEAD` and `origin/main` are both `6df9883180997f008eb884d45db5004e7834b9e7` (`0` ahead / `0` behind). No application tests or build were run; existing application test/UAT gaps were not retested. No push.
+- First executable next step: owner review of the merged FSR/AJE and UI changes in the desktop app with synthetic or authorized anonymised data; do not infer acceptance from the merge or historical tests.
 
 ## T-088 follow-up: merged Trial Balance screens, Mapped TB redesign, Pass AJE screen (2 December 2026)
 
@@ -85,6 +140,12 @@
 - **Checks:** as listed in [current status](CURRENT_STATUS.md#t-126-help-button-help-centre-and-faster-tours-2-december-2026).
 - **Publication:** pull request #150 merged the left-menu version into `main` (`fc29c49`); the move to Help > Help Centre (`electron/main.cjs` menu item, preload event, `HelpMenuBridge`, left-menu entry removed, Getting Started recorded again with 17 steps) is on `help-centre` after it, for a second pull request.
 - **First next step:** owner review in the desktop app: the Help button on several screens, F1, Help Centre (list, Previous / Restart / Next, Enlarge) and the speed of the tours; then merge the pull request. After any later UI change, re-record the affected tours as [Module tours and Help Centre](MODULE_TOURS.md) explains.
+## Previous local main synchronization: PR #149 (2 December 2026)
+
+- Owner requested the latest Git commit merged locally, with no testing. Selected task: synchronization only; incoming T-124 CAAT Tools and T-125 Assignments. Workflow: [session continuity](workflows/session-continuity.md).
+- Clean `main` at `0ab0b308e7a04f8ac096e944795bff1391a6fd5e` fast-forwarded to fetched `origin/main` `fde2914b686fc46ec29d684a8081f2cd8d6b3f8f` (PR #149). No conflicts, push, database operation or additional implementation. Incoming paths: `git diff --name-only 0ab0b30 fde2914`. Local uncommitted documentation-only closeout: CURRENT_STATUS, NEXT_TASKS and this handoff.
+- `git fetch origin --prune`, `git merge --ff-only origin/main`, post-merge `git status --short --branch` and `npm run docs:check` passed. No application tests or build run at owner's request. Earlier FSG UI fixture failure remains unresolved; T-119 remains unimplemented. Incoming branch's historical checks are recorded below, not rerun here.
+- First executable next step: when the owner permits, review T-124 with Tally and T-125 in the desktop app using synthetic or authorised anonymised data; owner UAT is pending.
 
 ## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
 

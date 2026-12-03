@@ -10,7 +10,7 @@ Read [shared instructions](../AGENTS.md), the [project index](../docs/project/RE
 
 | Workflow | Read |
 | --- | --- |
-| Session start and handoff | [Session continuity](../docs/project/workflows/session-continuity.md) |
+| Session start, handoff and Git preflight | [Session continuity](../docs/project/workflows/session-continuity.md) |
 | Feature or defect work | [Feature change](../docs/project/workflows/feature-change.md) |
 | Financial rules and totals | [Financial rules](../docs/project/workflows/financial-rules.md) |
 | Legal sources and report wording | [Statutory content](../docs/project/workflows/statutory-content.md) |

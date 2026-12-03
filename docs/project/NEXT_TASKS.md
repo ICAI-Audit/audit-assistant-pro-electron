@@ -2,7 +2,19 @@
 
 These are recommended tasks derived from the review. They do not grant approval to expand product scope or change professional rules. A new user instruction may select a different task. Record active work here and retain completed task IDs with evidence.
 
+Local synchronization, 3 December 2026: PR #159 merged locally with the recovery commit; investigate the recorded FSG test failures and obtain owner review before treating the incoming FSG changes as accepted. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-159-3-december-2026).
+
+Git commit workflow, 3 December 2026: documentation updated and included in the owner-authorized publication; no backlog task ID. See [handoff](SESSION_HANDOFF.md#git-commit-workflow-3-december-2026).
+
 Admin access recovery, 3 December 2026: the owner restored one account to Admin through the Support login and confirmed Admin Settings is visible; the role and audit event were verified. The missing Admin option in Role Management was restored. See [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
+
+Local synchronization, 3 December 2026: local `main` fast-forwarded to `98d0f5a` (10 commits, 69 paths; PRs #155, #156 and #158 plus client-master/designation changes). Application launch and validation are recorded in the [latest handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-155-156-and-158-3-december-2026); owner review/UAT remains pending.
+
+Local synchronization, 3 December 2026: PR #154 is on local `main` at `d61b389`; owner review of the appointment, saved-draft and designation changes remains pending. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-154-3-december-2026).
+
+Local synchronization, 3 December 2026: PRs #150-#153 are on local `main` at `6df9883`; owner review of incoming UI and FSR work remains pending. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-150153-3-december-2026).
+
+Local synchronization, 2 December 2026: PR #149 (T-124 and T-125) is on local `main`; live Tally and owner review remain pending. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-149-2-december-2026).
 
 Dashboard synchronization, 2 December 2026: PR #148 adds readiness-row links; owner review remains pending. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
 

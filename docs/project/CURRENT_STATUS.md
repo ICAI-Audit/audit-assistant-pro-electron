@@ -1,5 +1,17 @@
 # Current status
 
+## Publication of recovery and PR #159 merge (3 December 2026)
+
+- The owner authorized publishing all pending changes on `main`. The local merge includes PR #159 and Admin recovery; the accompanying documentation records the Git preflight workflow and earlier synchronization. FSG integration and policy-order UI failures remain open; see [handoff](SESSION_HANDOFF.md#publication-of-recovery-and-pr-159-merge-3-december-2026).
+
+## Local main synchronization: PR #159 (3 December 2026)
+
+- Local `main` merged fetched `origin/main` at `48eeb1e` with the Admin recovery commit in merge commit `76afb32`. The incoming FSG changes cover T-127 to T-131 (feature F-008); local documentation changes were preserved. No push. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-159-3-december-2026) for validation and remaining failures.
+
+## Git commit workflow (3 December 2026)
+
+- The shared session-continuity workflow now covers fetching and integrating upstream, checking conflicts and writing meaningful commit messages. This documentation-only request has no feature or backlog task ID. The earlier divergence was subsequently merged locally; the workflow edits are included in the owner-authorized publication. See [handoff](SESSION_HANDOFF.md#git-commit-workflow-3-december-2026).
+
 ## Admin access recovery (3 December 2026)
 
 - The owner restored the affected account from Partner to Admin through the in-app Support account and confirmed Admin Settings is visible after signing in again. A read-only check verified the Admin role and the Support-authored audit event. The Role Management dropdown previously omitted Admin; it now offers Admin for role changes, while main-process authorization remains unchanged. Prior backups checked all recorded Partner, so the earlier cause remains unknown. See the [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
@@ -17,9 +29,29 @@
 - **T-130 (owner, 3 December 2026):** Tally import takes the Profit & Loss A/c opening from Tally's own closing on the day before (`periodiseTallyRows`, `tally-odbc.js`); Berhampore opening column was out by 72,17,357.46. Replayed on the saved Tally replies of three companies; `tallyPlOpening.test.js` 2/2. Committed for a pull request; re-import needed.
 - **Not verified:** live Tally import; owner UAT. BK needs re-import then Inventory save; BK_BARD and BEEKAY AUTO (TB 12) need an Inventory save.
 
-## Team designations: remaining screens (3 December 2026)
+## Local main synchronization: PRs #155, #156 and #158 (3 December 2026)
 
-- Branch `ui-redesign`, pushed for a pull request to `main`; not merged, not owner-accepted. Add Member (Admin > Team and Settings) takes an optional designation, checked by the main process; the team assignment dialog shows it; the bulk import template and preview carry it. Bulk team import itself still creates no accounts. Checks and limits: [handoff](SESSION_HANDOFF.md#team-designations-the-remaining-screens-3-december-2026).
+- Requested outcome: update local code from Git and execute the application once. Selected task: Git synchronization only; no new feature task ID. Local `main` fast-forwarded from `d61b389` to fetched `origin/main` at `98d0f5a` (10 commits, 69 changed paths); no push.
+- Incoming changes include the role-lookup duplicate-row fix, ERD/data dictionary, client master workspace and form changes, FSG master/stock changes, and team designation UI. See `git log --oneline d61b389..98d0f5a` and `git diff --name-only d61b389 98d0f5a`.
+- The prior local documentation edits were preserved using a path-limited stash and reconciled with the upstream status/handoff entries. The stash remains as a recovery copy. App launch and validation results are recorded in the [latest handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-155-156-and-158-3-december-2026).
+- No application test suite or renderer production build is claimed by this synchronization. Owner review/UAT remains pending.
+
+## Team designation UI (3 December 2026)
+
+- Now present on local `main` at `98d0f5a`. Add Member (Admin > Team and Settings) takes an optional designation, checked by the main process; the team assignment dialog shows it; the bulk import template and preview carry it. Bulk team import itself still creates no accounts. Checks and limits: [handoff](SESSION_HANDOFF.md#team-designations-the-remaining-screens-3-december-2026).
+
+## Local main synchronization: PR #154 (3 December 2026)
+
+- Fetched and fast-forwarded local `main` from `6df9883` to `d61b389` (five commits, PR #154; 25 incoming paths). No push or application-data operation.
+- Incoming changes cover Appointment letter/signatory updates, saved-draft reopening, app-wide tooltips, and the configurable team designation master with migration 6 and main-process authorization. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-154-3-december-2026).
+- Existing local documentation edits were preserved and reconciled. Application tests/build were not rerun for synchronization; owner review remains pending.
+
+## Previous local main synchronization: PRs #150-#153 (3 December 2026)
+
+- Requested: fetch the latest Git changes and merge them into the local checkout. Selected task: Git synchronization only; no new feature task ID. Local `main` advanced from `fde2914` to `6df9883` in a fast-forward of 27 commits, covering PRs #150-#153 and 130 changed paths.
+- Incoming work included the Help Centre and updated tours, the Appointment / dashboard / Evidence Vault changes, Financial Statement Review Pass AJE and screen updates, and the role-lookup duplicate-row fix. See `git log --oneline fde2914..6df9883` and `git diff --name-only fde2914 6df9883`.
+- Local documentation edits were preserved and reconciled. `npm run docs:check` and `git diff --check` passed at that time. Application tests/build and owner UAT were not performed; see the [handoff](SESSION_HANDOFF.md#previous-local-main-synchronization-prs-150-153-3-december-2026).
+- The first next step from that sync was desktop review; this session's requested launch is recorded in the latest handoff.
 
 ## T-088 follow-up: merged Trial Balance screens, Mapped TB redesign, Pass AJE screen (2 December 2026)
 
@@ -43,6 +75,10 @@
 - **In-app checks on the build merged with `fde2914`:** 20/20 again. **Not run:** a rebuild after the last asset-only commit (three GIFs). One build attempt between the merges failed for lack of memory with the other applications open; the next one passed.
 - **Full Vitest run:** 4,662 passed, 1 failed (`redactRun.test.ts` R1, PDF Tools; passed 67/67 when run alone, so a load-related flake), and three `node:test` files reported "No test suite found" by Vitest (`electron/dev-user-data.test.cjs`, `electron/taskbar-branding.test.cjs`, `scripts/check-project-docs.test.mjs`); none is touched by this branch.
 - **Not verified:** packaged installer (its size grows by the GIFs, as before), screen-reader use, owner UAT. ESLint still reports the existing `icon: any` in `AppSidebar.tsx` (line 35, present on `main`).
+
+## Previous local main synchronization: PR #149 (2 December 2026)
+
+- At the owner's request, local `main` fast-forwarded from `0ab0b30` to `fde2914`, including T-124 and T-125. Their branch-only publication statements below are historical; they are now on `origin/main`. No application tests or push were requested. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-149-2-december-2026).
 
 ## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
 
