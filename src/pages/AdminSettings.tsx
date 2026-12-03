@@ -63,6 +63,7 @@ import { toast } from 'sonner';
 import { BulkClientImportDialog } from '@/components/admin/BulkClientImportDialog';
 import { BulkTeamImportDialog } from '@/components/admin/BulkTeamImportDialog';
 import { DesignationMasterDialog } from '@/components/admin/DesignationMasterDialog';
+import { DesignationSelect } from '@/components/admin/DesignationSelect';
 import { useDesignations } from '@/hooks/useDesignations';
 import { ClientFormDialog, ClientFormData } from '@/components/clients/ClientFormDialog';
 import { PartnersTabContent } from '@/components/admin/PartnersTabContent';
@@ -126,7 +127,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
-  const [teamForm, setTeamForm] = useState({ full_name: '', email: '', phone: '', role: 'staff' });
+  const [teamForm, setTeamForm] = useState({ full_name: '', email: '', phone: '', role: 'staff', designation: '' });
   const [savingTeam, setSavingTeam] = useState(false);
 
   // Financial years state
@@ -495,7 +496,8 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
         defaultPassword,
         teamForm.full_name.trim(),
         teamForm.role,
-        teamForm.phone.trim()
+        teamForm.phone.trim(),
+        teamForm.designation
       );
 
       if (authError) throw authError;
@@ -506,7 +508,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
       );
 
       setTeamDialogOpen(false);
-      setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' });
+      setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' });
       fetchMembers();
     } catch (error: any) {
       console.error('Error adding team member:', error);
@@ -838,7 +840,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                 <BulkTeamImportDialog onSuccess={fetchMembers} />
                 <Dialog open={teamDialogOpen} onOpenChange={setTeamDialogOpen}>
                   <DialogTrigger asChild>
-                    <Button onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' })}>
+                    <Button onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' })}>
                       <Plus className="h-4 w-4 mr-2" />
                       Add Member
                     </Button>
@@ -873,6 +875,10 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                           onChange={(e) => setTeamForm(f => ({ ...f, phone: e.target.value }))}
                           placeholder="+91 98765 43210"
                         />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Designation</Label>
+                        <DesignationSelect value={teamForm.designation} onChange={(designation) => setTeamForm(f => ({ ...f, designation }))} />
                       </div>
                       <div className="space-y-2">
                         <Label>Role</Label>
@@ -927,7 +933,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                         <div className="flex flex-col items-center gap-3">
                           <Users className="h-10 w-10 text-muted-foreground/50" />
                           <p className="text-muted-foreground">No team members yet</p>
-                          <Button size="sm" onClick={() => { setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' }); setTeamDialogOpen(true); }}>
+                          <Button size="sm" onClick={() => { setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' }); setTeamDialogOpen(true); }}>
                             <Plus className="h-4 w-4 mr-2" />
                             Add Your First Team Member
                           </Button>

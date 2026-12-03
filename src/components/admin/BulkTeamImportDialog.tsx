@@ -194,6 +194,7 @@ export function BulkTeamImportDialog({ onSuccess }: BulkTeamImportDialogProps) {
                     <CheckCircle className="h-4 w-4 text-green-500" />
                     <span className="flex-1">{member.full_name}</span>
                     <span className="text-xs text-muted-foreground">{member.email}</span>
+                    {member.designation && <span className="text-xs">{member.designation}</span>}
                     <Badge variant="outline" className="text-xs capitalize">{member.role}</Badge>
                   </div>
                 ))}
