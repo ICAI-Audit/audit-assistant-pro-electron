@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## Signatory dropdown and app-wide tooltips (3 December 2026)
+
+- **Requested (owner):** Partner / signatory accepts keyboard entry and a dropdown of the team list; tooltips across the app. Branch `03122026ankj` from `misc`-era checkout at `6df9883`; uncommitted. No backlog task ID selected.
+- **Changed paths:** `src/components/appointment/SignatoryCombobox.tsx` (new), `EligibilityCertificate.tsx`, `PreviousAuditorCommunication.tsx`, `src/components/ui/GlobalTooltips.tsx` (new), `src/components/ui/popover.tsx` (exports `PopoverAnchor`), `src/App.tsx`.
+- **Behaviour:** the dropdown lists `useTeamMembers()` (all profiles with role); picking a member fills the name and, when a matching partner record exists (by `user_id` or name), the membership number. Tooltips use one delegated listener: `data-tip`, native `title`, `aria-label` on buttons and links, placeholders, and tab names; add `data-no-tip` to opt out. Explicit tips were added on the Eligibility Certificate buttons and fields only.
+- **Checks:** `tsc -p tsconfig.app.json`, eslint on the two new files, `vitest run src/components/appointment src/pages` (7/7). **Not run:** desktop click-through, full test suite. Other screens rely on the automatic tips, not hand-written explanations.
+- **Saved drafts (owner follow-up):** new `SavedDraftNotice.tsx`; the start screens of Eligibility Certificate, Communication with Previous Auditor, Form 3CA and Form 3CB now show "Saved draft available / Last saved ..." with an Open saved draft button. Form 3CA / 3CB Generate used to overwrite the saved draft silently; it now asks first. Not changed: Engagement Letter (draft already restores on open), audit-report editors (no Save draft button). Eligibility: a draft from an older template version still opens on the current template.
+- **First next step:** owner checks the dropdown and tooltips in the desktop app, then decides how far to hand-write tips for other screens.
+
 ## T-088 follow-up: merged Trial Balance screens, Mapped TB redesign, Pass AJE screen (2 December 2026)
 
 - **Requested (owner brief with design boards):** phase 1 merge and tidy, phase 2 polish, phase 3 Pass AJE. Branch `fix/role-lookup-duplicate-rows`, base `f3d9785`; uncommitted. Task ID T-088 (follow-up).

@@ -26,6 +26,8 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
+import { SavedDraftNotice } from '@/components/appointment/SavedDraftNotice';
+import { SignatoryCombobox } from '@/components/appointment/SignatoryCombobox';
 import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { usePreviousAuditorCommunication } from '@/hooks/usePreviousAuditorCommunication';
 import {
@@ -806,6 +808,7 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
             Generate the communication to the previous auditor using the engagement letter flow. The template
             pre-fills client and firm master data while keeping the To field editable.
           </p>
+          <SavedDraftNotice document={savedDocument} onOpen={() => setEditorOpen(true)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setEditorOpen(true)}>Generate Communication</Button>
             <Button variant="outline" size="sm" onClick={() => communicationInputRef.current?.click()}>
@@ -928,10 +931,10 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
                 </div>
                 <div>
                   <Label>Partner / signatory</Label>
-                  <Input
-                    placeholder="Partner Name"
+                  <SignatoryCombobox
                     value={partnerName}
-                    onChange={(event) => setPartnerName(event.target.value)}
+                    onChange={setPartnerName}
+                    onSelectMember={(m) => { if (m.membershipNumber) setPartnerMemNo(m.membershipNumber); }}
                   />
                 </div>
                 <div>
