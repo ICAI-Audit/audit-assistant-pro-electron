@@ -159,13 +159,13 @@
     },
     {
       "path": "/admin",
-      "component": "AdminDashboard",
-      "guard": "ProtectedAdminRoute"
+      "component": "Redirect to /?view=admin",
+      "guard": "public"
     },
     {
       "path": "/admin/settings",
-      "component": "AdminSettings",
-      "guard": "ProtectedAdminRoute"
+      "component": "Redirect to /?view=admin&section=settings",
+      "guard": "public"
     },
     {
       "path": "/compliance-applicability",
@@ -609,8 +609,8 @@
     "src/modules/fsg/utils/previousYearSource.test.js",
     "src/modules/fsg/utils/relatedParties.test.js",
     "src/modules/fsg/utils/settledForStatements.test.js",
-    "src/modules/fsg/utils/tbYear.test.js",
     "src/modules/fsg/utils/tallyGroups.test.js",
+    "src/modules/fsg/utils/tbYear.test.js",
     "src/modules/fsg/utils/uncategorisedItems.test.js",
     "src/modules/ledger-analysis/ledgerAnalysis.test.ts",
     "src/modules/permanent-file/format.test.ts",
@@ -646,6 +646,7 @@
     "src/assets/help-tours/17-completion.gif",
     "src/assets/help-tours/18-admin.gif",
     "src/assets/help-tours/19-admin-settings.gif",
+    "src/assets/icai-logo.png",
     "src/components/AppUpdaterManager.tsx",
     "src/components/BulkImportDialog.tsx",
     "src/components/KeyboardShortcutsDialog.tsx",
@@ -1508,6 +1509,7 @@
     "src/modules/fsg/components/MappedTB/remarksExport.js",
     "src/modules/fsg/components/MappingRules/MapSheetView.jsx",
     "src/modules/fsg/components/MappingRules/MappingEntryTable.jsx",
+    "src/modules/fsg/components/MappingRules/MenuPicker.jsx",
     "src/modules/fsg/components/MappingRules/ModelFormat.jsx",
     "src/modules/fsg/components/MappingRules/index.jsx",
     "src/modules/fsg/components/Master/AuditeeFormModal.jsx",
@@ -1720,6 +1722,7 @@
     "src/pages/SelectEngagement.tsx",
     "src/pages/Settings.tsx",
     "src/pages/TaxAudit.tsx",
+    "src/pages/admin-compact.css",
     "src/pages/auth.css",
     "src/pages/caat/tallyToCaat.test.ts",
     "src/pages/caat/tallyToCaat.ts",

@@ -34,8 +34,8 @@ Generated from src/App.tsx by npm run docs:inventory. This maps route declaratio
 | /gstr1-integration | GstzenIntegration | ProtectedRoute |
 | /gstzen-login | GstzenLogin | ProtectedRoute |
 | /gstin/:gstinUuid/gstr1 | Gstr1Dashboard | ProtectedRoute |
-| /admin | AdminDashboard | ProtectedAdminRoute |
-| /admin/settings | AdminSettings | ProtectedAdminRoute |
+| /admin | Redirect to /?view=admin | public |
+| /admin/settings | Redirect to /?view=admin&section=settings | public |
 | /compliance-applicability | ComplianceApplicability | ProtectedEngagementRoute |
 | * | NotFound | public |
 
