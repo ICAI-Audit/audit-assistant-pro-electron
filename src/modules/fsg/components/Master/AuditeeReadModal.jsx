@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import UnlockConfirmModal from '../shared/UnlockConfirmModal'
+import PeriodLockTick from '../shared/PeriodLockTick'
 import { fsgApi } from '../../api.js'
 import { formatDisplayDate } from '../../../../utils/displayDate.js'
 
@@ -54,14 +55,7 @@ export default function AuditeeReadModal({ entity, onClose }) {
             {periods.map(ep => (
               <li key={ep.id} className="flex items-center justify-between text-xs bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5">
                 <span className="text-gray-700">{ep.year_label} ({formatDisplayDate(ep.date_from)} to {formatDisplayDate(ep.date_till)})</span>
-                {ep.locked ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-red-600 font-medium">🔒 Locked</span>
-                    <button onClick={() => setUnlockTarget(ep)} className="text-blue-600 hover:underline">Unlock</button>
-                  </div>
-                ) : (
-                  <button onClick={() => doLock(ep)} className="text-gray-500 hover:underline">Lock</button>
-                )}
+                <PeriodLockTick ep={ep} onLock={doLock} onUnlock={setUnlockTarget} />
               </li>
             ))}
           </ul>

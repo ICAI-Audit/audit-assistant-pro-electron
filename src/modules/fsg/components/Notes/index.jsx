@@ -1,3 +1,4 @@
+import { confirmDialog } from '../shared/FsgDialog'
 import { noteColumnLabels, statementColumnLabels } from '../../utils/statementDates'
 import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useRef } from 'react'
@@ -274,9 +275,9 @@ function ManualPyCell({ tbId, entityId, noteNum, noteTitle, label, value, onSave
   // template-driven line (Share Capital, Statutory dues payable, etc.) is a
   // structural fact of the Schedule III format, not something to remove;
   // clearing its figure is done by blanking the input, not deleting the row.
-  const del = () => {
+  const del = async () => {
     if (!entryId || deleting) return
-    if (!window.confirm(`Remove "${label}"? This deletes the row, not just its figure.`)) return
+    if (!(await confirmDialog('Remove this row?', `"${label}" will be deleted, not just its figure.`, 'Remove'))) return
     setDeleting(true)
     const p = tbId === '__consolidated__'
       ? fsgApi?.deleteEntityManualPyEntry(entryId)

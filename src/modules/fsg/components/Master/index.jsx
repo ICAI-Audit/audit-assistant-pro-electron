@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { AlertTriangle, Briefcase, Lock, LockOpen, PenLine, Pencil, Plus } from 'lucide-react'
+import { AlertTriangle, Briefcase, PenLine, Pencil, Plus } from 'lucide-react'
 import AuditeeFormModal from './AuditeeFormModal'
 import AuditeeReadModal from './AuditeeReadModal'
 import AuditorManageModal from './AuditorManageModal'
 import SignatoryManageModal from './SignatoryManageModal'
 import UnlockConfirmModal from '../shared/UnlockConfirmModal'
+import PeriodLockTick from '../shared/PeriodLockTick'
 import BranchMaster from '../BranchMaster'
 import { fsgApi } from '../../api.js'
 import { formatDisplayDate as showDate } from '../../../../utils/displayDate.js'
@@ -177,18 +178,7 @@ export default function Master({ entity, onEntityChange, onOpenMappingRules, act
                   {periods.map(ep => (
                     <li key={ep.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                       <span className="min-w-0 truncate text-slate-800"><span className="font-medium">{ep.year_label}</span> · {showDate(ep.date_from)} – {showDate(ep.date_till)}</span>
-                      {ep.locked ? (
-                        <span className="flex shrink-0 items-center gap-2">
-                          <span className="inline-flex items-center gap-1 text-sm font-semibold text-red-700"><Lock className="h-3.5 w-3.5" aria-hidden="true" /> Locked</span>
-                          <button type="button" onClick={() => setUnlockTarget(ep)} className="fsr-keep inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sm text-blue-700 hover:bg-blue-50" aria-label={`Unlock ${ep.year_label}`}>
-                            <LockOpen className="h-3.5 w-3.5" aria-hidden="true" /> Unlock
-                          </button>
-                        </span>
-                      ) : (
-                        <button type="button" onClick={() => doLock(ep)} className="fsr-keep inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-sm text-slate-600 hover:bg-slate-100" aria-label={`Lock ${ep.year_label}`}>
-                          <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Lock
-                        </button>
-                      )}
+                      <PeriodLockTick ep={ep} onLock={doLock} onUnlock={setUnlockTarget} />
                     </li>
                   ))}
                 </ul>

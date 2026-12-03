@@ -4,6 +4,7 @@
 // (buildTBRowsFromTally, tb:uploadTally).
 import BranchSelect, { BRANCH_REQUIRED_MESSAGE } from '../shared/BranchSelect'
 import React, { useState } from 'react'
+import { tellDialog } from '../shared/FsgDialog'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { buildTBRowsFromTally } from '../../utils/tallyParsers'
 import { parseSimpleTbWorkbook, buildSimpleTbTemplate, simpleTbTemplateSpec } from '../../utils/simpleTbFormat'
@@ -50,7 +51,7 @@ export default function SimpleTbUploadModal({ entity, entityId, hasBranches, con
 
   const handleUpload = async () => {
     if (!ready || busy) return
-    if (hasBranches && !branchName) { window.alert(BRANCH_REQUIRED_MESSAGE); return }
+    if (hasBranches && !branchName) { await tellDialog('Choose a branch', BRANCH_REQUIRED_MESSAGE); return }
     const proceed = await confirmVersion(periodPick.entityPeriodId, branchName || '')
     if (!proceed) return
     setBusy(true); setError('')

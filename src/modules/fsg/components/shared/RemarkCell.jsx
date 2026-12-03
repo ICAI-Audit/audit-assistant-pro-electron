@@ -1,3 +1,4 @@
+import { tellDialog } from './FsgDialog'
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { getPortalRoot } from '../../portalRoot.js'
@@ -29,7 +30,7 @@ export default function RemarkCell({
       await fsgApi?.saveRemark({ tbId, scope, scope_key: scopeKey, remark: value })
       onSaved?.(scope, scopeKey, value)
     } catch (e) {
-      alert('Failed to save remark: ' + (e?.message || e))
+      tellDialog('The remark could not be saved', String(e?.message || e))
     } finally {
       setSaving(false)
       setOpen(false)

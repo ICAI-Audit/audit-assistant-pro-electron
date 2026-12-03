@@ -1,3 +1,4 @@
+import { confirmDialog, tellDialog } from '../shared/FsgDialog'
 import React, { useEffect, useMemo, useState } from 'react'
 import ITRSectionTable from './ITRSectionTable'
 import ITRDetailsTable from './ITRDetailsTable'
@@ -75,7 +76,7 @@ export default function ITR({ entity, activeTB, activeRsId, activeLeaf }) {
   // preparer to fill in by hand. Overwrites any already-pulled figures on
   // re-run, so ask first if there's unsaved manual entry that could be lost.
   const pullFromBSPL = async () => {
-    if (dirty && !window.confirm('This will overwrite the figures already pulled from BS/PL, and the Details tables it fills (other manual entries are untouched). Continue?')) return
+    if (dirty && !(await confirmDialog('Pull the figures again?', 'Figures already pulled from the Balance Sheet and Profit & Loss, and the Details tables they fill, will be replaced. Your other typed entries stay as they are.', 'Pull figures'))) return
     setPulling(true)
     try {
       // An Auditee with branches files ONE return: its BS, PL and Notes are the Consolidated ones, never a branch's.
@@ -96,7 +97,7 @@ export default function ITR({ entity, activeTB, activeRsId, activeLeaf }) {
       setPullCheck({ fromStatements: pulled.check.profitBeforeTax, onForm: pbtRow ? Number(after[pbtRow.id]) || 0 : null, cells: Object.keys(pulled.values).length })
       setDirty(true)
     } catch (e) {
-      alert('Pull from BS/PL failed: ' + (e?.message || e))
+      tellDialog('The figures could not be pulled', String(e?.message || e))
     } finally {
       setPulling(false)
     }
@@ -129,7 +130,7 @@ export default function ITR({ entity, activeTB, activeRsId, activeLeaf }) {
         await fsgApi?.writeFile(result.filePath, buf)
       }
     } catch (e) {
-      alert('Excel export failed: ' + (e?.message || e))
+      tellDialog('Excel download failed', String(e?.message || e))
     } finally {
       setExporting(false)
     }

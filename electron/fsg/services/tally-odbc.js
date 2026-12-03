@@ -784,7 +784,8 @@ export function periodiseTallyRows(rowsA, rowsB, ledgerMap = {}) {
   // 9,23,472.85 and 15,619.04). Such a ledger says nothing about how Tally answered, so it does not vote, and in a
   // company that gave the period's totals it is read as started afresh - exactly Tally's own figures.
   const isRevenueLedger = (a) => ledgerMap[a.name.trim().toLowerCase()]?.isRevenue === true
-  const ambiguousFresh = (f) => f.fresh && isRevenueLedger(f.a)
+  // T-130: the Profit & Loss A/c row does not vote either: its closing is worked out here, not given by Tally.
+  const ambiguousFresh = (f) => f.a.tally_closing_net !== undefined || (f.fresh && isRevenueLedger(f.a))
   const onlyPeriod = fits.filter(f => !ambiguousFresh(f) && f.period && !f.cumulative).length
   const onlyCumulative = fits.filter(f => !ambiguousFresh(f) && f.cumulative && !f.period).length
   const tallyMode = onlyCumulative > onlyPeriod ? 'cumulative' : 'period'
@@ -794,6 +795,17 @@ export function periodiseTallyRows(rowsA, rowsB, ledgerMap = {}) {
   const out = fits.map(({ a, b, oB, close, period, cumulative, fresh }) => {
     const isRevenue = ledgerMap[a.name.trim().toLowerCase()]?.isRevenue === true
     let opening, debit = a.debit, credit = a.credit
+    // T-130 (owner, 3 December 2026): the Profit & Loss A/c's opening is Tally's own closing on the day before, which
+    // holds the earlier years' profit or loss. Opening + entries alone left out last year's loss (BEEKAY AUTO
+    // Berhampore: 72,17,356.23 Cr instead of 1.23 Dr, so the opening column did not net to nil).
+    if (a.tally_closing_net !== undefined) {
+      if (tallyMode === 'cumulative' && b) { debit = Math.max(0, debit - b.debit); credit = Math.max(0, credit - b.credit) }
+      opening = b?.tally_closing_net ?? oB
+      const net = opening + debit - credit
+      counts.periodTotals++
+      return { ...a, debit, credit, opening_dr: Math.max(0, opening), opening_cr: Math.max(0, -opening), opening_net: opening,
+        closing_dr: Math.max(0, net), closing_cr: Math.max(0, -net), closing_net: net }
+    }
     const useCumulative = cumulative && (!period || tallyMode === 'cumulative')
       && !(tallyMode === 'period' && isRevenue && fresh)   // T-123: see above
     if (useCumulative) {
@@ -1267,6 +1279,7 @@ function withoutCurrentProfit(row) {
   const closingNet = row.opening_net + row.debit - row.credit
   return {
     ...row,
+    tally_closing_net: row.closing_net,   // T-130: Tally's own closing, the next period's opening
     closing_dr: closingNet > 0 ? closingNet : 0,
     closing_cr: closingNet < 0 ? -closingNet : 0,
     closing_net: closingNet,

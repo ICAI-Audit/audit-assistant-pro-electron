@@ -1,3 +1,4 @@
+import { confirmDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import GlobalAuditorPicker from '../shared/GlobalAuditorPicker'
@@ -121,7 +122,7 @@ export default function AuditorManageModal({ entity, startInCreate = false, onCl
   useEffect(() => { if (startInCreate) setEditing({}) }, [startInCreate])
 
   const handleDelete = async (a) => {
-    if (!window.confirm(`Remove Auditor "${a.name}"?`)) return
+    if (!(await confirmDialog('Remove this auditor?', `"${a.name}" will be removed.`, 'Remove'))) return
     setError('')
     try {
       await fsgApi?.deleteAuditor(a.id)

@@ -15,6 +15,7 @@
  * checkbox — turning one on turns the other off, since only one schedule can
  * appear on the note face at a time.
  */
+import { confirmDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import * as XLSX from 'xlsx-js-style'
 import { fmtINR, displayAmt, fetchFinancialsData } from '../../hooks/useFinancials'
@@ -213,7 +214,7 @@ export default function DepreciationComp({ entity, activeTB }) {
   // needing to be retyped from scratch.
   const pullFromBranches = async () => {
     if (!store.consolidated || pulling || !entity?.id) return
-    if (!window.confirm('This refreshes any category below that matches a branch\'s own category with its current branch total. A category that only exists here (not in any branch) is left as it is. Continue?')) return
+    if (!(await confirmDialog('Pull figures from the branches?', 'Each category that a branch also has will be replaced with the current branch total. Categories that exist only here stay as they are.', 'Pull figures'))) return
     setPulling(true)
     try {
       // T-087: the latest version of each branch only (A_v1 and A_v2 are the same branch)

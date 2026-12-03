@@ -5,6 +5,18 @@
 - The owner restored the affected account from Partner to Admin through the in-app Support account and confirmed Admin Settings is visible after signing in again. A read-only check verified the Admin role and the Support-authored audit event. The Role Management dropdown previously omitted Admin; it now offers Admin for role changes, while main-process authorization remains unchanged. Prior backups checked all recorded Partner, so the earlier cause remains unknown. See the [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
 - The dashboard redesign made the moved Admin Settings page admin-only; the previous route allowed Partner and Manager. This recovery does not change those broader access rules.
 
+## T-127 to T-129 ALIE first, required marks, stock in the Trial Balance (3 December 2026)
+
+- **Requested (owner, 3 December 2026):** ALIE asked before Mapping 1; asterisk on compulsory mapping levels; asterisk on Signing Place; year lock as a tick box; Trial Balance to match before stock adjustments; "Status" renamed "Mapping Status".
+- **Where:** branch `FSG-AM`, base `main` at `8737a6b`; committed for a pull request on the owner's instruction (3 December 2026).
+- **T-127:** `src/modules/fsg/utils/mappingLevels.js`, `OverrideModal.jsx` (Add Ledger, Override, bulk, Annexures), `MappedTB/index.jsx`, `Exceptions/index.jsx`. A custom Mapping 1 takes the chosen ALIE (`mapped-tb.js`). No database structure change.
+- **T-128:** Tally stock-in-hand ledgers are imported at opening value when that brings the Trial Balance nearer to nil; the Stock tab moves the "Opening Stock" ledger out by an adjustment (`stockLedgers.js`, `tb.js`, `UploadTB.jsx`).
+- **T-129:** `PeriodLockTick.jsx`, `RequiredMark.jsx`, Signing Place mark, Mapping Status heading (grid, download, Rectification).
+- **Checks:** FSG vitest 109/109; build; `lint:fsr-ui`; stock checked on a copy of the database. `test:fsg`: 6 failures, the same 6 on untouched `8737a6b`. `test-fsg-ui` 237/238 (policy order "PI the order is saved"; not compared with `main`).
+- **T-131 (owner, 3 December 2026):** the plain Windows boxes of all FSG screens are VERA windows (`shared/FsgDialog.jsx`); the backup and version questions are one window. Committed for a pull request; Related Parties (shown in VERA Tools, outside FSG) still uses one plain box.
+- **T-130 (owner, 3 December 2026):** Tally import takes the Profit & Loss A/c opening from Tally's own closing on the day before (`periodiseTallyRows`, `tally-odbc.js`); Berhampore opening column was out by 72,17,357.46. Replayed on the saved Tally replies of three companies; `tallyPlOpening.test.js` 2/2. Committed for a pull request; re-import needed.
+- **Not verified:** live Tally import; owner UAT. BK needs re-import then Inventory save; BK_BARD and BEEKAY AUTO (TB 12) need an Inventory save.
+
 ## Team designations: remaining screens (3 December 2026)
 
 - Branch `ui-redesign`, pushed for a pull request to `main`; not merged, not owner-accepted. Add Member (Admin > Team and Settings) takes an optional designation, checked by the main process; the team assignment dialog shows it; the bulk import template and preview carry it. Bulk team import itself still creates no accounts. Checks and limits: [handoff](SESSION_HANDOFF.md#team-designations-the-remaining-screens-3-december-2026).

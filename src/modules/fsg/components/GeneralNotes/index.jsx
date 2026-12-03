@@ -1,3 +1,4 @@
+import { askDialog, confirmDialog, tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { withCurrentTitleDeedsText, GN_TITLE_OLD, GN_TITLE_COMPANY } from '../../utils/generalNoteText'
 import { useEditor, EditorContent } from '@tiptap/react'
@@ -331,8 +332,8 @@ const isRatiosPoint = (point) => (point?.header || '').trim().toLowerCase() === 
 function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast, quickInsert }) {
   const comments = point.comments || []
   const setComments = (next) => onChange({ ...point, comments: next })
-  const removeComment = (i) => {
-    if (!window.confirm('Remove this comment paragraph?')) return
+  const removeComment = async (i) => {
+    if (!(await confirmDialog('Remove this comment?', 'The comment paragraph will be deleted.', 'Remove'))) return
     setComments(comments.filter((_, ci) => ci !== i))
   }
 
@@ -548,8 +549,8 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     persist(withSplit({ ...note, points: [...note.points, blank] }, split))
   }
 
-  const removePoint = (idx) => {
-    if (!window.confirm('Remove this point?')) return
+  const removePoint = async (idx) => {
+    if (!(await confirmDialog('Remove this point?', note.points[idx]?.header ? `"${note.points[idx].header}" will be deleted.` : 'The point will be deleted.', 'Remove'))) return
     persist(withSplit({ ...note, points: note.points.filter((_, i) => i !== idx) }, split >= 0 && idx < split ? split - 1 : split))
   }
 
@@ -570,11 +571,11 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   // instead", e.g. after Company's template was rewritten but this entity
   // already had the old one on file. It discards every point on screen, so
   // it asks first, in plain terms, before touching anything.
-  const resetToDefault = () => {
-    if (!window.confirm(
-      `Reset "${note.title || 'this note'}" to the tool's current standard template?\n\n` +
-      `This replaces every point below with the default wording for ${entity?.constitution_display || 'this constitution'} — anything you've typed or changed here will be gone. This cannot be undone.`
-    )) return
+  const resetToDefault = async () => {
+    if (!(await confirmDialog('Reset to the standard template?', [
+      `Every point in "${note.title || 'this note'}" will be replaced with the standard wording for ${entity?.constitution_display || 'this constitution'}.`,
+      'Anything you typed or changed will be lost. This cannot be undone.',
+    ], 'Reset'))) return
     persist({ title: defaultTitleFor(entity), position: 'first', regulatoryStart: undefined, points: defaultPoints(entity, computeRatios(finData)) })
   }
 
@@ -594,11 +595,11 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   const refreshRatios = () => {
     const idx = note.points.findIndex(pt => (pt.header || '').trim() === 'Financial Ratios')
     if (idx === -1) {
-      window.alert('No point titled exactly "Financial Ratios" was found in this note. Rename a point\'s header to "Financial Ratios", or use "Reset to Default Template" to restore the standard one.')
+      tellDialog('Financial Ratios not found', 'No point in this note has the exact heading "Financial Ratios". Rename a point to that heading, or use "Reset to Default Template".')
       return
     }
     if (!computeRatios(finData)) {
-      window.alert('Could not read figures from the financial statements yet \u2014 make sure a Trial Balance is loaded and finished loading, then try again.')
+      tellDialog('Figures are not ready yet', 'Make sure a Trial Balance is open and has finished loading, then try again.')
       return
     }
     persist(refreshRatiosInNote(note, finData))
@@ -624,7 +625,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       const wb = withoutLegacyPolicyGuide(filled ? buildPolicyFilledWorkbook(note.points) : buildPolicyBlankWorkbook())
       const saved = await saveRatioWorkbook(wb, filled ? `${eName}_Policy.xlsx` : 'Policy_Format.xlsx', policyExcelSpec(filled ? 'filled' : 'template'))
       if (saved) { setSaveStatus('Saved'); setTimeout(() => setSaveStatus(''), 1500) }
-    } catch (e) { window.alert('Download failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Download failed', e?.message || '') }
   }
   const uploadPolicyFormat = async () => {
     try {
@@ -634,15 +635,17 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       const bytes = await fsgApi?.readFile(filePath)
       const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' })
       const { points, warnings, errors } = parsePolicyWorkbook(wb, note.points)
-      if (errors.length) { window.alert(`The Policy format could not be used:\n\n${errors.slice(0, 8).join('\n')}`); return }
-      const list = points.slice(0, 12).map((p, i) => `${pointLabel(i)} ${p.header}`).join('\n') + (points.length > 12 ? `\n... and ${points.length - 12} more` : '')
-      const ok = window.confirm(
-        `Replace this year's Policy with ${points.length} section${points.length !== 1 ? 's' : ''} from the file?\n\n${list}` +
-        (warnings.length ? `\n\nNote:\n${warnings.slice(0, 5).join('\n')}` : '') +
-        `\n\nThe current ${note.points.length} section${note.points.length !== 1 ? 's are' : ' is'} replaced. Download "Policy Format (Filled)" first if you want a copy.`)
+      if (errors.length) { await tellDialog('The file could not be used', errors.slice(0, 8).join('\n')); return }
+      const { ok } = await askDialog({
+        title: 'Replace this year\'s policies?',
+        text: [`The file has ${points.length} section${points.length !== 1 ? 's' : ''}. ${points.length !== 1 ? 'They' : 'It'} will replace the current ${note.points.length}. To keep a copy, cancel and download "Policy Format (Filled)" first.`,
+          warnings.length ? `Note:\n${warnings.slice(0, 5).join('\n')}` : ''],
+        list: [...points.slice(0, 12).map((p, i) => ({ label: `${pointLabel(i)} ${p.header}` })), ...(points.length > 12 ? [{ label: `and ${points.length - 12} more` }] : [])],
+        confirmLabel: 'Replace', cancelLabel: 'Cancel', tone: 'warning',
+      })
       if (!ok) return
       persist({ ...note, regulatoryStart: undefined, points: points.map(p => ({ ...p, id: newPointId() })) })
-    } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Upload failed', e?.message || '') }
   }
 
   // A blank, reusable template — just the 11 Particulars/Numerator/
@@ -652,7 +655,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     try {
       const saved = await saveRatioWorkbook(buildRatioBlankTemplate(), 'Financial_Ratios_Template.xlsx', ratioExcelSpec('template'))
       if (saved) { setSaveStatus('Template saved'); setTimeout(() => setSaveStatus(''), 1500) }
-    } catch (e) { window.alert('Download failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Download failed', e?.message || '') }
   }
 
   // A snapshot of whatever the Financial Ratios point currently shows
@@ -663,7 +666,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       const eName = (entity?.name || 'Entity').replace(/[^A-Za-z0-9]+/g, '_')
       const saved = await saveRatioWorkbook(buildRatioFilledWorkbook(computeRatios(finData)), `${eName}_Financial_Ratios.xlsx`, ratioExcelSpec('filled'))
       if (saved) { setSaveStatus('Saved'); setTimeout(() => setSaveStatus(''), 1500) }
-    } catch (e) { window.alert('Download failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Download failed', e?.message || '') }
   }
 
   // Reads a filled-in workbook back and rebuilds ONLY the Financial Ratios
@@ -680,7 +683,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
 
       const idx = note.points.findIndex(pt => (pt.header || '').trim() === 'Financial Ratios')
       if (idx === -1) {
-        window.alert('No point titled exactly "Financial Ratios" was found in this note. Rename a point\'s header to "Financial Ratios", or use "Reset to Default Template" to restore the standard one.')
+        tellDialog('Financial Ratios not found', 'No point in this note has the exact heading "Financial Ratios". Rename a point to that heading, or use "Reset to Default Template".')
         return
       }
       const rebuilt = defaultPointsCompany(entity, parsedRows).find(pt => pt.header === 'Financial Ratios')
@@ -690,8 +693,8 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       let msg = `Uploaded \u2014 ${matched} of ${RATIO_ROWS_META.length} rows matched.`
       if (unmatched.length) msg += ` Not found in the file (left blank): ${unmatched.join(', ')}.`
       if (extraRows.length) msg += ` Ignored row(s) that don't match a known ratio: ${extraRows.join(', ')}.`
-      window.alert(msg)
-    } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
+      await tellDialog('Ratios uploaded', msg, { tone: 'info' })
+    } catch (e) { tellDialog('Upload failed', e?.message || '') }
   }
 
   // The index: choosing an entry brings its point to the top of the editor pane;

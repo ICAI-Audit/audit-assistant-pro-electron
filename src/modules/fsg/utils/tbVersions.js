@@ -50,22 +50,17 @@ export async function checkTbVersionRoom(entityPeriodId, branchName = '') {
   } catch {
     return { proceed: true, status: null }   // the upload itself still enforces the rule
   }
+  // Loaded when needed: scripts read this file without the screens.
+  const tellDialog = async (...a) => (await import('../components/shared/FsgDialog.jsx')).tellDialog(...a)
   if (status.locked) {
-    window.alert(
-      'This Financial Year is locked, so no Trial Balance can be uploaded into it.\n\n' +
-      'To upload: unlock the year on the Master tab first, then upload again.'
-    )
+    await tellDialog('This year is locked', 'No Trial Balance can be uploaded into a locked year. To upload, first untick Locked for this year on the Auditee page.')
     return { proceed: false, status }
   }
   if (status.full) {
-    const list = status.versions.map(v => `  • ${tbDisplayName(v)}${v.filename ? `   (${v.filename})` : ''}`).join('\n')
-    window.alert(
-      `Upload not allowed: ${status.yearLabel || 'this financial year'}${branchName ? ` (branch ${branchName})` : ''} ` +
-      `already has ${status.limit} Trial Balances:\n\n${list}\n\n` +
-      `Only ${status.limit} versions are kept for a financial year${branchName ? ' and branch' : ''}.\n\n` +
-      'What to do: on TB > Upload TB, pick the version you no longer need in the Trial Balance list, ' +
-      'click "Delete TB", and then upload the new Trial Balance again.'
-    )
+    await tellDialog('No room for another version', [
+      `${status.yearLabel || 'This financial year'}${branchName ? ` (branch ${branchName})` : ''} already has ${status.limit} Trial Balances, which is the most VERA keeps.`,
+      'To upload a new one, open the version you no longer need in the Trial Balance list, delete it, and upload again.',
+    ], { list: status.versions.map(v => ({ label: tbDisplayName(v), value: '' })) })
     return { proceed: false, status }
   }
   return { proceed: true, status }

@@ -831,6 +831,8 @@ export function registerMappedTBHandlers() {
   })
 
   // ── Override single row ───────────────────────────────────────────────────
+  // T-127: the ALIE chosen on screen, used only for a custom Mapping 1 (one in the Level Format has its own side).
+  const chosenAlie = (data) => ['ASSETS', 'EQUITY AND LIABILITIES', 'Income', 'Expenses'].find(a => a === data.alie) || null
   // The override of one ledger's mapping - the same code serves the Override button and a ledger added on the Mapped TB
   const doOverride = async (id, data) => {
     let alie = null
@@ -839,7 +841,7 @@ export function registerMappedTBHandlers() {
         `SELECT alie FROM level_format WHERE level1 = $1 AND alie IS NOT NULL LIMIT 1`,
         [data.mapping1_resultant]
       )
-      if (lfRow) alie = lfRow.alie
+      alie = lfRow ? lfRow.alie : chosenAlie(data)
     }
     const { rows: [r] } = await query(
       `UPDATE mapped_tb SET
@@ -887,7 +889,7 @@ export function registerMappedTBHandlers() {
         `SELECT alie FROM level_format WHERE level1 = $1 AND alie IS NOT NULL LIMIT 1`,
         [data.mapping1_resultant]
       )
-      if (lfRow) alie = lfRow.alie
+      alie = lfRow ? lfRow.alie : chosenAlie(data)
     }
     for (const id of ids) {
       await query(
@@ -1125,7 +1127,7 @@ export function registerMappedTBHandlers() {
       'Mapping 5': r.level5_value || r.lf_level5,
       'Mapping 6': r.level6_value || r.lf_level6,
       'Mapping 7': r.level7_value || r.lf_level7,
-      'Status': r.status,
+      'Mapping Status': r.status,
       'Confidence': r.confidence,
       'Override Note': r.override_note,
     }))
