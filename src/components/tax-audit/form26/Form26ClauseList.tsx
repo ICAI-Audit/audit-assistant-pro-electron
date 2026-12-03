@@ -95,7 +95,7 @@ function EntryMarks({ entry }: { entry: Form26ListEntry }): JSX.Element {
   return (
     <span className="flex shrink-0 items-center gap-1">
       {entry.unfilled > 0 && (
-        <span className="rounded-sm border bg-background px-1.5 text-[10px] leading-4 tabular-nums text-subtle">
+        <span className="rounded-sm border bg-card px-1.5 text-[10px] leading-4 tabular-nums text-subtle">
           {entry.unfilled}
           <span className="sr-only"> unfilled</span>
         </span>
@@ -200,8 +200,8 @@ export function Form26ClauseList(props: Form26ClauseListProps): JSX.Element {
 
   return (
     // `overflow-clip`: clipped to its frame, never scrolled itself (only the list below scrolls).
-    <div className="flex h-full min-h-0 flex-col overflow-clip rounded-md border bg-background">
-      <div className="shrink-0 space-y-2 border-b bg-background p-2.5">
+    <div className="flex h-full min-h-0 flex-col overflow-clip rounded-md border bg-card">
+      <div className="shrink-0 space-y-2 border-b bg-card p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-sm font-semibold">Form No. 26</p>

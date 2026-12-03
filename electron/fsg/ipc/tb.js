@@ -132,7 +132,9 @@ export function registerTBHandlers() {
   })
 
   ipcMain.handle('entity:save', async (_, e) => {
-    const hasBranches = e.has_branches ? 1 : 0
+    // D5 (3 December 2026): whether an Auditee has branches follows its branch list (triggers in 10_fsg_tables.sql). A caller that
+    // does not send the flag leaves it as it is.
+    const hasBranches = e.has_branches === undefined ? null : (e.has_branches ? 1 : 0)
     const businessType = e.business_type || null
     const address = e.address || null
     const cin = e.cin || null
@@ -141,7 +143,7 @@ export function registerTBHandlers() {
     if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) throw new Error('PAN must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F).')
     if (e.id) {
       const { rows } = await query(
-        `UPDATE entities SET name=$1, constitution=$2, constitution_display=$3, has_branches=$4, business_type=$5, address=$6, cin=$7, pan=$8, updated_at=now()
+        `UPDATE entities SET name=$1, constitution=$2, constitution_display=$3, has_branches=COALESCE($4, has_branches), business_type=$5, address=$6, cin=$7, pan=$8, updated_at=now()
          WHERE id=$9 RETURNING *`,
         [e.name, e.constitution, e.constitution_display, hasBranches, businessType, address, cin, pan, e.id]
       )
@@ -149,7 +151,7 @@ export function registerTBHandlers() {
     } else {
       const { rows } = await query(
         `INSERT INTO entities (name, constitution, constitution_display, has_branches, business_type, address, cin, pan) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-        [e.name, e.constitution, e.constitution_display, hasBranches, businessType, address, cin, pan]
+        [e.name, e.constitution, e.constitution_display, hasBranches ?? 0, businessType, address, cin, pan]
       )
       return rows[0]
     }

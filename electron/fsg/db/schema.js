@@ -99,10 +99,32 @@ export async function ensureAdjustmentLogChangedBy() {
   })
 }
 
+// Category (the client's) and Nature of Business (the Auditee's) are one value: the Category. Once, on an installed database:
+// a client with no Category takes the Auditee's business type as its Category (Manufacturer / Trader / Service Provider; "Mixed"
+// names no single category, so it is left blank), then every Auditee's business type is set from its client's Category. The
+// triggers in sqlite/schema/10_fsg_tables.sql keep them in step afterwards.
+export async function mergeCategoryAndNature() {
+  if (!(await tryClaimMigration('category-nature-merge-1'))) return
+  await query(`UPDATE clients SET industry = (SELECT e.business_type FROM entities e WHERE e.client_id = clients.id)
+    WHERE (industry IS NULL OR trim(industry) = '')
+      AND EXISTS (SELECT 1 FROM entities e WHERE e.client_id = clients.id AND e.business_type IN ('Manufacturer', 'Trader', 'Service Provider'))`)
+  // Re-saving the Category fires the trigger, which sets every business type from it.
+  await query(`UPDATE clients SET industry = industry WHERE industry IS NOT NULL AND trim(industry) <> ''`)
+}
+
+// D5 (3 December 2026): once, on an installed database, "has branches" is set from the branch list: on where branches exist, off where
+// none do. The triggers in sqlite/schema/10_fsg_tables.sql keep it in step afterwards.
+export async function deriveHasBranchesFromList() {
+  if (!(await tryClaimMigration('has-branches-from-list-1'))) return
+  await query(`UPDATE entities SET has_branches = CASE WHEN EXISTS (SELECT 1 FROM fsg_branches b WHERE b.entity_id = entities.id) THEN 1 ELSE 0 END`)
+}
+
 export async function ensureSchema() {
   await ensureTbVersionColumns()
   await ensureBranchMaster()
+  await deriveHasBranchesFromList()
   await ensureAdjustmentLogChangedBy()
+  await mergeCategoryAndNature()
 
   // ── Backfill ALIE for rows that are missing it ───────────────────────────────
   await query(`

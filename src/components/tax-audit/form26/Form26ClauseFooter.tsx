@@ -93,16 +93,16 @@ export function Form26ClauseFooter({ row, unit, category, observationRows, partL
 
   return (
     <div className="space-y-3 border-t border-border px-3 py-3">
-      <Collapsible open={remarksOpen} onOpenChange={setRemarksOpen} className="rounded-md border bg-background">
+      <Collapsible open={remarksOpen} onOpenChange={setRemarksOpen} className="rounded-md border bg-card">
         <CollapsibleTrigger asChild>
           <button type="button" className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
             {remarksOpen ? <ChevronDown aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-subtle" /> : <ChevronRight aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-subtle" />}
             <span className="min-w-0">
               <span id={`${id}-remarks`} className="flex flex-wrap items-center gap-2 text-sm font-medium">
                 Review remarks
-                {form26PlainText(remarks.draft) !== '' && <span className="rounded-sm border bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-subtle">Has remarks</span>}
+                {form26PlainText(remarks.draft) !== '' && <span className="rounded-sm border px-1.5 py-0.5 text-sm font-normal text-subtle">Has remarks</span>}
               </span>
-              <span className="mt-1 block text-xs text-subtle">For the working papers only. Not part of Form No. 26.</span>
+              <span className="mt-1 block text-sm text-subtle">For the working papers only. Not part of Form No. 26.</span>
             </span>
           </button>
         </CollapsibleTrigger>
@@ -148,7 +148,7 @@ export function Form26ClauseFooter({ row, unit, category, observationRows, partL
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2 text-xs"
+                  className="h-7 px-2 text-sm"
                   aria-disabled={!action.enabled}
                   aria-describedby={action.reason ? `${id}-observation-why` : undefined}
                   onClick={() => {
@@ -159,7 +159,7 @@ export function Form26ClauseFooter({ row, unit, category, observationRows, partL
                   Add to the report&apos;s observations
                 </Button>
                 {action.reason && (
-                  <span id={`${id}-observation-why`} className="text-xs text-subtle">
+                  <span id={`${id}-observation-why`} className="text-sm text-subtle">
                     {action.reason}
                   </span>
                 )}

@@ -78,6 +78,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   permanentFile: {
     request: (payload) => ipcRenderer.invoke('permanent-file:request', payload),
   },
+  // A1: add or edit a client through the main process.
+  clients: {
+    save: (payload) => ipcRenderer.invoke('clients:save', payload),
+  },
   saveFile: async ({ bucket, path, buffer, mimeType }) => {
     const result = await ipcRenderer.invoke('file-save', { bucket, path, buffer, mimeType });
     if (!result?.success) {

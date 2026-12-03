@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS clients (
     address TEXT,
     state TEXT,
     pin TEXT,
+    address_type TEXT,
     contact_person TEXT,
     contact_email TEXT,
     contact_phone TEXT,

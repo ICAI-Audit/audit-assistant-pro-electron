@@ -470,6 +470,15 @@ const MIGRATIONS = [
       log('   migration 5: added engagements.closed_at / closed_by where missing');
     },
   },
+  {
+    version: 6,
+    name: 'client-address-type',
+    up(db, log) {
+      // Which office the client's address is: Registered Office or Head Office. Blank for existing clients.
+      addColumn(db, 'clients', 'address_type', 'TEXT');
+      log('   migration 6: added clients.address_type where missing');
+    },
+  },
 ];
 
 const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -153,7 +153,7 @@ export function Form26DepreciationTable(props: Form26TableProps): JSX.Element {
             }}
             className={cn(
               'rounded-sm px-2 py-1 text-left text-xs leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-              j === column ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-background',
+              j === column ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-card',
             )}
           >
             {label}

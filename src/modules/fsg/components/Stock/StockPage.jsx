@@ -1,7 +1,9 @@
-import FsrMenu, { MENU_BUTTON } from '../shared/FsrMenu'
 import React, { useState, useEffect, useRef } from 'react'
 import * as XLSX from 'xlsx-js-style'
+import { Download, FileSpreadsheet, Info, Upload } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import PYTBSelector from '../shared/PYTBSelector'
+import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import { buildStockBlankTemplate, buildStockFilledWorkbook, parseStockWorkbook, stockExcelSpec } from './stockWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { fsgApi } from '../../api.js'
@@ -29,6 +31,38 @@ function normalizeCategory(raw) {
   if (exact) return exact
   if (LEGACY_ALIASES[lower]) return LEGACY_ALIASES[lower]
   return trimmed // genuinely unrecognised — surfaced separately, never silently folded in
+}
+
+// Where each type of inventory is adjusted in the Profit and Loss (the Adjusted in (P&L) column). Shown from the column heading.
+const WHERE_EACH_TYPE_GOES = [
+  ['Raw Materials', 'Cost of materials consumed'],
+  ['Work in Progress, Finished Goods, Stock-in-Trade, Uncategorised', 'Changes in inventories'],
+  ['Stores & Spares, Loose Tools, Others', 'An Other expenses line you name'],
+]
+
+function AdjustedInHelp() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label="Where each type goes" title="Where each type goes"
+          className="fsr-keep ml-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 align-middle text-blue-700 transition-colors hover:bg-blue-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
+          <Info className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 p-4 text-sm">
+        <h4 className="mb-2 flex items-center gap-2 font-semibold text-slate-900"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-600" />Where each type goes</h4>
+        <ul className="m-0 list-none rounded-lg border border-slate-200 bg-white px-3 p-0">
+          {WHERE_EACH_TYPE_GOES.map(([type, where]) => (
+            <li key={type} className="flex items-start justify-between gap-4 border-b border-slate-100 py-1.5 last:border-0">
+              <span className="font-medium text-slate-900">{type}</span>
+              <span className="text-right text-slate-600">{where}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="m-0 mt-2 text-slate-600">Raw Materials go to Changes in inventories when there is no Cost of materials line, and for a Trader. For the Other expenses types, type the line (for example Consumption of stores and spare parts); Opening minus Closing is added into it.</p>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 function numFmt(v) {
@@ -145,11 +179,11 @@ export function HeadPicker({ type, value, onChange, options, needed, lastYear = 
         {cleanHead(value) && (
           <button type="button" title="Clear" aria-label={`Clear the head for ${type}`}
             onMouseDown={e => { e.preventDefault(); onChange(''); setText(''); setTyped(false) }}
-            className="text-gray-400 hover:text-red-600 text-base leading-none px-1">×</button>
+            className="text-gray-400 hover:text-red-600 text-sm leading-none px-1">×</button>
         )}
       </div>
       {missing && (
-        <div className="text-[11px] text-red-600 mt-0.5">
+        <div className="text-sm text-red-600 mt-0.5">
           Needed: the Other expenses line its Opening and Closing stock is adjusted in.
           {lastYear && (
             <> <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => finish(lastYear)}
@@ -165,7 +199,7 @@ export function HeadPicker({ type, value, onChange, options, needed, lastYear = 
             if (r.kind === 'opt') lastGroup = r.group
             return (
               <React.Fragment key={`${r.kind}-${r.name}`}>
-                {header && <div className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400 bg-gray-50">{header}</div>}
+                {header && <div className="px-2 py-0.5 text-sm font-semibold uppercase tracking-wide text-gray-400 bg-gray-50">{header}</div>}
                 <div
                   role="option"
                   aria-selected={i === active}
@@ -205,19 +239,19 @@ export function StockTable({ opening, closing, pyOpening, pyClosing, heads, pyHe
     />
   )
   return (
-    <table className="fsr-rise mb-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-sm">
+    <table className="fsr-rise mb-2 w-full table-fixed overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-sm [&_th]:!text-sm [&_td]:!text-sm [&_td_*]:!text-sm [&_td_input]:!text-sm">
       <thead>
         <tr className="bg-gradient-to-b from-slate-50 to-slate-100">
-          <th rowSpan={2} className="text-left py-1 px-3 font-semibold text-slate-700 align-bottom border-b border-slate-200 w-[19%]">Types of Inventory</th>
+          <th rowSpan={2} className="text-left py-1 px-3 font-semibold text-slate-700 align-bottom border-b border-slate-200 w-[17%]">Types of Inventory</th>
           <th colSpan={2} className="text-center py-0.5 px-2 text-sm font-semibold text-slate-700 border-b border-l border-slate-200">Current Year</th>
           <th colSpan={2} className="text-center py-0.5 px-2 text-sm font-semibold text-slate-700 border-b border-l border-slate-200">Previous Year</th>
-          <th rowSpan={2} className="text-left py-1 px-3 font-semibold text-slate-700 align-bottom border-b border-l border-slate-200 w-[24%]">Adjusted in (P&amp;L)</th>
+          <th rowSpan={2} className="text-left py-1 px-3 font-semibold text-slate-700 align-bottom border-b border-l border-slate-200 w-[23%]">Adjusted in (P&amp;L)<AdjustedInHelp /></th>
         </tr>
         <tr className="bg-gradient-to-b from-slate-50 to-slate-100">
-          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 border-l border-slate-200 w-[14%]">Opening Balance</th>
-          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 w-[14%]">Closing Balance</th>
-          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 border-l border-slate-200 w-[14%]">Opening Balance</th>
-          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 w-[14%]">Closing Balance</th>
+          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 border-l border-slate-200 w-[15%]">Opening Balance</th>
+          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 w-[15%]">Closing Balance</th>
+          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 border-l border-slate-200 w-[15%]">Opening Balance</th>
+          <th className="text-right py-0.5 px-2 text-sm font-semibold text-slate-700 w-[15%]">Closing Balance</th>
         </tr>
       </thead>
       <tbody>
@@ -238,7 +272,7 @@ export function StockTable({ opening, closing, pyOpening, pyClosing, heads, pyHe
                 <td className="py-1 px-3 border-l border-slate-100 text-sm text-slate-600 align-middle">
                   {dest}
                   {type === 'Raw Materials' && dest === 'Cost of materials consumed' && (
-                    <span className="block text-[10px] text-gray-400">({RAW_FALLBACK_HINT})</span>
+                    <span className="block text-sm text-gray-400">({RAW_FALLBACK_HINT})</span>
                   )}
                 </td>
               ) : (
@@ -273,13 +307,13 @@ export function StockTable({ opening, closing, pyOpening, pyClosing, heads, pyHe
               <td className="py-1.5 px-2 text-right font-mono border-l border-gray-200">
                 {footer.tbCurOpening === null ? '—' : (numFmt(footer.tbCurOpening) || '0.00')}
                 {footer.tbCheck?.embeddedOpeningFromTally && (
-                  <span className="ml-1 text-[9px] font-normal text-blue-600 align-middle" title="Resolved from Tally at import (P&L / Stock-in-Hand ledger / Stock Items), not a TB ledger — bifurcate it into the categories above.">Tally</span>
+                  <span className="ml-1 text-sm font-normal text-blue-600 align-middle" title="Resolved from Tally at import (P&L / Stock-in-Hand ledger / Stock Items), not a TB ledger — bifurcate it into the categories above.">Tally</span>
                 )}
               </td>
               <td className="py-1.5 px-2 text-right font-mono">
                 {footer.tbCurClosing === null ? '—' : (numFmt(footer.tbCurClosing) || '0.00')}
                 {footer.tbCheck?.embeddedClosingFromTally && (
-                  <span className="ml-1 text-[9px] font-normal text-blue-600 align-middle" title="Pulled from Tally's Stock Items (aggregate value), not a TB ledger — bifurcate it into the categories above.">Tally</span>
+                  <span className="ml-1 text-sm font-normal text-blue-600 align-middle" title="Pulled from Tally's Stock Items (aggregate value), not a TB ledger — bifurcate it into the categories above.">Tally</span>
                 )}
               </td>
               <td className="py-1.5 px-2 text-right font-mono border-l border-gray-200">{footer.tbPyOpening === null ? '—' : (numFmt(footer.tbPyOpening) || '0.00')}</td>
@@ -293,7 +327,18 @@ export function StockTable({ opening, closing, pyOpening, pyClosing, heads, pyHe
               {diffCell(footer.diffCurClosing)}
               {diffCell(footer.diffPyOpening)}
               {diffCell(footer.diffPyClosing)}
-              <td />
+              <td className="border-l border-gray-200 align-middle">
+                {(() => {
+                  const ds = [footer.diffCurOpening, footer.diffCurClosing, footer.diffPyOpening, footer.diffPyClosing].filter(d => d !== null && d !== undefined)
+                  if (!ds.length) return null
+                  const tied = ds.every(d => Math.abs(d) < 0.01)
+                  return (
+                    <span role="status" className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold ${tied ? 'bg-green-100 text-green-900' : 'bg-amber-100 text-amber-900'}`}>
+                      {tied ? '✓ Agrees to the Trial Balance' : '⚠ Not yet agreed to the Trial Balance'}
+                    </span>
+                  )
+                })()}
+              </td>
             </tr>
           </>
         )}
@@ -423,7 +468,8 @@ export default function StockPage({ entity, activeTB, prevTB, onPrevTBChange }) 
   // Year too — bundled into tbId when there's no separate comparative TB
   // selected, or written directly to that comparative TB (pyTbId) otherwise.
   // Previously this required two separate buttons/clicks; one is enough.
-  const handleSave = async () => {
+  const [confirmOpen, setConfirmOpen] = useState(false)   // the "figures do not agree" confirmation
+  const handleSave = async (confirmed = false) => {
     if (!tbId) return
     // Stores & Spares / Loose Tools / Others with an amount must say which line of the Other expenses note they are adjusted in.
     const allMaps = { opening, closing, pyOpening, pyClosing }
@@ -433,6 +479,10 @@ export default function StockPage({ entity, activeTB, prevTB, onPrevTBChange }) 
       setError(`Name the Other Expenses head for ${missing.join(' and ')} before saving: the line of the Other expenses note that its Opening and Closing stock is adjusted in (for example Consumption of stores and spare parts).`)
       return
     }
+    // Saving is allowed while the figures do not agree to the Trial Balance, after a clear confirmation.
+    const diffs = [diffCurOpening, diffCurClosing, diffPyOpening, diffPyClosing].filter(d => d !== null && d !== undefined)
+    if (confirmed !== true && diffs.some(d => Math.abs(d) >= 0.01)) { setConfirmOpen(true); return }
+    setConfirmOpen(false)
     setSaving(true)
     setError('')
     try {
@@ -558,40 +608,42 @@ export default function StockPage({ entity, activeTB, prevTB, onPrevTBChange }) 
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_21rem] gap-3 overflow-hidden px-4 pb-2 pt-2">
+    <div className="fsr-stock grid h-full min-h-0 grid-cols-[minmax(0,1fr)_21rem] gap-3 overflow-hidden px-4 pb-2 pt-2">
       <div className="flex min-h-0 min-w-0 flex-col">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2" style={{ maxWidth: '1080px' }}>
-        <div>
-          <h2 className="flex items-center gap-2 whitespace-nowrap text-base font-semibold text-slate-900"><span aria-hidden="true" className="inline-block h-5 w-1 rounded-full bg-blue-600" />Opening &amp; Closing Stock</h2>
-          <div className="mt-1">
-          {(() => {
-            const ds = [diffCurOpening, diffCurClosing, diffPyOpening, diffPyClosing].filter(d => d !== null && d !== undefined)
-            if (!ds.length) return null
-            const tied = ds.every(d => Math.abs(d) < 0.01)
-            return (
-              <span role="status" className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold ${tied ? 'bg-green-100 text-green-900' : 'bg-amber-100 text-amber-900'}`}>
-                {tied ? '✓ Agrees to the Trial Balance' : '⚠ Not yet agreed to the Trial Balance'}
-              </span>
-            )
-          })()}
+      <div className="mb-3 flex flex-nowrap items-center justify-end gap-3">
+        <div className="flex min-w-0 flex-nowrap items-center gap-2">
+          <div role="group" aria-label="Excel" className="fsr-keep inline-flex shrink-0 divide-x divide-white overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <button type="button" onClick={downloadBlankTemplate} className="fsr-keep inline-flex h-8 items-center gap-2 whitespace-nowrap px-3.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 bg-blue-50 text-blue-800 hover:bg-blue-100 focus-visible:outline-blue-600" title="An empty Excel file to fill in"><FileSpreadsheet className="h-4 w-4 text-blue-600" aria-hidden="true" />Blank Template</button>
+            <button type="button" onClick={downloadFilled} className="fsr-keep inline-flex h-8 items-center gap-2 whitespace-nowrap px-3.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus-visible:outline-emerald-600" title="Keep this before re-uploading a Trial Balance"><Download className="h-4 w-4 text-emerald-600" aria-hidden="true" />Download Filled</button>
+            <button type="button" onClick={uploadFilled} className="fsr-keep inline-flex h-8 items-center gap-2 whitespace-nowrap px-3.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 bg-amber-50 text-amber-800 hover:bg-amber-100 focus-visible:outline-amber-600" title="Upload the filled file, then Save"><Upload className="h-4 w-4 text-amber-600" aria-hidden="true" />Upload from Excel</button>
           </div>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <FsrMenu label="Excel" ariaLabel="Excel" align="right" width={300} buttonClassName={MENU_BUTTON.replace("text-xs","text-sm")}
-            items={[
-              { key: 'x-blank', label: '↓ Blank Template', onClick: downloadBlankTemplate },
-              { key: 'x-filled', label: '↓ Download Filled', hint: 'keep before re-uploading a TB', onClick: downloadFilled },
-              { divider: true, key: 'x-d' },
-              { key: 'x-up', label: '↑ Upload from Excel', hint: 'then Save', onClick: uploadFilled },
-            ]} />
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-slate-200" />
           <PYTBSelector entity={entity} currentTBId={tbId} prevTB={prevTB} onChange={onPrevTBChange} compact />
-          <button onClick={handleSave} disabled={saving}
-            className="fsr-primary fsr-lift inline-flex h-7 items-center rounded-md px-3 text-sm font-semibold disabled:opacity-40">
-            {saving ? 'Saving…' : 'Save Stock Entries'}
-          </button>
         </div>
       </div>
 
+      <div>
+      <div className="min-w-0" style={{ maxWidth: '1080px' }}>
+        <StockTable
+          opening={opening} closing={closing} pyOpening={pyOpening} pyClosing={pyClosing}
+          heads={heads} pyHeads={pyHeads} headChoices={headChoices}
+          businessType={entity?.business_type} pyLoading={pyLoading}
+          onValue={setVal} onHead={setHead}
+          footer={{
+            totOpening, totClosing, totPyOpening, totPyClosing,
+            tbCheck, tbCurOpening, tbCurClosing, tbPyOpening, tbPyClosing,
+            diffCurOpening, diffCurClosing, diffPyOpening, diffPyClosing,
+          }}
+        />
+
+
+        <div className="mb-3 flex justify-end">
+          <button onClick={() => handleSave()} disabled={saving}
+            className="fsr-primary fsr-lift inline-flex h-8 items-center rounded-md px-4 text-sm font-semibold disabled:opacity-40">
+            {saving ? 'Saving…' : 'Save Stock Entries'}
+          </button>
+        </div>
+        {/* The notices about the Trial Balance sit under the table, where there is room, and read from what is above them. */}
       {tbCheck && !tbCheck.isBalanced && !tbCheck.hasManualOpeningStock && (
         <div className="fsr-rise mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900" style={{ maxWidth: '1080px' }}>
           <span className="font-semibold">Trial Balance Opening total doesn't net to zero</span> (Dr ≠ Cr by {numFmt(Math.abs(tbCheck.litmusTotal))}) —
@@ -636,21 +688,20 @@ export default function StockPage({ entity, activeTB, prevTB, onPrevTBChange }) 
         </div>
       )}
 
-      <div>
-      <div className="min-w-0" style={{ maxWidth: '1080px' }}>
-        <StockTable
-          opening={opening} closing={closing} pyOpening={pyOpening} pyClosing={pyClosing}
-          heads={heads} pyHeads={pyHeads} headChoices={headChoices}
-          businessType={entity?.business_type} pyLoading={pyLoading}
-          onValue={setVal} onHead={setHead}
-          footer={{
-            totOpening, totClosing, totPyOpening, totPyClosing,
-            tbCheck, tbCurOpening, tbCurClosing, tbPyOpening, tbPyClosing,
-            diffCurOpening, diffCurClosing, diffPyOpening, diffPyClosing,
-          }}
+        <ConfirmDialog
+          open={confirmOpen}
+          title="Stock does not agree to the Trial Balance yet"
+          description="You can save these entries now and correct the figures later. Until the difference is cleared, the statements built from them will not tie to the Trial Balance."
+          details={[
+            ['Current year opening', diffCurOpening], ['Current year closing', diffCurClosing],
+            ['Previous year opening', diffPyOpening], ['Previous year closing', diffPyClosing],
+          ].filter(([, d]) => d !== null && d !== undefined && Math.abs(d) >= 0.01).map(([label, d]) => ({ label, value: numFmt(d) }))}
+          confirmLabel="Save anyway"
+          cancelLabel="Go back and fix"
+          busy={saving}
+          onConfirm={() => handleSave(true)}
+          onCancel={() => setConfirmOpen(false)}
         />
-
-
         {error && <div className="text-red-600 text-sm bg-red-50 border border-red-200 rounded px-3 py-2 mb-3">{error}</div>}
         {success && <div className="text-green-700 text-sm bg-green-50 border border-green-200 rounded px-3 py-2 mb-3">{success}</div>}
 
@@ -661,15 +712,6 @@ export default function StockPage({ entity, activeTB, prevTB, onPrevTBChange }) 
       <aside aria-label="How these figures are used" className="fsr-rise min-h-0 min-w-0 self-stretch overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white p-4 text-sm leading-snug text-slate-700 shadow-sm">
         <h3 className="flex items-center gap-2 border-b border-slate-200 pb-2 text-sm font-semibold text-slate-900"><span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-sm text-blue-700">i</span>How these figures are used</h3>
         <div className="mt-3 flex flex-col gap-3">
-          <section>
-            <h4 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-600" />Where each type goes</h4>
-            <ul className="m-0 list-none rounded-lg border border-slate-200 bg-white px-3 p-0">
-              <li className="flex items-start justify-between gap-3 border-b border-slate-100 py-1 last:border-0"><span className="font-medium text-slate-900">Raw Materials</span><span className="text-right text-slate-600">Cost of materials consumed</span></li>
-              <li className="flex items-start justify-between gap-3 border-b border-slate-100 py-1 last:border-0"><span className="font-medium text-slate-900">Work in Progress, Finished Goods, Stock-in-Trade, Uncategorised</span><span className="text-right text-slate-600">Changes in inventories</span></li>
-              <li className="flex items-start justify-between gap-3 border-b border-slate-100 py-1 last:border-0"><span className="font-medium text-slate-900">Stores &amp; Spares, Loose Tools, Others</span><span className="text-right text-slate-600">An Other expenses line you name</span></li>
-            </ul>
-            <p className="m-0 mt-1.5">Raw Materials go to Changes in inventories when there is no Cost of materials line, and for a Trader. For the Other expenses types, type the line (for example Consumption of stores and spare parts); Opening minus Closing is added into it.</p>
-          </section>
           <section>
             <h4 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-600" />Previous Year</h4>
             <ul className="m-0 list-disc space-y-0.5 pl-4">

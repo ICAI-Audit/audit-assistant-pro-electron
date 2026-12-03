@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Loader2, Plus, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { ENGAGEMENT_ROLES } from './engagementOptions';
+import { ENGAGEMENT_ROLES, defaultEngagementRole } from './engagementOptions';
 
 const db = getSQLiteClient();
 
@@ -55,6 +55,13 @@ export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPi
   const canCreateMember = newMemberRoles.length > 0;
   const chosenIds = value.map((m) => m.user_id);
   const available = members.filter((m) => !chosenIds.includes(m.user_id));
+
+  // Choosing a person sets the role to the one they hold in the firm; the role can still be changed before adding.
+  const handlePick = (userId: string) => {
+    setSelectedUserId(userId);
+    const picked = members.find((m) => m.user_id === userId);
+    if (picked) setSelectedRole(defaultEngagementRole(picked.role));
+  };
 
   const handleAdd = () => {
     const member = members.find((m) => m.user_id === selectedUserId);
@@ -129,7 +136,7 @@ export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPi
       )}
 
       <div className="flex gap-2">
-        <Select value={selectedUserId} onValueChange={setSelectedUserId} disabled={loading}>
+        <Select value={selectedUserId} onValueChange={handlePick} disabled={loading}>
           <SelectTrigger className="flex-1">
             <SelectValue placeholder={loading ? 'Loading…' : 'Select team member'} />
           </SelectTrigger>

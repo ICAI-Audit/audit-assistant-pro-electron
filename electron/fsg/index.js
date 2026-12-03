@@ -206,11 +206,17 @@ async function applyClientFieldsToEntitySave(db, args, context) {
   const wanted = {
     name: norm(e.name), constitution_display: norm(e.constitution_display), address: norm(e.address),
     pan: norm(e.pan).toUpperCase(), cin: norm(e.cin).toUpperCase(),
+    // State and the kind of office the address is (Registered / Head) live on the client record only; the form sends them
+    // when it has them, and a missing value leaves the saved one alone.
+    state: e.state === undefined ? norm(row.state) : norm(e.state),
+    address_type: e.address_type === undefined ? norm(row.address_type) : norm(e.address_type),
   }
   const changed = wanted.name !== norm(current.name)
     || wanted.constitution_display !== norm(current.constitution_display)
     || wanted.address !== norm(current.address)
     || wanted.pan !== norm(current.pan)
+    || wanted.state !== norm(row.state)
+    || wanted.address_type !== norm(row.address_type)
     // CIN only applies to a Company / LLP; the form sends it blank otherwise.
     || (['Company', 'LLP'].includes(wanted.constitution_display) && wanted.cin !== norm(current.cin).toUpperCase())
   let client = row
@@ -222,7 +228,8 @@ async function applyClientFieldsToEntitySave(db, args, context) {
         name: wanted.name, constitution,
         cin: ['company', 'llp'].includes(constitution) ? wanted.cin : '',
         pan: wanted.pan, address: wanted.address,
-        industry: norm(row.industry), state: norm(row.state), pin: norm(row.pin),
+        industry: norm(row.industry), state: wanted.state, pin: norm(row.pin),
+        address_type: wanted.address_type,
       })
     } catch (err) {
       const why = /access denied/i.test(err?.message || '')

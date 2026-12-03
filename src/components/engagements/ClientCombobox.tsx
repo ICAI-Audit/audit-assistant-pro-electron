@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Check, ChevronsUpDown, Plus, Building2 } from 'lucide-react';
+import { Check, ChevronsUpDown, Pencil, Plus, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +24,8 @@ interface ClientComboboxProps {
   value: string;
   onSelect: (clientName: string) => void;
   onCreateNew: () => void;
+  /** Opens the client for editing; a pencil shows on each row when it is given. */
+  onEdit?: (client: Client) => void;
   disabled?: boolean;
 }
 
@@ -32,6 +34,7 @@ export function ClientCombobox({
   value,
   onSelect,
   onCreateNew,
+  onEdit,
   disabled = false,
 }: ClientComboboxProps) {
   const [open, setOpen] = useState(false);
@@ -161,6 +164,28 @@ export function ClientCombobox({
                       <Building2 className="h-3 w-3 text-muted-foreground" />
                       {client.name}
                     </div>
+                    {onEdit && (
+                      // the pencil edits this client; it must not also select it
+                      <span
+                        role="button"
+                        tabIndex={-1}
+                        aria-label={`Edit ${client.name}`}
+                        title="Edit client details"
+                        onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                        onPointerUp={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setOpen(false);
+                          setSearchValue('');
+                          setIndustryFilter(null);
+                          onEdit(client);
+                        }}
+                        className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    )}
                   </CommandItem>
                 ))}
               </CommandGroup>

@@ -271,10 +271,44 @@ WHEN NOT EXISTS (SELECT 1 FROM entities WHERE id = NEW.entity_id)
 BEGIN
     SELECT RAISE(ABORT, 'fsg_branches.entity_id does not reference an existing entity');
 END;
+-- D5 (3 December 2026): "has branches" follows the branch list. The first branch sets it; deleting the last one clears it.
+CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_set_has_branches
+AFTER INSERT ON fsg_branches
+BEGIN
+    UPDATE entities SET has_branches = 1 WHERE id = NEW.entity_id AND has_branches = 0;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_clear_has_branches
+AFTER DELETE ON fsg_branches
+WHEN NOT EXISTS (SELECT 1 FROM fsg_branches WHERE entity_id = OLD.entity_id)
+ AND EXISTS (SELECT 1 FROM entities WHERE id = OLD.entity_id)
+BEGIN
+    UPDATE entities SET has_branches = 0 WHERE id = OLD.entity_id AND has_branches = 1;
+END;
 CREATE TRIGGER IF NOT EXISTS trg_entities_delete_fsg_branches
 AFTER DELETE ON entities
 BEGIN
     DELETE FROM fsg_branches WHERE entity_id = OLD.id;
+END;
+
+-- ── Category and Nature of Business are one thing ──────────────────────────
+-- The client's Category (clients.industry: "Manufacturer", "Trader, Others: Hotel"...) is the one place it is entered. The Auditee's
+-- business_type follows it: one standard category is that business type, two or more are "Mixed". A Category with none of
+-- Manufacturer / Trader / Service Provider leaves business_type as it was. The triggers keep the two in step whichever code saves
+-- the client, and give a new Auditee the business type of its client.
+CREATE TRIGGER IF NOT EXISTS trg_entities_business_type_from_client
+AFTER UPDATE OF industry ON clients
+WHEN ((instr(lower(COALESCE(NEW.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'service provider') > 0)) >= 1
+BEGIN
+    UPDATE entities SET business_type = IIF((((instr(lower(COALESCE(NEW.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'service provider') > 0)) + (instr(lower(COALESCE(NEW.industry, '')), 'others:') > 0)) >= 2, 'Mixed', IIF(instr(lower(COALESCE(NEW.industry, '')), 'manufacturer') > 0, 'Manufacturer', IIF(instr(lower(COALESCE(NEW.industry, '')), 'trader') > 0, 'Trader', 'Service Provider')))
+    WHERE client_id = NEW.id;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_entities_business_type_on_insert
+AFTER INSERT ON entities
+WHEN NEW.client_id IS NOT NULL
+ AND (SELECT (instr(lower(COALESCE(c.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(c.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(c.industry, '')), 'service provider') > 0) FROM clients c WHERE c.id = NEW.client_id) >= 1
+BEGIN
+    UPDATE entities SET business_type = (SELECT IIF((((instr(lower(COALESCE(c.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(c.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(c.industry, '')), 'service provider') > 0)) + (instr(lower(COALESCE(c.industry, '')), 'others:') > 0)) >= 2, 'Mixed', IIF(instr(lower(COALESCE(c.industry, '')), 'manufacturer') > 0, 'Manufacturer', IIF(instr(lower(COALESCE(c.industry, '')), 'trader') > 0, 'Trader', 'Service Provider'))) FROM clients c WHERE c.id = NEW.client_id)
+    WHERE id = NEW.id;
 END;
 
 -- ── Auditors and signatories ───────────────────────────────────────────────

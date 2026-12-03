@@ -91,7 +91,7 @@ module.exports = (t) => async function identityPart() {
   await evaluate(`(${field('pan')}.scrollIntoView({ block: 'center' }), true)`);
   await shot('client-identity', '04-create-valid');
   // Category is required for a new client (one Add Client form everywhere); State and PIN stay usable beside the new boxes.
-  const categoryBox = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent.includes('Add New Client')).querySelector('button[role="checkbox"]')`;
+  const categoryBox = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent.includes('Add Client')).querySelector('button[role="checkbox"]')`;
   await evaluate(`(${categoryBox}.click(), true)`);
   await clickReal(addButton);
   await sleep(1500);

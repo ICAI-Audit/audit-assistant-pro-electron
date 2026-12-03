@@ -406,3 +406,26 @@
 @keyframes fsr-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .fsg-root .fsr-rise { animation: fsr-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .fsg-root .fsr-rise { animation: none; } }
+
+/* Opening & Closing Stock: one text size across the whole screen. The module's table rule forces cells to the extra-small size
+   (see fsr-tokens.css), which left the table looking smaller than the notices and the panel; here every part uses the medium size. */
+.fsg-root .fsr-stock { font-size: var(--fsr-text-md); }
+.fsg-root .fsr-stock table,
+.fsg-root .fsr-stock table th,
+.fsg-root .fsr-stock table td,
+.fsg-root .fsr-stock table td *,
+.fsg-root .fsr-stock input,
+.fsg-root .fsr-stock button,
+.fsg-root .fsr-stock select,
+.fsg-root .fsr-stock [class*="text-xs"],
+.fsg-root .fsr-stock [class*="text-sm"] { font-size: var(--fsr-text-md) !important; }
+.fsg-root .fsr-stock table th,
+.fsg-root .fsr-stock table td { padding-top: calc(0.25rem * var(--fsr-scale)) !important; padding-bottom: calc(0.25rem * var(--fsr-scale)) !important; }
+/* The last column (Adjusted in) wraps its text and holds its input inside the cell, so nothing is cut off at the right edge;
+   tighter side padding keeps the four amount boxes whole. */
+.fsg-root .fsr-stock table { table-layout: fixed; }
+.fsg-root .fsr-stock table td:last-child,
+.fsg-root .fsr-stock table th:last-child { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.fsg-root .fsr-stock table td,
+.fsg-root .fsr-stock table th { padding-left: calc(0.375rem * var(--fsr-scale)) !important; padding-right: calc(0.375rem * var(--fsr-scale)) !important; }
+.fsg-root .fsr-stock table td input { min-width: 0; width: 100%; }

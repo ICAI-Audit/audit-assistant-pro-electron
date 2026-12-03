@@ -722,6 +722,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                     cin: editingClient.cin || '',
                     state: editingClient.state || '',
                     pin: editingClient.pin || '',
+                    address_type: (editingClient as any).address_type || '',
                     notes: editingClient.notes || '',
                   } : null}
                   onSuccess={fetchClients}

@@ -192,7 +192,7 @@ function startFakeTally() {
 }
 
 // Dialog helpers. React-controlled inputs need the native value setter.
-const CLIENT_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes('Add New Client'))`;
+const CLIENT_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes('Add Client'))`;
 const SET = `const set = (el, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); };`;
 const setTallyConn = (host, port) => evaluate(`(() => { const d = ${CLIENT_DIALOG}; ${SET}
   set(d.querySelector('input[placeholder="localhost"]'), ${JSON.stringify(host)});

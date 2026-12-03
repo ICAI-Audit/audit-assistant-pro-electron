@@ -48,12 +48,12 @@ function renderNode(node: Form26Node, props: Form26ProseProps, key: string): Rea
     case 'br':
       return <br key={key} />;
     case 'em':
-      return <em key={key}>{children}</em>;
+      return <em key={key} className="not-italic">{children}</em>;
     case 'strong':
       return <strong key={key} className="font-semibold">{children}</strong>;
     case 'span':
       return (
-        <span key={key} className={cn(has('note') && 'block pt-1 text-xs font-medium text-subtle')}>
+        <span key={key} className={cn(has('note') && 'block pt-1 text-sm text-subtle')}>
           {children}
         </span>
       );
@@ -88,7 +88,7 @@ function renderNode(node: Form26Node, props: Form26ProseProps, key: string): Rea
     case 'p':
       // A paragraph of the form can hold answers, so it is drawn as a block that may hold controls.
       return (
-        <div key={key} className={cn('text-sm leading-6', has('c') && 'text-center', indented && 'pl-5', has('note') && 'text-xs leading-5 text-subtle')}>
+        <div key={key} className={cn('text-sm leading-6', has('c') && 'text-center', indented && 'pl-5', has('note') && 'text-sm leading-6 text-subtle')}>
           {children}
         </div>
       );
@@ -97,10 +97,10 @@ function renderNode(node: Form26Node, props: Form26ProseProps, key: string): Rea
         <div
           key={key}
           className={cn(
-            has('sub') && 'text-center text-xs text-subtle',
-            has('toc') && 'rounded-md border bg-muted/30 px-3 py-2 text-xs leading-5 text-subtle',
-            has('refline') && 'pt-1 text-xs leading-5 text-subtle',
-            has('note') && 'text-xs leading-5 text-subtle',
+            has('sub') && 'text-center text-sm text-subtle',
+            has('toc') && 'rounded-md border px-3 py-2 text-sm leading-6 text-subtle',
+            has('refline') && 'pt-1 text-sm leading-6 text-subtle',
+            has('note') && 'text-sm leading-6 text-subtle',
             indented && 'pl-5',
           )}
         >

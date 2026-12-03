@@ -5,7 +5,8 @@ import { fsgApi } from '../../api.js'
 // (its Trial Balances take the new name, so their versions stay together) and delete (only a branch no Trial
 // Balance uses). The same list is the Branch dropdown on every Trial Balance upload.
 // `embedded` (T-088, UI only): drawn inside the Master page's Branch Master card, which supplies the title and padding.
-export default function BranchMaster({ entity, onChanged, embedded = false }) {
+// `compact` (Edit Auditee form): no introductory or footnote text, and a short scrolling list, so the form still fits one screen.
+export default function BranchMaster({ entity, onChanged, embedded = false, compact = false }) {
   const [branches, setBranches] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -55,20 +56,20 @@ export default function BranchMaster({ entity, onChanged, embedded = false }) {
   return (
     <div className={embedded ? '' : 'p-6 max-w-4xl'} data-testid="branch-master">
       {!embedded && <h2 className="fsr-page-title text-slate-900">Branch Master</h2>}
-      <p className={`text-sm text-slate-600 mb-4 ${embedded ? '' : 'mt-1'}`}>
+      {!compact && <p className={`text-sm text-slate-600 mb-4 ${embedded ? '' : 'mt-1'}`}>
         The branches of {entity.name}. Each Trial Balance upload picks its branch from this list; a second upload of the same branch and year is that branch&apos;s next version (_v2, _v3).
-      </p>
+      </p>}
 
-      {!entity.has_branches && (
+      {!compact && !entity.has_branches && (
         <div className="mb-4 flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
           <span aria-hidden="true">⚠</span>
           This Auditee is not set up with branches (Auditee &gt; Edit &gt; Has Branches). The branches below are used only when it is.
         </div>
       )}
-      {error && <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-300 rounded text-xs text-red-700">{error}</div>}
-      {notice && <div className="mb-4 p-3 bg-green-50 border border-green-300 rounded text-xs text-green-700">{notice}</div>}
+      {error && <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-300 rounded text-sm text-red-700">{error}</div>}
+      {notice && <div className="mb-4 p-3 bg-green-50 border border-green-300 rounded text-sm text-green-700">{notice}</div>}
 
-      <div className="flex flex-wrap gap-2 mb-4">
+      <div className={`flex flex-wrap gap-2 ${compact ? 'mb-2' : 'mb-4'}`}>
         <input type="text" value={newName} aria-label="New branch name" placeholder="New branch, e.g. Head Office"
           onChange={e => { setNewName(e.target.value); setError('') }} onKeyDown={e => { if (e.key === 'Enter') add() }}
           className={`${embedded ? 'flex-1 min-w-[12rem]' : 'w-72'} h-9 border border-gray-300 rounded-lg px-3 text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none`} />
@@ -78,7 +79,8 @@ export default function BranchMaster({ entity, onChanged, embedded = false }) {
       {loading ? <p className="text-sm text-gray-400">Loading…</p> : !branches.length ? (
         <p className="text-sm text-slate-500">No branches yet. Add one above, or from the Branch dropdown when uploading a Trial Balance.</p>
       ) : (
-        <table className="w-full text-xs border border-slate-200 rounded-lg">
+        <div className={compact ? 'max-h-32 overflow-y-auto rounded-lg' : undefined}>
+        <table className="w-full text-sm [&_th]:!text-sm [&_td]:!text-sm [&_td_*]:!text-sm border border-slate-200 rounded-lg">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
               <th className="py-1.5 px-3 text-left font-semibold">Branch</th>
@@ -94,7 +96,7 @@ export default function BranchMaster({ entity, onChanged, embedded = false }) {
                     <input type="text" autoFocus value={editName} aria-label={`New name for ${b.name}`}
                       onChange={e => { setEditName(e.target.value); setError('') }}
                       onKeyDown={e => { if (e.key === 'Enter') rename(b); if (e.key === 'Escape') setEditId(null) }}
-                      className="w-full border border-gray-300 rounded px-2 py-1 text-xs focus:ring-2 focus:ring-blue-400 focus:outline-none" />
+                      className="w-full border border-gray-300 rounded px-2 py-1 text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none" />
                   ) : <span className="text-gray-800 font-medium">{b.name}</span>}
                 </td>
                 <td className="py-1.5 px-3 text-right text-gray-700">
@@ -117,8 +119,9 @@ export default function BranchMaster({ entity, onChanged, embedded = false }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
-      <p className="text-xs text-slate-500 mt-2">A branch used by a Trial Balance cannot be deleted; rename it instead, or delete its Trial Balances on TB &gt; Upload TB first. A branch with a Trial Balance in a locked or finalised year cannot be renamed.</p>
+      {!compact && <p className="text-sm text-slate-500 mt-2">A branch used by a Trial Balance cannot be deleted; rename it instead, or delete its Trial Balances on TB &gt; Upload TB first. A branch with a Trial Balance in a locked or finalised year cannot be renamed.</p>}
     </div>
   )
 }

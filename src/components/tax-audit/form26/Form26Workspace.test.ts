@@ -444,7 +444,7 @@ describe('footer: review remarks and qualification', () => {
   });
   it('the remarks caption sits 4 px under its label (FIX-T29, UX 3.12 item 2: 2 px was measured)', () => {
     const markup = html(createElement(Form26ClauseFooter, props()));
-    expect(markup).toMatch(/<span class="mt-1 block text-xs text-subtle">For the working papers only/);
+    expect(markup).toMatch(/<span class="mt-1 block text-sm text-subtle">For the working papers only/);
   });
   it('a qualified clause: its text box, and "Add to the report\'s observations" offered or said why not', () => {
     const base = props();

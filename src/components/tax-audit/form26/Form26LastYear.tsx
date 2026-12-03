@@ -24,7 +24,7 @@ export function Form26LastYear({ view, clauseTitle, onRetry, onCollapse }: Form2
   const embedded = !onCollapse;
   return (
     // `overflow-clip`, never `overflow-hidden`; the body below is the only part that scrolls (and is `relative`).
-    <section aria-labelledby={titleId} className={cn('flex h-full min-h-0 flex-col overflow-clip bg-background', !embedded && 'rounded-md border')} data-f26-last-year="">
+    <section aria-labelledby={titleId} className={cn('flex h-full min-h-0 flex-col overflow-clip bg-card', !embedded && 'rounded-md border')} data-f26-last-year="">
       {embedded ? (
         <h3 id={titleId} className="sr-only">
           {view.title}

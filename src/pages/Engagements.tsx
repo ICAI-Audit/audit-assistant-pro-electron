@@ -52,10 +52,10 @@ import { generateEngagementReport } from '@/utils/generateEngagementReport';
 import { toast } from 'sonner';
 import { TeamAssignmentDialog } from '@/components/engagements/TeamAssignmentDialog';
 import { ClientCombobox } from '@/components/engagements/ClientCombobox';
-import { ClientFormDialog } from '@/components/clients/ClientFormDialog';
+import { ClientFormDialog, type ClientFormData } from '@/components/clients/ClientFormDialog';
 import { NewEngagementTeamPicker, type PendingTeamMember } from '@/components/engagements/NewEngagementTeamPicker';
 import { EditEngagementDialog, type EngagementEdits } from '@/components/engagements/EditEngagementDialog';
-import { ENGAGEMENT_TYPES, suggestEngagementName } from '@/components/engagements/engagementOptions';
+import { ENGAGEMENT_TYPES, suggestEngagementName, toSentenceCase } from '@/components/engagements/engagementOptions';
 import { useAuth } from '@/contexts/AuthContext';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useNavigate } from 'react-router-dom';
@@ -70,6 +70,14 @@ export default function Engagements() {
   const [creating, setCreating] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [createClientOpen, setCreateClientOpen] = useState(false);
+  // The client being edited from the client list of Create New Engagement (the pencil on a row).
+  const [editClient, setEditClient] = useState<ClientFormData | null>(null);
+  const handleEditClient = async (picked: { id: string }) => {
+    const { data, error } = await db.from('clients').select('*').eq('id', picked.id).execute();
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || !row) { toast.error('The client could not be opened.'); return; }
+    setEditClient(row as ClientFormData);
+  };
   
   // Form state - now tracks both client name and ID
   const [selectedClientId, setSelectedClientId] = useState<string>('');
@@ -102,6 +110,7 @@ export default function Engagements() {
     archiveEngagement,
     restoreEngagement,
     permanentlyDeleteEngagement,
+    refetch: refetchEngagements,
   } = useEngagements();
   const { clients, refetch: refetchClients } = useClients();
   const { financialYears } = useFinancialYears();
@@ -177,7 +186,7 @@ export default function Engagements() {
     setCreating(true);
     try {
       const newEngagement = await createEngagement({
-        name: engagementName,
+        name: toSentenceCase(engagementName),
         client_name: clientName,
         client_id: selectedClientId, // Always set client_id
         engagement_type: engagementType,
@@ -366,6 +375,7 @@ export default function Engagements() {
                   value={clientName}
                   onSelect={setClientName}
                   onCreateNew={() => setCreateClientOpen(true)}
+                  onEdit={handleEditClient}
                 />
                 {clientName && !selectedClientId && (
                   <div className="flex items-center justify-between gap-2">
@@ -394,6 +404,8 @@ export default function Engagements() {
                     // Clearing the box goes back to the suggested name.
                     setNameEdited(e.target.value.trim() !== '');
                   }}
+                  // sentence form once the box is left, so the caret never jumps while typing
+                  onBlur={() => setEngagementName((n) => toSentenceCase(n))}
                 />
               </div>
               <div className="space-y-2">
@@ -779,6 +791,24 @@ export default function Engagements() {
         onCreated={handleClientCreated}
       />
 
+      {/* Edit Client Dialog (from the pencil in the client list) */}
+      {editClient && (
+        <ClientFormDialog
+          open
+          client={editClient}
+          onOpenChange={(open) => { if (!open) setEditClient(null); }}
+          onSuccess={async () => {
+            const oldName = editClient.name;
+            const { data } = await db.from('clients').select('name').eq('id', editClient.id as string).execute();
+            const newName = (Array.isArray(data) ? data[0] : data)?.name as string | undefined;
+            // keep the client chosen in the form if it was the one just renamed
+            if (newName && clientName === oldName) setClientName(newName);
+            refetchClients();
+            refetchEngagements();
+          }}
+        />
+      )}
+
       {/* Edit Engagement Dialog */}
       <EditEngagementDialog
         engagement={editingEngagement}
@@ -786,6 +816,7 @@ export default function Engagements() {
           if (!open) setEditingEngagement(null);
         }}
         onSave={handleSaveEngagementEdits}
+        onEditClient={editingEngagement?.client_id ? () => handleEditClient({ id: editingEngagement.client_id as string }) : undefined}
       />
 
       {/* Team Assignment Dialog for newly created engagement */}

@@ -33,7 +33,7 @@ import { form26ClauseKeyOfTable } from '@/data/taxAuditForm26Clauses';
 import { cn } from '@/lib/utils';
 
 // The application's global table rule cuts every cell with "…" (src/index.css): every heading and cell wraps here.
-const TH = '!max-w-none !overflow-visible !whitespace-normal !px-2 !py-1.5 !text-xs !leading-4 break-words align-bottom text-left font-semibold';
+const TH = '!max-w-none !overflow-visible !whitespace-normal !px-2 !py-1.5 !text-sm !leading-4 break-words align-bottom text-left font-semibold';
 const TD = '!max-w-none !overflow-visible !whitespace-normal !px-2 !py-1.5 !text-[13px] !leading-5 break-words align-top';
 
 export type Form26DownloadId = 'word' | 'pdf' | 'pack' | 'json';
@@ -233,15 +233,15 @@ export function Form26ReviewSummary({ form26, openClause, clientName = '', finan
 
   const category = setup.category;
   return (
-    <section aria-labelledby="f26-summary-title" className="space-y-3 rounded-md border bg-background p-3" data-f26-summary="">
+    <section aria-labelledby="f26-summary-title" className="space-y-3 rounded-md border bg-card p-3" data-f26-summary="">
       <h2 id="f26-summary-title" className="text-base font-semibold">
         Review Summary
       </h2>
       {onViewThreeCdDraft && (
         // Task 26: the engagement's earlier Form 3CD draft is kept; a quiet way to see it, read only.
-        <p className="text-xs text-subtle" data-f26-summary-3cd-draft="">
+        <p className="text-sm text-subtle" data-f26-summary-3cd-draft="">
           This engagement also holds an earlier Form 3CD draft, kept unchanged.{' '}
-          <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={onViewThreeCdDraft} data-f26-view-3cd-draft="">
+          <Button type="button" variant="link" className="h-auto p-0 text-sm" onClick={onViewThreeCdDraft} data-f26-view-3cd-draft="">
             View the earlier 3CD draft
           </Button>
         </p>
@@ -259,7 +259,7 @@ export function Form26ReviewSummary({ form26, openClause, clientName = '', finan
             <div className="space-y-2">
               {toFinish.toFill.map((group) => (
                 <div key={group.id} className="space-y-1">
-                  <h4 className="text-xs font-semibold text-subtle">{group.title}</h4>
+                  <h4 className="text-sm font-semibold text-subtle">{group.title}</h4>
                   <ul className="space-y-1">
                     {group.clauses.map((clause) => (
                       <li key={clause.clauseKey} className="text-[13px] leading-5" data-f26-finish-clause={clause.clauseKey}>
@@ -282,7 +282,7 @@ export function Form26ReviewSummary({ form26, openClause, clientName = '', finan
               {toFinish.review.length > 0 && (
                 // POLISH-3: the review is said once per state, with its count; the line opens the list of its clauses.
                 <div className="space-y-1" data-f26-finish-review-block="">
-                  <h4 className="text-xs font-semibold text-subtle">Review</h4>
+                  <h4 className="text-sm font-semibold text-subtle">Review</h4>
                   <ul className="space-y-1">
                     {toFinish.review.map((line) => {
                       const open = openStates.has(line.kind);
@@ -373,7 +373,7 @@ export function Form26ReviewSummary({ form26, openClause, clientName = '', finan
               data-f26-load-input=""
             />
           </div>
-          <p role="status" aria-live="polite" className={cn('min-h-5 text-xs', line?.failed ? 'text-destructive' : 'text-subtle')} data-f26-download-line="">
+          <p role="status" aria-live="polite" className={cn('min-h-5 text-sm', line?.failed ? 'text-destructive' : 'text-subtle')} data-f26-download-line="">
             {line?.text ?? ''}
           </p>
         </section>

@@ -158,7 +158,7 @@ async function statePart() {
   await sleep(600);
   await clickReal(`document.querySelector('[role=dialog] [role=combobox]')`);
   await clickReal(byText('[cmdk-item]', 'Add new client'));
-  await waitFor(`document.body.innerText.includes('Add New Client')`, 8000);
+  await waitFor(`document.body.innerText.includes('Add Client')`, 8000);
   const top = `[...document.querySelectorAll('[role="dialog"]')].at(-1)`;
   await clickReal(combo(top) + '');
   check('quick add: the State list opens inside the second dialog, not clipped', await notClipped());
