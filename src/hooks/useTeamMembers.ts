@@ -32,6 +32,7 @@ interface TeamMember {
   full_name: string;
   email: string;
   avatar_url: string | null;
+  designation: string | null;
   role: AppRole;
 }
 
@@ -66,7 +67,7 @@ export function useTeamMembers(engagementId?: string) {
 
       // Fetch all profiles and roles, filter in JavaScript if needed
       const [{ data: allProfiles, error: profilesError }, { data: allRoles, error: rolesError }] = await Promise.all([
-        db.from('profiles').select('user_id, full_name, email, avatar_url').execute(),
+        db.from('profiles').select('user_id, full_name, email, avatar_url, designation').execute(),
         db.from('user_roles').select('user_id, role').execute(),
       ]);
       

@@ -5,6 +5,8 @@ import { Chip, EmptyUploads, HeaderActions, Panel, PanelBody, PanelHeader } from
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FIRM_CONSTITUTIONS, firmVoice, normalizeFirmConstitution } from '@/lib/firmConstitution';
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { toast } from 'sonner';
@@ -447,6 +449,9 @@ export function EligibilityCertificate() {
   const [firmRegNo, setFirmRegNo] = useState('');
   const [partnerName, setPartnerName] = useState('');
   const [partnerMemNo, setPartnerMemNo] = useState('');
+  const [constitutionOverride, setConstitutionOverride] = useState('');
+  const constitution = constitutionOverride || normalizeFirmConstitution(firmSettings?.constitution);
+  const voice = useMemo(() => firmVoice(constitution), [constitution]);
   const [exporting, setExporting] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -496,8 +501,13 @@ export function EligibilityCertificate() {
       firm_reg_no: formatFieldForTemplate(firmRegNo, FIELD_PLACEHOLDERS.firm_reg_no),
       partner_name: formatFieldForTemplate(partnerName, FIELD_PLACEHOLDERS.partner_name),
       partner_mem_no: formatFieldForTemplate(partnerMemNo, FIELD_PLACEHOLDERS.partner_mem_no),
+      i_we: voice.i_we,
+      i_we_lc: voice.i_we_lc,
+      me_us: voice.me_us,
+      am_are: voice.am_are,
+      designation: voice.designation,
     };
-  }, [date, entityName, entityAddress, firmName, firmRegNo, partnerName, partnerMemNo]);
+  }, [date, entityName, entityAddress, firmName, firmRegNo, partnerName, partnerMemNo, voice]);
 
   const templateHtml = useMemo(() => populateTemplate(templateValues), [templateValues]);
   const certificateFiles = useMemo(
@@ -546,6 +556,7 @@ export function EligibilityCertificate() {
     setFirmRegNo('');
     setPartnerName('');
     setPartnerMemNo('');
+    setConstitutionOverride('');
   }, [currentEngagement?.id]);
 
   useEffect(() => {
@@ -855,7 +866,20 @@ export function EligibilityCertificate() {
                   />
                 </div>
                 <div>
-                  <Label>Partner / signatory</Label>
+                  <Label>Firm constitution</Label>
+                  <Select value={constitution} onValueChange={setConstitutionOverride}>
+                    <SelectTrigger data-tip="Sets I/We, am/are, me/us and Partner/Proprietor in the letter. Defaults to Settings > Firm details.">
+                      <SelectValue placeholder="Select constitution" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FIRM_CONSTITUTIONS.map((c) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>{voice.designation} / signatory</Label>
                   <SignatoryCombobox
                     value={partnerName}
                     onChange={setPartnerName}
@@ -863,7 +887,7 @@ export function EligibilityCertificate() {
                   />
                 </div>
                 <div>
-                  <Label>Partner membership number</Label>
+                  <Label>{voice.designation} membership number</Label>
                   <Input
                     placeholder="M. No."
                     data-tip="Signing partner's ICAI membership number. Filled automatically when you pick a partner from the team list."

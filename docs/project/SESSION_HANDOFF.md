@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## Appointment review observations and team designations (3 December 2026)
+
+- **Requested (owner):** fix the Eligibility Certificate, Engagement Acceptance Decision, Communication with Previous Auditor and Appointment Letter observations; add a customisable team designation master (Partner, Manager, Audit Executive, Associate, Articled Assistant). Branch `03122026ankj`; uncommitted.
+- **Done:** firm constitution (Settings default, overridable per letter) drives I/We, am/are, me/us and Partner/Proprietor (`src/lib/firmConstitution.ts`); Eligibility signature block fixed (\"For and on behalf of\", no full stop after Chartered Accountants); signatory dropdown lists firm partners then team; Acceptance Decision gets Prepared by / Reviewed by signature blocks (screen, Word, PDF); Previous Auditor letter has predecessor name, FRN, address, email, an applicability tick linked to Audit Report setup `has_predecessor_auditor` / `predecessor_auditor_name`, singular wording and constitution-based designation; Appointment Letter text now \"Upload the Signed Appointment Letter\". Template versions bumped (Eligibility 2, Previous Auditor 4): a draft saved on the old wording is not restored.
+- **Designations:** migration 6 adds `profiles.designation` and table `designation_master` (seeded with the five), also in `01_core_tables.sql`; `designation_master` is a core table (Managers and above edit); Managers and above may set another person's designation. Admin > Team has a Designation column and a Designations dialog (add, rename, switch off).
+- **Checks:** `tsc -p tsconfig.app.json`; `test:db-migrations` 4/4; `node --test scripts/test-t003-authorization.cjs` 28/28; vitest on src/components, hooks, pages 1890 passed (one worker crash in an unnamed file, not re-run). Not run: desktop click-through, full suite, a new test for migration 6 or the designation rule.
+- **Open:** Add Team Member dialog and bulk import do not yet ask for a designation; TeamAssignmentDialog still shows role.
+
 ## Signatory dropdown and app-wide tooltips (3 December 2026)
 
 - **Requested (owner):** Partner / signatory accepts keyboard entry and a dropdown of the team list; tooltips across the app. Branch `03122026ankj` from `misc`-era checkout at `6df9883`; uncommitted. No backlog task ID selected.

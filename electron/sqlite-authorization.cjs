@@ -3,12 +3,13 @@
 const CORE_TABLES = new Set([
   'firm_settings',
   'partners',
+  'designation_master',
   'clients',
   'financial_years',
   'client_gstins',
 ]);
 
-const ENGAGEMENT_TABLES = new Set([
+const ENGAGEMENT_TABLES = new Set([
   'evidence_files',
   'risks',
   'review_notes',
@@ -16,22 +17,22 @@ const ENGAGEMENT_TABLES = new Set([
   'materiality_risk_assessment',
   'audit_report_setup',
   'audit_report_main_content',
-  'audit_report_documents',
+  'audit_report_documents',
   'key_audit_matters',
   'caro_clause_responses',
-  'trial_balance_lines',
+  'trial_balance_lines',
   'ifc_report_content',
   'ifc_control_responses',
   'tax_audit_engagements',
   'tax_audit_clause_responses',
   'tax_audit_clause_evidence',
-  'tax_audit_acceptance_checks',
+  'tax_audit_acceptance_checks',
   'caat_workspaces',
   'caat_source_files',
   'engagement_records',
 ]);
 
-const MANAGER_DELETE_TABLES = new Set([
+const MANAGER_DELETE_TABLES = new Set([
   'evidence_files',
   'risks',
   'review_notes',
@@ -48,7 +49,7 @@ const AUDIT_PROGRAM_TABLES = new Set([
 
 const GLOBAL_MANAGER_TABLES = new Set([
   'caro_clause_library',
-  'caro_standard_answers',
+  'caro_standard_answers',
   'engagement_letter_templates',
   'ifc_clause_library',
 ]);
@@ -56,7 +57,7 @@ const GLOBAL_MANAGER_TABLES = new Set([
 const GLOBAL_READ_TABLES = new Set([
   'notifications',
   'activity_logs',
-  'audit_trail',
+  'audit_trail',
   'tax_audit_statutory_versions',
   'audit_log',
 ]);
@@ -356,6 +357,8 @@ function isProtectedUpdate(table, context, data, row) {
   if (table === 'evidence_files' && keys.includes('file_path')) return true;
   if (table === 'profiles') {
     const allowed = new Set(['full_name', 'avatar_url', 'phone', 'membership_number']);
+    // A team member's designation is set by Managers and above (also for other people).
+    if (keys.length > 0 && keys.every((key) => key === 'designation')) return !context.isManagerOrAbove;
     return row.user_id !== context.userId
       || keys.some((key) => !allowed.has(key));
   }
