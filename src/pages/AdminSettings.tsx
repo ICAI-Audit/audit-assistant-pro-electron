@@ -77,7 +77,7 @@ interface FinancialYear {
   created_at: string;
 }
 
-const ROLES = ['partner', 'manager', 'senior', 'staff', 'viewer'] as const;
+const ROLES = ['admin', 'partner', 'manager', 'senior', 'staff', 'viewer'] as const;
 interface Client {
   id: string;
   name: string;

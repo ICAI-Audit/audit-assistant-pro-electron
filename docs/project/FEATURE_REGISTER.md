@@ -1,5 +1,9 @@
 # Feature register
 
+## F-001 / F-002 Admin role recovery (3 December 2026)
+
+The Role Management dropdown now offers Admin when changing an existing account's role. Existing main-process authorization remains unchanged: an Admin can change another user's role, but cannot change their own. An affected account was restored through the in-app Support account; the owner confirmed Admin Settings is visible and the audit log records the change. See [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
+
 ## F-029 CAAT Tools: Fetch from Tally (T-124, 2 December 2026)
 
 CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).

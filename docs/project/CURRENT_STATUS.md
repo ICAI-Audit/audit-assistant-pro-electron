@@ -1,5 +1,10 @@
 # Current status
 
+## Admin access recovery (3 December 2026)
+
+- The owner restored the affected account from Partner to Admin through the in-app Support account and confirmed Admin Settings is visible after signing in again. A read-only check verified the Admin role and the Support-authored audit event. The Role Management dropdown previously omitted Admin; it now offers Admin for role changes, while main-process authorization remains unchanged. Prior backups checked all recorded Partner, so the earlier cause remains unknown. See the [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
+- The dashboard redesign made the moved Admin Settings page admin-only; the previous route allowed Partner and Manager. This recovery does not change those broader access rules.
+
 ## Team designations: remaining screens (3 December 2026)
 
 - Branch `ui-redesign`, pushed for a pull request to `main`; not merged, not owner-accepted. Add Member (Admin > Team and Settings) takes an optional designation, checked by the main process; the team assignment dialog shows it; the bulk import template and preview carry it. Bulk team import itself still creates no accounts. Checks and limits: [handoff](SESSION_HANDOFF.md#team-designations-the-remaining-screens-3-december-2026).
