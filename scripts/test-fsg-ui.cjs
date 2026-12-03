@@ -482,6 +482,16 @@ async function main() {
   const modalOpen = `[...document.querySelectorAll('.fsg-root .modal-box h2')].some(h => h.textContent.trim() === 'Override Mapping')`;
   check('T-039 the Mapped TB categorisation dialog opens from the Annexure', await waitFor(modalOpen, 5000));
   check('T-039 the dialog starts from the ledger\'s current Mapping 1', await evaluate(`(() => { const s = document.querySelector('.fsg-root .modal-box select'); return !!(s && s.value) })()`));
+  // T-127: ALIE is asked first, Mapping 1 lists that side, and required levels carry an asterisk.
+  const t127 = await evaluate(`(() => { const g = l => document.querySelector('.fsg-root .modal-box select[aria-label^="' + l + '"]'); const a = g('ALIE'), m = g('Mapping 1'); return { alie: a?.value, m1: m?.value, first: document.querySelector('.fsg-root .modal-box select') === a, marks: document.querySelectorAll('.fsg-root .modal-box .fsg-required').length, n: m?.options.length } })()`);
+  check('T-127 the dialog asks ALIE first and marks the required levels', t127.first && !!t127.alie && !!t127.m1 && t127.marks >= 2, t127);
+  const t127b = await evaluate(`(async () => { const a = document.querySelector('.fsg-root .modal-box select[aria-label="ALIE"]'); const set = async v => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(a, v); a.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 300)) }; const m = () => document.querySelector('.fsg-root .modal-box select[aria-label^="Mapping 1"]'); const list = () => [...m().options].map(o => o.value).filter(Boolean); await set('Income'); const inc = list(), blank = m().value; await set('ASSETS'); const as = list(); return { inc, as, blank } })()`);
+  check('T-127 changing ALIE clears Mapping 1 and lists only that side', t127b.blank === '' && t127b.inc.length > 0 && t127b.as.length > 0 && !t127b.inc.some(x => t127b.as.includes(x)), t127b);
+  await evaluate(`([...document.querySelectorAll('.fsg-root .modal-box button')].find(b => b.textContent.trim() === 'Cancel')?.click(), true)`);
+  await waitFor(`!(${modalOpen})`, 5000);
+  await evaluate(`(${editButtons}[0]?.click(), true)`);
+  await waitFor(modalOpen, 5000);
+  await waitFor(`!!document.querySelector('.fsg-root .modal-box select[aria-label="ALIE"]')?.value`, 5000);
   await evaluate(`(() => { const t = document.querySelector('.fsg-root .modal-box textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'T-039 annexure recategorisation'); t.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
   await evaluate(`([...document.querySelectorAll('.fsg-root .modal-box button')].find(b => b.textContent.trim() === 'Save Override')?.click(), true)`);
   check('T-039 saving closes the dialog', await waitFor(`!(${modalOpen})`, 10000));
@@ -779,6 +789,7 @@ async function main() {
   check('T-088 Lock on the Auditee page locks the period', t88Locked && !!t88LockRow?.locked, t88LockRow);
   await evaluate(`(document.querySelector('[aria-label="Unlock 2024-25"]')?.click(), true)`);
   await waitFor(`!!window.__t.modal()`, 5000);
+  check('T-129 the lock is a tick box and stays ticked until UNLOCK is confirmed', await evaluate(`document.querySelector('[aria-label="Unlock 2024-25"]')?.type === 'checkbox' && document.querySelector('[aria-label="Unlock 2024-25"]').checked`));
   await evaluate(`window.__t.click('Continue', window.__t.modal())`);
   await waitFor(`!!window.__t.modal()?.querySelector('input[placeholder="UNLOCK"]')`, 5000);
   await setInputValue('.modal-box input[placeholder="UNLOCK"]', 'UNLOCK');
@@ -800,6 +811,8 @@ async function main() {
   await evaluate(`window.__t.click('Manage auditors')`);
   await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Partner T088')`, 5000);
   await evaluate(`window.__t.click('Delete', window.__t.modal())`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
   await waitFor(`!(window.__t.modal()?.innerText || '').includes('Synthetic Partner T088')`, 8000);
   await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
   check('T-088 Manage auditors > Delete removes the auditor and the card shows the empty state',
@@ -818,6 +831,8 @@ async function main() {
   await evaluate(`window.__t.click('Manage signatories')`);
   await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 5000);
   await evaluate(`window.__t.click('Delete', window.__t.modal())`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
   await waitFor(`!(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 8000);
   await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
   check('T-088 Manage signatories > Delete removes the person',
@@ -833,6 +848,8 @@ async function main() {
   await evaluate(`window.__t.click('Save', document.querySelector('[aria-label="New name for Synthetic Branch T088"]').closest('tr'))`);
   const t88BranchRenamed = await waitFor(`[...document.querySelectorAll('[data-testid="branch-row"]')].some(r => r.innerText.includes('Synthetic Branch T088 Renamed'))`, 8000);
   await evaluate(`window.__t.click('Delete', [...document.querySelectorAll('[data-testid="branch-row"]')].find(r => r.innerText.includes('Synthetic Branch T088 Renamed')))`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
   const t88BranchDeleted = await waitFor(`![...document.querySelectorAll('[data-testid="branch-row"]')].some(r => r.innerText.includes('Synthetic Branch T088'))`, 8000);
   check('T-088 Branch Master on the Auditee page adds, renames and deletes a branch', t88BranchAdded && t88BranchRenamed && t88BranchDeleted,
     { t88BranchAdded, t88BranchRenamed, t88BranchDeleted, list: (await fsg('tb:listBranchMaster', entityId)).result });

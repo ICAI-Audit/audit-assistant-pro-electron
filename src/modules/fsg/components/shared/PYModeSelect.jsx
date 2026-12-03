@@ -1,3 +1,4 @@
+import { tellDialog } from './FsgDialog'
 import React from 'react'
 import { usePYMode } from '../../hooks/usePYMode'
 
@@ -17,7 +18,7 @@ export default function PYModeSelect({ activeTB, onChanged, className = '', labe
       await setMode(e.target.value)
       onChanged?.()
     } catch (err) {
-      window.alert(String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''))
+      tellDialog('The change could not be saved', String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''))
     }
   }
   const off = mode !== 'required'

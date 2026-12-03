@@ -1,3 +1,4 @@
+import { confirmDialog } from '../shared/FsgDialog'
 import React, { useCallback, useEffect, useState } from 'react'
 import { fsgApi } from '../../api.js'
 
@@ -47,7 +48,7 @@ export default function BranchMaster({ entity, onChanged, embedded = false, comp
       r => `"${b.name}" renamed to "${r.name}"${b.tb_count ? `; its ${b.tb_count} Trial Balance${b.tb_count > 1 ? 's' : ''} now show the new name` : ''}.`)) setEditId(null)
   }
   const remove = async (b) => {
-    if (!window.confirm(`Delete the branch "${b.name}" from the Branch Master?`)) return
+    if (!(await confirmDialog('Delete this branch?', `"${b.name}" will be removed from the Branch Master.`, 'Delete'))) return
     await run(() => fsgApi.deleteBranch({ entityId: entity.id, id: b.id }), () => `Branch "${b.name}" deleted.`)
   }
 

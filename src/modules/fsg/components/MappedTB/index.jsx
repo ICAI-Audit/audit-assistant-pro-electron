@@ -1,6 +1,9 @@
+import { confirmDialog, tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { AgGridReact } from 'ag-grid-react'
 import OverrideModal from './OverrideModal'
+import RequiredMark from '../shared/RequiredMark'
+import { ALIE_LABEL, ALIE_ORDER, alieOfRow, levelState, mapping1Options } from '../../utils/mappingLevels'
 import ConflictModal from './ConflictModal'
 import DiscrepancyModal from './DiscrepancyModal'
 import BulkOverrideModal from './BulkOverrideModal'
@@ -412,15 +415,6 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
 
   // ── LevelFormat lookup helpers for inline dropdowns ───────────────────────
   const lfUnique = (arr) => [...new Set(arr.filter(Boolean))]
-  const lfM1Options = useMemo(() => {
-    const set = new Set()
-    for (const r of levelFormat) {
-      if (!r.level1) continue
-      const opts = parseSlashOptions(r.level1)
-      if (opts) opts.forEach(o => set.add(o)); else set.add(r.level1)
-    }
-    return [...set]
-  }, [levelFormat])
   const lfM2ByM1 = useMemo(() => {
     const map = {}
     for (const r of levelFormat) {
@@ -477,6 +471,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     ))
     // Save to DB
     const payload = {
+      alie: updates.alie || null,
       mapping1_resultant: updates.mapping1_resultant || null,
       mapping2_resultant: updates.mapping2_resultant || null,
       mapping3_resultant: updates.mapping3_resultant || null,
@@ -565,9 +560,9 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     await refreshAdjSummary()
   }
   const handleRemoveManualLedger = async (r) => {
-    if (!window.confirm(`Remove the ledger "${r.name}" that was added here?\n\nIts adjustment goes with it, and the Balance Sheet, Profit & Loss, Notes and Annexures lose it.`)) return
+    if (!(await confirmDialog('Remove this ledger?', `"${r.name}" and its adjustment will be removed, also from the Balance Sheet, Profit & Loss, Notes and Annexures.`, 'Remove'))) return
     try { await fsgApi.deleteManualLedger(r.id) }
-    catch (e) { window.alert(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); return }
+    catch (e) { await tellDialog('The ledger could not be removed', String(e?.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')); return }
     await loadRows(activeTB.id)
     await refreshAdjSummary()
   }
@@ -744,14 +739,14 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   const handleClearAdjustments = async () => {
     if (!activeTB?.id || !adjSummary?.rows_adjusted) return
     const n = adjSummary.rows_adjusted
-    if (!window.confirm(`Remove all ${n} adjustment${n === 1 ? '' : 's'} on this Trial Balance and go back to the imported closing balances? The Balance Sheet, P&L and notes will use the imported figures again.`)) return
+    if (!(await confirmDialog(`Remove ${n === 1 ? 'the adjustment' : `all ${n} adjustments`}?`, 'The Balance Sheet, Profit & Loss and Notes will use the imported closing balances again.', 'Remove'))) return
     try {
       await fsgApi?.clearAdjustments(activeTB.id)
       setAdjNotice('')
       await loadRows(activeTB.id)
       await refreshAdjSummary()
     } catch (e) {
-      window.alert(String(e?.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''))
+      await tellDialog('The adjustments could not be removed', String(e?.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''))
     }
   }
 
@@ -761,10 +756,12 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     const val = p.value
     const lfVal = p.data[lfField] || ''
     const opts = parseSlashOptions(lfVal) || parseSlashOptions(val)
+    const state = levelState(levelFormat, { m1: p.data.mapping1_resultant, m2: p.data.mapping2_resultant, m3: p.data.mapping3_resultant, levelFormatId: p.data.level_format_id })[Number(field.slice(5, 6))]
     if (opts) {
       return (
+        <span className="flex items-center gap-1 w-full">{state.required && <RequiredMark />}
         <select
-          className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 w-full"
+          className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 min-w-0 flex-1"
           value={val || ''}
           onChange={async (e) => {
             e.stopPropagation()
@@ -789,6 +786,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
           <option value="">Select...</option>
           {opts.map(o => <option key={o} value={o}>{o}</option>)}
         </select>
+        </span>
       )
     }
     return <span className="text-xs text-gray-700">{val || ''}</span>
@@ -917,28 +915,49 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     },
     { colId: 'group_parent', field: 'group_parent', headerName: 'Tally Group', width: 160 },
     // ALIE column before Mapping columns
-    { colId: 'alie', field: 'alie', headerName: 'ALIE', width: 180,
-      cellStyle: (p) => {
-        const v = (p.value || '').toLowerCase()
-        if (v.includes('asset'))     return { color: '#1e40af', fontWeight: 500 }
-        if (v.includes('liabilit') || v.includes('equity')) return { color: '#065f46', fontWeight: 500 }
-        if (v.includes('income'))    return { color: '#15803d', fontWeight: 500 }
-        if (v.includes('expense'))   return { color: '#b45309', fontWeight: 500 }
-        return { color: '#6b7280' }
-      }
+    // T-127: chosen first; Mapping 1 lists that side only. Nothing is saved until Mapping 1 is chosen.
+    { colId: 'alie', field: 'alie', headerName: 'ALIE', width: 190,
+      cellRenderer: (p) => {
+        if (!p.data || p.data._isTotal) return p.value || ''
+        const value = alieOfRow(levelFormat, p.data)
+        const onAlie = (e) => {
+          e.stopPropagation()
+          const alie = e.target.value
+          if (!alie || alie === value) return
+          const sel = gridRef.current?.api?.getSelectedRows() || []
+          const ids = new Set(sel.length > 1 && sel.some(r => r.id === p.data.id) ? sel.map(r => r.id) : [p.data.id])
+          setRows(prev => prev.map(r => (ids.has(r.id) ? { ...r, alie, mapping1_resultant: null, mapping2_resultant: null, mapping3_resultant: null,
+            level_format_id: null, level4_value: null, level5_value: null, level6_value: null, level7_value: null } : r)))
+        }
+        return (
+          <span className="flex items-center gap-1 w-full"><RequiredMark />
+            <select aria-label="ALIE" className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 min-w-0 flex-1 font-medium"
+              value={value} onChange={onAlie} onClick={e => e.stopPropagation()}>
+              {!value && <option value="">—</option>}
+              {ALIE_ORDER.map(a => <option key={a} value={a}>{ALIE_LABEL[a]}</option>)}
+            </select>
+          </span>
+        )
+      },
     },
     // Mapping columns — inline dropdown editing with multi-row apply
     { colId: 'mapping1', field: 'mapping1_resultant', headerName: 'Mapping 1 (Broad)', width: 200, flex: 1, minWidth: 150,
       cellRenderer: (p) => {
         if (!p.data || p.data._isTotal) return p.value || ''
+        const alie = alieOfRow(levelFormat, p.data)
+        const opts = mapping1Options(levelFormat, alie)
         return (
+          <span className="flex items-center gap-1 w-full">{alie && <RequiredMark />}
           <select
-            className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 w-full font-medium"
+            className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 min-w-0 flex-1 font-medium"
+            disabled={!alie}
+            title={alie ? undefined : 'Choose ALIE first'}
             value={p.value || ''}
             onChange={(e) => {
               e.stopPropagation()
               const val = e.target.value
               const updates = {
+                alie,
                 mapping1_resultant: val,
                 mapping2_resultant: null, mapping3_resultant: null,
                 level_format_id: null,
@@ -954,8 +973,9 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
             onClick={e => e.stopPropagation()}
           >
             <option value="">—</option>
-            {lfM1Options.map(o => <option key={o} value={o}>{o}</option>)}
+            {(p.value && !opts.includes(p.value) ? [p.value, ...opts] : opts).map(o => <option key={o} value={o}>{o}</option>)}
           </select>
+          </span>
         )
       }
     },
@@ -964,9 +984,12 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         if (!p.data || p.data._isTotal) return p.value || ''
         const m1 = p.data.mapping1_resultant || ''
         const opts = lfM2ByM1[m1] || []
+        const need = levelState(levelFormat, { m1, m2: p.value })[2]
+        if (!need.show && !p.value) return <span className="text-gray-300 text-xs">–</span>
         return (
+          <span className="flex items-center gap-1 w-full">{need.required && <RequiredMark />}
           <select
-            className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 w-full"
+            className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 min-w-0 flex-1"
             value={p.value || ''}
             onChange={(e) => {
               e.stopPropagation()
@@ -989,6 +1012,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
             <option value="">—</option>
             {opts.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
+          </span>
         )
       }
     },
@@ -998,9 +1022,12 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         const m1 = p.data.mapping1_resultant || ''
         const m2 = p.data.mapping2_resultant || ''
         const opts = lfM3ByM1M2[`${m1}||${m2}`] || []
+        const need = levelState(levelFormat, { m1, m2, m3: p.value })[3]
+        if (!need.show && !p.value) return <span className="text-gray-300 text-xs">–</span>
         return (
+          <span className="flex items-center gap-1 w-full">{need.required && <RequiredMark />}
           <select
-            className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 w-full"
+            className="border border-blue-200 rounded text-xs px-1 py-0.5 bg-white text-blue-800 min-w-0 flex-1"
             value={p.value || ''}
             onChange={(e) => {
               e.stopPropagation()
@@ -1023,6 +1050,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
             <option value="">—</option>
             {opts.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
+          </span>
         )
       }
     },
@@ -1062,7 +1090,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     },
     // Status - pinned right: one state tag (a state replaces the confidence)
     {
-      colId: 'status', headerName: 'Status', field: 'status', width: 120, pinned: 'right',
+      colId: 'status', headerName: 'Mapping Status', field: 'status', width: 140, pinned: 'right',
       sortable: true, filter: false,
       cellRenderer: (p) => p.data ? <StatusBadge status={p.data.status} /> : null,
     },

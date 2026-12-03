@@ -1,3 +1,4 @@
+import { confirmDialog } from './FsgDialog'
 import React, { useState, useEffect } from 'react'
 import { fsgApi } from '../../api.js'
 
@@ -298,7 +299,7 @@ export default function MastersModal({ entity, onClose }) {
                       <td className="px-3 py-2 text-xs text-gray-600">{[f.email, f.address].filter(Boolean).join(' · ') || '—'}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <button onClick={() => { setEditingFirm(f); setShowFirmForm(true) }} className="text-xs mr-3 hover:underline" style={{ color: 'var(--color-primary)' }}>Edit</button>
-                        <button onClick={async () => { if (confirm('Remove firm?')) { await fsgApi?.deleteAuditorFirm(f.id); loadFirms() } }} className="text-xs text-red-600 hover:underline">Remove</button>
+                        <button onClick={async () => { if (await confirmDialog('Remove this firm?', 'The audit firm will be removed.', 'Remove')) { await fsgApi?.deleteAuditorFirm(f.id); loadFirms() } }} className="text-xs text-red-600 hover:underline">Remove</button>
                       </td>
                     </tr>
                   ))}
@@ -363,7 +364,7 @@ export default function MastersModal({ entity, onClose }) {
                         <td className="px-3 py-2 text-xs text-gray-600">{[s.email, s.address].filter(Boolean).join(' · ') || '—'}</td>
                         <td className="px-3 py-2 text-right whitespace-nowrap">
                           <button onClick={() => { setEditingGSign(s); setShowGSignForm(true) }} className="text-xs mr-3 hover:underline" style={{ color: 'var(--color-primary)' }}>Edit</button>
-                          <button onClick={async () => { if (confirm('Remove?')) { await fsgApi?.deleteGlobalSignatory(s.id); loadGlobalSigns(selectedFirmId) } }} className="text-xs text-red-600 hover:underline">Remove</button>
+                          <button onClick={async () => { if (await confirmDialog('Remove this signatory?', 'The person will be removed.', 'Remove')) { await fsgApi?.deleteGlobalSignatory(s.id); loadGlobalSigns(selectedFirmId) } }} className="text-xs text-red-600 hover:underline">Remove</button>
                         </td>
                       </tr>
                     )
@@ -416,7 +417,7 @@ export default function MastersModal({ entity, onClose }) {
                           <td className="px-3 py-2">{s.designation || '—'}</td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
                             <button onClick={() => { setEditingESign(s); setShowESignForm(true) }} className="text-xs mr-3 hover:underline" style={{ color: 'var(--color-primary)' }}>Edit</button>
-                            <button onClick={async () => { if (confirm('Remove?')) { await fsgApi?.deleteSignatory(s.id); loadEntitySigns() } }} className="text-xs text-red-600 hover:underline">Remove</button>
+                            <button onClick={async () => { if (await confirmDialog('Remove this signatory?', 'The person will be removed.', 'Remove')) { await fsgApi?.deleteSignatory(s.id); loadEntitySigns() } }} className="text-xs text-red-600 hover:underline">Remove</button>
                           </td>
                         </tr>
                       ))}

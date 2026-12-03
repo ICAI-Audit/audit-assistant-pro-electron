@@ -1,5 +1,7 @@
 import BranchSelect, { BRANCH_REQUIRED_MESSAGE } from '../shared/BranchSelect'
+import { stockLedgersAtOpening } from '../../../../../electron/fsg/shared/stockLedgers.js'
 import React, { useState, useEffect } from 'react'
+import { askDialog, tellDialog } from '../shared/FsgDialog'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { parseTallyTB, parseMasterJSON, buildTBRowsFromTally, parseRealBooksTB, parseRealBooksMaster, buildTBRowsFromRealBooks } from '../../utils/tallyParsers'
 import { parseZohoTB, buildTBRowsFromZoho } from '../../utils/zohoParsers'
@@ -31,27 +33,24 @@ export async function confirmIfPeriodAlreadyHasTB(entityPeriodId, branchName = '
   if (!proceed) return false
   const existing = status?.versions || []
   if (existing.length === 0) return true
+  // T-131: one window with everything: the new version, the earlier versions, and the backup (T-044) as a tick box.
+  let latest = null, workings = []
   try {
-    const latest = [...existing].sort((a, b) => b.id - a.id)[0]
-    // T-044: remind the user of the work done on the existing Trial Balance, and offer a backup first.
-    let workings = []
-    try { workings = ((await fsgApi?.workingsSummary(latest.id))?.areas || []).filter(a => a.count > 0) } catch { /* best-effort */ }
-    if (workings.length) {
-      const list = workings.map(a => `  • ${a.label} (${a.count})`).join('\n')
-      if (window.confirm(
-        `The latest Trial Balance of this year (${tbDisplayName(latest)}) has your workings:\n\n${list}\n\n` +
-        'After the upload you will be asked whether to copy them, and the Learned Ledger Rules, to the new version.\n\n' +
-        'Download a backup of all these workings now (one Excel file)?\nOK = download the backup first     Cancel = continue without a backup'
-      )) {
-        await downloadWorkingsFile(latest.id)
-      }
-    }
+    latest = [...existing].sort((a, b) => b.id - a.id)[0]
+    workings = ((await fsgApi?.workingsSummary(latest.id))?.areas || []).filter(a => a.count > 0)
   } catch { /* best-effort: the backup offer never blocks the upload */ }
-  return window.confirm(
-    `${status.yearLabel || 'This financial year'}${branchName ? ` (branch ${branchName})` : ''} already has: ` +
-    `${existing.map(t => tbDisplayName(t)).join(', ')}.\n\n` +
-    `This upload will be saved as version _v${status.next} (at most ${status.limit} versions are kept). Continue?`
-  )
+  const { ok, checked } = await askDialog({
+    title: `This will be saved as version ${status.next}`,
+    text: `${status.yearLabel || 'This financial year'}${branchName ? ` (branch ${branchName})` : ''} already has the Trial Balance${existing.length === 1 ? '' : 's'} below. ${existing.length === 1 ? 'It stays as it is.' : 'They stay as they are.'} VERA keeps up to ${status.limit} versions.`,
+    list: existing.map(t => ({ label: tbDisplayName(t), value: latest && t.id === latest.id ? 'Latest' : '' })),
+    checkbox: workings.length ? {
+      label: 'Download a backup of my work first (Excel)',
+      detail: `Your work on the latest version: ${workings.map(a => `${a.label} (${a.count})`).join(', ')}. After the upload, you can copy it to the new version.`,
+    } : null,
+    confirmLabel: 'Continue', cancelLabel: 'Cancel',
+  })
+  if (ok && checked) await downloadWorkingsFile(latest.id)
+  return ok
 }
 
 // T-044: every working of one Trial Balance as one Excel file. Returns true when saved.
@@ -64,7 +63,7 @@ export async function downloadWorkingsFile(tbId) {
     await fsgApi?.writeFile(result.filePath, Array.from(await finishWorkbook(bytes, workingsExcelSpec())))
     return true
   } catch (e) {
-    window.alert('The workings could not be downloaded: ' + (e?.message || e))
+    await tellDialog('The backup could not be downloaded', String(e?.message || e))
     return false
   }
 }
@@ -89,26 +88,15 @@ async function chooseStockSource(stockTotals) {
   if (!stockTotals?.ambiguous || candidates.length < 2) return fallback
 
   const fmt = (n) => (n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const summary = candidates
-    .map((c, i) => `${i + 1}. ${c.label}\n     Opening ${fmt(c.opening)}   Closing ${fmt(c.closing)}`)
-    .join('\n')
-
-  for (let i = 0; i < candidates.length; i++) {
-    const c = candidates[i]
-    const isLast = i === candidates.length - 1
-    const ok = window.confirm(
-      `Tally reports Opening/Closing Stock differently depending on where it is read from:\n\n` +
-      `${summary}\n\n` +
-      `${stockTotals.manualStockDetected
-        ? 'A Stock-in-Hand ledger carries a manually-entered balance, so Tally is NOT using item-level valuation for the P&L.\n\n'
-        : ''}` +
-      `Use option ${i + 1} — ${c.label}?\n` +
-      `     Opening ${fmt(c.opening)}   Closing ${fmt(c.closing)}\n\n` +
-      `[OK] use this      [Cancel] ${isLast ? 'use it anyway' : 'see the next option'}`
-    )
-    if (ok || isLast) return { opening: c.opening, closing: c.closing, source: c.source }
-  }
-  return fallback
+  const { ok, choice } = await askDialog({
+    title: 'Which stock figures should be used?',
+    text: ['Tally shows different opening and closing stock in different places. Choose one.',
+      stockTotals.manualStockDetected ? 'A stock ledger in Tally has a typed balance, so Tally does not use the item values in its Profit & Loss.' : ''],
+    choices: candidates.map(c => ({ label: c.label, detail: `Opening ${fmt(c.opening)} · Closing ${fmt(c.closing)}` })),
+    confirmLabel: 'Use this', tone: 'warning',
+  })
+  const c = candidates[ok ? choice : 0]
+  return { opening: c.opening, closing: c.closing, source: c.source }
 }
 
 // ── Format chooser ─────────────────────────────────────────────────────────
@@ -252,7 +240,7 @@ function TallyUploadModal({ entity, entityId, hasBranches, onUploaded, onCancel 
 
   const handleUpload = async () => {
     if (!canUpload) return
-    if (hasBranches && !branchName) { window.alert(BRANCH_REQUIRED_MESSAGE); return }
+    if (hasBranches && !branchName) { await tellDialog('Choose a branch', BRANCH_REQUIRED_MESSAGE); return }
     const proceed = await confirmIfPeriodAlreadyHasTB(periodPick.entityPeriodId, branchName)
     if (!proceed) return
     setBusy(true); setError('')
@@ -418,12 +406,16 @@ function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel })
     setFormError('')
     const fyFrom = periodPick.dateFrom, fyTill = periodPick.dateTill
     if (isIsoDate(fyFrom) && isIsoDate(fyTill) && (fromDate !== fyFrom || toDate !== fyTill)) {
-      if (!window.confirm(
-        `The period ${showIso(fromDate)} to ${showIso(toDate)} is not the whole Financial Year ${periodPick.yearLabel || ''} ` +
-        `(${showIso(fyFrom)} to ${showIso(fyTill)}). Import this part of the year anyway?`
-      )) return
+      const { ok } = await askDialog({
+        title: 'Import only part of the year?',
+        text: 'The dates you chose do not cover the whole financial year.',
+        list: [{ label: 'Dates chosen', value: `${showIso(fromDate)} to ${showIso(toDate)}` },
+          { label: `Financial year ${periodPick.yearLabel || ''}`, value: `${showIso(fyFrom)} to ${showIso(fyTill)}` }],
+        confirmLabel: 'Import this part', cancelLabel: 'Cancel', tone: 'warning',
+      })
+      if (!ok) return
     }
-    if (hasBranches && !branchName.trim()) { window.alert(BRANCH_REQUIRED_MESSAGE); return }
+    if (hasBranches && !branchName.trim()) { await tellDialog('Choose a branch', BRANCH_REQUIRED_MESSAGE); return }
     const proceed = await confirmIfPeriodAlreadyHasTB(periodPick.entityPeriodId, branchName.trim())
     if (!proceed) return
     const companyText = selectedCompany ? `“${selectedCompany}”` : 'the company open in Tally'
@@ -446,12 +438,13 @@ function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel })
       if (!tbRows?.length) throw new Error('No TB rows returned from Tally.')
       // T-070: Tally's ODBC driver cannot be given dates; it answers for the
       // period open on Tally's own screen. Use it only on the user's word.
-      if (periodApplied === false && !window.confirm(
-        'The direct connection to Tally failed, and the backup route (Tally ODBC) cannot be given dates: ' +
-        "it reads the period currently open on Tally's screen.\n\n" +
-        `Import it only if Tally's current period is ${showIso(fromDate)} to ${showIso(toDate)}.\n\n` +
-        'OK = Tally shows exactly this period, import     Cancel = stop'
-      )) {
+      if (periodApplied === false && !(await askDialog({
+        title: 'Check the dates open in Tally',
+        text: ["The direct connection to Tally failed. The other route (Tally ODBC) reads only the dates open on Tally's screen.",
+          'Import only if Tally now shows exactly these dates:'],
+        list: [{ label: 'Dates needed', value: `${showIso(fromDate)} to ${showIso(toDate)}` }],
+        confirmLabel: 'Tally shows these dates, import', cancelLabel: 'Stop', tone: 'warning',
+      })).ok) {
         setStatus('ready')
         setMessage('Import stopped. Nothing was saved.')
         return
@@ -472,6 +465,9 @@ function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel })
       // Which of Tally's three stock sources to trust — asks the CA only when
       // the sources materially disagree (see chooseStockSource above).
       const stock = await chooseStockSource(stockTotals)
+      // T-128: stock ledgers enter the Trial Balance at their opening value, as on Tally's own Trial Balance.
+      const stockOpening = stockLedgersAtOpening(rows)
+      if (stockOpening.applied && !(stock.closing > 1)) stock.closing = stockOpening.closingStock
 
       // ONLY inject when the TB is actually out of balance. The comment above
       // states the premise plainly — "which is exactly why the TB's Dr/Cr often
@@ -535,6 +531,7 @@ function TallyAutoModal({ entity, entityId, hasBranches, onUploaded, onCancel })
         + (res?.tb?.tb_version ? ` as version _v${res.tb.tb_version}` : '')
         + '.'
         + (srcLabel ? ` Stock taken from: ${srcLabel}.` : '')
+        + (stockOpening.applied ? ` ${stockOpening.ledgers} stock ledger${stockOpening.ledgers === 1 ? '' : 's'} brought in at opening value, as in Tally's Trial Balance; enter the closing stock in Inventory.` : '')
         + (unmatched ? ` Check ${unmatched} ledger${unmatched === 1 ? '' : 's'} against Tally's Trial Balance for the period: opening + debit − credit did not agree with the closing balance (${(periodReport.unmatchedNames || []).slice(0, 5).join(', ')}${unmatched > 5 ? ', …' : ''}).` : ''))
       setTimeout(() => onUploaded(res.tb), unmatched ? 6000 : 1500)
     } catch (err) {
@@ -680,7 +677,7 @@ function RealBooksUploadModal({ entity, entityId, hasBranches, onUploaded, onCan
 
   const handleUpload = async () => {
     if (!canUpload) return
-    if (hasBranches && !branchName) { window.alert(BRANCH_REQUIRED_MESSAGE); return }
+    if (hasBranches && !branchName) { await tellDialog('Choose a branch', BRANCH_REQUIRED_MESSAGE); return }
     const proceed = await confirmIfPeriodAlreadyHasTB(periodPick.entityPeriodId, branchName)
     if (!proceed) return
     setBusy(true); setError('')
@@ -830,7 +827,7 @@ function ZohoUploadModal({ entity, entityId, hasBranches, onUploaded, onCancel, 
 
   const handleUpload = async () => {
     if (!canUpload) return
-    if (hasBranches && !branchName) { window.alert(BRANCH_REQUIRED_MESSAGE); return }
+    if (hasBranches && !branchName) { await tellDialog('Choose a branch', BRANCH_REQUIRED_MESSAGE); return }
     const proceed = await confirmIfPeriodAlreadyHasTB(periodPick.entityPeriodId, branchName)
     if (!proceed) return
     setBusy(true); setError('')
@@ -1007,7 +1004,9 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
   }
   const cancelReimport = async () => {
     const p = reimport
-    if (!p || !window.confirm(`Cancel the import? ${tbDisplayName(p.newTb)} will be deleted and ${tbDisplayName(p.fromTb)} stays as it is.`)) return
+    if (!p) return
+    const { ok } = await askDialog({ title: 'Cancel this import?', text: `${tbDisplayName(p.newTb)} will be deleted. ${tbDisplayName(p.fromTb)} stays as it is.`, confirmLabel: 'Delete the new import', cancelLabel: 'Keep it', tone: 'warning' })
+    if (!ok) return
     setReimportBusy(true)
     try { await fsgApi.deleteTB(p.newTb.id); setReimport(null); setStrip(null); onTBLoaded(p.fromTb) }
     catch (e) { setError(e.message || 'The import could not be cancelled.') }
@@ -1067,7 +1066,7 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
     const result = p.mode === 'carry'
       ? await fsgApi.carryOverWorkings({ fromTbId: p.fromTb.id, toTbId: p.toTb.id, include })
       : await fsgApi.importWorkings({ tbId: p.toTb.id, bytes: p.bytes, include })
-    window.alert(workingsResultText(result))
+    await tellDialog('Your work has been copied', workingsResultText(result), { tone: 'info' })
     closeWorkingsPrompt()
     onTBLoaded({ ...p.toTb })   // every screen re-reads the Trial Balance
   }
@@ -1080,11 +1079,11 @@ export default function UploadTB({ entity, activeTB, activeRsId, onTBLoaded, onG
       if (!filePath) return
       const bytes = await fsgApi.readFile(filePath)
       const preview = await fsgApi.importWorkings({ tbId: activeTB.id, bytes, dryRun: true })
-      if (!preview.sameClient) { window.alert(`This workings file belongs to "${preview.source?.entityName || 'another client'}", not to ${entity?.name}.`); return }
-      if (!preview.areas.some(a => a.count > 0)) { window.alert('This workings file is empty.'); return }
+      if (!preview.sameClient) { await tellDialog('Wrong file', `This workings file belongs to "${preview.source?.entityName || 'another client'}", not to ${entity?.name}.`); return }
+      if (!preview.areas.some(a => a.count > 0)) { await tellDialog('Empty file', 'This workings file is empty.'); return }
       setWorkingsPrompt({ mode: 'import', toTb: activeTB, areas: preview.areas, source: preview.source, bytes,
         warning: preview.sameYear ? '' : `This file was downloaded from financial year ${preview.source?.yearLabel || '(unknown)'}, not ${activeTB.period || 'this year'}. Its figures (Stock, depreciation, adjustments) belong to that year: tick only what applies.` })
-    } catch (e) { window.alert('The workings file could not be read: ' + (e?.message || e)) }
+    } catch (e) { await tellDialog('The file could not be read', String(e?.message || e)) }
   }
 
   const handleUpload = () => {
