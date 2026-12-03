@@ -983,15 +983,20 @@ function registerIpcHandlers() {
           return { data: null, error: { message: 'This email is already registered.' } };
         }
 
+        const designation = typeof payload.designation === 'string' && payload.designation.trim() ? payload.designation.trim() : null;
+        if (designation && !db.prepare('SELECT 1 FROM designation_master WHERE name = ? AND is_active = 1').get(designation)) {
+          return { data: null, error: { message: 'Choose a designation from the list.' } };
+        }
+
         const id = crypto.randomBytes(16).toString('hex');
         const name = fullName || email.split('@')[0];
         const phone = typeof payload.phone === 'string' && payload.phone.trim() ? payload.phone.trim() : null;
         const passwordHash = bcrypt.hashSync(password, 10);
         db.transaction(() => {
           db.prepare(`
-            INSERT INTO profiles (id, user_id, full_name, email, phone, password_hash, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, 1)
-          `).run(id, id, name, email, phone, passwordHash);
+            INSERT INTO profiles (id, user_id, full_name, email, phone, designation, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+          `).run(id, id, name, email, phone, designation, passwordHash);
           db.prepare(`
             INSERT INTO user_roles (id, user_id, role)
             VALUES (?, ?, ?)

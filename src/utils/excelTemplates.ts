@@ -74,12 +74,14 @@ export const downloadTeamTemplate = () => {
       'Email': 'john@example.com',
       'Phone': '+91 98765 43210',
       'Role': 'staff',
+      'Designation': 'Associate',
     },
     {
       'Full Name': 'Jane Smith',
       'Email': 'jane@example.com',
       'Phone': '+91 87654 32109',
       'Role': 'senior',
+      'Designation': 'Audit Executive',
     },
   ];
 
@@ -90,6 +92,7 @@ export const downloadTeamTemplate = () => {
   // Add notes about valid roles
   const notesData = [
     { 'Notes': 'Valid Roles: partner, manager, senior, staff, viewer' },
+    { 'Notes': 'Designation is optional: use a name from the Designations list' },
     { 'Notes': 'Phone number is optional but recommended for WhatsApp integration' },
   ];
   const notesWs = XLSX.utils.json_to_sheet(notesData);
@@ -101,6 +104,7 @@ export const downloadTeamTemplate = () => {
     { wch: 30 }, // Email
     { wch: 20 }, // Phone
     { wch: 15 }, // Role
+    { wch: 20 }, // Designation
   ];
 
   XLSX.writeFile(wb, 'team_import_template.xlsx');
@@ -128,6 +132,7 @@ export interface ParsedTeamMember {
   email: string;
   phone: string | null;
   role: string;
+  designation: string | null;
 }
 
 export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
@@ -186,6 +191,7 @@ export const parseTeamExcel = (file: File): Promise<ParsedTeamMember[]> => {
           role: validRoles.includes(row['Role']?.toString().toLowerCase().trim()) 
             ? row['Role'].toString().toLowerCase().trim() 
             : 'staff',
+          designation: row['Designation']?.toString().trim() || null,
         })).filter(m => m.full_name && m.email);
 
         resolve(members);
