@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Building2, Users, Shield, Bell, Crown, UserCog, Mail, Loader2, CheckCircle2, Save, Plus } from 'lucide-react';
 import { creatableRolesFor, useTeamMembers } from '@/hooks/useTeamMembers';
+import { DesignationSelect } from '@/components/admin/DesignationSelect';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { useAuth } from '@/contexts/AuthContext';
 import EmailVerificationStatus from '@/components/auth/EmailVerificationStatus';
@@ -52,7 +53,7 @@ export default function Settings() {
 
   // Team member dialog state
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
-  const [teamForm, setTeamForm] = useState({ full_name: '', email: '', phone: '', role: 'staff' });
+  const [teamForm, setTeamForm] = useState({ full_name: '', email: '', phone: '', role: 'staff', designation: '' });
   const [savingTeam, setSavingTeam] = useState(false);
 
   // Firm form state
@@ -140,7 +141,8 @@ export default function Settings() {
         defaultPassword,
         teamForm.full_name.trim(),
         teamForm.role,
-        teamForm.phone.trim()
+        teamForm.phone.trim(),
+        teamForm.designation
       );
 
       if (authError) throw authError;
@@ -151,7 +153,7 @@ export default function Settings() {
       );
 
       setTeamDialogOpen(false);
-      setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' });
+      setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' });
       refetchMembers();
     } catch (error: any) {
       console.error('Error adding team member:', error);
@@ -327,7 +329,7 @@ export default function Settings() {
                 {creatableRoles.length > 0 && (
                   <Dialog open={teamDialogOpen} onOpenChange={setTeamDialogOpen}>
                     <DialogTrigger asChild>
-                      <Button size="sm" onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' })}>
+                      <Button size="sm" onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' })}>
                         <Plus className="h-4 w-4 mr-2" />
                         Add Member
                       </Button>
@@ -363,6 +365,10 @@ export default function Settings() {
                             onChange={(e) => setTeamForm(f => ({ ...f, phone: e.target.value }))}
                             placeholder="+91 98765 43210"
                           />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Designation</Label>
+                          <DesignationSelect value={teamForm.designation} onChange={(designation) => setTeamForm(f => ({ ...f, designation }))} />
                         </div>
                         <div className="space-y-2">
                           <Label>Role *</Label>

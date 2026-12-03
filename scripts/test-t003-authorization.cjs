@@ -266,6 +266,18 @@ async function testHarness(t) {
   const manager = managerSignup.data;
   const staff = staffSignup.data;
 
+  // A designation given at account creation is stored; one that is not on the list creates no account.
+  const createWithDesignation = (email, designation) => evaluate(
+    `globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'admin_create_user', email, password, fullName: 'Synthetic T003 Designated', role: 'staff', designation })})`
+  );
+  const unlisted = await createWithDesignation('t003-unlisted@example.invalid', 'Synthetic Unlisted Title');
+  assert.ok(unlisted.error, 'an unlisted designation must be refused');
+  const designated = await createWithDesignation('t003-designated@example.invalid', 'Associate');
+  assert.equal(designated.error, null, `designated account creation failed: ${designated.error?.message}`);
+  const designationRows = await query({ table: 'profiles', action: 'select' });
+  assert.equal(designationRows.data.find((p) => p.user_id === designated.data.user_id)?.designation, 'Associate');
+  assert.ok(!designationRows.data.some((p) => p.email === 't003-unlisted@example.invalid'), 'refused request must not create a profile');
+
   await login(adminEmail, password);
   const managerRoleChange = await query({
     table: 'user_roles',

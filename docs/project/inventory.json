@@ -363,6 +363,7 @@
   ],
   "testFiles": [
     "src/components/clients/ClientDetailsPrompt.test.ts",
+    "src/components/engagements/TeamAssignmentDialog.test.tsx",
     "src/components/engagements/engagementOptions.test.ts",
     "src/components/help/helpMenu.test.ts",
     "src/components/layout/startupBranding.test.tsx",
@@ -661,6 +662,7 @@
     "src/components/admin/CAROTemplatesTab.tsx",
     "src/components/admin/DataIntegrityPanel.tsx",
     "src/components/admin/DesignationMasterDialog.tsx",
+    "src/components/admin/DesignationSelect.tsx",
     "src/components/admin/EngagementLetterTemplateManager.tsx",
     "src/components/admin/PartnersTabContent.tsx",
     "src/components/appointment/ConfidentialityDeclaration.tsx",
@@ -719,6 +721,7 @@
     "src/components/engagements/EditEngagementDialog.tsx",
     "src/components/engagements/EngagementRejectedStamp.tsx",
     "src/components/engagements/NewEngagementTeamPicker.tsx",
+    "src/components/engagements/TeamAssignmentDialog.test.tsx",
     "src/components/engagements/TeamAssignmentDialog.tsx",
     "src/components/engagements/engagementOptions.test.ts",
     "src/components/engagements/engagementOptions.ts",
