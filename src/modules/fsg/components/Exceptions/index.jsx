@@ -10,11 +10,14 @@ import LoadingNote from '../shared/LoadingNote'
 import FilterCombo from '../shared/FilterCombo'
 import { amountPasses, parseAmountFilter, AMOUNT_FILTER_HELP } from '../../utils/amountFilter'
 import { fsgApi } from '../../api.js'
+import RequiredMark from '../shared/RequiredMark'
+import { ALIE_LABEL, ALIE_ORDER, alieOfMapping1, alieOfRow, levelState, mapping1Options } from '../../utils/mappingLevels'
 
 const TEXT_FILTERS = [
   'name',
   'ledger_code',
   'book_alie',
+  'alie',
   'parent',
   'group_parent',
   'group_parent_1',
@@ -37,10 +40,11 @@ const COLUMNS = [
   { key: 'drcr', label: 'Dr/Cr', width: 48 },
   { key: 'save', label: 'Save', width: 80 },
   { key: 'needs', label: 'To fix', width: 230 },
+  { key: 'alie', label: 'ALIE', width: 190 },
   { key: 'mapping1_resultant', label: 'Mapping 1', width: 210 },
   { key: 'mapping2_resultant', label: 'Mapping 2', width: 210 },
   { key: 'mapping3_resultant', label: 'Mapping 3', width: 210 },
-  { key: 'status', label: 'Status', width: 120 },
+  { key: 'status', label: 'Mapping Status', width: 130 },
   { key: 'book_alie', label: 'Books ALIE', width: 130 },
   { key: 'parent', label: 'Books Parent', width: 180 },
   { key: 'group_parent', label: 'Group', width: 180 },
@@ -74,6 +78,7 @@ function getBookAlie(row) {
 
 function textValue(row, key) {
   if (key === 'book_alie') return getBookAlie(row)
+  if (key === 'alie') return ALIE_LABEL[row.alie] || ''
   return row[key] ?? ''
 }
 
@@ -352,20 +357,12 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
   }, [focusedRow])
 
   // ── LevelFormat lookup maps (merged with custom values from existing data) ──
-  const lfM1 = useMemo(() => {
-    const set = new Set()
-    for (const r of levelFormat) {
-      if (!r.level1) continue
-      const opts = parseSlashOptions(r.level1)
-      if (opts) opts.forEach(o => set.add(o)); else set.add(r.level1)
-    }
-    // Add any custom M1 values already present in the TB data
-    for (const r of dropdownSource) {
-      if (r.mapping1_resultant) set.add(r.mapping1_resultant)
-    }
-    return [...set].sort((a, b) => a.localeCompare(b))
-  }, [levelFormat, dropdownSource])
+  // Mapping 1 choices per ALIE, custom lines already in use included.
+  const m1OptsBySide = useMemo(
+    () => Object.fromEntries(ALIE_ORDER.map(a => [a, mapping1Options(levelFormat, a, dropdownSource)])),
+    [levelFormat, dropdownSource])
 
+  const [bulkAlieChosen, setBulkAlie] = useState('')
   const lfM2 = useMemo(() => {
     const m = {}
     for (const r of levelFormat) {
@@ -427,6 +424,9 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     () => natureLevelsFor(levelFormat, { mapping1_resultant: bulkM1, mapping2_resultant: bulkM2, mapping3_resultant: bulkM3 }),
     [levelFormat, bulkM1, bulkM2, bulkM3])
   const bulkNatureValue = { 4: bulkL4, 5: bulkL5, 6: bulkL6, 7: bulkL7 }
+  const bulkAlie = alieOfMapping1(levelFormat, bulkM1) || bulkAlieChosen
+  const bulkLevels = useMemo(() => levelState(levelFormat, { m1: bulkM1, m2: bulkM2, m3: bulkM3 }), [levelFormat, bulkM1, bulkM2, bulkM3])
+  const bulkM1Opts = m1OptsBySide[bulkAlie] || []
   const setBulkNature = (level, v) => ({ 4: setBulkL4, 5: setBulkL5, 6: setBulkL6, 7: setBulkL7 })[level](v)
 
   const openCustomEditor = (label, current, onSubmit) => {
@@ -550,6 +550,8 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     const nextL4 = nextM2 ? common('level4_value') : ''
     const nextL6 = nextM2 ? common('level6_value') : ''
     const nextL7 = nextM2 ? common('level7_value') : ''
+    const sides = [...new Set(rows.map(r => alieOfRow(levelFormat, r)).filter(Boolean))]
+    setBulkAlie(sides.length === 1 ? sides[0] : '')
     setBulkM1(prev => prev === nextM1 ? prev : nextM1)
     setBulkM2(prev => prev === nextM2 ? prev : nextM2)
     setBulkM3(prev => prev === nextM3 ? prev : nextM3)
@@ -618,7 +620,9 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
 
   const saveRow = async (row) => {
     const lfRow = findLfRow(row.mapping1_resultant, row.mapping2_resultant, row.mapping3_resultant)
+    if (row._alieDraft && !row.mapping1_resultant) throw new Error(`Choose Mapping 1 for "${row.name}" before saving: its ALIE was changed.`)
     await fsgApi?.overrideRow(row.id, {
+      alie: alieOfRow(levelFormat, row) || null,   // used for a custom Mapping 1 only
       mapping1_resultant: row.mapping1_resultant || null,
       mapping2_resultant: row.mapping2_resultant || null,
       mapping3_resultant: row.mapping3_resultant || null,
@@ -725,6 +729,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     try {
       const ids = [...selected]
       const patch = {
+        alie: bulkAlie || null,
         mapping1_resultant: bulkM1,
         mapping2_resultant: bulkM2 || null,
         mapping3_resultant: bulkM3 || null,
@@ -763,6 +768,30 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     )
   }
 
+  const withMark = (required, control) => (
+    <span className="flex items-center gap-1">{required && <RequiredMark />}<span className="min-w-0 flex-1">{control}</span></span>
+  )
+
+  // T-127: ALIE first. Changing it clears the mappings under it; nothing is saved until Save.
+  const renderAlieSelect = (row) => {
+    const value = alieOfRow(levelFormat, row)
+    return withMark(true,
+      <select value={value} aria-label="ALIE"
+        onChange={e => {
+          if (!e.target.value || e.target.value === value) return
+          updateLedgerLocal(row.id, {
+            alie: e.target.value, _alieDraft: true,
+            mapping1_resultant: null, mapping2_resultant: null, mapping3_resultant: null,
+            level4_value: null, level5_value: null, level6_value: null, level7_value: null,
+          })
+        }}
+        className="w-full border border-gray-300 rounded px-1 py-0.5 text-xs">
+        {!value && <option value="">-</option>}
+        {ALIE_ORDER.map(a => <option key={a} value={a}>{ALIE_LABEL[a]}</option>)}
+      </select>
+    )
+  }
+
   // One Level 4-7 cell of a ledger: a drop-down of its options where a choice must be made (red, "Choose…",
   // until it is), free text for "Specify nature", the fixed label where the format gives just one, a dash where
   // the level does not apply. A value that is not one of the options stays visible, marked, so it can be replaced.
@@ -775,7 +804,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     }
     if (!n.required) return <span className="text-gray-500 text-xs" title="Fixed by the Level Format">{n.fixed}</span>
     const opts = n.outdated ? [n.value, ...n.options] : n.options
-    return (
+    return withMark(true,
       <select value={n.value} onChange={e => updateLedgerLocal(row.id, { [n.key]: e.target.value })}
         className={`w-full rounded px-1 py-0.5 text-xs bg-white border ${n.ok ? 'border-gray-300' : 'border-red-400 ring-1 ring-red-200'}`}>
         <option value="">{n.ok ? '-' : 'Choose…'}</option>
@@ -845,14 +874,17 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
       // `alie=COALESCE($11, alie)` leaves the ledger's existing side untouched —
       // it appears under the new caption without dropping out of the BS/PL.
       const cur = row.mapping1_resultant
-      const allOpts = (cur && !lfM1.includes(cur)) ? [cur, ...lfM1] : lfM1
-      return (
-        <select value={cur || ''}
+      const alie = alieOfRow(levelFormat, row)
+      const m1Opts = m1OptsBySide[alie] || []
+      const allOpts = (cur && !m1Opts.includes(cur)) ? [cur, ...m1Opts] : m1Opts
+      return withMark(!!alie,
+        <select value={cur || ''} disabled={!alie} title={alie ? undefined : 'Choose ALIE first'}
           onChange={e => {
             const value = e.target.value
             if (value === CUSTOM_VALUE) {
               openCustomEditor('custom face head / Mapping 1', cur, clean => {
                 updateLedgerLocal(row.id, {
+                  alie,
                   mapping1_resultant: clean,
                   mapping2_resultant: null, mapping3_resultant: null,
                   level4_value: null, level5_value: null, level6_value: null, level7_value: null,
@@ -860,12 +892,13 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                 setDropdownSource(prev =>
                   prev.some(r => r.mapping1_resultant === clean)
                     ? prev
-                    : [...prev, { mapping1_resultant: clean }]
+                    : [...prev, { alie, mapping1_resultant: clean }]
                 )
               })
               return
             }
             updateLedgerLocal(row.id, {
+              alie,
               mapping1_resultant: value,
               mapping2_resultant: null, mapping3_resultant: null,
               level4_value: null, level5_value: null, level6_value: null, level7_value: null,
@@ -882,7 +915,9 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
       const opts = (lfM2[row.mapping1_resultant] || [])
       const cur = row.mapping2_resultant
       const allOpts = (cur && !opts.includes(cur)) ? [cur, ...opts] : opts
-      return (
+      const need = levelState(levelFormat, { m1: row.mapping1_resultant, m2: cur })[2]
+      if (!need.show && !cur) return <span className="text-gray-300 text-xs">–</span>
+      return withMark(need.required,
         <select value={row.mapping2_resultant || ''}
           onChange={e => {
             let value = e.target.value
@@ -918,7 +953,9 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
     const opts = (lfM3[`${row.mapping1_resultant}||${row.mapping2_resultant}`] || [])
     const cur = row.mapping3_resultant
     const allOpts = (cur && !opts.includes(cur)) ? [cur, ...opts] : opts
-    return (
+    const need = levelState(levelFormat, { m1: row.mapping1_resultant, m2: row.mapping2_resultant, m3: cur })[3]
+    if (!need.show && !cur) return <span className="text-gray-300 text-xs">–</span>
+    return withMark(need.required,
       <select value={cur || ''}
         onChange={e => {
           let value = e.target.value
@@ -1108,8 +1145,18 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
               </div>
               <div className="grid gap-2 text-xs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
                 <div>
-                  <label className="block text-[10px] text-gray-500 mb-0.5">Mapping 1</label>
-                  <select value={bulkM1} onChange={e => {
+                  <label className="block text-[10px] text-gray-500 mb-0.5">ALIE <RequiredMark /></label>
+                  <select value={bulkAlie} aria-label="ALIE for selected ledgers" onChange={e => {
+                    setBulkAlie(e.target.value); setBulkM1(''); setBulkM2(''); setBulkM3(''); resetBulkNature()
+                  }}
+                    className="w-full border border-gray-300 rounded px-1 py-0.5 text-xs bg-white">
+                    <option value="">-</option>
+                    {ALIE_ORDER.map(a => <option key={a} value={a}>{ALIE_LABEL[a]}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] text-gray-500 mb-0.5">Mapping 1 {bulkAlie && <RequiredMark />}</label>
+                  <select value={bulkM1} disabled={!bulkAlie} onChange={e => {
                     const value = e.target.value
                     if (value === CUSTOM_VALUE) {
                       openCustomEditor('custom face head / Mapping 1', bulkM1, clean => {
@@ -1117,7 +1164,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                         setDropdownSource(prev =>
                           prev.some(r => r.mapping1_resultant === clean)
                             ? prev
-                            : [...prev, { mapping1_resultant: clean }]
+                            : [...prev, { alie: bulkAlie, mapping1_resultant: clean }]
                         )
                       })
                       return
@@ -1126,12 +1173,12 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                   }}
                     className="w-full border border-gray-300 rounded px-1 py-0.5 text-xs bg-white">
                     <option value="">-</option>
-                    {(bulkM1 && !lfM1.includes(bulkM1) ? [bulkM1, ...lfM1] : lfM1).map(o => <option key={o} value={o}>{o}</option>)}
+                    {(bulkM1 && !bulkM1Opts.includes(bulkM1) ? [bulkM1, ...bulkM1Opts] : bulkM1Opts).map(o => <option key={o} value={o}>{o}</option>)}
                     <option value={CUSTOM_VALUE} className="font-bold text-blue-700">+ Custom line...</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 mb-0.5">Mapping 2</label>
+                <div hidden={!bulkM2 && !bulkLevels[2].show}>
+                  <label className="block text-[10px] text-gray-500 mb-0.5">Mapping 2 {bulkLevels[2].required && <RequiredMark />}</label>
                   <select value={bulkM2} onChange={e => {
                     let value = e.target.value
                     if (value === CUSTOM_VALUE) {
@@ -1157,8 +1204,8 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                     <option value={CUSTOM_VALUE} className="font-bold text-blue-700">+ Custom line...</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 mb-0.5">Mapping 3</label>
+                <div hidden={!bulkM3 && !bulkLevels[3].show}>
+                  <label className="block text-[10px] text-gray-500 mb-0.5">Mapping 3 {bulkLevels[3].required && <RequiredMark />}</label>
                   <select value={bulkM3} onChange={e => {
                     let value = e.target.value
                     if (value === CUSTOM_VALUE) {
@@ -1187,7 +1234,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                 {bulkNatures.map(n => (
                   <div key={n.level}>
                     <label className="block text-[10px] text-gray-500 mb-0.5">
-                      Mapping {n.level} {n.level === 4 ? '(Sub-head)' : n.level === 7 ? '(Specify nature)' : '(Nature)'}
+                      Mapping {n.level} {n.level === 4 ? '(Sub-head)' : n.level === 7 ? '(Specify nature)' : '(Nature)'} {n.required && <RequiredMark />}
                     </label>
                     {n.freeText ? (
                       <input type="text" value={bulkNatureValue[n.level]} onChange={e => setBulkNature(n.level, e.target.value)}
@@ -1415,6 +1462,7 @@ export default function Exceptions({ entity, activeTB, activeRsId, prevTB, onPre
                               </div>
                             )}
                         </td>
+                        <td className="px-2 py-1 border-r border-gray-100">{renderAlieSelect(row)}</td>
                         <td className="px-2 py-1 border-r border-gray-100">{renderMappingSelect(row, 1)}</td>
                         <td className="px-2 py-1 border-r border-gray-100">{renderMappingSelect(row, 2)}</td>
                         <td className="px-2 py-1 border-r border-gray-100">{renderMappingSelect(row, 3)}</td>

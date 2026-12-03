@@ -1,3 +1,4 @@
+import { tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useMemo } from 'react'
 import * as XLSX from 'xlsx'
 import { SC_DISCLOSURES, disclosureTexts, defaultDisclosureText } from '../../utils/shareCapitalDisclosures'
@@ -485,7 +486,7 @@ export default function ShareCapitalForm({ tbId, entityId, useEntityLevel, noteN
                     // The % is over the total Equity shares of the company, from the Share Classes tab (every Equity class).
                     const eq = shareTotals(data.classes, 'Equity')
                     if (!eq.cy) {
-                      window.alert('Fill the Share Classes tab first.\n\n% holding is worked out on the total number of Equity shares of the company at the end of the year (Share Classes: Opening + Issued - Bought back, or Paid-up). That total is blank, so the % cannot be worked out.')
+                      tellDialog('Fill the Share Classes tab first', '% holding is worked out on the total number of Equity shares of the company at the end of the year (Share Classes: Opening + Issued - Bought back, or Paid-up). That total is blank, so the % cannot be worked out.')
                       return
                     }
                     importShareholdersFromExcel(file, eq, ({ all, fivePct, promoters, basis }) => {
@@ -499,7 +500,7 @@ export default function ShareCapitalForm({ tbId, entityId, useEntityLevel, noteN
                         `Shares listed in the file: this year ${fmt(basis.listedCY)}, last year ${fmt(basis.listedPY)}.`,
                       ]
                       if (basis.overCY || basis.overPY) lines.push('', `Check: the file lists more shares than the company's total (${basis.overCY ? 'this year' : 'last year'}). Correct the file or the Share Classes tab.`)
-                      window.alert(lines.join('\n'))
+                      tellDialog('Shareholders imported', lines.join('\n'), { tone: basis.overCY || basis.overPY ? 'warning' : 'info' })
                     })
                   }} />
                 </label>

@@ -6,7 +6,7 @@ import { query, runInTransaction } from '../db/client.js'
 import { currentUserId } from '../request-context.js'
 import tallyGuard from '../../tally-guard.cjs'
 import { parseTBExcel, generateTBTemplate } from '../services/excel.js'
-import { BOOKS_STOCK_LEDGERS_SQL } from '../shared/stockLedgers.js'
+import { BOOKS_STOCK_LEDGERS_SQL, OPENING_STOCK_LEDGERS_SQL } from '../shared/stockLedgers.js'
 import { checkTallyRunning, getTallyCompanies, listTallyCompanies, getTallyTrialBalance, getTallyLedgerMasters, parseTallyTBXml, parseTallyMasterXml, tcpPing, getTallyDataViaOdbc, getTallyStockTotals, resolveStockFigures, getTallyCompanyBooks, getTallyLedgerBalancesAsOf, periodiseTallyRows, dayBefore, isProfitAndLossLedger } from '../services/tally-odbc.js'
 
 // T-070: the period an import reads from Tally. Both dates are required (the
@@ -502,9 +502,21 @@ export function registerTBHandlers() {
 
     // The books stock ledgers: their closing moved out to the Stock tab's rows when the Stock tab gives a closing
     // figure, back to the imported figure otherwise. Each change goes into the adjustment log like a typed one.
-    for (const r of stockLedgers) {
+    // T-128: a stock ledger standing at its opening value (the Tally import) is moved out for the opening stock too, and
+    // so is the Trial Balance's own "Opening Stock" ledger, which the Opening Stock rows below re-state by category.
+    const { rows: openingLedgers } = await query(OPENING_STOCK_LEDGERS_SQL, [tbId])
+    for (const r of openingLedgers) {
+      // The row VERA's Tally import adds (no Tally group) holds the opening stock in the opening column as well; the
+      // Balance Sheet rows carry it there once the Stock tab is saved.
+      if (r.upload_nature !== 'Opening Stock (Tally)' || r.parent) continue
+      const ob = totOpeningStock > 0 && !booksCarryStock ? 0 : num(r.imp)
+      if (num(r.opening_balance) !== ob) await query('UPDATE tb_rows SET opening_balance = $2 WHERE id = $1', [r.id, ob])
+    }
+    for (const r of [...stockLedgers, ...openingLedgers.map(x => ({ ...x, isOpening: true }))]) {
       const imp = num(r.imp)
-      const move = booksCarryStock && totClosingStock > 0 && Math.abs(imp) >= 0.005
+      const atOpening = Math.abs(imp - num(r.opening_balance)) < 0.005
+      const move = Math.abs(imp) >= 0.005 && (r.isOpening ? totOpeningStock > 0
+        : booksCarryStock && (totClosingStock > 0 || (totOpeningStock > 0 && atOpening)))
       const d = move && imp > 0 ? imp : null      // a Cr balance is moved out by a debit
       const c = move && imp < 0 ? -imp : null     // a Dr balance (the usual) by a credit
       if (num(r.adj_debit) === num(d) && num(r.adj_credit) === num(c) && (r.adj_debit == null) === (d == null) && (r.adj_credit == null) === (c == null)) continue
@@ -771,7 +783,7 @@ export function registerTBHandlers() {
   ipcMain.handle('tb:getOpeningStockCheck', async (_, tbId) => {
     if (!tbId) return null
     const { rows } = await query(
-      `SELECT id, name, opening_balance, closing_balance, is_deemed_positive, upload_nature FROM tb_rows
+      `SELECT id, name, opening_balance, COALESCE(imported_closing_balance, closing_balance) AS closing_balance, is_deemed_positive, upload_nature FROM tb_rows
        WHERE tb_id = $1 AND (upload_nature IS NULL OR upload_nature NOT IN ('Stock Entry', 'Stock Entry PY'))`,
       [tbId]
     )

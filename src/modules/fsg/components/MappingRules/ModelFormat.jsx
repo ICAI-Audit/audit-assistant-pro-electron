@@ -1,3 +1,4 @@
+import { tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { AgGridReact } from 'ag-grid-react'
@@ -120,10 +121,10 @@ export default function ModelFormat({ entity, activeRsId, onRsChange }) {
       setRsId(newRsId)
       onRsChange?.(newRsId)
       if (skippedRows) {
-        alert(`Mapping uploaded. ${skippedRows} row(s) with a blank/invalid Constitution column were skipped.`)
+        tellDialog('Mapping uploaded', `${skippedRows} row(s) with a blank or wrong Constitution were skipped.`)
       }
     } catch (err) {
-      alert('Upload failed: ' + err.message)
+      tellDialog('Upload failed', err.message)
     } finally {
       setUploading(false)
     }

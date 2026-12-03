@@ -1,5 +1,9 @@
 # Feature register
 
+## F-008 FSG: ALIE first, required marks, stock in the Trial Balance, lock tick box (T-127 to T-129, 3 December 2026)
+
+Categorising a ledger asks ALIE first and marks the compulsory mapping levels with an asterisk. Tally stock ledgers are imported at opening value, and the Inventory tab moves the books' Opening Stock ledger out, so the Trial Balance matches before and after the stock entries. The Profit & Loss A/c opening includes earlier years' profit or loss (T-130). FSG messages are VERA windows (T-131). The year lock is a tick box. Committed for a pull request on `FSG-AM`; owner check pending.
+
 ## F-029 CAAT Tools: Fetch from Tally (T-124, 2 December 2026)
 
 CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).

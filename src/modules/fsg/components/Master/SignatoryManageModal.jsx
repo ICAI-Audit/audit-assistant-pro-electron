@@ -1,3 +1,4 @@
+import { confirmDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { fsgApi } from '../../api.js'
@@ -113,7 +114,7 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
   useEffect(() => { if (startInCreate) setEditing({}) }, [startInCreate])
 
   const handleDelete = async (s) => {
-    if (!window.confirm(`Remove Signatory "${s.name}"?`)) return
+    if (!(await confirmDialog('Remove this signatory?', `"${s.name}" will be removed.`, 'Remove'))) return
     setError('')
     try {
       await fsgApi?.deleteSignatory(s.id)

@@ -1,3 +1,4 @@
+import { tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { AgGridReact } from 'ag-grid-react'
@@ -53,7 +54,7 @@ function LedgerDrawer({ row, activeTB, remark, onRemarkSaved, onClose, onDelete 
     try {
       await fsgApi?.saveRemark({ tbId: activeTB.id, scope: 'tb', scope_key: code, remark: text })
       onRemarkSaved('tb', code, text)
-    } catch (e) { window.alert('Failed to save remark: ' + (e?.message || e)) }
+    } catch (e) { tellDialog('The remark could not be saved', String(e?.message || e)) }
     finally { setSaving(false) }
   }
   const debit = yes(row.is_deemed_positive)
