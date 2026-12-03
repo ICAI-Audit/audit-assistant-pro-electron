@@ -12,6 +12,10 @@
 - **T-130 (owner, 3 December 2026):** Tally import takes the Profit & Loss A/c opening from Tally's own closing on the day before (`periodiseTallyRows`, `tally-odbc.js`); Berhampore opening column was out by 72,17,357.46. Replayed on the saved Tally replies of three companies; `tallyPlOpening.test.js` 2/2. Committed for a pull request; re-import needed.
 - **Not verified:** live Tally import; owner UAT. BK needs re-import then Inventory save; BK_BARD and BEEKAY AUTO (TB 12) need an Inventory save.
 
+## Team designations: remaining screens (3 December 2026)
+
+- Branch `ui-redesign`, pushed for a pull request to `main`; not merged, not owner-accepted. Add Member (Admin > Team and Settings) takes an optional designation, checked by the main process; the team assignment dialog shows it; the bulk import template and preview carry it. Bulk team import itself still creates no accounts. Checks and limits: [handoff](SESSION_HANDOFF.md#team-designations-the-remaining-screens-3-december-2026).
+
 ## T-088 follow-up: merged Trial Balance screens, Mapped TB redesign, Pass AJE screen (2 December 2026)
 
 - **Requested (owner brief with design boards):** phase 1 merge and tidy, phase 2 polish, phase 3 Pass AJE. Branch `fix/role-lookup-duplicate-rows`, base `f3d9785`; uncommitted. Task ID T-088 (follow-up).

@@ -13,6 +13,26 @@
 - **Not verified:** live Tally import; owner UAT. BK needs re-import then Inventory save; BK_BARD and BEEKAY AUTO (TB 12) need an Inventory save.
 - **First next step:** owner checks the six points in the app.
 
+## Team designations: the remaining screens (3 December 2026)
+
+- **Requested (owner, this session):** build the open designation item from the appointment review entry below. Feature F-002; workflow feature-change; no backlog task ID.
+- **Branch/base:** `ui-redesign`, fast-forwarded to `origin/main` at `8737a6b`; committed and pushed for a pull request to `main` on the owner's instruction. First pushed as `feat/team-designation-fields` (pull request #157), then moved here because the owner asked for the existing UI redesign branch.
+- **Done:** optional Designation field in both Add Member dialogs (Admin > Team and Settings), new `src/components/admin/DesignationSelect.tsx`; `admin_create_user` in `electron/main.cjs` stores it and refuses a name that is not active in `designation_master` (no account is created); bulk import template, parser and preview carry a Designation column; the team assignment dialog shows each person's designation (picker badge falls back to role). Engagement role is unchanged.
+- **Changed paths:** the above, `src/integrations/sqlite/client.ts`, `src/utils/excelTemplates.ts`, `src/components/engagements/TeamAssignmentDialog.test.tsx` (new), `scripts/test-t003-authorization.cjs`, `docs/project/{CURRENT_STATUS,SESSION_HANDOFF}.md`, `inventory.json`. No schema or migration change.
+- **Checks:** `tsc -p tsconfig.app.json --noEmit` 0 errors; `test-t003-authorization` 28/28 (with new designation assertions); `test:db-migrations` 4/4; `npm run build`; `vitest run src/components src/hooks src/pages src/utils` 3812 passed, 3 failed: `pageWordsReader.test.ts` timed out under load (passed alone), the other two are the copy under `.claude/worktrees`. ESLint: no new findings (existing errors in touched files remain). Throwaway-profile click-through of Settings > Add Member: 6/6.
+- **Not verified:** Admin > Team dialog, bulk import preview and team assignment dialog in the running app; owner UAT.
+- **Open:** Bulk team import creates no accounts (every row fails, "Email invitations require edge functions"), so its designation is previewed only; whether it should create accounts is an owner decision. The New member form inside New Engagement does not ask for a designation.
+- **First next step:** reviewer and owner check the screens listed as not verified, then merge the pull request.
+
+## State check of `fix/role-lookup-duplicate-rows` (3 December 2026)
+
+- **Requested:** continue the work in progress on the branch, report the uncommitted changes and finish what is started. No backlog task ID selected; workflow: session-continuity.
+- **Branch/base:** `fix/role-lookup-duplicate-rows` at `8b26188`, level with its upstream. After `git fetch`, the commit is already in `origin/main` (pull request #155); `main` is 3 commits ahead (#155 merge and #156, ERD documents).
+- **Found:** no tracked changes on entry. Untracked and left as they were: `docs/project/paf/` (21 files; same text as commit `ca0425e` on `claude/paf-implementation-635a9b`, where only `PAF_CHANGELOG.md` has since changed), `docs/pr-description.md` (for `ui-redesign`, already merged) and a `vite.config.ts.timestamp-*.mjs` temporary file.
+- **Checks:** `node --check` on the main, preload, migrations and authorization files; `tsc -p tsconfig.app.json --noEmit` 0 errors; `test:db-migrations` 4/4; `test-t003-authorization` 28/28; `docs:check` passed. Not run: Vitest, FSG suites, build, desktop click-through.
+- **Changed:** this handoff entry only; not committed.
+- **First next step:** owner decides whether to build the open designation item below (Add Team Member, bulk import, TeamAssignmentDialog), on a new branch from `origin/main`.
+
 ## Appointment review observations and team designations (3 December 2026)
 
 - **Requested (owner):** fix the Eligibility Certificate, Engagement Acceptance Decision, Communication with Previous Auditor and Appointment Letter observations; add a customisable team designation master (Partner, Manager, Audit Executive, Associate, Articled Assistant). Branch `03122026ankj`; uncommitted.

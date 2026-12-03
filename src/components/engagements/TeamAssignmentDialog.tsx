@@ -66,6 +66,7 @@ export function TeamAssignmentDialog({
   } = useEngagementAssignments(engagementId);
 
   const assignedUserIds = assignments.map((a) => a.user_id);
+  const designationOf = (userId: string) => members.find((m) => m.user_id === userId)?.designation;
   const availableMembers = members.filter((m) => !assignedUserIds.includes(m.user_id));
 
   const handleAdd = async () => {
@@ -152,7 +153,7 @@ export function TeamAssignmentDialog({
                         <div className="flex items-center gap-2">
                           <span>{member.full_name}</span>
                           <Badge variant="outline" className="text-xs">
-                            {member.role}
+                            {member.designation || member.role}
                           </Badge>
                         </div>
                       </SelectItem>
@@ -230,7 +231,7 @@ export function TeamAssignmentDialog({
                           {assignment.user?.full_name}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {assignment.user?.email}
+                          {[designationOf(assignment.user_id), assignment.user?.email].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                     </div>
