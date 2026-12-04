@@ -178,6 +178,7 @@ export const CHANNEL_POLICY = {
   'learnedRules:list': { access: 'auth', scopes: [R('entity')] },
 
   // Statements
+  'financials:dataVersion': { access: 'auth' },
   'financials:getData': { access: 'auth', scopes: [R('tb')] },
   'financials:getMissingAlie': { access: 'auth', scopes: [R('tb')] },
   'financials:getConsolidatedMissingAlie': { access: 'auth', scopes: [R('entity'), R('tb', 1, { many: true, optional: true })] },

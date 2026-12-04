@@ -8,6 +8,9 @@ import { Label } from "@/components/ui/label";
 import { useEngagement } from "@/contexts/EngagementContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { getSQLiteClient } from "@/integrations/sqlite/client";
+import { FsgFigurePicker, FsgSourceNote } from "@/components/shared/FsgFigurePicker";
+import { useFsgFigures } from "@/hooks/useFsgFigures";
+import { fsgSourceOf, inUnit, type FsgFigureKey, type FsgSources, type FsgYear, type FsgYearFigures } from "@/lib/fsgFigures";
 import { toast } from "sonner";
 import { getUserFriendlyError } from "@/utils/errorMessages";
 
@@ -47,12 +50,13 @@ function PanelCard({ icon: Icon, tone, title, action, grow = false, children }: 
   );
 }
 
-function Field({ label, tag, children }: { label: string; tag?: string; children: React.ReactNode }) {
+function Field({ label, tag, action, children }: { label: string; tag?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="min-w-0 space-y-1.5">
       <Label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
         <span className="break-words">{label}</span>
         {tag && <span className="shrink-0 rounded-full bg-violet-50 px-1.5 py-px text-[10px] font-semibold text-violet-700">{tag}</span>}
+        {action && <span className="ml-auto shrink-0">{action}</span>}
       </Label>
       {children}
     </div>
@@ -128,6 +132,46 @@ const ComplianceApplicability: React.FC = () => {
   const [pyBorrowings, setPyBorrowings] = useState("");
   const [pyNetprofit, setPyNetprofit] = useState("");
 
+  // T-132: figures from Financial Statement Review, used only when the user clicks.
+  const fsg = useFsgFigures(currentEngagement?.id);
+  const [fsgSources, setFsgSources] = useState<FsgSources>({});
+  const unit = UNIT_MAP[denomination as keyof typeof UNIT_MAP] || 1;
+  const applyFsg = (field: string, key: FsgFigureKey, year: FsgYear, data: FsgYearFigures) => {
+    const amount = data.figures[key];
+    const set = ({ cyTurnover: setCyTurnover, pyTurnover: setPyTurnover, cyCapital: setCyCapital, pyNetworth: setPyNetworth, pyBorrowings: setPyBorrowings, pyNetprofit: setPyNetprofit } as Record<string, (v: string) => void>)[field];
+    if (amount === null || !set) return;
+    set(formatIndianNumber(String(inUnit(amount, unit))));
+    setFsgSources((prev) => ({ ...prev, [field]: fsgSourceOf(key, year, data) }));
+  };
+  const fsgPick = (field: string, key: FsgFigureKey, year: FsgYear, label: string) => (
+    <FsgFigurePicker fsg={fsg} figure={key} years={[year]} label="FSG" ariaLabel={`Use FSG figure for ${label}`} onPick={(y, data) => applyFsg(field, key, y, data)} />
+  );
+  const fillAllFsg = async () => {
+    const all = await fsg.load();
+    if (!all?.current && !all?.previous) { toast.error('No figures were found in Financial Statement Review for this client and year.'); return; }
+    const boxes = [
+      ['cyTurnover', 'turnover', 'current', cyTurnover], ['pyTurnover', 'turnover', 'previous', pyTurnover], ['cyCapital', 'paidUpCapital', 'current', cyCapital],
+      ['pyNetworth', 'netWorth', 'previous', pyNetworth], ['pyBorrowings', 'borrowings', 'previous', pyBorrowings], ['pyNetprofit', 'netProfit', 'previous', pyNetprofit],
+    ] as const;
+    let filled = 0;
+    let kept = 0;
+    boxes.forEach(([field, key, year, value]) => {
+      const data = all[year];
+      if (!data || data.figures[key] === null) return;
+      if (parseNumber(value) !== 0) { kept += 1; return; }
+      applyFsg(field, key, year, data);
+      filled += 1;
+    });
+    const warnings = [...(all.current?.warnings || []), ...(all.previous?.warnings || [])];
+    toast.success(`${filled} empty boxes filled from FSG.${kept ? ` ${kept} boxes that already had a figure were not changed.` : ''}`);
+    if (warnings.length) toast.warning([...new Set(warnings)].join(' '));
+  };
+  const hasFsgSources = Object.keys(fsgSources).length > 0;
+  const loadFsg = fsg.load;
+  useEffect(() => {
+    if (hasFsgSources) void loadFsg();
+  }, [hasFsgSources, loadFsg]);
+
   const [assesseeType, setAssesseeType] = useState("Business");
   const [cashReceipt, setCashReceipt] = useState("No");
   const [cashPayment, setCashPayment] = useState("No");
@@ -154,6 +198,7 @@ const ComplianceApplicability: React.FC = () => {
     pyNetworth,
     pyBorrowings,
     pyNetprofit,
+    fsgSources,
     assesseeType,
     cashReceipt,
     cashPayment,
@@ -235,6 +280,7 @@ const ComplianceApplicability: React.FC = () => {
         setPyNetworth(inputs.pyNetworth || "");
         setPyBorrowings(inputs.pyBorrowings || "");
         setPyNetprofit(inputs.pyNetprofit || "");
+        setFsgSources(inputs.fsgSources && typeof inputs.fsgSources === "object" ? inputs.fsgSources : {});
         setAssesseeType(inputs.assesseeType || "Business");
         setCashReceipt(inputs.cashReceipt || "No");
         setCashPayment(inputs.cashPayment || "No");
@@ -294,6 +340,7 @@ const ComplianceApplicability: React.FC = () => {
     pyNetworth,
     pyBorrowings,
     pyNetprofit,
+    fsgSources,
     assesseeType,
     cashReceipt,
     cashPayment,
@@ -319,26 +366,29 @@ const ComplianceApplicability: React.FC = () => {
 
   function sanitizeNumeric(value: string) {
     const cleaned = value.replace(/,/g, "");
+    // T-132: a loss keeps its minus sign.
+    const sign = cleaned.trim().startsWith("-") ? "-" : "";
     const parts = cleaned.split(".");
     const intPart = parts[0].replace(/\D/g, "");
     const fracPart = parts.length > 1 ? parts.slice(1).join("").replace(/\D/g, "") : "";
-    return fracPart.length > 0 ? `${intPart}.${fracPart}` : intPart;
+    return sign + (fracPart.length > 0 ? `${intPart}.${fracPart}` : intPart);
   }
 
   function formatIndianNumber(value: string) {
     const cleaned = sanitizeNumeric(value);
     if (!cleaned) return "";
-    const [intPart, fracPart] = cleaned.split(".");
+    const sign = cleaned.startsWith("-") ? "-" : "";
+    const [intPart, fracPart] = cleaned.slice(sign.length).split(".");
     const last3 = intPart.slice(-3);
     const rest = intPart.slice(0, -3);
     const grouped = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",");
     const formatted = rest ? `${grouped},${last3}` : last3;
-    return fracPart ? `${formatted}.${fracPart}` : formatted;
+    return sign + (fracPart ? `${formatted}.${fracPart}` : formatted);
   }
 
   function parseNumber(value: string) {
     const cleaned = sanitizeNumeric(value);
-    return parseFloat(cleaned || "0");
+    return parseFloat(cleaned || "0") || 0;
   }
 
   // Logic functions
@@ -627,14 +677,33 @@ const ComplianceApplicability: React.FC = () => {
           </PanelCard>
 
           <div className="grid shrink-0 grid-cols-1 gap-4 min-[1100px]:grid-cols-2">
-            <PanelCard icon={Calculator} tone="brand" title="Financial Parameters">
+            <PanelCard icon={Calculator} tone="brand" title="Financial Parameters"
+              action={<Button type="button" variant="outline" size="sm" className="h-8 shrink-0" title="Fills empty boxes only" onClick={fillAllFsg} disabled={fsg.loading}>{fsg.loading ? "Reading FSG..." : "Fill from FSG"}</Button>}>
               <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-                <Field label="Current Year Turnover">{amountInput(cyTurnover, setCyTurnover)}</Field>
-                <Field label="Previous Year Turnover">{amountInput(pyTurnover, setPyTurnover)}</Field>
-                <Field label="Paid-up Capital">{amountInput(cyCapital, setCyCapital)}</Field>
-                <Field label="Previous Year Net Worth">{amountInput(pyNetworth, setPyNetworth)}</Field>
-                <Field label="Previous Year Borrowings">{amountInput(pyBorrowings, setPyBorrowings)}</Field>
-                <Field label="Previous Year Net Profit">{amountInput(pyNetprofit, setPyNetprofit)}</Field>
+                <Field label="Current Year Turnover" action={fsgPick('cyTurnover', 'turnover', 'current', 'Current Year Turnover')}>
+                  {amountInput(cyTurnover, setCyTurnover)}
+                  <FsgSourceNote source={fsgSources.cyTurnover} typed={parseNumber(cyTurnover) * unit} fsg={fsg} onUpdate={(year, data) => applyFsg('cyTurnover', 'turnover', year, data)} />
+                </Field>
+                <Field label="Previous Year Turnover" action={fsgPick('pyTurnover', 'turnover', 'previous', 'Previous Year Turnover')}>
+                  {amountInput(pyTurnover, setPyTurnover)}
+                  <FsgSourceNote source={fsgSources.pyTurnover} typed={parseNumber(pyTurnover) * unit} fsg={fsg} onUpdate={(year, data) => applyFsg('pyTurnover', 'turnover', year, data)} />
+                </Field>
+                <Field label="Paid-up Capital" action={fsgPick('cyCapital', 'paidUpCapital', 'current', 'Paid-up Capital')}>
+                  {amountInput(cyCapital, setCyCapital)}
+                  <FsgSourceNote source={fsgSources.cyCapital} typed={parseNumber(cyCapital) * unit} fsg={fsg} onUpdate={(year, data) => applyFsg('cyCapital', 'paidUpCapital', year, data)} />
+                </Field>
+                <Field label="Previous Year Net Worth" action={fsgPick('pyNetworth', 'netWorth', 'previous', 'Previous Year Net Worth')}>
+                  {amountInput(pyNetworth, setPyNetworth)}
+                  <FsgSourceNote source={fsgSources.pyNetworth} typed={parseNumber(pyNetworth) * unit} fsg={fsg} onUpdate={(year, data) => applyFsg('pyNetworth', 'netWorth', year, data)} />
+                </Field>
+                <Field label="Previous Year Borrowings" action={fsgPick('pyBorrowings', 'borrowings', 'previous', 'Previous Year Borrowings')}>
+                  {amountInput(pyBorrowings, setPyBorrowings)}
+                  <FsgSourceNote source={fsgSources.pyBorrowings} typed={parseNumber(pyBorrowings) * unit} fsg={fsg} onUpdate={(year, data) => applyFsg('pyBorrowings', 'borrowings', year, data)} />
+                </Field>
+                <Field label="Previous Year Net Profit" action={fsgPick('pyNetprofit', 'netProfit', 'previous', 'Previous Year Net Profit')}>
+                  {amountInput(pyNetprofit, setPyNetprofit)}
+                  <FsgSourceNote source={fsgSources.pyNetprofit} typed={parseNumber(pyNetprofit) * unit} fsg={fsg} onUpdate={(year, data) => applyFsg('pyNetprofit', 'netProfit', year, data)} />
+                </Field>
               </div>
             </PanelCard>
 

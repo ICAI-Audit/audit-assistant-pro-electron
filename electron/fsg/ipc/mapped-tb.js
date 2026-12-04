@@ -504,7 +504,7 @@ export function registerMappedTBHandlers() {
        FROM mapped_tb mt
        JOIN tb_rows tr ON tr.id = mt.tb_row_id
        LEFT JOIN level_format lf ON lf.id = mt.level_format_id
-       LEFT JOIN level_format lf2 ON lf2.id = (
+       LEFT JOIN level_format lf2 ON lf2.id = CASE WHEN mt.level_format_id IS NULL THEN (
          SELECT id FROM level_format
          WHERE rule_set_id = mt.rule_set_id
            AND mt.level_format_id IS NULL
@@ -521,7 +521,7 @@ export function registerMappedTBHandlers() {
               AND ${SPEC_NATURE_SQL('level1')} = ${SPEC_NATURE_SQL('mt.mapping1_resultant')})
            )
          LIMIT 1
-       )
+       ) END
        WHERE mt.tb_id = $1
        ORDER BY
          CASE mt.status

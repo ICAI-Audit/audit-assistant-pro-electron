@@ -1,5 +1,22 @@
 # Current status
 
+## T-134 Faster statements, CARO preview, Tax Audit window (4 December 2026)
+
+- **Requested (owner, 4 December 2026):** CARO preview not good; 35,000-ledger Trial Balance slow and BS reloading after PL; Tax Audit clause list too small to read. Branch `Aditya`, committed and pushed for a pull request.
+- **Speed:** `financials.js` (3 queries) and `mappedTB:rows` look up the format row only for ledgers that need it: same rows on all 11 Trial Balances, 34,265 ledgers from 14 s to 0.4 s. `useFinancials` keeps the last 3 results until the database writes anything (`financials:dataVersion`, SQLite `total_changes()`). BS/PL/BS measured at 0.15 s.
+- **CARO preview:** one growing page, numbered paragraphs, company and year, signing block, list of rows not done, optional Order's text.
+- **Tax Audit:** 3CD Clause Workspace rows keep a readable height below 1280 px (`TaxAudit.tsx`, classes only). Form 26 not changed.
+- **Checks:** type check, build, `vitest src/modules/fsg` and `caroReport` 125/125, `lint:fsr-ui`, `test:fsg` 454/459 (same 5; untouched `main` 453/459), `test-fsg-ui` 237/238 ("PI the order is saved", recorded on main), app on a copy of the database. Not verified: a save followed by reload on screen, Word / PDF files, branch clients, owner UAT.
+
+## T-132 and T-133 FSG figures in other screens, CARO 2020 report (4 December 2026)
+
+- **Requested (owner, 3-4 December 2026):** Financial Statement Review (FSG) figures usable in other modules on a click, typing kept, latest Trial Balance version, year chosen by the user; VERA Tools not connected; CARO 2020 screen with the Order's text (paragraph 3 only), A/c Policy style remarks and the CA's own defaults, per user or per auditee, by Excel. Branch `Aditya` instead of the FSG-only scope.
+- **Where:** branch `Aditya`, base `main` at `be2774c`; committed and pushed for a pull request on the owner's instruction.
+- **T-132:** `src/modules/fsg/utils/engagementFigures.js` reads the Balance Sheet / P&L calculation of the latest version; `useFsgFigures.ts`, `FsgFigurePicker.tsx`; Materiality, Compliance Applicability and Audit Report Setup. Source shown, change notice with Update. Fixed: engagement summary added every version and ignored debit balances; Materiality read "12,34,567" as 12, took Net Profit as Profit Before Tax, dropped the minus sign, and refused a colleague's save (`created_by`).
+- **T-133:** `src/data/caro2020Clauses.ts` (51 rows, 21 clauses, cut by program from the ICAI reprint of S.O. 849(E)); `CARONavigator.tsx`, `caro/`, `caroReport.ts`, `caroDefaultsWorkbook.ts`, `useCaroReport.ts`, `useCaroDefaults.ts`. Answers are saved in `caro_clause_responses` columns that exist (the earlier screen wrote two that do not). New table `caro_default_answers` (`04_audit_report_tables.sql`), access in `sqlite-authorization.cjs`: own rows only for a user, client access for an auditee. VERA supplies no answer. Locked reports are read-only.
+- **Checks:** unit tests `caroReport.test.ts` 14/14; type check; build; `lint:fsr-ui`; `test:db-migrations` 4/4; real app on a copy of the database: figures equal the FSG screens for two clients, CARO save / reopen / lock / defaults, another user's defaults refused. `test:fsg` 454/459 (5 failures, all among the 6 recorded for main on 3 December; the engagement-summary ones expect one Trial Balance where the fixture now holds two or three). Whole-repository vitest: 99 failures, the same 99 on untouched `main` (compared). T-003 authorization 28/28.
+- **Not verified:** branch (consolidated) clients, previous-year Trial Balance, Word / PDF files of the CARO annexure, staff role on screen, owner UAT. Tax Audit is not connected yet.
+
 ## Publication of recovery and PR #159 merge (3 December 2026)
 
 - The owner authorized publishing all pending changes on `main`. The local merge includes PR #159 and Admin recovery; the accompanying documentation records the Git preflight workflow and earlier synchronization. FSG integration and policy-order UI failures remain open; see [handoff](SESSION_HANDOFF.md#publication-of-recovery-and-pr-159-merge-3-december-2026).

@@ -62,6 +62,9 @@ const GLOBAL_READ_TABLES = new Set([
   'audit_log',
 ]);
 
+// T-132: CARO default answers. A user's own rows are private to that user; an auditee's rows follow client access.
+const CARO_DEFAULTS_TABLE = 'caro_default_answers';
+
 const PARENT_RELATIONS = {
   audit_program_sections: ['audit_program_id', 'audit_programs_new'],
   audit_program_boxes: ['section_id', 'audit_program_sections'],
@@ -138,6 +141,7 @@ function canAccessTable(context, table, action) {
   if (table === 'engagement_assignments') {
     return action === 'select' || context.isManagerOrAbove;
   }
+  if (table === CARO_DEFAULTS_TABLE) return true;
   if (ENGAGEMENT_TABLES.has(table)) {
     if (action === 'delete' && MANAGER_DELETE_TABLES.has(table)) {
       return context.isManagerOrAbove;
@@ -228,6 +232,16 @@ function rowIsAuthorized(db, context, table, row) {
     return false;
   }
 
+  if (table === CARO_DEFAULTS_TABLE) {
+    if (row.scope === 'user') return row.owner_id === context.userId;
+    if (row.scope !== 'client' || !row.owner_id) return false;
+    if (context.hasGlobalEngagementAccess) return Boolean(db.prepare('SELECT 1 FROM clients WHERE id = ?').get(row.owner_id));
+    return Boolean(db.prepare(`
+      SELECT 1 FROM engagement_assignments a JOIN engagements e ON e.id = a.engagement_id
+      WHERE a.user_id = ? AND e.client_id = ?
+    `).get(context.userId, row.owner_id));
+  }
+
   const engagementIds = getRecordEngagementIds(db, table, row);
   if (engagementIds === null) {
     return !ENGAGEMENT_TABLES.has(table) && !AUDIT_PROGRAM_TABLES.has(table);
@@ -277,6 +291,19 @@ function buildEngagementScope(db, context, table, sourceAlias = table, visited =
         )`,
         params: [context.userId],
       };
+  }
+
+  if (table === CARO_DEFAULTS_TABLE) {
+    const own = `("${sourceAlias}"."scope" = 'user' AND "${sourceAlias}"."owner_id" = ?)`;
+    if (context.hasGlobalEngagementAccess) {
+      return { sql: `(${own} OR "${sourceAlias}"."scope" = 'client')`, params: [context.userId] };
+    }
+    return {
+      sql: `(${own} OR ("${sourceAlias}"."scope" = 'client' AND "${sourceAlias}"."owner_id" IN (
+        SELECT e.client_id FROM engagement_assignments a JOIN engagements e ON e.id = a.engagement_id WHERE a.user_id = ?
+      )))`,
+      params: [context.userId, context.userId],
+    };
   }
 
   const columns = getTableColumns(db, table);
@@ -375,6 +402,7 @@ function isProtectedUpdate(table, context, data, row) {
   // Closing and reopening an assignment is for Managers and above.
   if (table === 'engagements' && keys.some((key) => ['closed_at', 'closed_by'].includes(key)) && !context.isManagerOrAbove) return true;
   if (table === 'engagement_records' && keys.some((key) => ['record_type', 'record_key'].includes(key))) return true;
+  if (table === CARO_DEFAULTS_TABLE && keys.some((key) => ['scope', 'owner_id', 'row_id', 'created_by'].includes(key))) return true;
   if (table === 'engagement_assignments' && keys.some((key) => ['user_id', 'engagement_id', 'id'].includes(key))) return true;
   if (ENGAGEMENT_TABLES.has(table) && keys.some((key) => ['id', 'engagement_id', 'created_by', 'uploaded_by'].includes(key))) {
     return true;

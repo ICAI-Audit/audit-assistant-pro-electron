@@ -32,6 +32,9 @@ Publication update, 1 December 2026: T-100 through T-104 below are merged and pu
 
 | ID | Priority | Status | Outcome | Dependencies |
 | --- | --- | --- | --- | --- |
+| T-134 | P1 | Built on `Aditya`, committed for a pull request (4 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | Faster statements, CARO preview, Tax Audit clause window | None |
+| T-133 | P1 | Built on `Aditya` from `main` at `be2774c`, committed for a pull request (4 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | CARO 2020 report: the Order's own text, rich remarks, defaults per user or auditee by Excel | None |
+| T-132 | P1 | Built on `Aditya` from `main` at `be2774c`, committed for a pull request (4 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | FSG figures on a click in Materiality, Compliance Applicability and Audit Report Setup | Tax Audit to follow |
 | T-131 | P3 | Built on `FSG-AM`, committed for a pull request (3 December 2026); owner check pending | VERA windows in place of plain Windows boxes in all FSG screens | See [handoff](SESSION_HANDOFF.md) |
 | T-130 | P1 | Fixed on `FSG-AM`, committed for a pull request (3 December 2026); saved Tally replies replayed; owner re-import pending | Profit & Loss A/c opening taken from Tally's closing on the day before | See [handoff](SESSION_HANDOFF.md) |
 | T-129 | P3 | Built on `FSG-AM` from `main` at `8737a6b`, committed for a pull request (3 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | Year lock as a tick box; asterisk on Signing Place; "Mapping Status" heading | See [handoff](SESSION_HANDOFF.md) |

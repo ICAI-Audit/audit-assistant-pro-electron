@@ -226,6 +226,22 @@ CREATE TABLE IF NOT EXISTS caro_standard_answers (
 
 CREATE INDEX IF NOT EXISTS idx_caro_standard_answers_clause_id ON caro_standard_answers(clause_id);
 
+-- T-132: a CA's own CARO answers, kept for one user or for one auditee (client). VERA supplies no wording.
+CREATE TABLE IF NOT EXISTS caro_default_answers (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    scope TEXT NOT NULL CHECK (scope IN ('user', 'client')),
+    owner_id TEXT NOT NULL, -- profiles.user_id for 'user', clients.id for 'client'
+    row_id TEXT NOT NULL,   -- e.g. 3(i)(a)(A)
+    usual_answer TEXT CHECK (usual_answer IS NULL OR usual_answer IN ('yes', 'no', 'na')),
+    yes_text TEXT,
+    no_text TEXT,
+    na_text TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(scope, owner_id, row_id)
+);
+
 -- ============================================================================
 -- TRIGGERS
 -- ============================================================================

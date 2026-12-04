@@ -157,6 +157,7 @@ export const fsgApi = {
 
   // Financial Statements
   getFinancialData:          (tbId)       => call('financials:getData', tbId),
+  getDataVersion: () => call('financials:dataVersion'),
   getMissingAlie:            (tbId)       => call('financials:getMissingAlie', tbId),
   getConsolidatedMissingAlie:(entityId, tbIds) => call('financials:getConsolidatedMissingAlie', entityId, tbIds),
   getConsolidatedData:       (entityId, tbIds) => call('financials:getConsolidatedData', entityId, tbIds),
