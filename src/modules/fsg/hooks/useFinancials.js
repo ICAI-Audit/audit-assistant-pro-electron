@@ -3413,6 +3413,27 @@ export async function fetchFinancialsData(activeTB, prevTB, entity = null, activ
   return attachInvestmentDetails(processed, activeTB)
 }
 
+// T-134: the statements shown last are kept, so moving BS -> P&L -> BS does not load them again. A kept result is used only
+// while the database has not written anything since (financials:dataVersion) and the Trial Balances, Auditee and rule set
+// are the same. Exports call fetchFinancialsData directly and always read afresh.
+const KEPT = 3
+const kept = new Map()
+async function keptFinancials(activeTB, prevTB, entity, activeRsId) {
+  const version = await Promise.resolve(fsgApi?.getDataVersion?.()).catch(() => undefined)
+  if (version === undefined || version === null) return fetchFinancialsData(activeTB, prevTB, entity, activeRsId)
+  let consolidation = ''
+  if (activeTB.id === '__consolidated__') { try { consolidation = localStorage.getItem(`fsg-consolidation-${activeTB.entity_period_id ?? 'latest'}`) || '' } catch { /* none */ } }
+  const key = [version, activeTB.id, activeTB.entity_id ?? '', activeTB.entity_period_id ?? '', activeTB.consKey ?? '', prevTB?.id ?? '',
+    entity?.id ?? '', entity?.constitution ?? '', entity?.business_type ?? '', entity?.has_branches ?? '', activeRsId ?? '', consolidation].join('|')
+  if (!kept.has(key)) {
+    const promise = fetchFinancialsData(activeTB, prevTB, entity, activeRsId)
+    promise.catch(() => kept.delete(key))
+    kept.set(key, promise)
+    while (kept.size > KEPT) kept.delete(kept.keys().next().value)
+  }
+  return kept.get(key)
+}
+
 export function useFinancials(activeTB, prevTB, entity = null, activeRsId = null) {
   const [data, setData]         = useState(null)
   const [loading, setLoading]   = useState(false)
@@ -3420,7 +3441,7 @@ export function useFinancials(activeTB, prevTB, entity = null, activeRsId = null
   // Bumping refreshTick re-runs the fetch effect — used after any mapping
   // change so BS/PL/Notes/Annexures reflect the latest DB state instantly.
   const [refreshTick, setRefreshTick] = useState(0)
-  const refresh = React.useCallback(() => setRefreshTick(t => t + 1), [])
+  const refresh = React.useCallback(() => { kept.clear(); setRefreshTick(t => t + 1) }, [])
   // Only clear the already-loaded `data` (which is what makes callers show a
   // blocking "Loading..." placeholder — see Notes/index.jsx's Guard) when the
   // TB/entity/rule-set itself changed. A refresh() of the SAME one — e.g.
@@ -3434,11 +3455,13 @@ export function useFinancials(activeTB, prevTB, entity = null, activeRsId = null
   useEffect(() => {
     if (!activeTB?.id) { setData(null); lastIdentityRef.current = identityKey; return }
     if (lastIdentityRef.current !== identityKey) { setData(null); lastIdentityRef.current = identityKey }
+    let current = true   // an answer for another Trial Balance, or after leaving the screen, is ignored
     setLoading(true); setError('')
-    fetchFinancialsData(activeTB, prevTB, entity, activeRsId)
-      .then(setData)
-      .catch(err => setError(err?.message || 'Failed to load financial data.'))
-      .finally(() => setLoading(false))
+    keptFinancials(activeTB, prevTB, entity, activeRsId)
+      .then(value => { if (current) setData(value) })
+      .catch(err => { if (current) setError(err?.message || 'Failed to load financial data.') })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
   }, [activeTB?.id, activeTB?.entity_period_id, activeTB?.consKey, prevTB?.id, entity?.constitution, activeRsId, refreshTick])
 
   return { data, loading, error, refresh }

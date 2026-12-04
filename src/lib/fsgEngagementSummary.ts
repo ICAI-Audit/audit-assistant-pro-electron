@@ -5,6 +5,7 @@
 export interface FsgPeriodSummary {
   yearLabel: string | null;
   found: boolean;
+  entityPeriodId?: number;
   tbCount: number;
   totalRows: number;
   classifiedRows: number;
@@ -14,6 +15,7 @@ export interface FsgPeriodSummary {
 export interface FsgEngagementSummary {
   engagementId: string;
   financialYear: string;
+  entityId?: number;
   current: FsgPeriodSummary;
   previous: FsgPeriodSummary;
   amounts: { paidUpCapital: number; reservesSurplus: number; borrowings: number } | null;

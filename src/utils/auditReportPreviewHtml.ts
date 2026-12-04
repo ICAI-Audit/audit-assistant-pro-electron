@@ -1,7 +1,7 @@
 import type { ReportBlock } from '@/services/auditReportGenerator';
 import type { IFCReportContent } from '@/hooks/useIFCReportContent';
-import type { CAROClauseResponse } from '@/hooks/useCAROClauseResponses';
-import type { CAROClause } from '@/hooks/useCAROClauseLibrary';
+import type { CaroRow } from '@/data/caro2020Clauses';
+import { caroAnnexureBody, type CaroResponse } from '@/lib/caroReport';
 import type { AuditReportSetup } from '@/hooks/useAuditReportSetup';
 import type { FirmSettings } from '@/hooks/useFirmSettings';
 import type { Partner } from '@/hooks/usePartners';
@@ -49,6 +49,25 @@ export const buildMainReportPreviewHtml = (blocks: ReportBlock[]) => {
 
   return `<div class="preview-doc">${html}</div>`;
 };
+
+/** The signing block every annexure ends with. */
+export const reportSignatureLines = ({ setup, firmSettings, signingPartner }: {
+  setup: AuditReportSetup | null;
+  firmSettings: FirmSettings | null;
+  signingPartner: Partner | null;
+}) => [
+  firmSettings?.firm_name ? `For ${firmSettings.firm_name}` : 'For [Firm Name]',
+  'Chartered Accountants',
+  firmSettings?.firm_registration_no ? `Firm Registration No. ${firmSettings.firm_registration_no}` : '',
+  '',
+  signingPartner?.name || '[Partner / Proprietor]',
+  'Partner',
+  signingPartner?.membership_number ? `Membership No. ${signingPartner.membership_number}` : '',
+  setup?.udin ? `UDIN: ${setup.udin}` : '',
+  '',
+  setup?.report_city ? `Place: ${setup.report_city}` : '',
+  setup?.report_date ? `Date: ${setup.report_date}` : '',
+];
 
 export const buildIfcPreviewHtml = ({
   content,
@@ -145,19 +164,7 @@ export const buildIfcPreviewHtml = ({
     });
   }
 
-  const signatureLines = [
-    firmSettings?.firm_name ? `For ${firmSettings.firm_name}` : 'For [Firm Name]',
-    'Chartered Accountants',
-    firmSettings?.firm_registration_no ? `Firm Registration No. ${firmSettings.firm_registration_no}` : '',
-    '',
-    signingPartner?.name || '[Partner / Proprietor]',
-    'Partner',
-    signingPartner?.membership_number ? `Membership No. ${signingPartner.membership_number}` : '',
-    setup?.udin ? `UDIN: ${setup.udin}` : '',
-    '',
-    setup?.report_city ? `Place: ${setup.report_city}` : '',
-    setup?.report_date ? `Date: ${setup.report_date}` : '',
-  ];
+  const signatureLines = reportSignatureLines({ setup, firmSettings, signingPartner });
 
   sections.push(`<div class="signature">${wrapLines(signatureLines)}</div>`);
 
@@ -166,10 +173,18 @@ export const buildIfcPreviewHtml = ({
 
 export const buildCaroPreviewHtml = ({
   responses,
-  clauses,
+  rows,
+  clientName = '',
+  financialYear = '',
+  signature = [],
+  withOrderText = false,
 }: {
-  responses: CAROClauseResponse[];
-  clauses: CAROClause[];
+  responses: Record<string, CaroResponse>;
+  rows: CaroRow[];
+  clientName?: string;
+  financialYear?: string;
+  signature?: string[];
+  withOrderText?: boolean;
 }) => {
   const sections: string[] = [];
   sections.push(
@@ -179,18 +194,10 @@ export const buildCaroPreviewHtml = ({
       'subtitle'
     )
   );
-
-  const responseMap = new Map(responses.map((response) => [response.clause_id, response]));
-  clauses.forEach((clause) => {
-    const response = responseMap.get(clause.clause_id);
-    if (!response) return;
-    sections.push(wrapParagraph(`${clause.clause_id}. ${clause.clause_title}`, 'heading'));
-    if (!response.is_applicable) {
-      sections.push(wrapParagraph(response.na_reason || 'Not applicable'));
-    } else {
-      sections.push(wrapParagraph(response.conclusion_text || '[No conclusion entered]'));
-    }
-  });
+  const about = [clientName, financialYear ? `Year ended ${financialYear}` : ''].filter(Boolean).join(' | ');
+  if (about) sections.push(wrapParagraph(about, 'subtitle'));
+  sections.push(caroAnnexureBody(rows, responses, withOrderText));
+  if (signature.length) sections.push(`<div class="signature">${wrapLines(signature)}</div>`);
 
   return `<div class="preview-doc">${sections.join('')}</div>`;
 };

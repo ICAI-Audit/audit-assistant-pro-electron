@@ -2512,12 +2512,12 @@ function ClauseWorkspacePanel({
       <div
         ref={clauseGridRef}
         className={cn(
-          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[var(--ta-left)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:overflow-hidden',
+          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[var(--ta-left)_minmax(0,1fr)] lg:grid-rows-[minmax(520px,1fr)_auto] xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden',
           evidencePaneOpen ? 'xl:grid-cols-[var(--ta-left)_minmax(0,1fr)_var(--ta-right)]' : 'xl:grid-cols-[var(--ta-left)_minmax(0,1fr)_56px]'
         )}
         style={{ ['--ta-left' as string]: `${leftPanel.width}px`, ['--ta-right' as string]: `${rightPanel.width}px` }}
       >
-        <div className="relative h-full min-h-0">
+        <div className="relative h-full min-h-[360px] lg:row-span-2 xl:row-span-1 xl:min-h-0">
           <ClauseNavigator
             selectedKey={selectedClause?.clause_key || selectedClauseKey}
             selectedStructuredTableKey={selectedStructuredTableKey}
@@ -2540,7 +2540,7 @@ function ClauseWorkspacePanel({
         </div>
         {selectedClause ? (
           <>
-            <div className="min-h-0">
+            <div className="min-h-[420px] xl:min-h-0">
               <ClauseEditor
                   clause={selectedClause}
                   activeStructuredTableKey={selectedStructuredTableKey}

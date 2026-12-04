@@ -11,6 +11,8 @@ import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Building2, CheckCircle2, AlertTriangle, Info, ArrowRight, FileSignature, PenLine } from 'lucide-react';
 import type { AuditReportSetup as SetupType } from '@/hooks/useAuditReportSetup';
+import { FsgFigurePicker } from '@/components/shared/FsgFigurePicker';
+import { useFsgFigures } from '@/hooks/useFsgFigures';
 import { getFsgEngagementSummary, type FsgEngagementSummary } from '@/lib/fsgEngagementSummary';
 import { usePartners } from '@/hooks/usePartners';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -107,6 +109,9 @@ export function AuditReportSetup({
       cancelled = true;
     };
   }, [engagementId]);
+
+  // T-132: figures from Financial Statement Review, used only when the user clicks.
+  const fsg = useFsgFigures(engagementId);
 
   const tbCrosscheck: TBCrosscheck = useMemo(() => {
     const amounts = fsgSummary?.amounts;
@@ -437,7 +442,11 @@ export function AuditReportSetup({
               <div className="space-y-3">
                 <div className="grid grid-cols-3 gap-4 p-4 bg-muted rounded-lg">
                   <div className="space-y-2">
-                    <Label htmlFor="paid_up_capital">Paid-up Capital (₹)</Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="paid_up_capital">Paid-up Capital (₹)</Label>
+                      <FsgFigurePicker fsg={fsg} figure="paidUpCapital" label="FSG" ariaLabel="Use FSG figure for Paid-up Capital"
+                        onPick={(_, data) => updateField('paid_up_capital', data.figures.paidUpCapital ?? 0)} />
+                    </div>
                     <Input
                       id="paid_up_capital"
                       type="number"
@@ -448,7 +457,11 @@ export function AuditReportSetup({
                     <p className="text-xs text-muted-foreground">Threshold: ₹1 Crore</p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reserves_surplus">Reserves & Surplus (₹)</Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="reserves_surplus">Reserves & Surplus (₹)</Label>
+                      <FsgFigurePicker fsg={fsg} figure="reserves" label="FSG" ariaLabel="Use FSG figure for Reserves and Surplus"
+                        onPick={(_, data) => updateField('reserves_surplus', data.figures.reserves ?? 0)} />
+                    </div>
                     <Input
                       id="reserves_surplus"
                       type="number"
@@ -459,7 +472,11 @@ export function AuditReportSetup({
                     <p className="text-xs text-muted-foreground">Threshold: ₹1 Crore</p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="borrowings_amount">Borrowings from Banks/FIs (₹)</Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="borrowings_amount">Borrowings from Banks/FIs (₹)</Label>
+                      <FsgFigurePicker fsg={fsg} figure="bankBorrowings" label="FSG" ariaLabel="Use FSG figure for Borrowings from Banks/FIs"
+                        onPick={(_, data) => updateField('borrowings_amount', data.figures.bankBorrowings ?? 0)} />
+                    </div>
                     <Input
                       id="borrowings_amount"
                       type="number"

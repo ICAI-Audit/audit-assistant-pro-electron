@@ -5,6 +5,11 @@ import { missingAlieRows } from '../services/missing-alie.js'
 import { settledForStatements } from '../shared/statementRows.js'
 
 export function registerFinancialHandlers() {
+  // T-134: the lf3 / lf_m2 look-ups sit inside CASE, so they run only for a ledger that needs them. As plain conditions
+  // they ran for every ledger (34,265 ledgers: 14 s, now 0.4 s; same rows).
+  // T-134: rises with every row the database writes, whichever screen or path wrote it. Statements kept in memory
+  // (useFinancials.js) are used only while it has not moved.
+  ipcMain.handle('financials:dataVersion', async () => (await query('SELECT total_changes() AS v')).rows[0].v)
   ipcMain.handle('financials:getMissingAlie', async (_, tbId) => missingAlieRows(null, [tbId]))
   ipcMain.handle('financials:getConsolidatedMissingAlie', async (_, entityId, tbIds) => {
     if (!Array.isArray(tbIds)) throw new Error('Select the Trial Balances of the Financial Year.')
@@ -44,22 +49,22 @@ export function registerFinancialHandlers() {
       FROM mapped_tb mt
       JOIN tb_rows tr ON tr.id = mt.tb_row_id
       LEFT JOIN level_format lf ON lf.id = mt.level_format_id
-      LEFT JOIN level_format lf3 ON lf3.id = (
+      LEFT JOIN level_format lf3 ON lf3.id = CASE WHEN mt.alie IS NULL AND lf.alie IS NULL THEN (
         SELECT id FROM level_format
         WHERE rule_set_id = mt.rule_set_id
           AND level1 = mt.mapping1_resultant
           AND alie IS NOT NULL
         LIMIT 1
-      ) AND mt.alie IS NULL AND lf.alie IS NULL
+      ) END
       -- Lookup by M1+M2 to get per-L2 sort_order when level_format_id is NULL
       -- Use LOWER() for case-insensitive match (e.g. 'Share capital' vs 'Share Capital')
-      LEFT JOIN level_format lf_m2 ON lf_m2.id = (
+      LEFT JOIN level_format lf_m2 ON lf_m2.id = CASE WHEN lf.id IS NULL THEN (
         SELECT id FROM level_format
         WHERE rule_set_id = mt.rule_set_id
           AND lower(level1) = lower(mt.mapping1_resultant)
           AND lower(level2) = lower(mt.mapping2_resultant)
         LIMIT 1
-      ) AND lf.id IS NULL
+      ) END
       WHERE mt.tb_id = $1
         AND COALESCE(lf.alie, mt.alie, lf3.alie) IS NOT NULL
       ORDER BY
@@ -95,18 +100,18 @@ export function registerFinancialHandlers() {
     JOIN tb_rows tr ON tr.id = mt.tb_row_id
     JOIN trial_balances tb ON tb.id = mt.tb_id
     LEFT JOIN level_format lf ON lf.id = mt.level_format_id
-    LEFT JOIN level_format lf3 ON lf3.id = (
+    LEFT JOIN level_format lf3 ON lf3.id = CASE WHEN mt.alie IS NULL AND lf.alie IS NULL THEN (
       SELECT id FROM level_format
       WHERE rule_set_id = mt.rule_set_id AND level1 = mt.mapping1_resultant AND alie IS NOT NULL
       LIMIT 1
-    ) AND mt.alie IS NULL AND lf.alie IS NULL
-    LEFT JOIN level_format lf_m2 ON lf_m2.id = (
+    ) END
+    LEFT JOIN level_format lf_m2 ON lf_m2.id = CASE WHEN lf.id IS NULL THEN (
       SELECT id FROM level_format
       WHERE rule_set_id = mt.rule_set_id
         AND lower(level1) = lower(mt.mapping1_resultant)
         AND lower(level2) = lower(mt.mapping2_resultant)
       LIMIT 1
-    ) AND lf.id IS NULL
+    ) END
     WHERE tb.entity_id = $1
       AND ($2 IS NULL OR tb.id IN (SELECT value FROM json_each($2)))
       AND COALESCE(lf.alie, mt.alie, lf3.alie) IS NOT NULL
@@ -153,12 +158,12 @@ export function registerFinancialHandlers() {
         FROM mapped_tb mt
         JOIN tb_rows tr ON tr.id = mt.tb_row_id
         LEFT JOIN level_format lf ON lf.id = mt.level_format_id
-        LEFT JOIN level_format lf3 ON lf3.id = (
+        LEFT JOIN level_format lf3 ON lf3.id = CASE WHEN mt.alie IS NULL AND lf.alie IS NULL THEN (
           SELECT id FROM level_format WHERE rule_set_id=mt.rule_set_id AND level1=mt.mapping1_resultant AND alie IS NOT NULL LIMIT 1
-        ) AND mt.alie IS NULL AND lf.alie IS NULL
-        LEFT JOIN level_format lf_m2 ON lf_m2.id = (
+        ) END
+        LEFT JOIN level_format lf_m2 ON lf_m2.id = CASE WHEN lf.id IS NULL THEN (
           SELECT id FROM level_format WHERE rule_set_id=mt.rule_set_id AND lower(level1)=lower(mt.mapping1_resultant) AND lower(level2)=lower(mt.mapping2_resultant) LIMIT 1
-        ) AND lf.id IS NULL
+        ) END
         WHERE mt.tb_id=$1
           AND COALESCE(lf.alie, mt.alie, lf3.alie) IS NOT NULL
         ORDER BY COALESCE(lf.sort_order, lf_m2.sort_order, lf3.sort_order) NULLS LAST,
