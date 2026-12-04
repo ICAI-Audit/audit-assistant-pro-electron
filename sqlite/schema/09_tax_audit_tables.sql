@@ -52,6 +52,27 @@ INSERT OR IGNORE INTO tax_audit_statutory_versions (
     1
 );
 
+-- Form No. 26 (F-032): tax years commencing on or after 1 April 2026. The key is the one the screens
+-- write (src/data/taxAuditForm26Version.ts); without this row the statutory_version reference guard
+-- of electron/db-migrations.cjs rejects every Form No. 26 row.
+INSERT OR IGNORE INTO tax_audit_statutory_versions (
+    version_key,
+    display_name,
+    act_name,
+    rule_reference,
+    form_set,
+    effective_from,
+    is_active
+) VALUES (
+    'ITA_2025_FORM_26_RULE_47_NOTIF_22_2026',
+    'Income-tax Act, 2025 - Rule 47 - Form No. 26',
+    'Income-tax Act, 2025',
+    'Rule 47, Income-tax Rules, 2026; Notification No. 22/2026',
+    'Form No. 26',
+    '2026-04-01',
+    1
+);
+
 CREATE TABLE IF NOT EXISTS tax_audit_engagements (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     engagement_id TEXT NOT NULL,
