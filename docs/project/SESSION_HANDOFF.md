@@ -7,6 +7,7 @@
 - Test changes: test schemas gain `profiles.is_hidden`, `clients.address_type` and `entity_periods`. Assertions changed to follow `main`'s S-04 / S-05 decisions in `test-engagement-access.cjs` (closed sign-up, Staff cannot open engagements, Partner reaches every client) and `test-permanent-file-security.cjs` (the "Partner cannot grant on an unreached client" assertion removed). Owner review of these changes is pending.
 - Checks: application type check clean; `test:permanent-file` 74/74 and native smoke; `test:engagement-access` 10/10; `test:t003-authorization` 28/28 with build; `test:db-migrations` 4/4; `test:client-save` 10/10; Vitest 5054/5054 (three `node:test` files that Vitest cannot collect pass 13/13 under `node --test`); `docs:check`. `test:fsg` 458/463: five failures (locked and final year refusals, three engagement summary checks), the same number recorded for untouched `main`; not compared one by one.
 - Not run: UI suites, packaged build, upgrade of a real database.
+- Found on the running app: upgrading a synthetic database made by the pre-merge branch fails with "version content is immutable" (reproduced on a copy with `migrateDatabase`). The automated suites above did not catch it. A fresh synthetic profile starts and shows the Permanent File records. See [CURRENT_STATUS](CURRENT_STATUS.md).
 - Next: owner decides the engagement-move rule and whether to push.
 
 ## Word report letterhead logo (4 December 2026)
