@@ -410,9 +410,59 @@ function isProtectedUpdate(table, context, data, row) {
   return false;
 }
 
+// SQLite ignores the case of column names, but the access checks above compare them exactly.
+// A name that differs only in case would reach the column without being checked, so refuse it.
+function columnNameError(db, table, names) {
+  const columns = getTableColumns(db, table);
+  const folded = new Set(columns.map((column) => column.toLowerCase()));
+  const wrong = names.find((name) => !columns.includes(name) && folded.has(String(name).toLowerCase()));
+  return wrong === undefined ? null : `Column names must match exactly: ${wrong}.`;
+}
+
+// An assignment to any engagement of a client opens that client's records (including its
+// Permanent File), and creating an engagement assigns its creator. So creation is limited.
+function engagementCreateError(db, context, row) {
+  const clientId = row?.client_id;
+  if (clientId === undefined || clientId === null || clientId === '') return null;
+  if (context.isPartner) return null;
+  const assigned = db.prepare(`
+    SELECT 1 FROM engagements e
+    JOIN engagement_assignments a ON a.engagement_id = e.id
+    WHERE e.client_id = ? AND a.user_id = ?
+    LIMIT 1
+  `).get(clientId, context.userId);
+  if (assigned) return null;
+  if (context.isManagerOrAbove
+    && !db.prepare('SELECT 1 FROM engagements WHERE client_id = ? LIMIT 1').get(clientId)) {
+    return null;
+  }
+  return 'You are not assigned to this client. Ask an Admin or Partner to create the engagement or to assign you.';
+}
+
+function engagementClientChangeError(db, context, data, rows) {
+  if (!data || !Object.prototype.hasOwnProperty.call(data, 'client_id')) return null;
+  const moved = rows.filter((row) => String(row.client_id ?? '') !== String(data.client_id ?? ''));
+  if (moved.length === 0) return null;
+  if (!context.isAdmin) return 'Only an Admin can change the client of an engagement.';
+  // Legacy document links, version evidence and assembly records all pin an
+  // engagement to its client.
+  const pinned = [
+    ['permanent_file_engagements', 'SELECT 1 FROM permanent_file_engagements WHERE engagement_id = ? LIMIT 1'],
+    ['paf_engagement_evidence', 'SELECT 1 FROM paf_engagement_evidence WHERE engagement_id = ? LIMIT 1'],
+    ['paf_engagement_assembly', 'SELECT 1 FROM paf_engagement_assembly WHERE engagement_id = ? LIMIT 1'],
+  ].filter(([table]) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+  if (moved.some((row) => pinned.some(([, sql]) => db.prepare(sql).get(row.id)))) {
+    return 'This engagement is linked to Permanent File documents, so its client cannot be changed.';
+  }
+  return null;
+}
+
 module.exports = {
   buildEngagementScope,
   canAccessTable,
+  columnNameError,
+  engagementClientChangeError,
+  engagementCreateError,
   evidencePathError,
   findCanonicalEvidenceFile,
   getAuthorizationContext,

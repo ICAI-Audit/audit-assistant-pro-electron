@@ -106,4 +106,4 @@ function compareYearEnds(records, previousDate, currentDate) {
   });
 }
 
-module.exports = { CATEGORIES, compareYearEnds, documentReference, requirePastOrToday };
+module.exports = { CATEGORIES, compareYearEnds, documentReference, requirePastOrToday, requireValidDate: validDate };

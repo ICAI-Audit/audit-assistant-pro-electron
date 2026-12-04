@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 
 const db = getSQLiteClient();
 
-type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' | 'user';
+type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' | 'user' | 'pending';
 
 const roleLabels: Record<AppRole, string> = {
   admin: 'Admin',
@@ -30,6 +30,7 @@ const roleLabels: Record<AppRole, string> = {
   staff: 'Staff',
   viewer: 'Viewer',
   user: 'User',
+  pending: 'Awaiting role',
 };
 
 const roleColors: Record<AppRole, string> = {
@@ -40,6 +41,7 @@ const roleColors: Record<AppRole, string> = {
   staff: 'bg-green-500/20 text-green-600',
   viewer: 'bg-muted text-muted-foreground',
   user: 'bg-gray-500/20 text-gray-600',
+  pending: 'bg-muted text-muted-foreground',
 };
 
 export default function Settings() {
@@ -472,7 +474,7 @@ export default function Settings() {
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                {(Object.keys(roleLabels) as AppRole[]).map((role) => (
+                                {(Object.keys(roleLabels) as AppRole[]).filter((role) => role !== 'pending' && role !== 'user').map((role) => (
                                   <SelectItem key={role} value={role}>
                                     {roleLabels[role]}
                                   </SelectItem>

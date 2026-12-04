@@ -1,0 +1,8 @@
+/* ICAI VERA logo. Every size is in em, so a parent class scales it with font-size. */
+.vera-logo { display: inline-flex; flex-direction: column; align-items: flex-start; text-align: left; user-select: none; }
+.vera-logo-icai { margin-left: 0.13em; font-size: 0.4em; font-weight: 800; line-height: 1; letter-spacing: 0.02em; color: #0b1f4b; }
+.vera-logo-main { display: flex; align-items: flex-end; }
+.vera-logo-v { flex: none; height: 1.09em; width: 1.47em; margin-right: -0.22em; }
+.vera-logo-era { font-size: 1em; font-weight: 800; line-height: 0.9; letter-spacing: -0.03em; color: #0b2a6f; }
+.vera-logo-on-dark .vera-logo-icai, .vera-logo-on-dark .vera-logo-era,
+.dark .vera-logo-icai, .dark .vera-logo-era { color: #fff; }

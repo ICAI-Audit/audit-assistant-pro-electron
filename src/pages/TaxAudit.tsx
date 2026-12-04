@@ -2856,7 +2856,7 @@ const buildForm3CDWordDocument = (form: TaxAuditForm3CDExport) =>
             spacing: { before: 180 },
             children: [
               new TextRun({
-                text: `Generated from AuditPro Tax Audit module on ${new Date(form.generatedAt).toLocaleString('en-IN')}. Draft for professional review only.`,
+                text: `Generated from ICAI VERA Tax Audit module on ${new Date(form.generatedAt).toLocaleString('en-IN')}. Draft for professional review only.`,
                 italics: true,
                 size: 18,
               }),
@@ -2869,7 +2869,7 @@ const buildForm3CDWordDocument = (form: TaxAuditForm3CDExport) =>
 
 const buildForm3CDExcelWorkbook = (form: TaxAuditForm3CDExport) => {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'AuditPro';
+  workbook.creator = 'ICAI VERA';
   workbook.created = new Date(form.generatedAt);
 
   const summary = workbook.addWorksheet('Form 3CD Summary');

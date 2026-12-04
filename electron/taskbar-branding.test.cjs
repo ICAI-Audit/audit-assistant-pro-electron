@@ -20,7 +20,7 @@ function inspectWindow({ platform = 'win32', isDev = true, missingIcon = false }
     constructor(options) {
       this.options = options;
       this.details = [];
-      this.webContents = { session: { listenerCount: () => 1 } };
+      this.webContents = { session: { listenerCount: () => 1 }, on() {} };
       windows.push(this);
     }
     setAppDetails(details) { this.details.push(details); }

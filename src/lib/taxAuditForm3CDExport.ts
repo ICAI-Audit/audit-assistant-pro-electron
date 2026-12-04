@@ -136,7 +136,7 @@ export const TAX_AUDIT_FORM_3CD_EMPTY_PARTICULARS =
   'Particulars not captured. Review and complete this clause before signing or portal upload.';
 
 export const TAX_AUDIT_FORM_3CD_DRAFT_NOTICE =
-  'Draft output generated from AuditPro Tax Audit module. Review all particulars, applicability, evidence, and qualifications before signing or uploading to the Income Tax portal.';
+  'Draft output generated from ICAI VERA Tax Audit module. Review all particulars, applicability, evidence, and qualifications before signing or uploading to the Income Tax portal.';
 
 const buildClauseParticulars = (clause?: TaxAuditClauseResponse) => {
   const responseText = stripHtml(clause?.response_html);
@@ -286,6 +286,6 @@ export const renderTaxAuditForm3CDHtml = (form: TaxAuditForm3CDExport) => `
         .join('')}
     </tbody>
   </table>
-  <p class="footer">Generated from AuditPro Tax Audit module on ${escapeHtml(new Date(form.generatedAt).toLocaleString('en-IN'))}. Draft for professional review only.</p>
+  <p class="footer">Generated from ICAI VERA Tax Audit module on ${escapeHtml(new Date(form.generatedAt).toLocaleString('en-IN'))}. Draft for professional review only.</p>
 </body>
 </html>`;
