@@ -1,11 +1,19 @@
 # Current status
 
+## T-136 Permanent File steps 2.1 to 4 built and checked (4 December 2026)
+
+- Owner asked to build everything on the walkthrough page, approved the 12-section layout and the OD-05 review rules, and asked that checks be run in one go before push.
+- **Written, automated checks run, uncommitted, not owner-accepted:** migration 004; review, queries and verification; retention overview, extensions and legal holds; restricted documents, idle limit and PDF preview on canvases; the registers; overview, checklist and assigned-client view; the 12-section screen.
+- **Draft, awaiting a named domain reviewer:** requirement checklist and 7-year retention period. Disposal is switched off and no code removes a file.
+- **Not built:** encryption at rest (step 2.4, deferred), content security policy, disposal, editing of the checklist and review classes on screen, a due date for assembly.
+- **Differs from the approved design:** the columns it adds to existing tables are held in `paf_document_flags` and `paf_version_flags`; open observations are carried forward when the observation list is opened, not when an engagement is created.
+
 ## T-135 `main` merged into the PAF branch (4 December 2026)
 
 - Owner asked: "Yes, merge main". `origin/main` at `2f2e0bc` is merged into `claude/paf-implementation-635a9b` (local commit, not pushed). Not owner-accepted.
 - **Where `main` and the branch differed, the result is:** public sign-up is closed after the first account (`main`, S-05); only Managers and above open engagements and Partners reach every client, including its Permanent File (`main`, S-04, 2 December); moving an engagement to another client stays **Admin only** (branch rule, stricter than S-04's Partner or Admin); an account without a usable role cannot sign in (branch); `admin_set_role` does not touch the hidden support account.
 - **Open:** (1) Owner to confirm Admin-only or Partner-or-Admin for moving an engagement. (2) Add / Edit Client (`clients:save`, from `main`) does not write Permanent File audit events or revisions; only the Permanent File screen does. (3) The "awaiting role" sign-up path in the renderer can no longer be reached. (4) Branch task IDs T-113 and T-114 collide with different tasks on `main`; they are told apart by title.
-- **Upgrade defect found after the merge, not fixed:** a database used by the branch *before* this merge (schema version 2 with Permanent File documents) cannot be upgraded. `main`'s migration step toward version 3 (`iso-timestamps`) is stopped by the branch's immutability trigger on `permanent_file_versions` ("version content is immutable"), and the app shows a database initialisation error at every start. A new database, and one already upgraded by `main`, are not affected by this step. Any later `main` migration that rewrites those rows would meet the same trigger. Must be fixed or ruled out before this branch is released.
+- **Upgrade defect found after the merge, fixed (4 December 2026):** a database used by the branch *before* this merge (schema version 2 with Permanent File documents) could not be upgraded: `main`'s `iso-timestamps` step was stopped by the immutability trigger `paf_version_content_fixed` ("version content is immutable"). That step now removes only that trigger and puts it back unchanged inside the same transaction, so `uploaded_at` changes format, not value. A later `main` migration that rewrites protected Permanent File rows would still meet these triggers. Seen, not changed: such a database keeps its old column default, so it may store later upload times in the old format.
 - **Checks:** see the [handoff](SESSION_HANDOFF.md).
 
 ## Word report letterhead: CA India logo proportions (4 December 2026)

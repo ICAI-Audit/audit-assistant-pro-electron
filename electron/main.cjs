@@ -836,6 +836,7 @@ function bindAuthenticatedUser(event, userId) {
     throw new Error('Authentication must originate from the main application frame.');
   }
   currentAuthenticatedUserId = userId;
+  require('./permanent-file/session.cjs').markSignedIn(userId);
   // DB-27: audit triggers read the acting user from app_session.
   setSessionUser(sqliteDb, userId);
 }
@@ -2808,6 +2809,13 @@ function createWindow() {
       relaunchDisplayName: 'ICAI VERA',
     });
   }
+
+  // PAF step 2.3 (OD-16): the window never navigates away from the application.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const current = new URL(mainWindow.webContents.getURL() || url);
+    const next = new URL(url);
+    if (next.protocol !== current.protocol || next.host !== current.host) event.preventDefault();
+  });
 
   // Show window maximized when ready to prevent visual flash
   mainWindow.once('ready-to-show', () => {

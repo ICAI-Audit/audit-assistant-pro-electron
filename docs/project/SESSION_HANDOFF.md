@@ -1,5 +1,11 @@
 # Latest session handoff
 
+## T-136 Permanent File steps 2.1 to 4 built and checked (4 December 2026)
+
+- Branch `claude/paf-implementation-635a9b`, on top of `61f8bf1`; uncommitted together with the database upgrade fix.
+- New: `electron/permanent-file/{actions,registers,review,retention,dashboard,session}.cjs`, `migrations/004-review-registers-retention.cjs`, `src/modules/permanent-file/{paf.ts,FormDialog,Registers,Overview,Ownership,ReviewSecurity,PdfPreview}`. Changed: `ipc.cjs`, `migrations/index.cjs`, `main.cjs`, `PermanentFile.tsx`.
+- Checks, run after the owner asked: type check, ESLint on changed files, build, `test:permanent-file` 82/82 (new `scripts/test-permanent-file-registers.cjs`), db-migrations 5/5, engagement-access 10/10, t003 28/28, client-save 10/10, Vitest 5052/5054 (the two failures pass alone), `test:fsg` 458/463 as on `main`, a synthetic upgrade, and Partner screens. One break found and fixed: the window stub in `electron/taskbar-branding.test.cjs` had no `webContents.on`. Not run: other roles, dark theme, real database, packaged build, UI suites. The remaining list is in `PRE_PUSH_CHECKS.md` beside the repository folder.
+
 ## T-135 merge of `main` into the PAF branch (4 December 2026)
 
 - Branch `claude/paf-implementation-635a9b`, base `f1b05a9`, merged `origin/main` at `2f2e0bc`. Local merge commit; not pushed.
@@ -7,7 +13,7 @@
 - Test changes: test schemas gain `profiles.is_hidden`, `clients.address_type` and `entity_periods`. Assertions changed to follow `main`'s S-04 / S-05 decisions in `test-engagement-access.cjs` (closed sign-up, Staff cannot open engagements, Partner reaches every client) and `test-permanent-file-security.cjs` (the "Partner cannot grant on an unreached client" assertion removed). Owner review of these changes is pending.
 - Checks: application type check clean; `test:permanent-file` 74/74 and native smoke; `test:engagement-access` 10/10; `test:t003-authorization` 28/28 with build; `test:db-migrations` 4/4; `test:client-save` 10/10; Vitest 5054/5054 (three `node:test` files that Vitest cannot collect pass 13/13 under `node --test`); `docs:check`. `test:fsg` 458/463: five failures (locked and final year refusals, three engagement summary checks), the same number recorded for untouched `main`; not compared one by one.
 - Not run: UI suites, packaged build, upgrade of a real database.
-- Found on the running app: upgrading a synthetic database made by the pre-merge branch fails with "version content is immutable" (reproduced on a copy with `migrateDatabase`). The automated suites above did not catch it. A fresh synthetic profile starts and shows the Permanent File records. See [CURRENT_STATUS](CURRENT_STATUS.md).
+- Found on the running app: upgrading a synthetic database made by the pre-merge branch failed with "version content is immutable". Fixed on the owner's instruction ("Yes, fix it") in `electron/db-migrations.cjs`, with a regression test in `scripts/test-db-migrations.cjs` that failed before the change. After the fix: `test:db-migrations` 5/5, `test:permanent-file` 74/74 and native smoke, `test:engagement-access` 10/10, `docs:check`; the app started twice on a copy of the old synthetic profile (schema 2 -> 7, then 7 -> 7). Signing in on that copy was not tried. See [CURRENT_STATUS](CURRENT_STATUS.md).
 - Next: owner decides the engagement-move rule and whether to push.
 
 ## Word report letterhead logo (4 December 2026)

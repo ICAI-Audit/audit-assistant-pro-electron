@@ -7,6 +7,9 @@ const { runMigrations, appliedVersion } = require('./migrations/index.cjs');
 const { createBackup, restoreToFolder, verifyBackup } = require('../backup/backup-service.cjs');
 const { createAudit, listEvents, recordDenied } = require('./audit.cjs');
 const evidence = require('./evidence.cjs');
+const { can, checkDuplicatePan, handleAction, restricted } = require('./actions.cjs');
+const { noteAccess } = require('./dashboard.cjs');
+const session = require('./session.cjs');
 const { CATEGORIES, documentReference, compareYearEnds, requirePastOrToday, requireValidDate } = require('./domain.cjs');
 const { MAX_FILE_BYTES, uploadVersion, downloadVersion, inspectStorage } = require('./documents.cjs');
 const { upgradePermanentFile } = require('./migration.cjs');
@@ -110,6 +113,16 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
       // Who may do what is decided here, from the session's roles and recorded
       // grants only. The request never supplies a user, role or grant.
       const need = (capability) => requireCapability(db, context, capability, clientId);
+      if (!session.touch(context.userId, session.isProtected(request))) {
+        throw new PafError('Signed out of changes after 30 minutes without use. Sign out and sign in again.', 'IDLE');
+      }
+      const added = handleAction({ db, context, clientId, request, audit, storageRoot: storageDir, inTransaction });
+      if (added !== undefined) return { success: true, data: added };
+      // A restricted document is hidden, and refused, without the sensitive capability.
+      const refuseRestricted = (versionId) => {
+        const owner = db.prepare('SELECT document_id AS id FROM permanent_file_versions WHERE id = ?').get(versionId);
+        if (owner && restricted(db, owner.id)) need('sensitive');
+      };
 
       if (action === 'list') {
         need('view');
@@ -124,8 +137,9 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
           JOIN permanent_file_versions v ON v.document_id = d.id
           WHERE d.client_id = ?
           ORDER BY d.name, v.version DESC
-        `).all(clientId).map((row) => ({
+        `).all(clientId).filter((row) => can(db, context, clientId, 'sensitive') || !restricted(db, row.id)).map((row) => ({
           ...row,
+          sensitivity: db.prepare('SELECT sensitivity FROM paf_document_flags WHERE document_id = ?').get(row.id)?.sensitivity ?? 'unclassified',
           reference: documentReference(clientId, row.category, row.documentNumber, row.version),
           // The engagements that rely on this exact version (version evidence).
           engagementIds: evidence.activeEngagementIds(db, row.versionId),
@@ -171,12 +185,15 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
           throw new PafError('Unknown download purpose.', 'INVALID');
         }
         need(request.purpose === 'export' ? 'export' : 'preview');
+        refuseRestricted(request.versionId);
         const result = downloadVersion({ db, root: storageDir, context, clientId, versionId: request.versionId, audit,
           purpose: request.purpose === 'export' ? 'export' : 'preview' });
+        noteAccess(db, context.userId, request.versionId);
         return { success: true, data: { fileName: result.fileName, bytes: result.bytes } };
       }
       if (action === 'updateMetadata') {
         need('edit');
+        refuseRestricted(request.versionId);
         const { versionId, verificationStatus, reviewedDate, expiryDate, documentYear, keywords, engagementIds } = request;
         if (!['unverified', 'verified', 'rejected'].includes(verificationStatus)) throw new TypeError('Invalid verification status.');
         // A review is something that has happened, so it cannot be dated ahead.
@@ -242,6 +259,7 @@ function createPermanentFileHandler({ getDb, getContext, backupDir, storageDir, 
       }
       if (action === 'saveClientMaster') {
         need('edit');
+        checkDuplicatePan(db, context, clientId, request.master?.pan);
         saveClientMaster(db, context, clientId, request.master, audit);
         return { success: true, data: { updated: true } };
       }

@@ -7,6 +7,12 @@ import History from '@/modules/permanent-file/History';
 import Documents from '@/modules/permanent-file/Documents';
 import Entity from '@/modules/permanent-file/Entity';
 import LegacyLinks from '@/modules/permanent-file/LegacyLinks';
+import Overview, { Checklist, NativeYear } from '@/modules/permanent-file/Overview';
+import Ownership from '@/modules/permanent-file/Ownership';
+import PdfPreview from '@/modules/permanent-file/PdfPreview';
+import Registers from '@/modules/permanent-file/Registers';
+import ReviewSecurity from '@/modules/permanent-file/ReviewSecurity';
+import { paf, type Schema } from '@/modules/permanent-file/paf';
 import { requireCurrentListResponse } from '@/modules/permanent-file/response';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -22,6 +28,15 @@ async function request(payload: PermanentFileRequest): Promise<PermanentFileData
   return result.data;
 }
 
+const SECTIONS = [
+  ['overview', 'Overview'], ['entity', 'Entity and KYC'], ['constitution', 'Constitutional documents'], ['ownership', 'Ownership and management'],
+  ['registrations', 'Registrations and licences'], ['reports', 'Historical audit reports'], ['relationships', 'Group and related parties'],
+  ['observations', 'Continuing observations'], ['appointments', 'Auditor appointments'], ['properties', 'Properties and title'],
+  ['documents', 'Existing documents'], ['security', 'Review and security'],
+] as const;
+// Checklist categories shown in each section.
+const CHECKLIST: Record<string, string[]> = { entity: ['PF-01'], constitution: ['PF-02'], ownership: ['PF-03'], registrations: ['PF-07'], documents: ['PF-06', 'PF-08'] };
+
 // Dismissal lasts until the app is restarted: the notice says verification is still open.
 let betaNoticeDismissed = false;
 
@@ -34,6 +49,10 @@ export default function PermanentFile() {
   const [noticeDismissed, setNoticeDismissed] = useState(betaNoticeDismissed);
   const [preview, setPreview] = useState<{ url: string; name: string; type: string } | null>(null);
   const generation = useRef(0);
+  const [section, setSection] = useState('overview');
+  const [year, setYear] = useState('');
+  const [schema, setSchema] = useState<Schema | null>(null);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     const token = ++generation.current;
@@ -55,6 +74,16 @@ export default function PermanentFile() {
   }, [load]);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+
+  useEffect(() => { setSchema(null); setSection('overview'); setYear(''); }, [clientId]);
+  useEffect(() => {
+    if (!clientId) return;
+    let active = true;
+    paf<Schema>({ action: 'record.schema', clientId }).then((next) => { if (active) setSchema(next); })
+      .catch((cause: Error) => { if (active) setError(cause.message); });
+    return () => { active = false; };
+  }, [clientId, version]);
+  const changed = useCallback(() => setVersion((n) => n + 1), []);
 
   async function openPreview(versionId: string) {
     if (!clientId) return;
@@ -113,7 +142,7 @@ export default function PermanentFile() {
             </div>
             <p className="text-subtle">Standing records and documents kept for this client across engagements.</p>
           </div>
-          <Button type="button" variant="outline" disabled={!data} onClick={() => setReportOpen(true)}>
+          <Button type="button" variant="outline" disabled={!data} onClick={() => { setSection('ownership'); setReportOpen(true); }}>
             <BarChart3 aria-hidden="true" /> Year-End Comparison Report
           </Button>
         </div>
@@ -141,25 +170,45 @@ export default function PermanentFile() {
         <SectionCard><SectionCardHeader title="Documents & Versions" /><SectionCardBody className="space-y-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></SectionCardBody></SectionCard>
       </div>}
 
-      {data && clientId && <>
-        <Entity key={clientId} clientId={clientId} request={request} onMasterSaved={async (clientName) => {
-          setData((old) => old && old.client.id === clientId ? { ...old, client: { ...old.client, name: clientName } } : old);
-          await refreshEngagements();
-        }} />
-        <History key={clientId} clientId={clientId} clientName={data.client.name} documents={data.documents} request={request}
-          reportOpen={reportOpen} onReportOpenChange={setReportOpen} onPreview={(versionId) => void openPreview(versionId)} />
-        {data.legacyLinks && data.legacyLinks.length > 0 && <LegacyLinks clientId={clientId} links={data.legacyLinks} documents={data.documents}
-          engagements={data.engagements} request={request} onChanged={load} />}
-        <Documents key={clientId} clientId={clientId} data={data} engagementId={currentEngagement?.id} request={request}
-          onChanged={load} onPreview={(versionId) => void openPreview(versionId)} onDownload={(versionId) => void download(versionId)} />
-      </>}
+      {data && clientId && schema && <div className="flex flex-col gap-5 lg:flex-row">
+        <nav aria-label="Permanent File sections" className="shrink-0 space-y-1 lg:w-60">
+          <NativeYear value={year} years={[...new Set(data.engagements.map((e) => e.financialYear))].sort().reverse()} onChange={setYear} />
+          {SECTIONS.filter(([id]) => id !== 'security' || ['verify', 'review', 'approve', 'sensitive', 'legal_hold', 'configure'].some((c) => schema.rights[c]))
+            .map(([id, label], index) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}
+              className={`block w-full rounded-md px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${section === id ? 'bg-muted font-semibold' : 'hover:bg-muted/60'}`}>
+              {index + 1}. {label}
+            </button>)}
+        </nav>
+        <div key={`${clientId}-${section}`} className="min-w-0 flex-1 space-y-5">
+          {section === 'overview' && <Overview clientId={clientId} financialYear={year} version={version} />}
+          {CHECKLIST[section] && <Checklist clientId={clientId} financialYear={year} categories={CHECKLIST[section]} canEdit={schema.rights.edit} onChanged={changed}
+            documents={[...new Map(data.documents.map((d) => [d.id, { id: d.id, label: d.name }])).values()]} />}
+          {section === 'entity' && <Entity clientId={clientId} request={request} onMasterSaved={async (clientName) => {
+            setData((old) => old && old.client.id === clientId ? { ...old, client: { ...old.client, name: clientName } } : old);
+            await refreshEngagements();
+          }} />}
+          {section === 'ownership' && <>
+            <History clientId={clientId} clientName={data.client.name} documents={data.documents} request={request}
+              reportOpen={reportOpen} onReportOpenChange={setReportOpen} onPreview={(versionId) => void openPreview(versionId)} />
+            <Ownership clientId={clientId} schema={schema} partnership={(schema.choices['person:partner']?.length ?? 0) > 0} />
+          </>}
+          <Registers clientId={clientId} section={section} schema={schema} onChanged={changed} />
+          {(section === 'documents' || section === 'constitution') && <>
+            {data.legacyLinks && data.legacyLinks.length > 0 && <LegacyLinks clientId={clientId} links={data.legacyLinks} documents={data.documents}
+              engagements={data.engagements} request={request} onChanged={load} />}
+            <Documents clientId={clientId} data={data} engagementId={currentEngagement?.id} request={request}
+              onChanged={async () => { await load(); changed(); }} onPreview={(versionId) => void openPreview(versionId)} onDownload={(versionId) => void download(versionId)} />
+          </>}
+          {section === 'security' && <ReviewSecurity clientId={clientId} schema={schema} documents={data.documents} onChanged={() => { void load(); changed(); }} />}
+        </div>
+      </div>}
 
       <Modal open={!!preview} onOpenChange={(open) => { if (!open) setPreview(null); }} size="xl" title="Document preview" description={preview?.name}
         footer={<ModalFooter>
           <ModalCancel>Close</ModalCancel>
           {preview && <Button asChild><a href={preview.url} download={preview.name}>Download document</a></Button>}
         </ModalFooter>}>
-        {preview?.type === 'application/pdf' ? <iframe title="Document preview" sandbox="" src={preview.url} className="h-[65vh] w-full rounded-lg border" /> :
+        {preview?.type === 'application/pdf' ? <PdfPreview url={preview.url} /> :
           preview?.type ? <img src={preview.url} alt="Document preview" className="mx-auto max-h-[65vh] max-w-full object-contain" /> :
             <p className="text-subtle">Preview is not available for this file type. Download it to view it.</p>}
       </Modal>

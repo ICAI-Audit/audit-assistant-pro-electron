@@ -1,5 +1,7 @@
 # Next tasks
 
+T-136, 4 December 2026: Permanent File steps 2.1 to 4 are written; automated checks pass. Next: finish the open items in `PRE_PUSH_CHECKS.md`, name the domain reviewer for the checklist and retention periods, then owner screen review. See [handoff](SESSION_HANDOFF.md#t-136-permanent-file-steps-21-to-4-built-and-checked-4-december-2026).
+
 These are recommended tasks derived from the review. They do not grant approval to expand product scope or change professional rules. A new user instruction may select a different task. Record active work here and retain completed task IDs with evidence.
 
 Local synchronization, 3 December 2026: PR #159 merged locally with the recovery commit; investigate the recorded FSG test failures and obtain owner review before treating the incoming FSG changes as accepted. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-159-3-december-2026).
