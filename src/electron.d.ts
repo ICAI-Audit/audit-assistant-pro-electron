@@ -4,6 +4,10 @@ declare global {
       platform: string;
       /** DB-12: admin-only permanent delete of an archived engagement, its cascaded rows and evidence files. */
       engagementPermanentDelete?: (engagementId: string) => Promise<{ ok: boolean; error?: string }>;
+      /** T-139: Global Search; names of files and assignments the signed-in user may open. */
+      globalSearch?: {
+        search: (text: string) => Promise<import('./components/global-search/types').SearchResponse>;
+      };
       clients?: {
         save: (payload: { clientId: string | null; master: Record<string, unknown> }) => Promise<{ success: true; data: { id: string } } | { success: false; error: string }>;
       };

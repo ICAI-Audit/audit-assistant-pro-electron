@@ -75,7 +75,8 @@ import { toast } from 'sonner';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 
 const db = getSQLiteClient();
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { bringIntoView, opensForSearch, paramFromLocation, searchFromLocation } from '@/components/global-search/landing';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClients } from '@/hooks/useClients';
@@ -150,6 +151,13 @@ export default function AuditExecution() {
   const [selectedCommentBoxId, setSelectedCommentBoxId] = useState<string | null>(null);
   const [newCommentText, setNewCommentText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  // Global Search landing: ?program= and ?search= once per navigation, then the sections holding a match are opened.
+  const location = useLocation();
+  const landingProgramId = paramFromLocation(location.search, 'program');
+  const landingApplied = useRef('');
+  const [landingExpand, setLandingExpand] = useState<string | null>(null);
+  const [landingProgram, setLandingProgram] = useState<string | null>(null);
+  const [metricsQuery, setMetricsQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [programView, setProgramView] = useState<'list' | 'cards'>('list');
   const [showExecutionList, setShowExecutionList] = useState(true);
@@ -269,9 +277,33 @@ export default function AuditExecution() {
       return;
     }
     if (!selectedProgramId || !programs.some((program) => program.id === selectedProgramId)) {
-      setSelectedProgramId(programs[0].id);
+      setSelectedProgramId((programs.find((program) => program.id === landingProgramId) ?? programs[0]).id);
     }
-  }, [programs, selectedProgramId]);
+  }, [programs, selectedProgramId, landingProgramId]);
+
+  // The programme list is not emptied on an assignment switch, so the first render after one still holds the old list:
+  // a list is the current one when its programmes carry this engagement's id, or (empty) once its loading was seen for it.
+  const loadingSeenFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (programsLoading) loadingSeenFor.current = currentEngagement?.id ?? null;
+  }, [programsLoading, currentEngagement?.id]);
+  useEffect(() => {
+    setLandingProgram(landingProgramId || null);
+    setLandingExpand(null);
+  }, [location.key, landingProgramId]);
+
+  useEffect(() => {
+    if (programsLoading || landingApplied.current === location.key) return;
+    const listIsCurrent = programs.length > 0 ? programs[0].engagement_id === currentEngagement?.id : loadingSeenFor.current === (currentEngagement?.id ?? null);
+    if (!listIsCurrent) return;
+    const found = landingProgramId && programs.some((program) => program.id === landingProgramId);
+    landingApplied.current = location.key;
+    if (found) setSelectedProgramId(landingProgramId);
+    setLandingProgram(found ? landingProgramId : null);
+    const wanted = searchFromLocation(location.search);
+    if (wanted) setSearchQuery(wanted);
+    setLandingExpand(wanted.trim().toLowerCase() || null);
+  }, [programs, programsLoading, currentEngagement?.id, location.key, location.search, landingProgramId]);
 
   useEffect(() => {
     setShowProgramDetails(false);
@@ -590,6 +622,7 @@ export default function AuditExecution() {
       });
 
       setBoxStatusMap(nextMap);
+      setMetricsQuery(normalizedSearch);
     } catch (error) {
       console.error('Error refreshing section metrics:', error);
     }
@@ -1600,6 +1633,25 @@ export default function AuditExecution() {
   // Box status tracking for overall completion
   const [boxStatusMap, setBoxStatusMap] = useState<Record<string, SectionBoxMetrics>>({});
 
+  // Landing from Global Search: once the sections' counts were made for the typed text, open the sections that match it.
+  useEffect(() => {
+    const wanted = landingExpand;
+    if (!wanted || sectionsLoading || sections.length === 0 || metricsQuery !== wanted) return;
+    if (!sections.every((section) => boxStatusMap[section.id])) return;
+    if (landingProgram && (selectedProgramId !== landingProgram || sections[0]?.audit_program_id !== landingProgram)) return;
+    const sectionIds = sections
+      .filter((section) => {
+        const name = DEFAULT_SECTION_NAMES.includes(normalizeSectionName(section.name)) ? normalizeSectionName(section.name) : section.name;
+        return opensForSearch(wanted, name.toLowerCase().includes(wanted) || boxStatusMap[section.id].filteredCount > 0);
+      })
+      .map((section) => section.id);
+    if (sectionIds.length === 0) return; // nothing matches yet: wait for boxes that arrive later (still this navigation only)
+    setLandingExpand(null);
+    window.dispatchEvent(new CustomEvent('expand-all-sections', { detail: { sectionIds } }));
+    // Boxes render after their section opens and grow while the editors settle: keep the first matching box at the top of its scroll area for about 2 s.
+    bringIntoView(() => document.querySelector('[data-box-match]'));
+  }, [landingExpand, landingProgram, selectedProgramId, sections, sectionsLoading, boxStatusMap, metricsQuery]);
+
   // Update box status map when sections change
   const updateBoxStatusForSection = (sectionId: string, metrics: SectionBoxMetrics) => {
     setBoxStatusMap(prev => ({
@@ -2082,7 +2134,7 @@ export default function AuditExecution() {
                           <Input
                             placeholder="Search sections and boxes..."
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => { setSearchQuery(e.target.value); setLandingExpand(null); }}
                             className="h-9 pl-9"
                           />
                         </div>
@@ -3415,6 +3467,7 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
         return (
           <div
             key={box.id}
+            data-box-match={normalizedSearch && stripHtml(String(box.content || '')).toLowerCase().includes(normalizedSearch) ? 'true' : undefined}
             onDragOver={(e) => {
               if (draggingBoxId && draggingBoxId !== box.id) {
                 e.preventDefault();

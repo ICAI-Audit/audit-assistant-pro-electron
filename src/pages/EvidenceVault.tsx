@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -70,7 +70,10 @@ const formatFileSize = (bytes: number) => {
 export default function EvidenceVault() {
   const { currentEngagement } = useEngagement();
   const { user } = useAuth();
-  const [searchTerm, setSearchTerm] = useState('');
+  const location = useLocation();
+  const searchFromLink = new URLSearchParams(location.search).get('search') ?? '';
+  const [searchTerm, setSearchTerm] = useState(searchFromLink);
+  useEffect(() => { setSearchTerm(searchFromLink); }, [location.key, searchFromLink]);
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

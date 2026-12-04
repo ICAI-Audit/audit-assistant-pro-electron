@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { searchFromLocation } from '@/components/global-search/landing';
 import { isReviewNoteCleared, useReviewNotes } from '@/hooks/useReviewNotes';
 import { useEngagements } from '@/hooks/useEngagements';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
@@ -68,6 +70,9 @@ export default function ReviewNotes() {
   const { members: teamMembers } = useTeamMembers();
   
   const [searchTerm, setSearchTerm] = useState('');
+  const location = useLocation();
+  const searchFromLink = searchFromLocation(location.search);
+  useEffect(() => { if (searchFromLink) setSearchTerm(searchFromLink); }, [location.key, searchFromLink]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedNote, setSelectedNote] = useState<ReviewNote | null>(null);
   const [activeTab, setActiveTab] = useState('all');
@@ -86,7 +91,8 @@ export default function ReviewNotes() {
   const filteredNotes = notes.filter((note) => {
     const matchesSearch =
       note.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      note.content.toLowerCase().includes(searchTerm.toLowerCase());
+      note.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (note.response ?? '').toLowerCase().includes(searchTerm.toLowerCase());
     
     if (activeTab === 'all') return matchesSearch;
     if (activeTab === 'open') return matchesSearch && note.status === 'open';
