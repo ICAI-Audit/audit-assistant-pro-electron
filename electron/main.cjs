@@ -17,6 +17,9 @@ const { initializeAutoUpdater } = require('./auto-updater.cjs');
 const {
   buildEngagementScope,
   canAccessTable,
+  columnNameError,
+  engagementClientChangeError,
+  engagementCreateError,
   evidencePathError,
   findCanonicalEvidenceFile,
   getAuthorizationContext,
@@ -835,6 +838,7 @@ function bindAuthenticatedUser(event, userId) {
     throw new Error('Authentication must originate from the main application frame.');
   }
   currentAuthenticatedUserId = userId;
+  require('./permanent-file/session.cjs').markSignedIn(userId);
   // DB-27: audit triggers read the acting user from app_session.
   setSessionUser(sqliteDb, userId);
 }
@@ -879,6 +883,29 @@ function registerIpcHandlers() {
     getContext: getAuthorizedSession,
     backupDir: path.join(app.getPath('userData'), 'backups'),
     storageDir: path.join(app.getPath('userData'), 'files', 'permanent-file'),
+    appVersion: app.getVersion(),
+    openDb: (file) => {
+      const Database = require('better-sqlite3');
+      return new Database(file, { readonly: true });
+    },
+    // Whole-installation backup (Admin only). Folders are chosen here, in the
+    // main process; the page never sees or supplies a path.
+    backupHooks: {
+      dataRoot: path.join(app.getPath('userData'), 'files'),
+      protectedDirs: [app.getPath('userData')],
+      chooseDirectory: async (purpose) => {
+        const titles = {
+          'backup-destination': 'Choose the folder to save the backup in',
+          'backup-source': 'Choose the backup folder (the one that holds manifest.json)',
+          'restore-target': 'Choose an empty folder to restore into',
+        };
+        const result = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? undefined, {
+          title: titles[purpose] ?? 'Choose a folder',
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        return result.canceled || result.filePaths.length !== 1 ? null : result.filePaths[0];
+      },
+    },
   }));
 
   // A1: Add / Edit Client saves through one main-process function (manager or above, the client master validations).
@@ -1017,6 +1044,41 @@ function registerIpcHandlers() {
         };
       }
 
+      // An Admin gives another account exactly one role.
+      if (action === 'admin_set_role') {
+        const context = getAuthorizedSession(db, event);
+        if (!context.isAdmin) {
+          return { data: null, error: { message: 'Only an Admin can change roles.' } };
+        }
+        const targetId = payload.userId;
+        // 'viewer' is offered by the admin screens; it still gives no access to data.
+        if (!['admin', 'partner', 'manager', 'senior', 'staff', 'viewer'].includes(payload.role)) {
+          return { data: null, error: { message: 'A valid role is required.' } };
+        }
+        if (targetId === context.userId) {
+          return { data: null, error: { message: 'You cannot change your own role.' } };
+        }
+        if (!db.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_hidden = 0').get(targetId)) {
+          return { data: null, error: { message: 'User account not found.' } };
+        }
+        db.transaction(() => {
+          const oldRole = db.prepare('SELECT role FROM user_roles WHERE user_id = ?').get(targetId)?.role;
+          db.prepare('DELETE FROM user_roles WHERE user_id = ?').run(targetId);
+          db.prepare('INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)')
+            .run(crypto.randomBytes(16).toString('hex'), targetId, payload.role);
+          if (oldRole !== payload.role) {
+            const target = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(targetId);
+            recordAdminActivity(db, context.userId, {
+              action: 'role_changed',
+              targetId,
+              details: `Changed role for ${target.full_name || target.email} from ${oldRole || 'none'} to ${payload.role}`,
+              metadata: { old_role: oldRole || null, new_role: payload.role, target_email: target.email },
+            });
+          }
+        })();
+        return { data: { user_id: targetId, role: payload.role }, error: null };
+      }
+
       if (action === 'login') {
         if (!email || !password) {
           return { data: null, error: { message: 'Email and password are required.' } };
@@ -1031,6 +1093,13 @@ function registerIpcHandlers() {
         const ok = bcrypt.compareSync(password, row.password_hash);
         if (!ok) {
           return { data: null, error: { message: 'Invalid login credentials' } };
+        }
+
+        const hasRole = db.prepare(
+          "SELECT 1 FROM user_roles WHERE user_id = ? AND role IN ('admin', 'partner', 'manager', 'senior', 'staff')"
+        ).get(row.user_id);
+        if (!hasRole) {
+          return { data: null, error: { message: 'Your account is waiting for an Admin to assign a role.' } };
         }
 
         bindAuthenticatedUser(event, row.user_id);
@@ -1291,6 +1360,15 @@ function registerIpcHandlers() {
         return { data: rows, error: null };
       }
 
+      if (action === 'insert' || action === 'upsert' || action === 'update') {
+        const names = [data].flat().flatMap((row) => (row && typeof row === 'object' ? Object.keys(row) : []));
+        if (action === 'upsert' && typeof onConflict === 'string') {
+          names.push(...onConflict.split(',').map((column) => column.trim()));
+        }
+        const nameError = columnNameError(db, table, names);
+        if (nameError) return { data: null, error: { message: nameError } };
+      }
+
       // Shared preparation for every write (DB-21 rounding, DB-22 ISO timestamps,
       // DB-27 acting user from the session, never from the renderer).
       const tableColumns = new Set(db.prepare(`PRAGMA table_info(${safeTable})`).all().map((c) => c.name));
@@ -1301,7 +1379,11 @@ function registerIpcHandlers() {
           if (tableColumns.has('created_at') && out.created_at == null) out.created_at = nowIso;
           if (tableColumns.has('updated_at') && out.updated_at == null) out.updated_at = nowIso;
           if (table === 'audit_trail') out.performed_by = userId;
-          if (table === 'activity_logs') out.user_id = userId;
+          if (table === 'activity_logs') {
+            out.user_id = userId;
+            const actor = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(userId);
+            out.user_name = actor?.full_name || actor?.email || 'Unknown';
+          }
         }
         if (table === 'engagement_records') {
           if (mode === 'insert') out.created_by = userId;
@@ -1327,7 +1409,7 @@ function registerIpcHandlers() {
         recordAdminActivity(db, userId, {
           action: 'role_changed',
           targetId,
-          details: `Changed role for ${target?.full_name || target?.email || targetId} from ${oldRole || 'none'} to ${newRole}`,
+          details: `Changed role for ${target?.full_name || target?.email || targetId} from ${oldRole || 'none'} to ${newRole || 'none'}`,
           metadata: { old_role: oldRole || null, new_role: newRole, target_email: target?.email },
         });
       };
@@ -1358,6 +1440,8 @@ function registerIpcHandlers() {
               if (row.created_by && row.created_by !== userId) {
                 throw new QueryRejection('An engagement must be created by the authenticated user.');
               }
+              const createError = engagementCreateError(db, context, row);
+              if (createError) throw new QueryRejection(createError);
             } else if (!insertIsAuthorized(row)) {
               throw new QueryRejection('Cannot insert a row outside the authenticated user’s access.');
             }
@@ -1423,6 +1507,10 @@ function registerIpcHandlers() {
             if (existingRow) {
               delete cleanRow.created_by;
               delete cleanRow.created_at;
+              if (table === 'engagements') {
+                const moveError = engagementClientChangeError(db, context, cleanRow, [existingRow]);
+                if (moveError) throw new QueryRejection(moveError);
+              }
               const prospectiveRow = { ...existingRow, ...cleanRow };
               if (!canAccessTable(context, table, 'update')
                 || !rowIsAuthorized(db, context, table, existingRow)
@@ -1434,6 +1522,10 @@ function registerIpcHandlers() {
               if (!canAccessTable(context, table, 'insert')
                 || (table !== 'engagements' && !insertIsAuthorized(cleanRow))) {
                 throw new QueryRejection('Cannot upsert a row outside the authenticated user’s access.');
+              }
+              if (table === 'engagements') {
+                const createError = engagementCreateError(db, context, cleanRow);
+                if (createError) throw new QueryRejection(createError);
               }
               if (table === 'evidence_files') {
                 const pathError = cleanRow.uploaded_by !== userId
@@ -1470,11 +1562,19 @@ function registerIpcHandlers() {
         const updateData = prepareRowForWrite(data, 'update');
         const updatedRows = db.transaction(() => {
           const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
+          if (table === 'engagements') {
+            const moveError = engagementClientChangeError(db, context, updateData, targetRows);
+            if (moveError) throw new QueryRejection(moveError);
+          }
           if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row)
             || isProtectedUpdate(table, context, updateData, row)
             || !rowIsAuthorized(db, context, table, { ...row, ...updateData }))) {
             throw new QueryRejection('Update includes a protected or inaccessible row or field.');
           }
+          // Read before the write: only the rows the scoped update reaches are recorded as changed.
+          const changedRoles = table === 'user_roles' && 'role' in updateData
+            ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
+            : [];
           const keys = Object.keys(updateData);
           if (keys.length === 0) {
             throw new QueryRejection('No fields to update.');
@@ -1482,9 +1582,7 @@ function registerIpcHandlers() {
           const setSql = keys.map((k) => `${safeIdentifier(k)} = ?`).join(', ');
           db.prepare(`UPDATE ${safeTable} SET ${setSql}${authorizedWhereSql}`)
             .run(...keys.map((k) => toSqliteValue(updateData[k])), ...authorizedParams);
-          if (table === 'user_roles' && 'role' in updateData) {
-            targetRows.forEach((row) => recordRoleChange(row.user_id, row.role, updateData.role));
-          }
+          changedRoles.forEach((row) => recordRoleChange(row.user_id, row.role, updateData.role));
           return db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams);
         })();
         if (table === 'profiles') {
@@ -1498,9 +1596,17 @@ function registerIpcHandlers() {
         if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row))) {
           return { data: null, error: { message: 'Cannot delete an inaccessible row.' } };
         }
-        const sql = `DELETE FROM ${safeTable}${authorizedWhereSql}`;
-        const stmt = db.prepare(sql);
-        stmt.run(...authorizedParams);
+        const removedRoles = table === 'user_roles'
+          ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
+          : [];
+        // The caller is an active Admin and keeps their own role, so an Admin always remains.
+        if (removedRoles.some((row) => row.user_id === userId)) {
+          return { data: null, error: { message: 'You cannot remove your own role.' } };
+        }
+        db.transaction(() => {
+          db.prepare(`DELETE FROM ${safeTable}${authorizedWhereSql}`).run(...authorizedParams);
+          removedRoles.forEach((row) => recordRoleChange(row.user_id, row.role, null));
+        })();
         return { data: null, error: null };
       }
 
@@ -2769,6 +2875,13 @@ function createWindow() {
       relaunchDisplayName: 'ICAI VERA',
     });
   }
+
+  // PAF step 2.3 (OD-16): the window never navigates away from the application.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const current = new URL(mainWindow.webContents.getURL() || url);
+    const next = new URL(url);
+    if (next.protocol !== current.protocol || next.host !== current.host) event.preventDefault();
+  });
 
   // Show window maximized when ready to prevent visual flash
   mainWindow.once('ready-to-show', () => {

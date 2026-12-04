@@ -23,7 +23,7 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   /** Hidden super-admin ("support") login; proceeds exactly like signIn. */
   signInSupport: (password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null; awaitingRole?: boolean }>;
   signOut: () => Promise<void>;
   /** Read the signed-in user's profile and role again, after they changed their details. */
   refreshProfile: () => Promise<void>;
@@ -197,7 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signUp = async (email: string, password: string, fullName: string) => {
-    const { data, error } = await sqliteAuth.signUp({
+    const { data, error, awaitingRole } = await sqliteAuth.signUp({
       email,
       password,
       options: {
@@ -217,7 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await fetchUserData(data.user.id);
     }
 
-    return { error };
+    return { error, awaitingRole };
   };
 
   const signOut = async () => {

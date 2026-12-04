@@ -13,7 +13,9 @@ import {
   fitProgressLabel,
   fitProgressShare,
   fitRunLabel,
+  fitUnit,
   QUICK_SIZES_MB,
+  quickSizes,
   readTargetSize,
   targetSize,
 } from './compressFit';
@@ -129,8 +131,47 @@ describe('reading the size', () => {
     expect(defaultFitTarget([12_700_000])).toEqual({ value: 10, unit: 'MB' });
     expect(defaultFitTarget([6 * MB, 2_500_000])).toEqual({ value: 5, unit: 'MB' });
     expect(defaultFitTarget([1_200_000])).toEqual({ value: 1, unit: 'MB' });
-    expect(defaultFitTarget([800_000])).toEqual({ value: 1, unit: 'MB' });
     expect(defaultFitTarget([])).toEqual({ value: 1, unit: 'MB' });
+  });
+
+  // Owner decision, 5 December 2026: the box follows the file. Under 1 MB every MB pick is "already under".
+  it('works in KB when every file is under 1 MB, and in MB as before otherwise', () => {
+    expect(fitUnit([160_768])).toBe('KB');
+    expect(fitUnit([999_999, 60_000])).toBe('KB');
+    expect(fitUnit([1_000_000])).toBe('MB');
+    expect(fitUnit([160_768, 2_000_000])).toBe('MB');
+    expect(fitUnit([])).toBe('MB');
+  });
+
+  it('offers KB picks below the file (about a quarter, a half and three quarters of it, in tidy figures), never under 10 KB', () => {
+    expect(quickSizes([160_768])).toEqual([40, 80, 120]);
+    expect(quickSizes([110_000])).toEqual([25, 55, 80]);
+    expect(quickSizes([900_000])).toEqual([220, 450, 670]);
+    expect(quickSizes([160_768, 60_000])).toEqual([15, 30, 45]); // several files: from the smallest, so under each
+    expect(quickSizes([30_000])).toEqual([15, 20]);
+    expect(quickSizes([13_506])).toEqual([10]);
+    expect(quickSizes([12_000])).toEqual([]);
+    expect(quickSizes([2_000_000])).toEqual([1, 2, 5, 10]);
+    expect(quickSizes([160_768, 2_000_000])).toEqual([1, 2, 5, 10]);
+    for (const size of [10_500, 20_000, 99_999, 100_000, 157_000, 512_345, 999_999]) {
+      for (const kb of quickSizes([size])) expect(kb * 1000 < size && kb >= 10, `${kb} KB for ${size}`).toBe(true);
+    }
+  });
+
+  it('picks the largest KB pick first for a small file, and reads a bare number as KB', () => {
+    expect(defaultFitTarget([160_768])).toEqual({ value: 120, unit: 'KB' });
+    expect(defaultFitTarget([800_000])).toEqual({ value: 600, unit: 'KB' });
+    expect(defaultFitTarget([12_000])).toEqual({ value: 10, unit: 'KB' });
+    expect(defaultFitTarget([160_768, 110_000])).toEqual({ value: 80, unit: 'KB' });
+    const unit = fitUnit([160_768]);
+    expect(readTargetSize('100', unit).target).toMatchObject({ bytes: 100_000, label: '100 KB' });
+    expect(readTargetSize('0.1 MB', unit).target).toMatchObject({ bytes: 100_000, label: '0.1 MB' });
+    expect(readTargetSize('100 kb', fitUnit([5 * MB])).target).toMatchObject({ bytes: 100_000, label: '100 KB' });
+    expect(readTargetSize('1,5', unit).error).toBe('Enter a size in KB, such as 500.');
+    const small = pdf('Statement.pdf', A2, 2, { size: 160_768 });
+    expect(fitBlockedReason([small], readTargetSize('200', unit))).toBe('This file is already under 200 KB (157 KB); choose a level to make it smaller anyway.');
+    expect(fitBlockedReason([small], readTargetSize('100', unit))).toBeNull();
+    expect(fitRunLabel(1, readTargetSize('100', unit).target!)).toBe('Compress to fit 100 KB');
   });
 
   it('names the run by its result, and says why Run waits', () => {
@@ -244,6 +285,36 @@ describe('Fit to a size: the run', () => {
     const result = await runTool('compress', [pdf('Scan.pdf', B3, 2)], { fit: { value: 5, unit: 'MB' } }, ctx, { ...deps, compressToTarget });
     expect(result.message).toBe('The smallest readable result is just over 5 MB');
     expect(result.detail).toBe('It does not fit 5 MB: keep it or remove it, or use Split to divide the file.');
+  });
+
+  it('says "just over" too when the size reads in KB against a size given in MB', async () => {
+    const { ctx, deps } = setup();
+    const over = async (newSize: number, fitTo: { value: number; unit: 'MB' | 'KB' }) => {
+      const compressToTarget = vi.fn(async () => fit('not-reached', { newSize, step: null }));
+      return (await runTool('compress', [pdf('Statement.pdf', B3, 2)], { fit: fitTo }, ctx, { ...deps, compressToTarget })).message;
+    };
+    // 1,020,000 bytes reads "996 KB", and 153,000 bytes "149 KB": both would contradict "does not fit".
+    expect(await over(1_020_000, { value: 1, unit: 'MB' })).toBe('The smallest readable result is just over 1 MB');
+    expect(await over(153_000, { value: 0.15, unit: 'MB' })).toBe('The smallest readable result is just over 0.15 MB');
+    expect(await over(1_020_000, { value: 1000, unit: 'KB' })).toBe('The smallest readable result is just over 1000 KB');
+    // A size that reads over the limit is given as it is.
+    expect(await over(1_030_000, { value: 1, unit: 'MB' })).toBe('The smallest readable result is 1006 KB');
+    expect(await over(160_000, { value: 0.15, unit: 'MB' })).toBe('The smallest readable result is 156 KB');
+  });
+
+  it('does not point a one-page file to Split, which cannot divide it', async () => {
+    const { ctx, deps } = setup();
+    const page = await makePdf('C', 1);
+    const fitTo = { fit: { value: 100, unit: 'KB' as const } };
+    const kept = vi.fn(async () => fit('not-reached', { bytes: page.slice(), imageShare: 0.08, step: null }));
+    const one = await runTool('compress', [pdf('Part 1.pdf', page, 1)], fitTo, ctx, { ...deps, compressToTarget: kept });
+    expect(one.detail).toBe('It does not fit 100 KB, as most of this file is text: keep it or remove it.');
+    const text = vi.fn(async () => fit('no-gain', { imageShare: 0, imagesFound: 0 }));
+    const two = await runTool('compress', [pdf('Part 2.pdf', page, 1)], fitTo, ctx, { ...deps, compressToTarget: text });
+    expect(two).toMatchObject({ message: 'Cannot fit 100 KB', detail: 'Most of this file is text, which cannot be made smaller, so nothing was added.' });
+    const images = vi.fn(async () => fit('no-gain', { imageShare: 0.9 }));
+    const three = await runTool('compress', [pdf('Part 3.pdf', page, 1)], fitTo, ctx, { ...deps, compressToTarget: images });
+    expect(three.detail).toBe('Its images cannot be made smaller and stay readable, so nothing was added.');
   });
 
   it('adds nothing for a file already under the size, and says so', async () => {

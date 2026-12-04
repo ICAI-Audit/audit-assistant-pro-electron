@@ -1115,6 +1115,8 @@ async function testHarness(t) {
       assert.equal((await adminRows()).length, 0, `${email} must not read admin actions`);
       assert.ok((await query({ table: 'activity_logs', action: 'insert', data: { ...forged, engagement_id: null } })).error);
       assert.ok((await query({ table: 'activity_logs', action: 'insert', data: { ...forged, engagement_id: 't003-engagement-a' } })).error, 'account entries come from the main process only');
+      const { entity, ...rest } = forged;
+      assert.ok((await query({ table: 'activity_logs', action: 'insert', data: { ...rest, Entity: entity, engagement_id: null } })).error, 'a differently-cased column is refused');
     }
   });
 

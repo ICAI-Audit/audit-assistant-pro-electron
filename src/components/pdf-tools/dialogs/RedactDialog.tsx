@@ -549,6 +549,7 @@ export default function RedactDialog(props: ToolDialogProps) {
                   variant={addingBox ? 'default' : 'outline'}
                   className="h-8 px-2 text-xs"
                   aria-pressed={addingBox}
+                  title="Mark an area by hand: press this, then drag on the page over what must be removed"
                   disabled={busy || !found}
                   data-testid="pdf-tools-redact-add-box"
                   onClick={() => (addingBox ? stopAddingBox() : startAddingBox(boxBy))}

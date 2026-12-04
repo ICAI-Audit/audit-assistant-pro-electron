@@ -89,9 +89,8 @@ export function TeamSection() {
   };
 
   const handleRoleChange = async (member: TeamMember, newRole: string) => {
-    const { error } = member.role === null
-      ? await db.from('user_roles').insert({ user_id: member.user_id, role: newRole }).execute()
-      : await db.from('user_roles').update({ role: newRole }).eq('user_id', member.user_id).execute();
+    // One main-process action gives the account exactly one role, including an account still awaiting one.
+    const { error } = await db.adminSetRole(member.user_id, newRole);
     if (error) {
       toast.error(error.message || 'Failed to update role');
       return;
@@ -303,7 +302,7 @@ export function TeamSection() {
                             </Select>
                             {!supported && (
                               <p className="text-xs text-destructive">
-                                {member.role ? `Role "${member.role}" is not supported` : 'No role'}: this account cannot use the application.
+                                {member.role ? `Role "${member.role}" is not supported` : 'Awaiting role'}: this account cannot use the application.
                               </p>
                             )}
                           </div>

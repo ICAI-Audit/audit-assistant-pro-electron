@@ -15,6 +15,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const Database = require('better-sqlite3');
 const { migrateDatabase, setSessionUser, LATEST_VERSION, roundMoney } = require('../electron/db-migrations.cjs');
+const { upgradePermanentFile } = require('../electron/permanent-file/migration.cjs');
+const { uploadVersion } = require('../electron/permanent-file/documents.cjs');
+const { runMigrations: runPermanentFileMigrations } = require('../electron/permanent-file/migrations/index.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const SCHEMA_DIR = path.join(ROOT, 'sqlite', 'schema');
@@ -211,6 +214,37 @@ test('fresh database: clean start, guards installed, idempotent restart', () => 
   assert.deepEqual(second.issues, []);
   db.prepare(`INSERT INTO clients (id, name, pan) VALUES ('c1','A','ABCDE1234F')`).run();
   assert.throws(() => db.prepare(`INSERT INTO clients (id, name, pan) VALUES ('c2','B','abcde1234f')`).run(), /UNIQUE/);
+  db.close();
+});
+
+test('a database already protected by the Permanent File upgrade still converts its timestamps', () => {
+  const dir = tmpDir();
+  buildOldDatabase(dir);
+  const db = openDb(dir);
+  const filesRoot = path.join(dir, 'permanent-file');
+  const ts = '2025-04-01 10:11:12';
+
+  // The state a development build left behind: Permanent File tables upgraded (versions
+  // immutable) while the core database was still below the timestamp step.
+  upgradePermanentFile(db, path.join(dir, 'backups'));
+  const { versionId } = uploadVersion({ db, root: filesRoot, context: { userId: 'u1', isAdmin: true }, clientId: 'c1',
+    category: 'PF-02', name: 'Charter', fileName: 'charter.pdf', bytes: Buffer.from([1, 2, 3]), engagementIds: [] });
+  db.prepare('UPDATE permanent_file_versions SET uploaded_at = ? WHERE id = ?').run(ts, versionId);
+  runPermanentFileMigrations(db, { backupDir: path.join(dir, 'backups'), filesRoot,
+    openDb: (file) => new Database(file, { readonly: true }), appVersion: 'test' });
+  const guard = () => db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='paf_version_content_fixed'").get()?.sql;
+  const before = guard();
+  assert.ok(before, 'version immutability trigger installed');
+  const row = () => db.prepare('SELECT * FROM permanent_file_versions WHERE id = ?').get(versionId);
+  const stored = row();
+
+  startUp(db, path.join(dir, 'backups'));
+
+  assert.equal(db.pragma('user_version', { simple: true }), LATEST_VERSION);
+  assert.deepEqual(row(), { ...stored, uploaded_at: '2025-04-01T10:11:12.000Z' }, 'only the timestamp format changes');
+  assert.equal(guard(), before, 'trigger restored unchanged');
+  assert.throws(() => db.prepare("UPDATE permanent_file_versions SET uploaded_at = '2030-01-01T00:00:00.000Z' WHERE id = ?").run(versionId), /immutable/);
+  assert.throws(() => db.prepare("UPDATE permanent_file_versions SET sha256 = 'x' WHERE id = ?").run(versionId), /immutable/);
   db.close();
 });
 

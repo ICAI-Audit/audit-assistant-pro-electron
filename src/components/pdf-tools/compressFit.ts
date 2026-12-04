@@ -10,6 +10,10 @@
 //
 // On screen (owner, 15 November 2026): four quick picks and one box, no technical words (no dpi, quality or
 // passes), one short sentence per outcome. The dpi and quality used are kept in the record only.
+//
+// The box follows the file (owner, 5 December 2026): when every chosen file is under 1 MB, the box and its
+// picks are in KB, the picks below the file; before, each MB pick was "already under" and a typed "100"
+// meant 100 MB. From 1 MB, and for files of mixed sizes with one of 1 MB or more, it is in MB as before.
 import { COMPRESS_LEVELS, type CompressLevel, type ImageRecoder } from '@/lib/pdf-tools/compress';
 import { compressToTarget, FIT_MIN_TARGET_BYTES, type FitProgress, type FitResult } from '@/lib/pdf-tools/compressTarget';
 import { stripExtension } from '@/lib/pdf-tools/fileNames';
@@ -85,11 +89,32 @@ export function readTargetSize(text: string, unit: SizeUnit = 'MB'): TargetReadi
   return target ? { target, error: null } : { target: null, error: `Enter a size in ${unit}, such as ${example}.` };
 }
 
-/** The size offered first: the largest quick pick under the largest file, else 1 MB. */
+/** The unit of the box and its picks: KB when every chosen file is under 1 MB, else MB. */
+export function fitUnit(fileSizes: readonly number[]): SizeUnit {
+  return fileSizes.length > 0 && Math.max(...fileSizes) < UNIT_BYTES.MB ? 'KB' : 'MB';
+}
+
+// A tidy figure at or under `kb`: tens from 100, fives from 20, whole KB below.
+const tidyKb = (kb: number) => (kb >= 100 ? Math.floor(kb / 10) * 10 : kb >= 20 ? Math.floor(kb / 5) * 5 : Math.floor(kb));
+
+/**
+ * The quick picks, in fitUnit's unit, smallest first. In MB: 1, 2, 5 and 10. In KB: about a quarter, a half
+ * and three quarters of the smallest file, in tidy figures, so each is under every file; none under 10 KB.
+ */
+export function quickSizes(fileSizes: readonly number[]): readonly number[] {
+  if (fitUnit(fileSizes) === 'MB') return QUICK_SIZES_MB;
+  const kb = Math.min(...fileSizes) / UNIT_BYTES.KB;
+  const picks = [0.25, 0.5, 0.75].map((share) => tidyKb(kb * share)).filter((pick) => pick * UNIT_BYTES.KB >= FIT_MIN_TARGET_BYTES);
+  return [...new Set(picks)];
+}
+
+/** The size offered first: the largest quick pick under the largest file, else the smallest there is (1 MB; in KB, 10 KB). */
 export function defaultFitTarget(fileSizes: readonly number[]): FitTarget {
+  const unit = fitUnit(fileSizes);
   const largest = fileSizes.length > 0 ? Math.max(...fileSizes) : 0;
-  const under = QUICK_SIZES_MB.filter((mb) => mb * UNIT_BYTES.MB < largest);
-  return { value: under.length > 0 ? under[under.length - 1] : QUICK_SIZES_MB[0], unit: 'MB' };
+  const under = quickSizes(fileSizes).filter((pick) => pick * UNIT_BYTES[unit] < largest);
+  const least = unit === 'MB' ? QUICK_SIZES_MB[0] : FIT_MIN_TARGET_BYTES / UNIT_BYTES.KB;
+  return { value: under.length > 0 ? under[under.length - 1] : least, unit };
 }
 
 /** "Compress to fit 5 MB", "Compress 3 files to fit 5 MB". */
@@ -135,17 +160,21 @@ export function fitProgressShare(p: FitProgress): number {
 const IMAGES_ARE_BULK = 0.5;
 // One short sentence per outcome, no technical words (owner, 15 November 2026).
 const KEEP_OR_REMOVE = 'keep it or remove it, or use Split to divide the file.';
+// A file of one page cannot be divided, so Split is not offered for it.
+const onePage = (file: WorkingFile) => file.pageCount === 1;
 
 const indian = (n: number) => n.toLocaleString('en-IN');
 
 /**
  * A size over the target as the messages show it: "just over 5 MB" when the rounded size (1,024s) would read as
- * if it fitted ("4.9 MB" for 5,100,000 bytes against 5 MB).
+ * if it fitted ("4.9 MB" for 5,100,000 bytes against 5 MB; "996 KB" for 1,020,000 bytes against 1 MB), in
+ * whichever unit it is shown.
  */
 function overSize(size: number, target: TargetSize): string {
   const shown = formatBytes(size);
-  const looksUnder = shown.endsWith(` ${target.unit}`) && Number.parseFloat(shown) <= target.value;
-  return looksUnder ? `just over ${target.label}` : shown;
+  const [figure, unit] = shown.split(' ');
+  const reads = Number.parseFloat(figure) * (unit === 'B' ? 1 : unit === 'KB' ? UNIT_BYTES.KB : unit === 'MB' ? UNIT_BYTES.MB : 1000 * UNIT_BYTES.MB);
+  return reads <= target.bytes ? `just over ${target.label}` : shown;
 }
 
 function percentSmaller(before: number, after: number): number {
@@ -211,10 +240,9 @@ function reachedDetail(outcome: FitResult, target: TargetSize): string {
   return `${reached}.`;
 }
 
-function noGainDetail(outcome: FitResult): string {
-  return outcome.imageShare < IMAGES_ARE_BULK
-    ? 'Most of this file is text, which cannot be made smaller, so nothing was added; Split can divide it.'
-    : 'Its images cannot be made smaller and stay readable, so nothing was added; Split can divide it.';
+function noGainDetail(outcome: FitResult, source: WorkingFile): string {
+  const why = outcome.imageShare < IMAGES_ARE_BULK ? 'Most of this file is text, which cannot be made smaller' : 'Its images cannot be made smaller and stay readable';
+  return `${why}, so nothing was added${onePage(source) ? '.' : '; Split can divide it.'}`;
 }
 
 interface Done {
@@ -284,14 +312,14 @@ function describeFit(made: WorkingFile[], done: Done[], failed: { name: string; 
       const why = d.outcome.imageShare < IMAGES_ARE_BULK ? ', as most of this file is text' : '';
       return {
         message: `The smallest readable result is ${overSize(d.outcome.newSize, target)}`,
-        detail: `It does not fit ${target.label}${why}: ${KEEP_OR_REMOVE}`,
+        detail: `It does not fit ${target.label}${why}: ${onePage(d.source) ? 'keep it or remove it.' : KEEP_OR_REMOVE}`,
         tone: 'warning' as const,
       };
     }
     if (d.outcome.outcome === 'already-under') {
       return { message: `Already under ${target.label}`, detail: `This file is ${formatBytes(d.outcome.originalSize)}, so nothing was added.` };
     }
-    return { message: `Cannot fit ${target.label}`, detail: noGainDetail(d.outcome) };
+    return { message: `Cannot fit ${target.label}`, detail: noGainDetail(d.outcome, d.source) };
   }
 
   const underNote = under.length > 0 ? `Already under ${target.label}: ${under.map((d) => d.source.name).join(', ')}.` : '';

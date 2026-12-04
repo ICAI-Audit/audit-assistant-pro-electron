@@ -15,7 +15,8 @@ app.whenReady().then(async () => {
     db.pragma('foreign_keys = ON');
     db.exec(`
       CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, industry TEXT, constitution TEXT, cin TEXT,
-        pan TEXT, address TEXT, state TEXT, pin TEXT, updated_at TEXT);
+        pan TEXT, address TEXT, state TEXT, pin TEXT, address_type TEXT, updated_at TEXT);
+      CREATE TABLE entity_periods (engagement_id TEXT, is_final INTEGER);
       CREATE TABLE engagements (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, client_name TEXT, updated_at TEXT);
       CREATE TABLE engagement_assignments (engagement_id TEXT NOT NULL, user_id TEXT NOT NULL);
       CREATE TABLE client_gstins (client_id TEXT NOT NULL, gstin TEXT NOT NULL);
@@ -28,7 +29,7 @@ app.whenReady().then(async () => {
       getDb: () => db,
       getContext: (_db, event) => {
         if (!event.user) throw new Error('Authentication required.');
-        return { userId: event.user, isAdmin: false, isManagerOrAbove: true };
+        return { userId: event.user, isAdmin: false, isManagerOrAbove: true, roles: new Set(['manager']) };
       },
       backupDir: path.join(dir, 'backup'),
       storageDir: path.join(dir, 'files'),
@@ -49,6 +50,16 @@ app.whenReady().then(async () => {
     assert.deepEqual(entity.data.entity.gstins, ['27AAACA1234A1Z5']);
     assert.deepEqual(entity.data.entity.unmatchedGstins, ['27BBBPF1234B1Z5']);
     assert.equal(db.prepare("SELECT client_name FROM engagements WHERE id = 'eng-a'").get().client_name, 'Updated A');
+    // Step 1.3 under the real driver: the ledger, and a pre-migration backup that verifies.
+    const { appliedVersion, LATEST } = require('../electron/permanent-file/migrations/index.cjs');
+    const { verifyBackup, createBackup } = require('../electron/backup/backup-service.cjs');
+    const readonly = (file) => new Database(file, { readonly: true });
+    assert.equal(appliedVersion(db), LATEST);
+    const [pre] = fs.readdirSync(path.join(dir, 'backup')).filter((name) => name.startsWith('vera-pre-paf-migration'));
+    assert.ok(pre, 'a pre-migration backup was written');
+    assert.equal(verifyBackup({ backupDir: path.join(dir, 'backup', pre), openDb: readonly }).ok, true);
+    const whole = createBackup({ db, filesRoot: path.join(dir, 'files'), destRoot: path.join(dir, 'whole'), openDb: readonly });
+    assert.equal(verifyBackup({ backupDir: whole.backupDir, openDb: readonly }).ok, true);
     console.log('Permanent-file synthetic native SQLite smoke passed.');
   } finally {
     db.close();

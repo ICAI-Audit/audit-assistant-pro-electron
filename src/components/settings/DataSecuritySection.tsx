@@ -1,3 +1,4 @@
+import { BackupPanel } from '@/components/admin/BackupPanel';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 const FACTS: [string, string][] = [
@@ -11,6 +12,8 @@ const FACTS: [string, string][] = [
 /** System > Data and security: Admin. States only what the application does. */
 export function DataSecuritySection() {
   return (
+    <div className="space-y-6">
+    <BackupPanel />
     <Card>
       <CardHeader>
         <CardTitle>Data and security</CardTitle>
@@ -27,5 +30,6 @@ export function DataSecuritySection() {
         </dl>
       </CardContent>
     </Card>
+    </div>
   );
 }

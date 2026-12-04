@@ -32,6 +32,8 @@
     "test:caat-ui": "npm run build && node scripts/test-caat-ui.cjs",
     "test:client-tally-ui": "npm run build && node scripts/test-client-tally-ui.cjs",
     "test:pdf-tools-ui": "npm run build && node scripts/test-pdf-tools-ui.cjs",
+    "test:engagement-access": "electron scripts/test-engagement-access.cjs",
+    "test:permanent-file": "node --test scripts/test-permanent-file-authorization.cjs scripts/test-permanent-file-documents.cjs scripts/test-permanent-file-domain.cjs scripts/test-permanent-file-ipc.cjs scripts/test-permanent-file-migration.cjs scripts/test-permanent-file-records.cjs scripts/test-permanent-file-security.cjs scripts/test-permanent-file-dates.cjs scripts/test-permanent-file-migrations.cjs scripts/test-backup.cjs scripts/test-permanent-file-audit.cjs scripts/test-permanent-file-evidence.cjs scripts/test-permanent-file-registers.cjs && electron scripts/test-permanent-file-native.cjs",
     "test:t003-authorization": "npm run build && node --test scripts/test-t003-authorization.cjs",
     "docs:check": "node scripts/check-project-docs.mjs",
     "docs:inventory": "node scripts/check-project-docs.mjs --refresh-inventory",

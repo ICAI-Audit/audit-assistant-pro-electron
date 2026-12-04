@@ -3632,8 +3632,8 @@ async function scenarioFitToSize() {
   await mouseClick(byTestId('pdf-tools-level-fit'));
   const under = await waitFor(`document.querySelector('[data-testid="pdf-tools-fit-note"]')?.innerText.trim()`, UI_MS);
   check(
-    'CT5 a file already under the size is told so before any run ("This file is already under 1 MB (…); choose a level to make it smaller anyway.") and Run waits',
-    /^This file is already under 1 MB \(.+\); choose a level to make it smaller anyway\.$/.test(under || '') && (await runWaits()),
+    'CT5 a file already under the size is told so before any run ("This file is already under 10 KB (…); choose a level to make it smaller anyway."; under 1 MB the box is in KB) and Run waits',
+    /^This file is already under 10 KB \(.+\); choose a level to make it smaller anyway\.$/.test(under || '') && (await runWaits()),
     under,
   );
   await closeToolDialog();

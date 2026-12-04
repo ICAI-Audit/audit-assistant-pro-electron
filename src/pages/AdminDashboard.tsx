@@ -69,7 +69,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
       const usersWithRoles = profiles.map(profile => ({
         ...profile,
         is_active: profile.is_active ?? true,
-        role: roles.find(r => r.user_id === profile.user_id)?.role || 'staff'
+        role: roles.find(r => r.user_id === profile.user_id)?.role || 'pending'
       }));
 
       setUsers(usersWithRoles);
@@ -258,7 +258,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
                         <TableRow key={user.user_id}>
                           <TableCell className="font-medium">{user.full_name}</TableCell>
                           <TableCell>{user.email}</TableCell>
-                          <TableCell><Badge variant="outline">{user.role}</Badge></TableCell>
+                          <TableCell><Badge variant="outline">{user.role === 'pending' ? 'Awaiting role' : user.role}</Badge></TableCell>
                           <TableCell>
                             <Badge variant={user.is_active ? 'default' : 'destructive'}>
                               {user.is_active ? 'Active' : 'Deactivated'}

@@ -1775,3 +1775,51 @@ describe('final pass, F2: a large stream body read byte by byte, in turns', () =
     expect(await checkHits(await withBodyLeftBehind(wordsOf(2 * 1024 * 1024)), [AQ], NONE, { onProgress: () => undefined })).toEqual([]);
   });
 });
+
+describe("a rebuilt page's own text layer: its positions, sizes and scale are not text (reviewer report, December 2026)", () => {
+  // A typed number of a few digits (the ends of a masked account number) was "still found" on a rebuilt page whose
+  // text layer happened to place a word at that coordinate, or at that size ("9 0 0 9 x y Tm" reads 900).
+  const typed = (text: string): CheckTarget => ({ kind: 'typed', forms: [text], wholeWord: true });
+  const TYPED = [typed('555'), typed('777'), typed('900')];
+  const word = (text: string, x: number, y: number, width: number) => ({ text, transform: [9, 0, 0, 9, x, y] as const, width });
+  const layer = (text: string) => `q 595 0 0 842 0 0 cm /Im0 Do Q BT 3 Tr /Fh 9 Tf 100 Tz 9 0 0 9 555 777 Tm ${text} Tj ET`;
+
+  it('finds nothing where only the numbers that place the words spell a typed number', async () => {
+    const words = [word('Balance', 555, 777, 30), word('carried', 555.5, 700, 28), word('forward', 100, 777.25, 30)];
+    const { bytes } = await buildRedacted(await pdfWith({}, { count: 1 }), [{ pageIndex: 0, picture: greyPicture(), words, ...AWAY }], { titleHasValue: () => false });
+    expect(await checkHits(bytes, TYPED, new Set([0]))).toEqual([]);
+    expect(await structureProblems(bytes, [0])).toEqual([]);
+  });
+
+  it('still finds a typed number a word of the layer holds, alone or read with the next, and gives its boxes', async () => {
+    for (const words of [[word('555', 60, 700, 16)], [word('Ref', 60, 700, 14), word('5,5', 80, 700, 12), word('5', 96, 700, 5)], [word('7-7-7', 300, 500, 20)]]) {
+      const { bytes } = await buildRedacted(await pdfWith({}, { count: 1 }), [{ pageIndex: 0, picture: greyPicture(), words, ...AWAY }], { titleHasValue: () => false });
+      const hits = await checkHits(bytes, TYPED, new Set([0]));
+      expect(hits.map((hit) => [hit.part, hit.pages, hit.remedy, (hit.boxes ?? []).length > 0])).toEqual([['text layer', [0], 'boxes', true]]);
+    }
+  });
+
+  it("reads the whole stream as before when it holds anything but the layer's own operators: a comment, a literal string, another operator", async () => {
+    const clean = await pdfWith({ 0: layer(hex(ascii('Balance'))) }, { count: 1 });
+    expect(await checkHits(clean, TYPED, new Set([0]))).toEqual([]);
+    const contents = [
+      `${layer(hex(ascii('Balance')))}\n% 5 5 5`,
+      layer('(Ref 555)'),
+      layer(hex(ascii('Ref 777'))),
+      `${layer(hex(ascii('Balance')))} BT /Fh 9 Tf 60 700 Td [(5) -20 (55)] TJ ET`,
+      `${layer(hex(ascii('Balance')))} /Span <</ActualText (777)>> BDC EMC`,
+      // a name that is not the layer's picture or font, and a bare word with no operator after it
+      `${layer(hex(ascii('Balance')))} q /X555 Do Q`,
+      `${layer(hex(ascii('Balance')))} X777`,
+    ];
+    for (const [i, content] of contents.entries()) {
+      const hits = await checkHits(await pdfWith({ 0: content }, { count: 1 }), TYPED, new Set([0]));
+      expect(hits.map((hit) => hit.pages), `content ${i}`).toEqual([[0]]);
+    }
+  });
+
+  it('on a copied page the stream is read whole, as before', async () => {
+    const file = await pdfWith({ 0: 'BT /F1 9 Tf 9 0 0 9 555 777 Tm (Balance) Tj ET' }, { count: 1 });
+    expect((await checkHits(file, TYPED, NONE)).map((hit) => [hit.part, hit.pages])).toEqual([['content', [0]]]);
+  });
+});
