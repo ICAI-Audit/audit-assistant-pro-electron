@@ -1,4 +1,6 @@
+import { isReviewNoteCleared } from '@/hooks/useReviewNotes';
 import { useEffect, useState } from 'react';
+import { READINESS_WEIGHTS } from '@/lib/engagementProgress';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { getFsgEngagementSummary, buildFinancialReviewSnapshot, type FinancialReviewPeriod } from '@/lib/fsgEngagementSummary';
 
@@ -19,6 +21,10 @@ type ReadinessItem = {
   label: string;
   complete: boolean;
   detail?: string;
+  /** Screen where the user can complete this step. */
+  href: string;
+  /** Share of overall engagement progress (all weights sum to 100). */
+  weight: number;
 };
 
 interface EngagementDashboardData {
@@ -183,7 +189,7 @@ export function useEngagementDashboardData(engagementId?: string) {
         total: reviewNotes.length,
         open: reviewNotes.filter((note) => note.status === 'open').length,
         responded: reviewNotes.filter((note) => note.status === 'responded').length,
-        cleared: reviewNotes.filter((note) => note.status === 'cleared').length,
+        cleared: reviewNotes.filter((note) => isReviewNoteCleared(note.status)).length,
         priorities: {
           high: reviewNotes.filter((note) => note.priority === 'high').length,
           medium: reviewNotes.filter((note) => note.priority === 'medium').length,
@@ -246,26 +252,36 @@ export function useEngagementDashboardData(engagementId?: string) {
       const readiness: ReadinessItem[] = [
         {
           label: 'Appointment & Engagement',
+          href: '/appointment',
+          weight: READINESS_WEIGHTS.appointment,
           complete: appointmentFiles.length > 0,
           detail: appointmentFiles.length > 0 ? 'Letter uploaded' : 'No letter uploaded',
         },
         {
           label: 'Compliance Applicability',
+          href: '/compliance-applicability',
+          weight: READINESS_WEIGHTS.compliance,
           complete: (complianceRes.count || 0) > 0,
           detail: (complianceRes.count || 0) > 0 ? 'Saved' : 'Pending',
         },
         {
           label: 'Materiality set',
+          href: '/materiality',
+          weight: READINESS_WEIGHTS.materiality,
           complete: (materialityRes.count || 0) > 0,
           detail: (materialityRes.count || 0) > 0 ? 'Saved' : 'Pending',
         },
         {
           label: 'Risk Register entries exist',
+          href: '/risks',
+          weight: READINESS_WEIGHTS.risks,
           complete: riskRegisterComplete,
           detail: riskRegisterComplete ? `${risks.length} risks` : 'None added',
         },
         {
           label: 'TB loaded CY/PY',
+          href: '/financial-statement-review',
+          weight: READINESS_WEIGHTS.tbLoaded,
           complete: financialReview.every((period) => period.totalLines > 0),
           detail: hasAnyTb
             ? `CY ${financialReview[0].totalLines} | PY ${financialReview[1].totalLines}`
@@ -273,21 +289,29 @@ export function useEngagementDashboardData(engagementId?: string) {
         },
         {
           label: 'Classification completed',
+          href: '/financial-statement-review',
+          weight: READINESS_WEIGHTS.classification,
           complete: classificationComplete,
           detail: classificationComplete ? 'All ledgers classified' : 'Pending',
         },
         {
           label: 'Audit Execution started',
+          href: '/audit-execution',
+          weight: READINESS_WEIGHTS.auditExecution,
           complete: programs.length > 0,
           detail: programs.length > 0 ? `${programs.length} program(s)` : 'Not started',
         },
         {
           label: 'Evidence uploaded',
+          href: '/evidence',
+          weight: READINESS_WEIGHTS.evidence,
           complete: evidenceStats.totalFiles > 0,
           detail: evidenceStats.totalFiles > 0 ? `${evidenceStats.totalFiles} file(s)` : 'No files',
         },
         {
           label: 'Review Notes pending',
+          href: '/review-notes',
+          weight: READINESS_WEIGHTS.reviewNotes,
           complete: reviewNoteStats.open === 0,
           detail:
             reviewNoteStats.open > 0
@@ -296,6 +320,8 @@ export function useEngagementDashboardData(engagementId?: string) {
         },
         {
           label: 'Audit Report draft',
+          href: '/audit-report',
+          weight: READINESS_WEIGHTS.auditReport,
           complete: reportDraftExists,
           detail: reportDraftExists ? 'Draft in progress' : 'Not started',
         },

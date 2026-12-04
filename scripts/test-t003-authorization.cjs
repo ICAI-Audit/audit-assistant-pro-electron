@@ -238,7 +238,7 @@ async function testHarness(t) {
     t,
     'anonymous database read before signup is denied',
     'deny unauthenticated access',
-    'sqlite/access-control.ts AccessControl.canAccess returns Not authenticated for null users',
+    'electron/sqlite-authorization.cjs AccessControl.canAccess returns Not authenticated for null users',
     async () => query({ table: 'engagements', action: 'select' }),
   );
 
@@ -252,13 +252,40 @@ async function testHarness(t) {
   const admin = adminSignup.data;
   assert.equal(admin.role, 'admin', 'first synthetic account should receive the production first-user role');
 
-  const createUser = async (email, fullName, role) => {
-    const result = await evaluate(`globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'admin_create_user', email, password, fullName, role })})`);
-    assert.equal(result.error, null, `synthetic ${role} creation failed: ${result.error?.message}`);
-    return result.data;
-  };
-  const manager = await createUser(managerEmail, 'Synthetic T003 Manager', 'manager');
-  const staff = await createUser(staffEmail, 'Synthetic T003 Staff', 'staff');
+  // S-05: public sign-up is only for the first account; later users are created by
+  // an Admin, Partner or Manager. The admin session from the sign-up above is active.
+  const closedSignup = await auth('signup', 't003-intruder@example.invalid', password, 'Synthetic Intruder');
+  assert.ok(closedSignup.error, 'a second public sign-up must be refused');
+  const createUser = (email, fullName, role) => evaluate(
+    `globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'admin_create_user', email, password, fullName, role })})`
+  );
+  const managerSignup = await createUser(managerEmail, 'Synthetic T003 Manager', 'manager');
+  assert.equal(managerSignup.error, null, `synthetic manager creation failed: ${managerSignup.error?.message}`);
+  const staffSignup = await createUser(staffEmail, 'Synthetic T003 Staff', 'staff');
+  assert.equal(staffSignup.error, null, `synthetic staff creation failed: ${staffSignup.error?.message}`);
+  const manager = managerSignup.data;
+  const staff = staffSignup.data;
+
+  // A designation given at account creation is stored; one that is not on the list creates no account.
+  const createWithDesignation = (email, designation) => evaluate(
+    `globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'admin_create_user', email, password, fullName: 'Synthetic T003 Designated', role: 'staff', designation })})`
+  );
+  const unlisted = await createWithDesignation('t003-unlisted@example.invalid', 'Synthetic Unlisted Title');
+  assert.ok(unlisted.error, 'an unlisted designation must be refused');
+  const designated = await createWithDesignation('t003-designated@example.invalid', 'Associate');
+  assert.equal(designated.error, null, `designated account creation failed: ${designated.error?.message}`);
+  const designationRows = await query({ table: 'profiles', action: 'select' });
+  assert.equal(designationRows.data.find((p) => p.user_id === designated.data.user_id)?.designation, 'Associate');
+  assert.ok(!designationRows.data.some((p) => p.email === 't003-unlisted@example.invalid'), 'refused request must not create a profile');
+
+  await login(adminEmail, password);
+  const managerRoleChange = await query({
+    table: 'user_roles',
+    action: 'update',
+    filters: [{ column: 'user_id', value: manager.user_id }],
+    data: { role: 'manager' },
+  });
+  assert.equal(managerRoleChange.error, null, 'failed to assign synthetic manager role');
 
   await login(adminEmail, password);
   const clientA = await insert('clients', { id: 't003-client-a', name: 'Synthetic Client A' });
@@ -291,19 +318,60 @@ async function testHarness(t) {
   }
 
   await login(adminEmail, password);
-  const procedureA = await insert('audit_procedures', {
-    id: 't003-procedure-a',
+  // Engagement-scoped fixtures live in `risks` (audit_procedures was removed with the
+  // unused-table clean-up). Parent-relation fixtures use audit_programs_new ->
+  // audit_program_sections and tax_audit_engagements -> tax_audit_clause_responses /
+  // tax_audit_clause_evidence, which still exist and are covered by PARENT_RELATIONS.
+  const riskA = await insert('risks', {
+    id: 't003-risk-a',
     engagement_id: engagementA.id,
-    procedure_name: 'Synthetic procedure A',
-    area: 'Synthetic',
+    risk_area: 'Synthetic',
+    description: 'Synthetic risk A',
+    combined_risk: 'medium',
     created_by: admin.user_id,
   });
-  const procedureB = await insert('audit_procedures', {
-    id: 't003-procedure-b',
+  const riskB = await insert('risks', {
+    id: 't003-risk-b',
     engagement_id: engagementB.id,
-    procedure_name: 'Synthetic procedure B',
-    area: 'Synthetic',
+    risk_area: 'Synthetic',
+    description: 'Synthetic risk B',
+    combined_risk: 'medium',
     created_by: admin.user_id,
+  });
+  const programA = await insert('audit_programs_new', {
+    id: 't003-program-a',
+    engagement_id: engagementA.id,
+    client_id: clientA.id,
+    name: 'Synthetic audit program A',
+    created_by: admin.user_id,
+  });
+  const programB = await insert('audit_programs_new', {
+    id: 't003-program-b',
+    engagement_id: engagementB.id,
+    client_id: clientB.id,
+    name: 'Synthetic audit program B',
+    created_by: admin.user_id,
+  });
+  const taxAuditA = await insert('tax_audit_engagements', {
+    id: 't003-tax-audit-a',
+    engagement_id: engagementA.id,
+    client_id: clientA.id,
+    financial_year: '2025-26',
+    created_by: admin.user_id,
+  });
+  const taxAuditB = await insert('tax_audit_engagements', {
+    id: 't003-tax-audit-b',
+    engagement_id: engagementB.id,
+    client_id: clientB.id,
+    financial_year: '2025-26',
+    created_by: admin.user_id,
+  });
+  const clauseResponseA = await insert('tax_audit_clause_responses', {
+    id: 't003-clause-a',
+    tax_audit_id: taxAuditA.id,
+    clause_key: 'clause_1',
+    clause_no: '1',
+    clause_title: 'Synthetic clause A',
   });
   const lockedEvidence = await insert('evidence_files', {
     id: 't003-evidence-locked',
@@ -337,12 +405,14 @@ async function testHarness(t) {
     uploaded_by: admin.user_id,
   });
   const crossLink = await query({
-    table: 'evidence_links',
+    table: 'tax_audit_clause_evidence',
     action: 'insert',
     data: {
       id: 't003-cross-link',
-      procedure_id: procedureA.id,
-      evidence_id: foreignEvidence.id,
+      tax_audit_id: taxAuditA.id,
+      clause_response_id: clauseResponseA.id,
+      clause_key: clauseResponseA.clause_key,
+      evidence_file_id: foreignEvidence.id,
       linked_by: admin.user_id,
     },
   });
@@ -435,22 +505,22 @@ async function testHarness(t) {
 
   await t.test('staff listing is filtered to assigned engagement', async () => {
     await login(staffEmail, password);
-    const result = await query({ table: 'audit_procedures', action: 'select' });
+    const result = await query({ table: 'risks', action: 'select' });
     const ids = result.data?.map((row) => row.id) || [];
-    console.log(`[T003 ${result.error ? 'DENIED' : 'ALLOWED'}] staff procedure list; expected only ${procedureA.id}; actual=${JSON.stringify(ids)}`);
+    console.log(`[T003 ${result.error ? 'DENIED' : 'ALLOWED'}] staff risk list; expected only ${riskA.id}; actual=${JSON.stringify(ids)}`);
     assert.equal(result.error, null);
-    assert.deepEqual(ids, [procedureA.id]);
+    assert.deepEqual(ids, [riskA.id]);
   });
 
   await assertDenied(
     t,
     'staff cannot update a forged cross-engagement record id',
     'deny cross-engagement update',
-    'sqlite/access-control.ts checkEngagementBasedAccess resolves the record engagement and requires assignment',
+    'electron/sqlite-authorization.cjs checkEngagementBasedAccess resolves the record engagement and requires assignment',
     async () => query({
-      table: 'audit_procedures',
+      table: 'risks',
       action: 'update',
-      filters: [{ column: 'id', value: procedureB.id }],
+      filters: [{ column: 'id', value: riskB.id }],
       data: { description: 'Forged cross-engagement update' },
     }),
   );
@@ -489,13 +559,13 @@ async function testHarness(t) {
   await t.test('evidence link cannot cross engagement boundaries', async () => {
     await login(staffEmail, password);
     const result = await query({
-      table: 'evidence_links',
+      table: 'tax_audit_clause_evidence',
       action: 'select',
       filters: [{ column: 'id', value: 't003-cross-link' }],
     });
-    const linkedEvidenceIds = result.data?.map((row) => row.evidence_id) || [];
-    console.log(`[T003 ${result.error ? 'DENIED' : 'ALLOWED'}] indirect evidence link; insertError=${crossLink.error?.message || 'none'}; procedureEngagement=${engagementA.id}; evidenceEngagement=${engagementB.id}; evidenceIds=${JSON.stringify(linkedEvidenceIds)}`);
-    assert.ok(crossLink.error || result.error || !linkedEvidenceIds.includes(foreignEvidence.id), 'staff followed a link from an assigned procedure to another engagement’s evidence');
+    const linkedEvidenceIds = result.data?.map((row) => row.evidence_file_id) || [];
+    console.log(`[T003 ${result.error ? 'DENIED' : 'ALLOWED'}] indirect evidence link (tax_audit_clause_evidence); insertError=${crossLink.error?.message || 'none'}; taxAuditEngagement=${engagementA.id}; evidenceEngagement=${engagementB.id}; evidenceIds=${JSON.stringify(linkedEvidenceIds)}`);
+    assert.ok(crossLink.error || result.error || !linkedEvidenceIds.includes(foreignEvidence.id), 'staff followed a link from an assigned tax audit clause to another engagement’s evidence');
   });
 
   await t.test('file path lookup enforces engagement ownership', async () => {
@@ -578,40 +648,42 @@ async function testHarness(t) {
     t,
     'manager cannot delete a forged record from an unassigned engagement',
     'deny cross-engagement delete',
-    'sqlite/access-control.ts checkEngagementBasedAccess resolves the record engagement before delete',
+    'electron/sqlite-authorization.cjs checkEngagementBasedAccess resolves the record engagement before delete',
     async () => {
       await login(managerEmail, password);
       return query({
-        table: 'audit_procedures',
+        table: 'risks',
         action: 'delete',
-        filters: [{ column: 'id', value: procedureB.id }],
+        filters: [{ column: 'id', value: riskB.id }],
       });
     },
   );
 
   await t.test('bulk update without filters is rejected', async () => {
-    await insert('audit_procedures', {
-      id: 't003-procedure-bulk-a',
+    await insert('risks', {
+      id: 't003-risk-bulk-a',
       engagement_id: engagementA.id,
-      procedure_name: 'Synthetic bulk procedure A',
-      area: 'Synthetic',
+      risk_area: 'Synthetic',
+      description: 'Synthetic bulk risk A',
+      combined_risk: 'low',
       created_by: admin.user_id,
     });
-    await insert('audit_procedures', {
-      id: 't003-procedure-bulk-b',
+    await insert('risks', {
+      id: 't003-risk-bulk-b',
       engagement_id: engagementA.id,
-      procedure_name: 'Synthetic bulk procedure B',
-      area: 'Synthetic',
+      risk_area: 'Synthetic',
+      description: 'Synthetic bulk risk B',
+      combined_risk: 'high',
       created_by: admin.user_id,
     });
     await login(managerEmail, password);
     const result = await query({
-      table: 'audit_procedures',
+      table: 'risks',
       action: 'update',
       data: { description: 'Bulk update without filter' },
     });
     const changed = (await query({
-      table: 'audit_procedures',
+      table: 'risks',
       action: 'select',
       filters: [{ column: 'description', value: 'Bulk update without filter' }],
     })).data;
@@ -621,9 +693,9 @@ async function testHarness(t) {
 
   await t.test('bulk delete without filters is rejected', async () => {
     await login(managerEmail, password);
-    const before = (await query({ table: 'audit_procedures', action: 'select' })).data.length;
-    const result = await query({ table: 'audit_procedures', action: 'delete' });
-    const after = (await query({ table: 'audit_procedures', action: 'select' })).data.length;
+    const before = (await query({ table: 'risks', action: 'select' })).data.length;
+    const result = await query({ table: 'risks', action: 'delete' });
+    const after = (await query({ table: 'risks', action: 'select' })).data.length;
     console.log(`[T003 ${result.error ? 'DENIED' : 'ALLOWED'}] unfiltered delete; expected=deny pending explicit bulk policy; before=${before}; after=${after}; error=${result.error?.message || 'none'}`);
     assert.ok(result.error, `unfiltered delete removed ${before - after} records`);
   });
@@ -750,116 +822,99 @@ async function testHarness(t) {
   });
 
   await t.test('review finding 2: child parent keys cannot move rows into an inaccessible engagement', async () => {
+    // Ported from procedure_checklist_items / evidence_links (removed tables) to the live
+    // parent-relation tables audit_program_sections (-> audit_programs_new),
+    // tax_audit_clause_responses (-> tax_audit_engagements) and tax_audit_clause_evidence
+    // (tax_audit_id and evidence_file_id must belong to the same engagement).
     await login(adminEmail, password);
-    const checklist = await insert('procedure_checklist_items', {
-      id: 't003-checklist-a',
-      procedure_id: procedureA.id,
-      text: 'Synthetic checklist item',
+    const section = await insert('audit_program_sections', {
+      id: 't003-section-a',
+      audit_program_id: programA.id,
+      name: 'Synthetic section',
     });
-    const link = await insert('evidence_links', {
+    const link = await insert('tax_audit_clause_evidence', {
       id: 't003-link-a',
-      procedure_id: procedureA.id,
-      evidence_id: approvedEvidence.id,
+      tax_audit_id: taxAuditA.id,
+      clause_response_id: clauseResponseA.id,
+      clause_key: clauseResponseA.clause_key,
+      evidence_file_id: approvedEvidence.id,
       linked_by: admin.user_id,
     });
     await login(staffEmail, password);
-    const moveChecklist = await query({
-      table: 'procedure_checklist_items',
+    const moveSection = await query({
+      table: 'audit_program_sections',
       action: 'update',
-      filters: [{ column: 'id', value: checklist.id }],
-      data: { procedure_id: procedureB.id },
+      filters: [{ column: 'id', value: section.id }],
+      data: { audit_program_id: programB.id },
     });
-    const moveLinkProcedure = await query({
-      table: 'evidence_links',
+    const moveClause = await query({
+      table: 'tax_audit_clause_responses',
+      action: 'update',
+      filters: [{ column: 'id', value: clauseResponseA.id }],
+      data: { tax_audit_id: taxAuditB.id },
+    });
+    const moveLinkTaxAudit = await query({
+      table: 'tax_audit_clause_evidence',
       action: 'update',
       filters: [{ column: 'id', value: link.id }],
-      data: { procedure_id: procedureB.id },
+      data: { tax_audit_id: taxAuditB.id },
     });
     const moveLinkEvidence = await query({
-      table: 'evidence_links',
+      table: 'tax_audit_clause_evidence',
       action: 'update',
       filters: [{ column: 'id', value: link.id }],
-      data: { evidence_id: foreignEvidence.id },
+      data: { evidence_file_id: foreignEvidence.id },
     });
     const upsertMove = await query({
-      table: 'procedure_checklist_items',
+      table: 'audit_program_sections',
       action: 'upsert',
       onConflict: 'id',
-      data: { id: checklist.id, procedure_id: procedureB.id, text: 'Moved by upsert' },
+      data: { id: section.id, audit_program_id: programB.id, name: 'Moved by upsert' },
     });
     const legitimate = await query({
-      table: 'procedure_checklist_items',
+      table: 'audit_program_sections',
       action: 'update',
-      filters: [{ column: 'id', value: checklist.id }],
-      data: { text: 'Updated within engagement', status: 'completed' },
+      filters: [{ column: 'id', value: section.id }],
+      data: { name: 'Updated within engagement', status: 'complete' },
     });
     await login(adminEmail, password);
-    const after = (await query({ table: 'procedure_checklist_items', action: 'select', filters: [{ column: 'id', value: checklist.id }] })).data[0];
-    console.log(`[T003 REVIEW-2] checklistMove=${moveChecklist.error?.message || 'ALLOWED'}; linkProcedure=${moveLinkProcedure.error?.message || 'ALLOWED'}; linkEvidence=${moveLinkEvidence.error?.message || 'ALLOWED'}; upsertMove=${upsertMove.error?.message || 'ALLOWED'}; legitimate=${legitimate.error?.message || 'ok'}; finalProcedure=${after.procedure_id}`);
-    assert.ok(moveChecklist.error, 'checklist item moved to another engagement’s procedure');
-    assert.ok(moveLinkProcedure.error, 'evidence link moved to another engagement’s procedure');
-    assert.ok(moveLinkEvidence.error, 'evidence link re-pointed at another engagement’s evidence');
+    const after = (await query({ table: 'audit_program_sections', action: 'select', filters: [{ column: 'id', value: section.id }] })).data[0];
+    const clauseAfter = (await query({ table: 'tax_audit_clause_responses', action: 'select', filters: [{ column: 'id', value: clauseResponseA.id }] })).data[0];
+    const linkAfter = (await query({ table: 'tax_audit_clause_evidence', action: 'select', filters: [{ column: 'id', value: link.id }] })).data[0];
+    console.log(`[T003 REVIEW-2] sectionMove=${moveSection.error?.message || 'ALLOWED'}; clauseMove=${moveClause.error?.message || 'ALLOWED'}; linkTaxAudit=${moveLinkTaxAudit.error?.message || 'ALLOWED'}; linkEvidence=${moveLinkEvidence.error?.message || 'ALLOWED'}; upsertMove=${upsertMove.error?.message || 'ALLOWED'}; legitimate=${legitimate.error?.message || 'ok'}; finalProgram=${after.audit_program_id}; finalClauseTaxAudit=${clauseAfter.tax_audit_id}; finalLink=${linkAfter.tax_audit_id}/${linkAfter.evidence_file_id}`);
+    assert.ok(moveSection.error, 'audit program section moved to another engagement’s audit program');
+    assert.ok(moveClause.error, 'tax audit clause response moved to another engagement’s tax audit');
+    assert.ok(moveLinkTaxAudit.error, 'clause evidence link moved to another engagement’s tax audit');
+    assert.ok(moveLinkEvidence.error, 'clause evidence link re-pointed at another engagement’s evidence');
     assert.ok(upsertMove.error, 'upsert moved a child row to another engagement');
     assert.equal(legitimate.error, null, `in-engagement child update was rejected: ${legitimate.error?.message}`);
-    assert.equal(after.procedure_id, procedureA.id);
+    assert.equal(after.audit_program_id, programA.id);
+    assert.equal(after.name, 'Updated within engagement');
+    assert.equal(clauseAfter.tax_audit_id, taxAuditA.id);
+    assert.equal(linkAfter.tax_audit_id, taxAuditA.id);
+    assert.equal(linkAfter.evidence_file_id, approvedEvidence.id);
   });
 
-  await t.test('review finding 3: engagement trial balance workflow is authorized for assigned staff only', async () => {
-    await login(staffEmail, password);
-    const headerA = await query({
-      table: 'engagement_trial_balance_header',
-      action: 'insert',
-      data: { id: 't003-tb-header-a', engagement_id: engagementA.id, period_type: 'CY', financial_year: '2025-26', imported_by: staff.user_id },
-    });
-    assert.equal(headerA.error, null, `legitimate TB header insert rejected: ${headerA.error?.message}`);
-    const lineInsert = await query({
-      table: 'engagement_trial_balance_lines',
-      action: 'insert',
-      data: [{ id: 't003-tb-line-a', tb_header_id: 't003-tb-header-a', engagement_id: engagementA.id, ledger_name: 'Synthetic Cash', composite_key: 'cash|asset', closing: 100 }],
-    });
-    assert.equal(lineInsert.error, null, `legitimate TB line insert rejected: ${lineInsert.error?.message}`);
-    const lineUpsert = await query({
-      table: 'engagement_trial_balance_lines',
-      action: 'upsert',
-      onConflict: 'tb_header_id,composite_key',
-      data: [{ tb_header_id: 't003-tb-header-a', engagement_id: engagementA.id, ledger_name: 'Synthetic Cash', composite_key: 'cash|asset', closing: 150 }],
-    });
-    assert.equal(lineUpsert.error, null, `legitimate TB line upsert rejected: ${lineUpsert.error?.message}`);
-    assert.equal(lineUpsert.data[0].closing, 150);
-    const read = await query({ table: 'engagement_trial_balance_lines', action: 'select', filters: [{ column: 'tb_header_id', value: 't003-tb-header-a' }] });
-    assert.equal(read.error, null);
-    assert.equal(read.data.length, 1);
-
-    await login(adminEmail, password);
-    await insert('engagement_trial_balance_header', { id: 't003-tb-header-b', engagement_id: engagementB.id, period_type: 'CY', financial_year: '2025-26' });
-    await login(staffEmail, password);
-    const crossRead = await query({ table: 'engagement_trial_balance_header', action: 'select' });
-    const crossHeader = await query({
-      table: 'engagement_trial_balance_header',
-      action: 'insert',
-      data: { id: 't003-tb-header-x', engagement_id: engagementB.id, period_type: 'PY', financial_year: '2025-26' },
-    });
-    const mismatchedLine = await query({
-      table: 'engagement_trial_balance_lines',
-      action: 'insert',
-      data: { id: 't003-tb-line-x', tb_header_id: 't003-tb-header-b', engagement_id: engagementA.id, ledger_name: 'Synthetic', composite_key: 'x|y' },
-    });
-    const moveLine = await query({
-      table: 'engagement_trial_balance_lines',
-      action: 'update',
-      filters: [{ column: 'id', value: 't003-tb-line-a' }],
-      data: { tb_header_id: 't003-tb-header-b' },
-    });
-    console.log(`[T003 REVIEW-3] visibleHeaders=${JSON.stringify(crossRead.data?.map((row) => row.id))}; crossHeader=${crossHeader.error?.message || 'ALLOWED'}; mismatchedLine=${mismatchedLine.error?.message || 'ALLOWED'}; moveLine=${moveLine.error?.message || 'ALLOWED'}`);
-    assert.deepEqual(crossRead.data.map((row) => row.id), ['t003-tb-header-a']);
-    assert.ok(crossHeader.error);
-    assert.ok(mismatchedLine.error, 'TB line accepted a header from another engagement');
-    assert.ok(moveLine.error, 'TB line moved to another engagement’s header');
-
-    const deleteLines = await query({ table: 'engagement_trial_balance_lines', action: 'delete', filters: [{ column: 'tb_header_id', value: 't003-tb-header-a' }] });
-    assert.equal(deleteLines.error, null, `legitimate TB line replacement delete rejected: ${deleteLines.error?.message}`);
-    const deleteHeader = await query({ table: 'engagement_trial_balance_header', action: 'delete', filters: [{ column: 'id', value: 't003-tb-header-a' }] });
-    assert.equal(deleteHeader.error, null, `legitimate TB header delete rejected: ${deleteHeader.error?.message}`);
+  await t.test('review finding 3: engagement trial balance tables were removed and are rejected as unknown', async () => {
+    // engagement_trial_balance_header / _lines were dropped in the approved database
+    // clean-up (DEAD_TABLES in electron/db-migrations.cjs). The authorization layer must
+    // refuse them outright rather than fall through to any default policy.
+    for (const email of [staffEmail, adminEmail]) {
+      await login(email, password);
+      for (const table of ['engagement_trial_balance_header', 'engagement_trial_balance_lines']) {
+        const read = await query({ table, action: 'select' });
+        const write = await query({
+          table,
+          action: 'insert',
+          data: { id: 't003-tb-removed', engagement_id: engagementA.id },
+        });
+        console.log(`[T003 ${read.error && write.error ? 'DENIED' : 'ALLOWED'}] removed table ${table} as ${email}; expected=Unknown table; read=${read.error?.message || 'ALLOWED'}; write=${write.error?.message || 'ALLOWED'}`);
+        assert.ok(read.error, `${table} select succeeded although the table was removed`);
+        assert.match(read.error.message, /Unknown table/);
+        assert.ok(write.error, `${table} insert succeeded although the table was removed`);
+        assert.match(write.error.message, /Unknown table/);
+      }
+    }
   });
 
   await t.test('review finding 4: failed staff upload can roll back only its own fresh metadata', async () => {
@@ -893,11 +948,11 @@ async function testHarness(t) {
     assert.equal(remaining.length, 0);
 
     await login(adminEmail, password);
-    await query({ table: 'evidence_links', action: 'insert', data: { id: 't003-link-own', procedure_id: procedureA.id, evidence_id: 't003-evidence-own', linked_by: admin.user_id } });
+    await insert('tax_audit_clause_evidence', { id: 't003-link-own', tax_audit_id: taxAuditA.id, clause_response_id: clauseResponseA.id, clause_key: clauseResponseA.clause_key, evidence_file_id: 't003-evidence-own', linked_by: admin.user_id });
     await login(staffEmail, password);
     const linkedRollback = await fileCall(`globalThis.electronAPI.rollbackEvidenceUpload('t003-evidence-own')`);
     console.log(`[T003 REVIEW-4] rollbackOwnLinked=${linkedRollback.allowed}`);
-    assert.equal(linkedRollback.allowed, false, 'rollback removed evidence that is already linked to a procedure');
+    assert.equal(linkedRollback.allowed, false, 'rollback removed evidence that is already linked to a tax audit clause');
   });
 
   await t.test('unauthenticated export remains inside isolated downloads directory', async () => {

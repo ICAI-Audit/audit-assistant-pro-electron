@@ -9,14 +9,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { AlertCircle, Check, FileText, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, FileText, CheckCircle2, Loader2, Users } from 'lucide-react';
 import { Panel, PanelBody, PanelFooter, PanelHeader, railCaption, railColumn, railLayout, railList, railTrigger } from '@/components/vera/layout';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
+import { useEngagementRecord } from '@/hooks/useEngagementRecord';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { usePartners } from '@/hooks/usePartners';
+import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { useEngagementLetterTemplates } from '@/hooks/useEngagementLetterTemplates';
 import { EngagementLetterDocxTemplate } from '@/services/engagementLetterDocxTemplate';
 import {
@@ -47,6 +49,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
   const { currentEngagement } = useEngagement();
   const { client } = useClient(currentEngagement?.client_id || null);
   const { partners } = usePartners();
+  const { members: teamMembers } = useTeamMembers(engagementId || undefined);
   const { getTemplateByType, loading: templatesLoading } = useEngagementLetterTemplates();
   const [activeTab, setActiveTab] = useState('letter-selection');
   const [letterType, setLetterType] = useState<string>('');
@@ -162,7 +165,11 @@ export function LettersPage({ engagementId }: LettersPageProps) {
   const [otherLawDetails, setOtherLawDetails] = useState('');
 
   // Draft save/load helpers
+  // DB-29: the draft is kept in engagement_records; the old localStorage key is moved there once.
   const draftKey = useMemo(() => `eng_letter_draft_${engagementId}`, [engagementId]);
+  const draftRecord = useEngagementRecord<Record<string, unknown>>(engagementId, 'engagement_letter_draft', {
+    legacyStorageKey: draftKey,
+  });
   const isCompanyEntity = entityType === 'Company';
   const taxAuditLetterType = isCompanyEntity ? 'tax-audit-partnership-3ca' : 'tax-audit-partnership-3cb';
 
@@ -237,21 +244,21 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     setOtherLawDetails(d.otherLawDetails || '');
   };
 
-  const handleSaveDraft = () => {
-    try {
-      localStorage.setItem(draftKey, JSON.stringify(buildDraft()));
+  const handleSaveDraft = async () => {
+    if (await draftRecord.save(buildDraft())) {
       toast.success('Draft saved');
-    } catch (e) {
+    } else {
       toast.error('Failed to save draft');
     }
   };
 
+  // Apply the saved draft once per engagement, when it has loaded (a later save does not re-apply it).
+  const [draftAppliedFor, setDraftAppliedFor] = useState<string | null>(null);
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(draftKey);
-      if (raw) applyDraft(JSON.parse(raw));
-    } catch {}
-  }, [draftKey]);
+    if (!draftRecord.loaded || draftAppliedFor === draftKey) return;
+    setDraftAppliedFor(draftKey);
+    if (draftRecord.value) applyDraft(draftRecord.value);
+  }, [draftKey, draftRecord.loaded, draftRecord.value, draftAppliedFor]);
 
   useEffect(() => {
     if (!letterType.includes('tax-audit')) return;
@@ -445,66 +452,73 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     }
   };
 
+  /** Builds the .docx for the given master data; throws with a readable message when the template or output is missing. */
+  const buildLetterBlob = async (masterData: EngagementLetterMasterData): Promise<Blob> => {
+    const templateType = engagementTypeMap[letterType];
+    const dbTemplate = getTemplateByType(templateType);
+
+    if (!dbTemplate) {
+      throw new Error('Template not uploaded. Please upload the template in Admin Settings → Letter Templates.');
+    }
+
+    const payload = parseEngagementLetterTemplatePayload(dbTemplate.file_content);
+    setActiveTemplatePayload(payload);
+
+    let result;
+    if (payload) {
+      result = await EngagementLetterDocxTemplate.generateFromTemplate(payload, masterData);
+    } else {
+      const { EngagementLetterTemplateEngine } = await import('@/services/engagementLetterEngine');
+      const context = EngagementLetterTemplateEngine.buildContext(masterData);
+      const renderedText = EngagementLetterTemplateEngine.render(dbTemplate.file_content, context);
+
+      const { EngagementLetterDocxGenerator } = await import('@/services/engagementLetterDocxGenerator');
+      result = await EngagementLetterDocxGenerator.generateDocx(renderedText, masterData);
+    }
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to generate document');
+    }
+
+    const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    let blob: Blob | null = null;
+
+    if (result.document_buffer) {
+      blob = new Blob([result.document_buffer as unknown as ArrayBuffer], { type: mime });
+    } else if (result.document_base64) {
+      const byteCharacters = atob(result.document_base64);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      blob = new Blob([new Uint8Array(byteNumbers)], { type: mime });
+    }
+
+    if (!blob) {
+      throw new Error('No document data returned');
+    }
+    return blob;
+  };
+
+  const downloadBlob = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const safeFilePart = (value: string) => value.trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
+
   const handleConfirmAndGenerate = async () => {
     setGenerating(true);
     try {
-      const masterData: EngagementLetterMasterData = buildMasterData();
-      const templateType = engagementTypeMap[letterType];
-      const dbTemplate = getTemplateByType(templateType);
-
-      if (!dbTemplate) {
-        toast.error('Template not uploaded. Please upload the template in Admin Settings → Letter Templates.', {
-          duration: 5000,
-        });
-        return;
-      }
-
-      const payload = parseEngagementLetterTemplatePayload(dbTemplate.file_content);
-      setActiveTemplatePayload(payload);
-
-      let result;
-      if (payload) {
-        result = await EngagementLetterDocxTemplate.generateFromTemplate(payload, masterData);
-      } else {
-        const { EngagementLetterTemplateEngine } = await import('@/services/engagementLetterEngine');
-        const context = EngagementLetterTemplateEngine.buildContext(masterData);
-        const renderedText = EngagementLetterTemplateEngine.render(dbTemplate.file_content, context);
-
-        const { EngagementLetterDocxGenerator } = await import('@/services/engagementLetterDocxGenerator');
-        result = await EngagementLetterDocxGenerator.generateDocx(renderedText, masterData);
-      }
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to generate document');
-      }
-
-      const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      let blob: Blob | null = null;
-
-      if (result.document_buffer) {
-        blob = new Blob([result.document_buffer as unknown as ArrayBuffer], { type: mime });
-      } else if (result.document_base64) {
-        const byteCharacters = atob(result.document_base64);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        blob = new Blob([byteArray], { type: mime });
-      }
-
-      if (!blob) {
-        throw new Error('No document data returned');
-      }
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `EngagementLetter_${entityName}_${new Date().toISOString().split('T')[0]}.docx`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const blob = await buildLetterBlob(buildMasterData());
+      downloadBlob(blob, `EngagementLetter_${entityName}_${new Date().toISOString().split('T')[0]}.docx`);
+      await draftRecord.save(buildDraft());
 
       toast.success('Engagement letter generated and downloaded successfully!');
       setShowPreview(false);
@@ -512,11 +526,58 @@ export function LettersPage({ engagementId }: LettersPageProps) {
       setActiveTab('letter-selection');
     } catch (error) {
       console.error('Error generating letter:', error);
-      toast.error(`Error: ${error instanceof Error ? error.message : 'Failed to generate letter'}`);
+      toast.error(`Error: ${error instanceof Error ? error.message : 'Failed to generate letter'}`, { duration: 5000 });
     } finally {
       setGenerating(false);
     }
   };
+
+  // One click: a letter for every team member on this engagement, each naming that member as the signing partner / proprietor.
+  const handleGenerateForAllMembers = async () => {
+    if (!validateForm()) return;
+    const names = Array.from(new Set(teamMembers.map((member) => member.full_name).filter(Boolean)));
+    if (names.length === 0) {
+      toast.error('No team members are assigned to this engagement.');
+      return;
+    }
+    setGenerating(true);
+    let done = 0;
+    const failed: string[] = [];
+    try {
+      const base = buildMasterData();
+      const stamp = new Date().toISOString().split('T')[0];
+      for (const name of names) {
+        try {
+          const blob = await buildLetterBlob({ ...base, auditor: { ...base.auditor, partner_name: name } });
+          downloadBlob(blob, `EngagementLetter_${safeFilePart(entityName)}_${safeFilePart(name)}_${stamp}.docx`);
+          done += 1;
+        } catch (error) {
+          console.error(`Error generating letter for ${name}:`, error);
+          failed.push(name);
+        }
+      }
+      if (done > 0) await draftRecord.save(buildDraft());
+      if (done > 0) toast.success(`${done} engagement letter${done === 1 ? '' : 's'} generated, one per team member.`);
+      if (failed.length > 0) toast.error(`Could not generate for: ${failed.join(', ')}`, { duration: 6000 });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  // The dropdown lists the engagement's team members; a name already chosen (e.g. in a saved draft) stays selectable.
+  const teamOptions = useMemo(() => {
+    const options: { key: string; name: string; detail?: string }[] = teamMembers
+      .filter((member) => member.full_name)
+      .map((member) => ({
+        key: member.user_id,
+        name: member.full_name,
+        detail: partners.find((partner) => partner.user_id === member.user_id)?.membership_number || undefined,
+      }));
+    if (partnerName && !options.some((option) => option.name === partnerName)) {
+      options.unshift({ key: `current-${partnerName}`, name: partnerName });
+    }
+    return options;
+  }, [teamMembers, partners, partnerName]);
 
   const stepIndex = LETTER_STEPS.findIndex((step) => step.value === activeTab);
 
@@ -879,15 +940,15 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
                 <div className="space-y-2">
                   <Label>Partner / Proprietor Name *</Label>
-                  {partners && partners.length > 0 ? (
+                  {teamOptions.length > 0 ? (
                     <Select value={partnerName || undefined} onValueChange={setPartnerName}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select partner" />
+                        <SelectValue placeholder="Select team member" />
                       </SelectTrigger>
                       <SelectContent>
-                        {partners.map(partner => (
-                          <SelectItem key={partner.id} value={partner.name || ''}>
-                            {partner.name} {partner.membership_number && `(${partner.membership_number})`}
+                        {teamOptions.map((option) => (
+                          <SelectItem key={option.key} value={option.name}>
+                            {option.name}{option.detail ? ` (${option.detail})` : ''}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -895,11 +956,11 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                   ) : (
                     <div className="p-3 border border-dashed rounded-md bg-muted/50">
                       <p className="text-sm text-muted-foreground text-center">
-                        No partners found - Add partners in Admin Settings
+                        No team members assigned - assign the engagement team first
                       </p>
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground">From Admin Settings → Partners</p>
+                  <p className="text-xs text-muted-foreground">Team members assigned to this engagement</p>
                 </div>
 
                 <div className="space-y-2">
@@ -1192,15 +1253,28 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 <Button variant="outline" size="sm" onClick={() => setActiveTab('commercial')}>
                   Back
                 </Button>
-                <Button
-                  size="sm"
-                  onClick={handleGeneratePreview}
-                  disabled={generating}
-                  className="gap-2"
-                >
-                  {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-                  Preview Letter
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleGenerateForAllMembers}
+                    disabled={generating || teamMembers.length === 0}
+                    title="Generate one engagement letter for every team member assigned to this engagement"
+                    className="gap-2"
+                  >
+                    {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />}
+                    Generate for all members ({teamMembers.length})
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleGeneratePreview}
+                    disabled={generating}
+                    className="gap-2"
+                  >
+                    {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                    Preview Letter
+                  </Button>
+                </div>
             </PanelFooter>
           </TabsContent>
       </Tabs>

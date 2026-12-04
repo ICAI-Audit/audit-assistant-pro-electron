@@ -1,4 +1,5 @@
 import { ConsolidationContext } from '../../utils/consolidationSelection'
+import RequiredMark from '../shared/RequiredMark'
 import { formatDisplayDate } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useContext } from 'react'
 import * as XLSX from 'xlsx-js-style'
@@ -361,7 +362,7 @@ export default function GenerateFinancials({
   if (!isBranchEntity && !activeTB) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-        Load a Trial Balance in the Actual TB tab first.
+        Load a Trial Balance on the Trial Balance screen first.
       </div>
     )
   }
@@ -735,7 +736,7 @@ export default function GenerateFinancials({
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="fsg-signing-place" className="block text-xs text-gray-500 mb-1">Signing Place</label>
+                    <label htmlFor="fsg-signing-place" className="block text-xs text-gray-500 mb-1">Signing Place <RequiredMark /></label>
                     <input
                       id="fsg-signing-place" type="text" value={effSignPlace} disabled={isFinal} onChange={e => setSignPlace(e.target.value)}
                       placeholder="Enter signing place"
@@ -743,7 +744,7 @@ export default function GenerateFinancials({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">Date</label>
+                    <label className="block text-xs text-gray-500 mb-1">Date {markFinal && !isFinal && <RequiredMark />}</label>
                     <input
                       type="date" value={effSignDate} disabled={isFinal} onChange={e => setSignDate(e.target.value)}
                       className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none"

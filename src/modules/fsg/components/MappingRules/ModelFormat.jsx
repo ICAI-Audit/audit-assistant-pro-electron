@@ -1,6 +1,10 @@
+import { tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { AgGridReact } from 'ag-grid-react'
 import MappingEntryTable from './MappingEntryTable'
+import FsrMenu, { MENU_BUTTON } from '../shared/FsrMenu'
+import MenuPicker, { CONSTITUTION_ITEMS } from './MenuPicker'
 import { fsgApi } from '../../api.js'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { mappingRulesExcelSpec, learnedRulesExcelSpec } from '../../utils/tbExcelSpecs'
@@ -117,10 +121,10 @@ export default function ModelFormat({ entity, activeRsId, onRsChange }) {
       setRsId(newRsId)
       onRsChange?.(newRsId)
       if (skippedRows) {
-        alert(`Mapping uploaded. ${skippedRows} row(s) with a blank/invalid Constitution column were skipped.`)
+        tellDialog('Mapping uploaded', `${skippedRows} row(s) with a blank or wrong Constitution were skipped.`)
       }
     } catch (err) {
-      alert('Upload failed: ' + err.message)
+      tellDialog('Upload failed', err.message)
     } finally {
       setUploading(false)
     }
@@ -216,123 +220,59 @@ export default function ModelFormat({ entity, activeRsId, onRsChange }) {
   ]
 
   const toggleableCols = allColDefs.filter(c => c.colId && c.colId !== '_row')
+  // The toolbar is drawn into the tab bar of the Mapping Rules screen (one row) when it is there, else where it stands.
+  const [toolbarSlot, setToolbarSlot] = useState(null)
+  useEffect(() => { setToolbarSlot(document.getElementById('mr-toolbar-slot')) }, [])
+  const inSlot = (node) => (toolbarSlot ? createPortal(node, toolbarSlot) : node)   // a function, not a component: the search box must keep its focus
   const colDefs = allColDefs.filter(c => !c.colId || c.colId === '_row' || !hiddenCols.has(c.colId))
 
   return (
     <div className="flex flex-col h-full p-4 gap-3">
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 flex-wrap shrink-0">
-        {/* Constitution filter */}
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-gray-500 whitespace-nowrap">Constitution:</label>
-          <select
-            value={constitution}
-            onChange={e => setConstitution(parseInt(e.target.value))}
-            className="border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none"
-          >
-            <option value={1}>1 — Individual / Prop. / Partnership</option>
-            <option value={2}>2 — LLP</option>
-            <option value={3}>3 — Company</option>
-          </select>
-        </div>
-
-        {/* Rule set selector */}
+      {/* One toolbar row: what the rules are for (Constitution, Rule Set), then search, columns and the file actions in menus */}
+      {inSlot(
+      <div className="flex shrink-0 flex-nowrap items-center gap-1.5" role="toolbar" aria-label="Model format" title={`${lf.length} rows for ${CONSTITUTION_MAP[constitution]}`}>
+        <MenuPicker label="Constitution" value={CONSTITUTION_MAP[constitution] || constitution} width={300}
+          items={CONSTITUTION_ITEMS.map(([v, label]) => ({ key: 'c' + v, label, checked: constitution === v, onClick: () => setConstitution(v) }))} />
         {ruleSets.length > 0 && (
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-gray-500">Rule Set:</label>
-            <select
-              value={rsId || ''}
-              onChange={e => { setRsId(parseInt(e.target.value)); onRsChange?.(parseInt(e.target.value)) }}
-              className="border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none"
-            >
-              {ruleSets.map(rs => (
-                <option key={rs.id} value={rs.id}>
-                  {rs.name}{rs.is_default ? ' (Default)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+          <MenuPicker label="Rule Set" value={(ruleSets.find(r => r.id === rsId)?.name || 'Default')} width={300}
+            items={ruleSets.map(rs => ({ key: 'rs' + rs.id, label: rs.name, hint: rs.is_default ? 'Default' : '', checked: rs.id === rsId, onClick: () => { setRsId(rs.id); onRsChange?.(rs.id) } }))} />
         )}
 
-        <button onClick={handleDownload} className="px-3 py-1.5 border border-blue-600 text-blue-700 text-sm rounded hover:bg-blue-50 transition">
-          Download Mapping
-        </button>
-        <button onClick={handleUpload} disabled={uploading} className="px-3 py-1.5 bg-blue-700 text-white text-sm rounded hover:bg-blue-800 disabled:opacity-40 transition">
-          {uploading ? 'Uploading…' : 'Upload User Mapping'}
-        </button>
-        <button onClick={handleRevert} className="px-3 py-1.5 border border-gray-300 text-gray-600 text-sm rounded hover:bg-gray-50 transition">
-          Revert to Default
-        </button>
-
-        <div className="flex items-center rounded border border-amber-300 overflow-hidden">
-          <button onClick={handleDownloadLearned} disabled={learnedBusy}
-            className="px-3 py-1.5 text-sm text-amber-800 hover:bg-amber-50 border-r border-amber-300 disabled:opacity-40 transition"
-            title="Download every ledger you've approved/fixed for this entity — durable, survives deleting all its Trial Balances">
-            ↓ Learned Ledger Rules
-          </button>
-          <button onClick={handleUploadLearned} disabled={learnedBusy}
-            className="px-3 py-1.5 text-sm text-amber-800 hover:bg-amber-50 disabled:opacity-40 transition"
-            title="Apply a Learned Ledger Rules file to this entity — works even across a different or freshly-created entity">
-            {learnedBusy ? '…' : '↑ Learned Ledger Rules'}
-          </button>
-        </div>
-
         <div className="ml-auto flex items-center gap-2">
-          {/* Column visibility toggle */}
-          <div className="relative" ref={colPanelRef}>
-            <button
-              onClick={() => setShowColPanel(v => !v)}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50 transition"
-              title="Show / Hide Columns"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
-              </svg>
-              Columns{hiddenCols.size > 0 ? ` (${hiddenCols.size} hidden)` : ''}
-            </button>
-            {showColPanel && (
-              <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 w-48 max-h-72 overflow-y-auto py-1">
-                {toggleableCols.map(c => (
-                  <label key={c.colId} className="flex items-center gap-2 px-3 py-1 hover:bg-gray-50 cursor-pointer text-xs text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={!hiddenCols.has(c.colId)}
-                      onChange={() => toggleColumn(c.colId)}
-                      className="rounded border-gray-300"
-                    />
-                    {c.headerName}
-                  </label>
-                ))}
-                {hiddenCols.size > 0 && (
-                  <button
-                    onClick={() => setHiddenCols(new Set())}
-                    className="w-full text-left px-3 py-1.5 text-xs text-blue-600 hover:bg-blue-50 border-t border-gray-100 mt-1"
-                  >
-                    Show All Columns
-                  </button>
-                )}
-              </div>
-            )}
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Search model format…"
+              aria-label="Search model format"
+              value={globalFilter}
+              onChange={e => setGlobalFilter(e.target.value)}
+              className="h-8 w-40 rounded-lg border border-slate-300 bg-white px-3 pr-7 text-xs text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-blue-400 focus:outline-none"
+            />
+            {globalFilter && <button onClick={() => setGlobalFilter('')} aria-label="Clear search" className="fsr-keep absolute right-2 top-1.5 text-xs text-slate-500 hover:text-slate-800">✕</button>}
           </div>
-          <input
-            type="text"
-            placeholder="Search model format…"
-            value={globalFilter}
-            onChange={e => setGlobalFilter(e.target.value)}
-            className="border border-gray-300 rounded px-3 py-1.5 text-sm w-52 focus:ring-2 focus:ring-blue-400 focus:outline-none"
-          />
-          {globalFilter && <button onClick={() => setGlobalFilter('')} className="text-gray-400 text-sm">✕</button>}
+          <FsrMenu label={hiddenCols.size > 0 ? `Columns (${hiddenCols.size} hidden)` : 'Columns'} ariaLabel="Columns" align="right" width={240}
+            items={[
+              ...toggleableCols.map(c => ({ key: 'col-' + c.colId, label: c.headerName, checked: !hiddenCols.has(c.colId), keepOpen: true, onClick: () => toggleColumn(c.colId) })),
+              ...(hiddenCols.size > 0 ? [{ divider: true, key: 'd-cols' }, { key: 'cols-all', label: 'Show all columns', onClick: () => setHiddenCols(new Set()) }] : []),
+            ]} />
+          <FsrMenu label="Mapping" ariaLabel="Mapping file" align="right" width={260}
+            items={[
+              { key: 'map-down', label: 'Download Mapping', onClick: handleDownload },
+              { key: 'map-up', label: uploading ? 'Uploading…' : 'Upload User Mapping', disabled: uploading, onClick: handleUpload },
+              { divider: true, key: 'd-learned' },
+              { header: 'Learned Ledger Rules', key: 'h-learned' },
+              { key: 'learned-down', label: '↓ Download learned rules', disabled: learnedBusy, onClick: handleDownloadLearned },
+              { key: 'learned-up', label: '↑ Upload learned rules', disabled: learnedBusy, onClick: handleUploadLearned },
+              { divider: true, key: 'd-map' },
+              { key: 'map-revert', label: 'Revert to Default', danger: true, onClick: handleRevert },
+            ]} />
         </div>
       </div>
+      )}
 
       {learnedMsg && (
         <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2 shrink-0">{learnedMsg}</div>
       )}
-
-      {/* Row count */}
-      <div className="text-xs text-gray-400 shrink-0">
-        Showing {lf.length} rows for constitution: <strong>{CONSTITUTION_MAP[constitution]}</strong>
-      </div>
 
       {/* AG Grid table */}
       <div className="flex-1 ag-theme-alpine overflow-hidden rounded border border-blue-100">

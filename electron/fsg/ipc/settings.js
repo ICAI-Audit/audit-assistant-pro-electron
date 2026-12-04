@@ -1,6 +1,7 @@
 import { dialog, BrowserWindow } from 'electron'
 import { writeFileSync, readFileSync, existsSync } from 'fs'
 import { ipcMain } from '../ipc-registry.js'
+import tallyGuard from '../../tally-guard.cjs'
 import { query } from '../db/client.js'
 import { exportTablesToFiles, FSG_EXPORT_TABLES } from '../services/dbExport.js'
 import { assetPath, userDataPath } from '../paths.js'
@@ -108,7 +109,14 @@ export function registerSettingsHandlers() {
   ipcMain.handle('tally:getConfig', () => readTallyConfig())
 
   ipcMain.handle('tally:saveConfig', (_, cfg) => {
-    writeTallyConfig({ host: cfg.host || 'localhost', port: cfg.port || 9000 })
-    return { ok: true }
+    // S-12: only this computer, a private network address or a LAN machine name.
+    try {
+      const host = cfg?.host || 'localhost'
+      tallyGuard.assertTallyHost(host)
+      writeTallyConfig({ host, port: tallyGuard.parsePort(cfg?.port, 9000) })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
   })
 }

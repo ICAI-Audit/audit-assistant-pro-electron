@@ -3,21 +3,21 @@
  * UI-ONLY. Loaded after fsg.css by src/pages/FinancialStatementReview.tsx. Every rule is scoped to .fsg-root (and its
  * portal root), so the rest of VERA is unchanged, and none of it touches markup, handlers, state or data.
  *
- * Design rules (docs/ui-refresh): calm neutral slate surfaces; one crimson accent used only for the primary action, the
+ * Design rules (docs/ui-refresh): calm neutral slate surfaces; one brand-blue accent used only for the primary action, the
  * active tab and the active nav item; statement blue kept for statement bars; semantic colours only for status.
  *
  * Buttons: the screens colour buttons with Tailwind hue utilities (blue, green, amber, indigo...). This layer maps those
  * hues to roles instead of rewriting hundreds of class lists: a coloured outline becomes a neutral secondary button, a
  * coloured solid or tinted button (also used for "selected" toggles) becomes dark ink or slate so selection stays
  * visible, and red becomes a danger outline. A button that is the screen's real primary action carries .fsr-primary
- * (crimson); a button that must keep its own colours (for example the status pills) carries .fsr-keep.
+ * (brand blue); a button that must keep its own colours (for example the status pills) carries .fsr-keep.
  * The class lists below are generated; edit the roles, not the lists.
  */
 
 .fsg-root {
-  --fsr-accent: #9f1239;
-  --fsr-accent-hover: #881337;
-  --fsr-accent-soft: #fff1f2;
+  --fsr-accent: var(--brand);
+  --fsr-accent-hover: var(--brand-pressed);
+  --fsr-accent-soft: var(--brand-tint);
   --fsr-ink: #0f172a;
   --fsr-ink-2: #334155;
   --fsr-ink-3: #64748b;
@@ -684,7 +684,7 @@
 }
 
 /* The screens already mark their primary action with the module's theme colour (style background: var(--color-primary));
-   that is the same semantic, so it takes the one crimson accent whatever colour theme is selected. */
+   that is the same semantic, so it takes the one brand accent whatever colour theme is selected. */
 .fsg-root button[style*="background: var(--color-primary)"],
 .fsg-root button[style*="background:var(--color-primary)"] {
   background: var(--fsr-accent) !important;

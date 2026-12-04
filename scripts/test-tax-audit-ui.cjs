@@ -656,16 +656,8 @@ async function main() {
   for (const eng of threeCdEngagements) {
     check(`signed in for ${eng.financial_year}`, await open(eng));
     if (!RECORD && eng === e24) {
-      // The start-up label (task 28): the header's box names this update.
-      // The header's box is compact (version and date); it names the update in its tooltip.
-      const box = await evaluate(`(() => { const r = document.querySelector('[data-testid="build-info-label"]')?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
-      if (box) await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
-      const named = await waitFor(`(() => { const t = document.querySelector('[data-testid="build-details-tooltip"]'); return t ? t.textContent : false; })()`, 8000);
-      // The update's name changes with every merge: read it from the one place that holds it.
-      const updateNote = /updateNote:\s*'([^']*)'/.exec(fs.readFileSync(path.join(projectRoot, 'src', 'config', 'buildMessage.ts'), 'utf8'))?.[1];
-      check('the start-up label names the current update (src/config/buildMessage.ts)', Boolean(updateNote) && String(named).includes(updateNote), { updateNote, named });
-      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 400 });
-      await screenshot('startup-label');
+      check('shared header omits the retired startup sync label',
+        await evaluate(`!document.querySelector('[data-testid="build-info-label"], [data-testid="build-details-tooltip"]')`));
     }
     const { opened, view } = await threeCdView(eng);
     check(`${eng.financial_year} opens the Form 3CD screens`, opened);

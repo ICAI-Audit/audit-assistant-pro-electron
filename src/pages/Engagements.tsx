@@ -29,7 +29,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench, Pencil } from 'lucide-react';
+import { Plus, Search, Calendar, Users, Building2, Loader2, MoreHorizontal, Download, AlertTriangle, Wrench, Pencil, Archive, ArchiveRestore, Trash2, Lock, LockOpen } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Tooltip,
   TooltipContent,
@@ -42,10 +52,10 @@ import { generateEngagementReport } from '@/utils/generateEngagementReport';
 import { toast } from 'sonner';
 import { TeamAssignmentDialog } from '@/components/engagements/TeamAssignmentDialog';
 import { ClientCombobox } from '@/components/engagements/ClientCombobox';
-import { CreateClientDialog } from '@/components/engagements/CreateClientDialog';
+import { ClientFormDialog, type ClientFormData } from '@/components/clients/ClientFormDialog';
 import { NewEngagementTeamPicker, type PendingTeamMember } from '@/components/engagements/NewEngagementTeamPicker';
 import { EditEngagementDialog, type EngagementEdits } from '@/components/engagements/EditEngagementDialog';
-import { ENGAGEMENT_TYPES, suggestEngagementName } from '@/components/engagements/engagementOptions';
+import { ENGAGEMENT_TYPES, suggestEngagementName, toSentenceCase } from '@/components/engagements/engagementOptions';
 import { useAuth } from '@/contexts/AuthContext';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useNavigate } from 'react-router-dom';
@@ -60,6 +70,14 @@ export default function Engagements() {
   const [creating, setCreating] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [createClientOpen, setCreateClientOpen] = useState(false);
+  // The client being edited from the client list of Create New Engagement (the pencil on a row).
+  const [editClient, setEditClient] = useState<ClientFormData | null>(null);
+  const handleEditClient = async (picked: { id: string }) => {
+    const { data, error } = await db.from('clients').select('*').eq('id', picked.id).execute();
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || !row) { toast.error('The client could not be opened.'); return; }
+    setEditClient(row as ClientFormData);
+  };
   
   // Form state - now tracks both client name and ID
   const [selectedClientId, setSelectedClientId] = useState<string>('');
@@ -74,13 +92,36 @@ export default function Engagements() {
   const [newEngagementName, setNewEngagementName] = useState<string | null>(null);
   const [showTeamDialog, setShowTeamDialog] = useState(false);
   const [editingEngagement, setEditingEngagement] = useState<Engagement | null>(null);
+  const [view, setView] = useState<'active' | 'archived'>('active');
+  // Open / Closed status of active assignments (closed_at set = Closed).
+  const [statusFilter, setStatusFilter] = useState<'open' | 'closed' | 'all'>('open');
+  const [archiveTarget, setArchiveTarget] = useState<Engagement | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<Engagement | null>(null);
+  const [purgeConfirmText, setPurgeConfirmText] = useState('');
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
 
-  const { engagements, loading, createEngagement, updateEngagement } = useEngagements();
+  const {
+    engagements,
+    archivedEngagements,
+    loading,
+    createEngagement,
+    updateEngagement,
+    setEngagementClosed,
+    archiveEngagement,
+    restoreEngagement,
+    permanentlyDeleteEngagement,
+    refetch: refetchEngagements,
+  } = useEngagements();
   const { clients, refetch: refetchClients } = useClients();
   const { financialYears } = useFinancialYears();
   const { currentEngagement, setCurrentEngagement, refreshEngagements } = useEngagement();
   const { user, role: currentUserRole } = useAuth();
   const canAssignTeam = currentUserRole === 'partner' || currentUserRole === 'manager' || currentUserRole === 'admin';
+  // S-04 / DB-12: the main process allows creating, archiving and restoring engagements for manager, partner and
+  // admin only; permanent delete is admin only. These controls only mirror that rule.
+  const canManageEngagements = canAssignTeam;
+  const isAdmin = currentUserRole === 'admin';
+  const createDisabledReason = 'Only a manager, partner or admin can create engagements';
   const navigate = useNavigate();
 
   // Suggest the engagement name from type and FY until the user types their own.
@@ -120,7 +161,13 @@ export default function Engagements() {
     }
   }, [clientName, clients]);
 
-  const filteredEngagements = engagements.filter(
+  const isClosed = (e: Engagement) => Boolean(e.closed_at);
+  const openCount = engagements.filter((e) => !isClosed(e)).length;
+  const closedCount = engagements.length - openCount;
+  const visibleEngagements = view === 'archived'
+    ? archivedEngagements
+    : engagements.filter((e) => statusFilter === 'all' || (statusFilter === 'closed') === isClosed(e));
+  const filteredEngagements = visibleEngagements.filter(
     (e) =>
       e.client_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       e.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -139,7 +186,7 @@ export default function Engagements() {
     setCreating(true);
     try {
       const newEngagement = await createEngagement({
-        name: engagementName,
+        name: toSentenceCase(engagementName),
         client_name: clientName,
         client_id: selectedClientId, // Always set client_id
         engagement_type: engagementType,
@@ -230,6 +277,51 @@ export default function Engagements() {
     await refreshEngagements();
   };
 
+  const handleArchive = async () => {
+    if (!archiveTarget) return;
+    setLifecycleBusy(true);
+    try {
+      if (await archiveEngagement(archiveTarget.id)) {
+        await refreshEngagements();
+        setArchiveTarget(null);
+      }
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  const handleToggleClosed = async (engagement: Engagement) => {
+    setLifecycleBusy(true);
+    try {
+      if (await setEngagementClosed(engagement.id, !isClosed(engagement))) await refreshEngagements();
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  const handleRestore = async (engagement: Engagement) => {
+    setLifecycleBusy(true);
+    try {
+      if (await restoreEngagement(engagement.id)) await refreshEngagements();
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  const handlePermanentDelete = async () => {
+    if (!purgeTarget || purgeConfirmText !== 'DELETE') return;
+    setLifecycleBusy(true);
+    try {
+      if (await permanentlyDeleteEngagement(purgeTarget.id)) {
+        await refreshEngagements();
+        setPurgeTarget(null);
+        setPurgeConfirmText('');
+      }
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
   const handleSelectEngagement = async (engagement: Engagement) => {
     if (!(await setCurrentEngagement(engagement))) return;
     toast.success(`Switched to ${engagement.client_name} - ${engagement.financial_year}`);
@@ -243,13 +335,31 @@ export default function Engagements() {
           <h1 className="text-2xl font-bold leading-8 text-foreground">Assignments</h1>
           <p className="text-sm text-muted-foreground">Manage all Assurance Assignments</p>
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm" className="gap-2">
-              <Plus className="h-4 w-4" />
-              New Engagement
-            </Button>
-          </DialogTrigger>
+        <Dialog open={isDialogOpen && canManageEngagements} onOpenChange={setIsDialogOpen}>
+          {canManageEngagements ? (
+            <DialogTrigger asChild>
+              <Button size="sm" className="gap-2">
+                <Plus className="h-4 w-4" />
+                New Engagement
+              </Button>
+            </DialogTrigger>
+          ) : (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={0}>
+                    <Button size="sm" className="gap-2" disabled>
+                      <Plus className="h-4 w-4" />
+                      New Engagement
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{createDisabledReason}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Create New Engagement</DialogTitle>
@@ -265,6 +375,7 @@ export default function Engagements() {
                   value={clientName}
                   onSelect={setClientName}
                   onCreateNew={() => setCreateClientOpen(true)}
+                  onEdit={handleEditClient}
                 />
                 {clientName && !selectedClientId && (
                   <div className="flex items-center justify-between gap-2">
@@ -293,6 +404,8 @@ export default function Engagements() {
                     // Clearing the box goes back to the suggested name.
                     setNameEdited(e.target.value.trim() !== '');
                   }}
+                  // sentence form once the box is left, so the caret never jumps while typing
+                  onBlur={() => setEngagementName((n) => toSentenceCase(n))}
                 />
               </div>
               <div className="space-y-2">
@@ -355,15 +468,32 @@ export default function Engagements() {
         </Dialog>
       </div>
 
-      {/* Search */}
-      <div className="relative w-full max-w-md shrink-0">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Search engagements..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-10"
-        />
+      {/* Search and Active / Archived view */}
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative w-full max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search engagements..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-10"
+          />
+        </div>
+        <Tabs value={view} onValueChange={(v) => setView(v as 'active' | 'archived')}>
+          <TabsList>
+            <TabsTrigger value="active">Active ({engagements.length})</TabsTrigger>
+            <TabsTrigger value="archived">Archived ({archivedEngagements.length})</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {view === 'active' && (
+          <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'open' | 'closed' | 'all')}>
+            <TabsList aria-label="Assignment status">
+              <TabsTrigger value="open">Open ({openCount})</TabsTrigger>
+              <TabsTrigger value="closed">Closed ({closedCount})</TabsTrigger>
+              <TabsTrigger value="all">All ({engagements.length})</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
       </div>
 
       {/* Engagements Grid */}
@@ -390,12 +520,53 @@ export default function Engagements() {
         ) : filteredEngagements.length === 0 ? (
           <div className="col-span-full rounded-[10px] border bg-card py-12 text-center shadow-sm">
             <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <p className="text-muted-foreground mb-4">No engagements found</p>
-            <Button onClick={() => setIsDialogOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Create your first engagement
-            </Button>
+            <p className="text-muted-foreground mb-4">
+              {view === 'archived'
+                ? 'No archived engagements'
+                : statusFilter === 'closed'
+                  ? 'No closed assignments'
+                  : statusFilter === 'open' && closedCount > 0 && !searchTerm
+                    ? 'No open assignments'
+                    : 'No engagements found'}
+            </p>
+            {view === 'active' && canManageEngagements && (
+              <Button onClick={() => setIsDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Create your first engagement
+              </Button>
+            )}
           </div>
+        ) : view === 'archived' ? (
+          filteredEngagements.map((engagement) => (
+            <div key={engagement.id} className="flex flex-col gap-3 rounded-[10px] border border-dashed bg-card p-4 shadow-sm">
+              <div className="flex items-start gap-3">
+                <IconTile icon={Archive} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold text-foreground">{engagement.client_name}</h3>
+                  <p className="text-[13px] text-muted-foreground">{engagement.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    FY {engagement.financial_year} · Archived {formatDisplayDate(engagement.deleted_at || '')}
+                  </p>
+                </div>
+              </div>
+              {canManageEngagements && (
+                <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                  <Button variant="outline" size="sm" className="gap-1.5" disabled={lifecycleBusy}
+                    onClick={() => handleRestore(engagement)}>
+                    <ArchiveRestore className="h-4 w-4" />
+                    Restore
+                  </Button>
+                  {isAdmin && (
+                    <Button variant="destructive" size="sm" className="gap-1.5" disabled={lifecycleBusy}
+                      onClick={() => { setPurgeTarget(engagement); setPurgeConfirmText(''); }}>
+                      <Trash2 className="h-4 w-4" />
+                      Permanently delete
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))
         ) : (
           filteredEngagements.map((engagement) => {
             const issue = getEngagementIssue(engagement);
@@ -479,11 +650,31 @@ export default function Engagements() {
                           </DropdownMenuItem>
                         </>
                       )}
+                      {canManageEngagements && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem disabled={lifecycleBusy} onClick={() => handleToggleClosed(engagement)}>
+                            {isClosed(engagement) ? <LockOpen className="h-4 w-4 mr-2" /> : <Lock className="h-4 w-4 mr-2" />}
+                            {isClosed(engagement) ? 'Reopen Assignment' : 'Close Assignment'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setArchiveTarget(engagement)}>
+                            <Archive className="h-4 w-4 mr-2" />
+                            Archive Engagement
+                          </DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {isClosed(engagement) ? (
+                  <StatusBadge variant="default" className="border border-border">
+                    <span title={`Closed ${formatDisplayDate(engagement.closed_at || '')}`}>Closed</span>
+                  </StatusBadge>
+                ) : (
+                  <StatusBadge variant="success">Open</StatusBadge>
+                )}
                 <StatusBadge variant={getStatusVariant(engagement.status)} className="capitalize">
                   {engagement.status}
                 </StatusBadge>
@@ -543,12 +734,80 @@ export default function Engagements() {
         )}
       </div>
 
+      {/* Archive confirmation (DB-12) */}
+      <AlertDialog open={Boolean(archiveTarget)} onOpenChange={(open) => { if (!open) setArchiveTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive engagement?</AlertDialogTitle>
+            <AlertDialogDescription>
+              "{archiveTarget?.client_name} - {archiveTarget?.name}" will be removed from engagement lists and selectors.
+              Its workpapers and evidence are kept, and a manager, partner or admin can restore it from the Archived view.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={lifecycleBusy}>Cancel</AlertDialogCancel>
+            <Button onClick={handleArchive} disabled={lifecycleBusy}>
+              {lifecycleBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Archive
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Permanent delete confirmation (admin only) */}
+      <AlertDialog open={Boolean(purgeTarget)} onOpenChange={(open) => { if (!open) { setPurgeTarget(null); setPurgeConfirmText(''); } }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Permanently delete engagement?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This cannot be undone. "{purgeTarget?.client_name} - {purgeTarget?.name}" (FY {purgeTarget?.financial_year})
+              will be permanently deleted together with all its workpapers, records and evidence files.
+              Make a backup first if this engagement may be needed again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1">
+            <Label htmlFor="purge-confirm">Type <strong>DELETE</strong> to confirm</Label>
+            <Input id="purge-confirm" value={purgeConfirmText} autoComplete="off"
+              onChange={(e) => setPurgeConfirmText(e.target.value)} placeholder="DELETE" />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={lifecycleBusy}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={handlePermanentDelete}
+              disabled={purgeConfirmText !== 'DELETE' || lifecycleBusy}>
+              {lifecycleBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Permanently delete
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Create Client Dialog */}
-      <CreateClientDialog
+      <ClientFormDialog
         open={createClientOpen}
         onOpenChange={setCreateClientOpen}
-        onClientCreated={handleClientCreated}
+        onCreated={handleClientCreated}
       />
+
+      {/* Edit Client Dialog (from the pencil in the client list) */}
+      {editClient && (
+        <ClientFormDialog
+          open
+          client={editClient}
+          onOpenChange={(open) => { if (!open) setEditClient(null); }}
+          onSuccess={async () => {
+            const oldName = editClient.name;
+            const { data } = await db.from('clients').select('name').eq('id', editClient.id as string).execute();
+            const newName = (Array.isArray(data) ? data[0] : data)?.name as string | undefined;
+            // keep the client chosen in the form if it was the one just renamed
+            if (newName && clientName === oldName) setClientName(newName);
+            refetchClients();
+            refetchEngagements();
+          }}
+        />
+      )}
 
       {/* Edit Engagement Dialog */}
       <EditEngagementDialog
@@ -557,6 +816,7 @@ export default function Engagements() {
           if (!open) setEditingEngagement(null);
         }}
         onSave={handleSaveEngagementEdits}
+        onEditClient={editingEngagement?.client_id ? () => handleEditClient({ id: editingEngagement.client_id as string }) : undefined}
       />
 
       {/* Team Assignment Dialog for newly created engagement */}

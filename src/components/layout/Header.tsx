@@ -1,4 +1,4 @@
-import { BuildInfoLabel } from '@/components/layout/BuildInfoLabel';
+import { ModuleTourHelp } from '@/components/help/ModuleTourHelp';
 import { Bell, Search, User, ChevronDown, LogOut, Settings, Check, Trash2, MessageSquare, FileText, Briefcase, ArrowLeftRight, Keyboard, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -81,7 +81,6 @@ export function Header() {
     <header data-shell="topbar" className="h-[52px] border-b border-border bg-card/50 backdrop-blur-sm flex items-center justify-between gap-2 px-3">
       {/* Left: Current Engagement */}
       <div className="flex items-center gap-2 min-w-0">
-        <BuildInfoLabel compact className="hidden md:block shrink-0 px-2 py-1 text-[11px] leading-tight" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-auto min-w-0 gap-1 py-1 text-foreground hover:bg-muted max-w-xs px-2">
@@ -119,7 +118,7 @@ export function Header() {
                       <span>
                         <span className="font-medium">{period.label}</span>{' '}
                         <span className="text-xs text-muted-foreground">{period.range}</span>
-                        {period.locked && <span className="ml-1 text-xs text-muted-foreground">(locked)</span>}
+                        {Boolean(period.locked) && <span className="ml-1 text-xs text-muted-foreground">(locked)</span>}
                       </span>
                       {period.id === fsr.selectedPeriodId && <Check className="h-4 w-4 shrink-0" aria-label="Selected" />}
                     </div>
@@ -179,6 +178,9 @@ export function Header() {
         <div id="vera-header-actions" className="flex items-center gap-1" />
 
         {/* Other header actions */}
+        {/* Module tour of the screen on view (T-114); F1 opens it too */}
+        <ModuleTourHelp />
+
         {/* Keyboard Shortcuts Button */}
         <Button 
           variant="ghost" 

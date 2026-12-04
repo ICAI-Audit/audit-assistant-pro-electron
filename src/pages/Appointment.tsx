@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ChevronLeft, ClipboardCheck, FileSignature, UploadCloud, FileDown, Eye, Trash2 } from 'lucide-react';
 import { useEngagement } from '@/contexts/EngagementContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useRef, useState } from 'react';
 import { LettersPage } from '@/components/appointment/Letters';
@@ -18,13 +18,21 @@ import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { PreviousAuditorCommunication } from '@/components/appointment/PreviousAuditorCommunication';
 import { EligibilityCertificate } from '@/components/appointment/EligibilityCertificate';
 import { formatDisplayDate } from '@/utils/displayDate.js';
+import { APPOINTMENT_TABS } from '@/lib/evidenceSource';
+import { useAcceptanceDecision } from '@/hooks/useAcceptanceDecision';
+import { useEngagementRecordSaved } from '@/hooks/useEngagementRecordSaved';
 
 export default function Appointment() {
   const { currentEngagement } = useEngagement();
   const navigate = useNavigate();
   const [showLettersPage, setShowLettersPage] = useState(false);
   const [showPrevAuditorCommunication, setShowPrevAuditorCommunication] = useState(false);
-  const [tab, setTab] = useState('appointment');
+  // A link (e.g. from the Evidence Vault) may name the tab to open: /appointment?tab=decision. Otherwise the first tab opens.
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab') || '';
+  const [tab, setTab] = useState(
+    (APPOINTMENT_TABS as readonly string[]).includes(requestedTab) ? requestedTab : 'eligibility',
+  );
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const appointmentLetterInputRef = useRef<HTMLInputElement>(null);
   const adt1InputRef = useRef<HTMLInputElement>(null);
@@ -195,6 +203,27 @@ export default function Appointment() {
 
   const letterOpen = tab === 'engagement-letter' && showLettersPage;
 
+  // Every tab is light red until it is filled and green once it is.
+  const hasUpload = (fileType: string) => files.some((file) => file.file_type === fileType);
+  // Eligibility Cert: a certificate is uploaded.
+  const eligibilityDone = hasUpload('eligibility_certificate');
+  // Appointment: the appointment letter is uploaded.
+  const appointmentDone = hasUpload('appointment_letter');
+  // Engagement Letter: a letter was generated or its draft saved.
+  const engagementLetterDone = useEngagementRecordSaved(currentEngagement?.id, 'engagement_letter_draft');
+  // Independence & Confidentiality: both signed declarations are uploaded.
+  const declarationsDone = hasUpload('independence_confirmation') && hasUpload('confidentiality_undertaking');
+  // Acceptance / Continuation Checklist: green when accepted, red when rejected, light red while undecided.
+  const acceptanceDecision = useAcceptanceDecision(currentEngagement?.id);
+  const statusTab = (state: 'done' | 'rejected' | 'pending') =>
+    cn(
+      segmentedTrigger,
+      state === 'done' && 'bg-success-soft text-success-ink hover:bg-success-soft/80 hover:text-success-ink',
+      state === 'rejected' && 'bg-danger text-white hover:bg-danger/90 hover:text-white data-[state=active]:text-white',
+      state === 'pending' && 'bg-danger-soft text-danger hover:bg-danger-soft/80 hover:text-danger',
+      state !== 'rejected' && 'data-[state=active]:ring-2 data-[state=active]:ring-current/30',
+    );
+
   return (
     <VeraPage>
       <PageHeader
@@ -205,11 +234,17 @@ export default function Appointment() {
       <HeaderSlot.Provider value={headerSlot}>
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-4">
           <TabsList className={cn(segmentedList, 'w-full max-w-full shrink-0 justify-start overflow-x-auto', letterOpen && 'hidden')}>
-            <TabsTrigger value="eligibility" className={segmentedTrigger}>Eligibility Cert</TabsTrigger>
-            <TabsTrigger value="decision" className={segmentedTrigger}>Acceptance / Continuation Checklist</TabsTrigger>
-            <TabsTrigger value="appointment" className={segmentedTrigger}>Appointment</TabsTrigger>
-            <TabsTrigger value="engagement-letter" className={segmentedTrigger}>Engagement Letter</TabsTrigger>
-            <TabsTrigger value="declaration" className={segmentedTrigger}>Other Declarations</TabsTrigger>
+            <TabsTrigger value="eligibility" className={statusTab(eligibilityDone ? 'done' : 'pending')} title={eligibilityDone ? 'Certificate uploaded' : 'Certificate not uploaded yet'}>Eligibility Cert</TabsTrigger>
+            <TabsTrigger
+              value="decision"
+              className={statusTab(acceptanceDecision === 'accept' ? 'done' : acceptanceDecision === 'reject' ? 'rejected' : 'pending')}
+              title={acceptanceDecision === 'accept' ? 'Engagement accepted' : acceptanceDecision === 'reject' ? 'Engagement rejected' : 'No decision saved yet'}
+            >
+              Acceptance / Continuation Checklist
+            </TabsTrigger>
+            <TabsTrigger value="appointment" className={statusTab(appointmentDone ? 'done' : 'pending')} title={appointmentDone ? 'Appointment letter uploaded' : 'Appointment letter not uploaded yet'}>Appointment</TabsTrigger>
+            <TabsTrigger value="engagement-letter" className={statusTab(engagementLetterDone ? 'done' : 'pending')} title={engagementLetterDone ? 'Engagement letter generated' : 'Engagement letter not generated yet'}>Engagement Letter</TabsTrigger>
+            <TabsTrigger value="declaration" className={statusTab(declarationsDone ? 'done' : 'pending')} title={declarationsDone ? 'Both signed declarations uploaded' : 'Signed independence and confidentiality declarations not both uploaded yet'}>Independence &amp; Confidentiality</TabsTrigger>
           </TabsList>
 
           <TabsContent value="eligibility" className={fillContent}>
@@ -234,7 +269,7 @@ export default function Appointment() {
                 <Panel className="lg:min-h-0">
                   <PanelHeader icon={FileSignature} tone="primary" title="Appointment Letter" />
                   <PanelBody className="space-y-3">
-                    <p className="text-sm leading-6 text-muted-foreground">Upload or generate the signed appointment letter.</p>
+                    <p className="text-sm leading-6 text-muted-foreground">Upload the Signed Appointment Letter</p>
                 <input
                   ref={appointmentLetterInputRef}
                   type="file"

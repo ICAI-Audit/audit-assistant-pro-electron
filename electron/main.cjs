@@ -29,6 +29,8 @@ const {
 } = require('./sqlite-authorization.cjs');
 const crypto = require('crypto');
 const { ensureFirmPlace } = require('./firm-place-migration.cjs');
+const { migrateDatabase, roundMoneyFields, setSessionUser } = require('./db-migrations.cjs');
+const { assertFinancialYearStart, assertTallyHost, parsePort } = require('./tally-guard.cjs');
 let Database;
 let bcrypt;
 
@@ -95,14 +97,18 @@ function getSqliteDb() {
         // Always initialize full schema to ensure all tables exist
         // This is idempotent (uses CREATE TABLE IF NOT EXISTS)
         // DO NOT wrap in try-catch - we want this to fail loudly if there's a problem
-        initializeDatabaseSchema(sqliteDb);
+        const failedSchemaStatements = initializeDatabaseSchema(sqliteDb);
         const firmPlaceBackup = ensureFirmPlace(sqliteDb, path.join(userDataPath, 'backups'));
         if (firmPlaceBackup) safeLog('Firm Place upgrade backup:', firmPlaceBackup);
         runAuditReportSetupSchemaMigration(sqliteDb);
         runClientTallyAccessMigration(sqliteDb);
         runAuditReportMainContentSchemaMigration(sqliteDb);
-        runEngagementLetterTemplateTypeMigration(sqliteDb);
+        runEngagementLetterTemplateTypeMigration(sqliteDb, path.join(userDataPath, 'backups'));
         runLegacyTrialBalanceTableCleanup(sqliteDb, userDataPath);
+        // DB-02: versioned migrations + integrity guards (see electron/db-migrations.cjs).
+        const migration = migrateDatabase(sqliteDb, { backupDir: path.join(userDataPath, 'backups'), log: safeLog });
+        safeLog(`   Schema version ${migration.from} -> ${migration.to}; ${migration.issues.length} integrity issue(s) recorded.`);
+        retryFailedSchemaStatements(sqliteDb, failedSchemaStatements);
         safeLog('✅ All database tables initialized successfully!');
         runTaxAuditAy2025Backfill(sqliteDb);
 
@@ -238,12 +244,12 @@ function initializeDatabaseSchema(db) {
     '03_audit_program_tables.sql',
     '04_audit_report_tables.sql',
     '05_trial_balance_tables.sql',
-    '06_going_concern_tables.sql',
-    '07_rule_engine_tables.sql',
     '08_template_system_tables.sql',
     '09_tax_audit_tables.sql',
     '10_fsg_tables.sql',
-    '11_caat_tables.sql'
+    '11_caat_tables.sql',
+    '12_permanent_file_tables.sql',
+    '13_engagement_records.sql',
   ];
 
   safeLog(`   Executing ${schemaFiles.length} schema files...`);
@@ -251,6 +257,9 @@ function initializeDatabaseSchema(db) {
   let totalSuccess = 0;
   let totalSkip = 0;
   let totalErrors = 0;
+  // DB-01: failed statements are retried after the migrations (an index may need a
+  // column that a migration adds) and are fatal if they still fail.
+  const failedStatements = [];
 
   schemaFiles.forEach((file, index) => {
     const filePath = path.join(schemaDir, file);
@@ -286,6 +295,7 @@ function initializeDatabaseSchema(db) {
         } else {
           // Real error - log it but continue with other statements
           errorCount++;
+          failedStatements.push({ file, statement, message: error.message });
           safeLog(`      ⚠️  Error in ${file}: ${error.message}`);
           // Log statement preview for debugging
           const preview = statement.substring(0, 100).replace(/\n/g, ' ');
@@ -341,6 +351,24 @@ function initializeDatabaseSchema(db) {
   }
 
   safeLog(`✅ Verified all ${importantTables.length} critical tables exist`);
+  return failedStatements;
+}
+
+/** DB-01: statements that failed before the migrations must succeed now, or start-up stops. */
+function retryFailedSchemaStatements(db, failedStatements) {
+  const stillFailing = [];
+  for (const item of failedStatements) {
+    try {
+      db.exec(item.statement);
+    } catch (error) {
+      if (!(error.message && error.message.includes('already exists'))) {
+        stillFailing.push(`${item.file}: ${error.message} [${item.statement.substring(0, 120).replace(/\s+/g, ' ')}]`);
+      }
+    }
+  }
+  if (stillFailing.length) {
+    throw new Error(`Database schema could not be applied completely: ${stillFailing.join(' | ')}`);
+  }
 }
 
 /**
@@ -500,10 +528,6 @@ function runAuditReportMainContentSchemaMigration(db) {
     ['rule_11_c_iepf_status', 'TEXT'],
     ['rule_11_c_delay_amount', 'REAL'],
     ['rule_11_c_delay_details', 'TEXT'],
-    ['rule_11_d_audit_procedures_status', 'TEXT'],
-    ['rule_11_d_loan_fund_representations', 'INTEGER'],
-    ['rule_11_d_modification_details', 'TEXT'],
-    ['rule_11_d_receiving_fund_representations', 'INTEGER'],
     ['rule_11_e_dividend_status', 'TEXT'],
     ['rule_11_e_dividend_note_ref', 'TEXT'],
     ['rule_11_e_dividend_details', 'TEXT'],
@@ -511,8 +535,6 @@ function runAuditReportMainContentSchemaMigration(db) {
     ['rule_11_e_interim_dividend_declared_not_paid', 'INTEGER'],
     ['rule_11_e_final_dividend_previous_year', 'INTEGER'],
     ['rule_11_e_final_dividend_proposed', 'INTEGER'],
-    ['rule_11_e_final_dividend_amount', 'REAL'],
-    ['rule_11_e_interim_dividend_amount', 'REAL'],
     ['rule_11_f_audit_trail_status', 'TEXT'],
     ['rule_11_f_audit_trail_details', 'TEXT'],
     ['rule_11_g_funds_advanced_status', 'TEXT'],
@@ -534,7 +556,7 @@ function runAuditReportMainContentSchemaMigration(db) {
   }
 }
 
-function runEngagementLetterTemplateTypeMigration(db) {
+function runEngagementLetterTemplateTypeMigration(db, backupDir) {
   const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'engagement_letter_templates'").get();
 
   if (!table?.sql) {
@@ -554,95 +576,67 @@ function runEngagementLetterTemplateTypeMigration(db) {
 
   safeLog('   Migrating engagement letter template type constraint...');
 
-  const rebuild = db.transaction(() => {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS engagement_letter_templates_new (
-        id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-        template_type TEXT NOT NULL CHECK (template_type IN ('statutory_audit_company_without_ifc', 'statutory_audit_company_with_ifc', 'tax_audit_partnership_3ca', 'tax_audit_partnership_3cb')),
-        template_name TEXT NOT NULL,
-        template_description TEXT,
-        file_content TEXT NOT NULL,
-        file_name TEXT NOT NULL,
-        file_size_bytes INTEGER,
-        mime_type TEXT,
-        available_variables TEXT,
-        version_number INTEGER NOT NULL DEFAULT 1,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        uploaded_by TEXT NOT NULL,
-        uploaded_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_by TEXT,
-        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-        admin_notes TEXT,
-        FOREIGN KEY (uploaded_by) REFERENCES profiles(user_id) ON DELETE CASCADE
-      );
-    `);
+  // DB-03: back up first and keep every row that cannot be carried over.
+  fs.mkdirSync(backupDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupPath = path.join(backupDir, `audit_assistant.pre-letter-template-migration.${stamp}.db`);
+  db.prepare('VACUUM INTO ?').run(backupPath);
 
-    const compatibleRows = db.prepare(`
-      SELECT *
-      FROM engagement_letter_templates
-      WHERE template_type IN ('statutory_audit_company_without_ifc', 'statutory_audit_company_with_ifc', 'tax_audit_partnership_3ca', 'tax_audit_partnership_3cb')
-    `).all();
+  const placeholders = requiredTemplateTypes.map(() => '?').join(', ');
+  const droppedRows = db.prepare(
+    `SELECT * FROM engagement_letter_templates WHERE template_type NOT IN (${placeholders})`
+  ).all(...requiredTemplateTypes);
+  if (droppedRows.length) {
+    const exportPath = path.join(backupDir, `engagement_letter_templates.not-migrated.${stamp}.json`);
+    fs.writeFileSync(exportPath, JSON.stringify(droppedRows, null, 2));
+    safeLog(`   ${droppedRows.length} template(s) with retired types were exported to ${exportPath}`);
+  }
 
-    const insert = db.prepare(`
-      INSERT OR REPLACE INTO engagement_letter_templates_new (
-        id,
-        template_type,
-        template_name,
-        template_description,
-        file_content,
-        file_name,
-        file_size_bytes,
-        mime_type,
-        available_variables,
-        version_number,
-        is_active,
-        uploaded_by,
-        uploaded_at,
-        updated_by,
-        updated_at,
-        admin_notes
-      ) VALUES (
-        @id,
-        @template_type,
-        @template_name,
-        @template_description,
-        @file_content,
-        @file_name,
-        @file_size_bytes,
-        @mime_type,
-        @available_variables,
-        @version_number,
-        @is_active,
-        @uploaded_by,
-        @uploaded_at,
-        @updated_by,
-        @updated_at,
-        @admin_notes
-      )
-    `);
+  const keepColumns = ['id', 'template_type', 'template_name', 'file_content', 'file_name', 'uploaded_by', 'uploaded_at', 'updated_at'];
+  const oldColumns = new Set(db.prepare('PRAGMA table_info(engagement_letter_templates)').all().map((c) => c.name));
+  const copyColumns = keepColumns.filter((c) => oldColumns.has(c));
 
-    compatibleRows.forEach((row) => insert.run(row));
-
-    db.exec(`
-      DROP TRIGGER IF EXISTS update_engagement_letter_templates_timestamp;
-      DROP INDEX IF EXISTS idx_engagement_letter_templates_type;
-      DROP INDEX IF EXISTS idx_engagement_letter_templates_active;
-      DROP INDEX IF EXISTS idx_engagement_letter_templates_uploaded_by;
-      DROP TABLE engagement_letter_templates;
-      ALTER TABLE engagement_letter_templates_new RENAME TO engagement_letter_templates;
-      CREATE INDEX IF NOT EXISTS idx_engagement_letter_templates_type ON engagement_letter_templates(template_type);
-      CREATE INDEX IF NOT EXISTS idx_engagement_letter_templates_active ON engagement_letter_templates(is_active);
-      CREATE INDEX IF NOT EXISTS idx_engagement_letter_templates_uploaded_by ON engagement_letter_templates(uploaded_by);
-      CREATE TRIGGER IF NOT EXISTS update_engagement_letter_templates_timestamp
-      AFTER UPDATE ON engagement_letter_templates
-      BEGIN
-          UPDATE engagement_letter_templates SET updated_at = datetime('now') WHERE id = NEW.id;
-      END;
-    `);
-  });
-
-  rebuild();
-  safeLog('   Engagement letter template type constraint migration complete.');
+  // SQLite 12-step ALTER: foreign keys off outside the transaction, check after.
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`
+        DROP TABLE IF EXISTS engagement_letter_templates_new;
+        CREATE TABLE engagement_letter_templates_new (
+          id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+          template_type TEXT NOT NULL CHECK (template_type IN ('statutory_audit_company_without_ifc', 'statutory_audit_company_with_ifc', 'tax_audit_partnership_3ca', 'tax_audit_partnership_3cb')),
+          template_name TEXT NOT NULL,
+          file_content TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          uploaded_by TEXT NOT NULL,
+          uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          FOREIGN KEY (uploaded_by) REFERENCES profiles(user_id) ON DELETE CASCADE
+        );
+      `);
+      const cols = copyColumns.map((c) => `"${c}"`).join(', ');
+      db.prepare(
+        `INSERT INTO engagement_letter_templates_new (${cols}) SELECT ${cols} FROM engagement_letter_templates WHERE template_type IN (${placeholders})`
+      ).run(...requiredTemplateTypes);
+      db.exec(`
+        DROP TRIGGER IF EXISTS update_engagement_letter_templates_timestamp;
+        DROP TABLE engagement_letter_templates;
+        ALTER TABLE engagement_letter_templates_new RENAME TO engagement_letter_templates;
+        CREATE INDEX IF NOT EXISTS idx_engagement_letter_templates_type ON engagement_letter_templates(template_type);
+        CREATE INDEX IF NOT EXISTS idx_engagement_letter_templates_uploaded_by ON engagement_letter_templates(uploaded_by);
+        CREATE TRIGGER IF NOT EXISTS update_engagement_letter_templates_timestamp
+        AFTER UPDATE ON engagement_letter_templates
+        BEGIN
+            UPDATE engagement_letter_templates SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
+        END;
+      `);
+      const problems = db.prepare('PRAGMA foreign_key_check(engagement_letter_templates)').all();
+      if (problems.length) throw new Error(`Letter template migration left ${problems.length} foreign key problem(s).`);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+  safeLog(`   Engagement letter template type constraint migration complete (backup: ${backupPath}).`);
 }
 
 function runTaxAuditAy2025Backfill(db) {
@@ -787,11 +781,20 @@ function setAppMenu() {
       ],
     },
     { label: '&Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: '&View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { label: '&View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]), { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: '&Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
     {
       label: '&Help',
       submenu: [
+        {
+          // T-126: every module tour in one place. The renderer opens its /help screen (no data is sent).
+          label: 'Help Centre',
+          click: (_item, focusedWindow) => {
+            const win = focusedWindow || BrowserWindow.getAllWindows()[0];
+            if (win && !win.isDestroyed()) win.webContents.send('help:open-help-centre');
+          },
+        },
+        { type: 'separator' },
         {
           label: 'About ICAI VERA',
           click: () => {
@@ -833,6 +836,13 @@ function bindAuthenticatedUser(event, userId) {
     throw new Error('Authentication must originate from the main application frame.');
   }
   currentAuthenticatedUserId = userId;
+  // DB-27: audit triggers read the acting user from app_session.
+  setSessionUser(sqliteDb, userId);
+}
+
+function clearAuthenticatedUser() {
+  currentAuthenticatedUserId = null;
+  setSessionUser(sqliteDb, null);
 }
 
 function getAuthorizedSession(db, event) {
@@ -852,10 +862,19 @@ function resolveEvidenceFile(db, bucket, relativePath, context) {
   return record;
 }
 
+/** A request the query layer refuses; thrown inside transactions so they roll back. */
+class QueryRejection extends Error {}
+
 function registerIpcHandlers() {
   const { ipcMain } = require('electron');
 
-  const { createPermanentFileHandler } = require('./permanent-file/ipc.cjs');
+  const { createPermanentFileHandler, createClientSaveHandler } = require('./permanent-file/ipc.cjs');
+  // S-12: Tally ODBC channels require a signed-in user.
+  const handleWithSession = (channel, handler) => ipcMain.handle(channel, async (event, ...args) => {
+    if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
+    return handler(event, ...args);
+  });
+
   ipcMain.handle('permanent-file:request', createPermanentFileHandler({
     getDb: getSqliteDb,
     getContext: getAuthorizedSession,
@@ -886,6 +905,9 @@ function registerIpcHandlers() {
     },
   }));
 
+  // A1: Add / Edit Client saves through one main-process function (manager or above, the client master validations).
+  ipcMain.handle('clients:save', createClientSaveHandler({ getDb: getSqliteDb, getContext: getAuthorizedSession }));
+
   // --- SQLite AUTH & QUERY HANDLERS ---
   ipcMain.handle('sqlite-auth', async (event, payload) => {
     if (!isTrustedRendererEvent(event)) {
@@ -899,9 +921,27 @@ function registerIpcHandlers() {
     const { action, email, password, fullName } = payload || {};
 
     try {
+      const MIN_PASSWORD_LENGTH = 6;
+      const SUPPORT_EMAIL = 'support@icai-vera.local';
+      const SUPPORT_MIN_PASSWORD_LENGTH = 10;
+      const visibleUserCount = () => db.prepare('SELECT COUNT(*) AS count FROM profiles WHERE is_hidden = 0').get().count;
+      const supportProfile = () => db.prepare('SELECT * FROM profiles WHERE is_hidden = 1 AND email = ?').get(SUPPORT_EMAIL);
+      const sessionUser = (row) => ({ id: row.id, user_id: row.user_id, email: row.email, full_name: row.full_name });
+
+      // S-05: public sign-up exists only to create the first (admin) account of an install.
+      if (action === 'signup_allowed') {
+        return { data: { allowed: visibleUserCount() === 0 }, error: null };
+      }
+
       if (action === 'signup') {
+        if (visibleUserCount() > 0) {
+          return { data: null, error: { message: 'Sign-up is closed. Ask an Admin, Partner or Manager to create your account.' } };
+        }
         if (!email || !password) {
           return { data: null, error: { message: 'Email and password are required.' } };
+        }
+        if (String(password).length < MIN_PASSWORD_LENGTH) {
+          return { data: null, error: { message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` } };
         }
 
         const existing = db.prepare('SELECT id FROM profiles WHERE email = ?').get(email);
@@ -913,30 +953,18 @@ function registerIpcHandlers() {
         const user_id = id;
         const name = fullName || email.split('@')[0];
         const passwordHash = bcrypt.hashSync(password, 10);
-
-        const insertProfile = db.prepare(`
-          INSERT INTO profiles (id, user_id, full_name, email, password_hash, is_active)
-          VALUES (?, ?, ?, ?, ?, 1)
-        `);
-        insertProfile.run(id, user_id, name, email, passwordHash);
-
-        const countRow = db.prepare('SELECT COUNT(*) as count FROM user_roles').get();
-        const isFirstUser = !countRow || countRow.count === 0;
-        // Only the first account (the firm's Admin) gets a role by registering. Later
-        // accounts wait for an Admin to give them one, and are not signed in.
-        if (!isFirstUser) {
-          return {
-            data: { id, user_id, email, full_name: name, role: null },
-            error: null,
-          };
-        }
         const role = 'admin';
 
-        const insertRole = db.prepare(`
-          INSERT INTO user_roles (id, user_id, role)
-          VALUES (?, ?, ?)
-        `);
-        insertRole.run(crypto.randomBytes(16).toString('hex'), user_id, role);
+        db.transaction(() => {
+          db.prepare(`
+            INSERT INTO profiles (id, user_id, full_name, email, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, 1)
+          `).run(id, user_id, name, email, passwordHash);
+          db.prepare(`
+            INSERT INTO user_roles (id, user_id, role)
+            VALUES (?, ?, ?)
+          `).run(crypto.randomBytes(16).toString('hex'), user_id, role);
+        })();
 
         bindAuthenticatedUser(event, user_id);
 
@@ -952,24 +980,38 @@ function registerIpcHandlers() {
         };
       }
 
-      // An Admin creates another user's account with exactly one role. Unlike
-      // 'signup', the session stays with the Admin (signup rebinds it to the
-      // new account, which then lacked the rights to finish adding a role).
+      // Admins, Partners and Managers create other users' accounts with exactly one role
+      // (S-05). The session stays with the creator. A creator cannot grant a role above
+      // their own: Managers create manager/senior/staff, Partners also partner, Admins all.
       if (action === 'admin_create_user') {
         const context = getAuthorizedSession(db, event);
-        if (!context.isAdmin) {
-          return { data: null, error: { message: 'Only an Admin can create user accounts.' } };
+        if (!context.isManagerOrAbove) {
+          return { data: null, error: { message: 'Only an Admin, Partner or Manager can create user accounts.' } };
         }
         const newRole = payload.role;
         if (!['admin', 'partner', 'manager', 'senior', 'staff'].includes(newRole)) {
           return { data: null, error: { message: 'A valid role is required.' } };
         }
+        const grantable = context.isAdmin
+          ? ['admin', 'partner', 'manager', 'senior', 'staff']
+          : context.isPartner ? ['partner', 'manager', 'senior', 'staff'] : ['manager', 'senior', 'staff'];
+        if (!grantable.includes(newRole)) {
+          return { data: null, error: { message: `You cannot create a user with the ${newRole} role.` } };
+        }
         if (!email || !password) {
           return { data: null, error: { message: 'Email and password are required.' } };
+        }
+        if (String(password).length < MIN_PASSWORD_LENGTH) {
+          return { data: null, error: { message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` } };
         }
         const existing = db.prepare('SELECT id FROM profiles WHERE email = ?').get(email);
         if (existing) {
           return { data: null, error: { message: 'This email is already registered.' } };
+        }
+
+        const designation = typeof payload.designation === 'string' && payload.designation.trim() ? payload.designation.trim() : null;
+        if (designation && !db.prepare('SELECT 1 FROM designation_master WHERE name = ? AND is_active = 1').get(designation)) {
+          return { data: null, error: { message: 'Choose a designation from the list.' } };
         }
 
         const id = crypto.randomBytes(16).toString('hex');
@@ -978,9 +1020,9 @@ function registerIpcHandlers() {
         const passwordHash = bcrypt.hashSync(password, 10);
         db.transaction(() => {
           db.prepare(`
-            INSERT INTO profiles (id, user_id, full_name, email, phone, password_hash, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, 1)
-          `).run(id, id, name, email, phone, passwordHash);
+            INSERT INTO profiles (id, user_id, full_name, email, phone, designation, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+          `).run(id, id, name, email, phone, designation, passwordHash);
           db.prepare(`
             INSERT INTO user_roles (id, user_id, role)
             VALUES (?, ?, ?)
@@ -1007,7 +1049,7 @@ function registerIpcHandlers() {
         if (targetId === context.userId) {
           return { data: null, error: { message: 'You cannot change your own role.' } };
         }
-        if (!db.prepare('SELECT 1 FROM profiles WHERE user_id = ?').get(targetId)) {
+        if (!db.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_hidden = 0').get(targetId)) {
           return { data: null, error: { message: 'User account not found.' } };
         }
         db.transaction(() => {
@@ -1023,7 +1065,8 @@ function registerIpcHandlers() {
           return { data: null, error: { message: 'Email and password are required.' } };
         }
 
-        const row = db.prepare('SELECT * FROM profiles WHERE email = ? AND is_active = 1').get(email);
+        // The hidden support account signs in only through 'support_login'.
+        const row = db.prepare('SELECT * FROM profiles WHERE email = ? AND is_active = 1 AND is_hidden = 0').get(email);
         if (!row || !row.password_hash) {
           return { data: null, error: { message: 'Invalid login credentials' } };
         }
@@ -1042,19 +1085,68 @@ function registerIpcHandlers() {
 
         bindAuthenticatedUser(event, row.user_id);
 
-        return {
-          data: {
-            id: row.id,
-            user_id: row.user_id,
-            email: row.email,
-            full_name: row.full_name,
-          },
-          error: null,
-        };
+        return { data: sessionUser(row), error: null };
+      }
+
+      // S-08: the signed-in user changes their own password (not forced).
+      if (action === 'change_password') {
+        const userId = getAuthenticatedUserId(event);
+        if (!userId) return { data: null, error: { message: 'Authentication required.' } };
+        const { currentPassword, newPassword } = payload || {};
+        if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+          return { data: null, error: { message: `The new password must be at least ${MIN_PASSWORD_LENGTH} characters.` } };
+        }
+        const row = db.prepare('SELECT password_hash FROM profiles WHERE user_id = ? AND is_active = 1').get(userId);
+        if (!row?.password_hash || typeof currentPassword !== 'string' || !bcrypt.compareSync(currentPassword, row.password_hash)) {
+          return { data: null, error: { message: 'The current password is not correct.' } };
+        }
+        if (newPassword === currentPassword) {
+          return { data: null, error: { message: 'The new password must differ from the current one.' } };
+        }
+        db.prepare('UPDATE profiles SET password_hash = ? WHERE user_id = ?').run(bcrypt.hashSync(newPassword, 10), userId);
+        return { data: { ok: true }, error: null };
+      }
+
+      // S-17: hidden super-admin ("support") login for troubleshooting. Its password is
+      // set once per install (at installation) and stored only as a bcrypt hash.
+      if (action === 'support_status') {
+        return { data: { configured: Boolean(supportProfile()?.password_hash) }, error: null };
+      }
+
+      if (action === 'support_setup') {
+        if (supportProfile()?.password_hash) {
+          return { data: null, error: { message: 'The support login is already configured on this computer.' } };
+        }
+        if (typeof password !== 'string' || password.length < SUPPORT_MIN_PASSWORD_LENGTH) {
+          return { data: null, error: { message: `The support password must be at least ${SUPPORT_MIN_PASSWORD_LENGTH} characters.` } };
+        }
+        const id = crypto.randomBytes(16).toString('hex');
+        const passwordHash = bcrypt.hashSync(password, 12);
+        db.transaction(() => {
+          db.prepare(`
+            INSERT INTO profiles (id, user_id, full_name, email, password_hash, is_active, is_hidden)
+            VALUES (?, ?, 'Support', ?, ?, 1, 1)
+          `).run(id, id, SUPPORT_EMAIL, passwordHash);
+          db.prepare('INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)')
+            .run(crypto.randomBytes(16).toString('hex'), id, 'admin');
+        })();
+        bindAuthenticatedUser(event, id);
+        safeLog('Support login configured for this installation.');
+        return { data: sessionUser(supportProfile()), error: null };
+      }
+
+      if (action === 'support_login') {
+        const row = supportProfile();
+        if (!row?.password_hash || typeof password !== 'string' || !bcrypt.compareSync(password, row.password_hash)) {
+          return { data: null, error: { message: 'Invalid support credentials' } };
+        }
+        bindAuthenticatedUser(event, row.user_id);
+        safeLog('Support login used.');
+        return { data: sessionUser(row), error: null };
       }
 
       if (action === 'logout') {
-        currentAuthenticatedUserId = null;
+        clearAuthenticatedUser();
         return { data: null, error: null };
       }
 
@@ -1200,12 +1292,21 @@ function registerIpcHandlers() {
       }
 
       const engagementScope = buildEngagementScope(db, context, table);
-      const authorizedWhereSql = engagementScope
-        ? `${whereSql}${whereSql ? ' AND ' : ' WHERE '}${engagementScope.sql}`
+      // S-17: the hidden support profile is invisible to everyone but itself.
+      const scopeParts = [];
+      const scopeParams = [];
+      if (engagementScope) {
+        scopeParts.push(engagementScope.sql);
+        scopeParams.push(...engagementScope.params);
+      }
+      if (!context.isSupport && table === 'profiles') scopeParts.push('"profiles"."is_hidden" = 0');
+      if (!context.isSupport && table === 'user_roles') {
+        scopeParts.push('"user_roles"."user_id" NOT IN (SELECT user_id FROM profiles WHERE is_hidden = 1)');
+      }
+      const authorizedWhereSql = scopeParts.length
+        ? `${whereSql}${whereSql ? ' AND ' : ' WHERE '}${scopeParts.join(' AND ')}`
         : whereSql;
-      const authorizedParams = engagementScope
-        ? [...params, ...engagementScope.params]
-        : params;
+      const authorizedParams = [...params, ...scopeParams];
 
       // Build ORDER BY clause
       let orderSql = '';
@@ -1240,53 +1341,88 @@ function registerIpcHandlers() {
         if (nameError) return { data: null, error: { message: nameError } };
       }
 
+      // Shared preparation for every write (DB-21 rounding, DB-22 ISO timestamps,
+      // DB-27 acting user from the session, never from the renderer).
+      const tableColumns = new Set(db.prepare(`PRAGMA table_info(${safeTable})`).all().map((c) => c.name));
+      const prepareRowForWrite = (row, mode) => {
+        const out = roundMoneyFields(table, { ...row });
+        const nowIso = new Date().toISOString();
+        if (mode === 'insert') {
+          if (tableColumns.has('created_at') && out.created_at == null) out.created_at = nowIso;
+          if (tableColumns.has('updated_at') && out.updated_at == null) out.updated_at = nowIso;
+          if (table === 'audit_trail') out.performed_by = userId;
+          if (table === 'activity_logs') out.user_id = userId;
+        }
+        if (table === 'engagement_records') {
+          if (mode === 'insert') out.created_by = userId;
+          out.updated_by = userId;
+        }
+        if (table === 'engagements' && 'deleted_at' in out) {
+          out.deleted_by = out.deleted_at ? userId : null;
+        }
+        if (table === 'engagements' && 'closed_at' in out) {
+          out.closed_by = out.closed_at ? userId : null;
+        }
+        return out;
+      };
+      // A notification may be addressed to any active colleague; reading it stays private.
+      const insertIsAuthorized = (row) => {
+        if (table === 'notifications') {
+          return Boolean(db.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_active = 1').get(row.user_id));
+        }
+        return rowIsAuthorized(db, context, table, row);
+      };
+
       if (action === 'insert') {
         if (!data || (Array.isArray(data) && data.length === 0)) {
           return { data: null, error: { message: 'No data to insert.' } };
         }
         const rows = Array.isArray(data) ? data : [data];
-        const inserted = [];
-        for (const row of rows) {
-          if (!row || typeof row !== 'object' || Array.isArray(row)) {
-            return { data: null, error: { message: 'Each inserted row must be an object.' } };
-          }
-          if (table === 'engagements') {
-            if (row.created_by && row.created_by !== userId) {
-              return { data: null, error: { message: 'An engagement must be created by the authenticated user.' } };
+        // DB-10: all rows (and the engagement owner assignment) commit together or not at all.
+        const inserted = db.transaction(() => {
+          const out = [];
+          for (const row of rows) {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+              throw new QueryRejection('Each inserted row must be an object.');
             }
-            const createError = engagementCreateError(db, context, row);
-            if (createError) return { data: null, error: { message: createError } };
-          } else if (!rowIsAuthorized(db, context, table, row)) {
-            return { data: null, error: { message: 'Cannot insert a row outside the authenticated user’s access.' } };
-          }
-
-          const cleanRow = { ...row };
-          if ('created_by' in cleanRow) cleanRow.created_by = userId;
-          if (table === 'evidence_files') {
-            if (cleanRow.uploaded_by !== userId) {
-              return { data: null, error: { message: 'Evidence must be uploaded by the authenticated user.' } };
+            if (table === 'engagements') {
+              if (row.created_by && row.created_by !== userId) {
+                throw new QueryRejection('An engagement must be created by the authenticated user.');
+              }
+              const createError = engagementCreateError(db, context, row);
+              if (createError) throw new QueryRejection(createError);
+            } else if (!insertIsAuthorized(row)) {
+              throw new QueryRejection('Cannot insert a row outside the authenticated user’s access.');
             }
-            const pathError = evidencePathError(db, cleanRow, cleanRow.id ?? null);
-            if (pathError) return { data: null, error: { message: pathError } };
-          }
-          const keys = Object.keys(cleanRow);
-          const placeholders = keys.map(() => '?').join(', ');
-          const safeKeys = keys.map(safeIdentifier);
-          const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})`;
-          const stmt = db.prepare(sql);
-          const result = stmt.run(...keys.map((k) => toSqliteValue(cleanRow[k])));
 
-          // Fetch the inserted row to get the auto-generated ID
-          const insertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE rowid = ?`).get(result.lastInsertRowid);
-          inserted.push(insertedRow || cleanRow);
+            const cleanRow = prepareRowForWrite(row, 'insert');
+            if ('created_by' in cleanRow) cleanRow.created_by = userId;
+            if (table === 'evidence_files') {
+              if (cleanRow.uploaded_by !== userId) {
+                throw new QueryRejection('Evidence must be uploaded by the authenticated user.');
+              }
+              const pathError = evidencePathError(db, cleanRow, cleanRow.id ?? null);
+              if (pathError) throw new QueryRejection(pathError);
+            }
+            const keys = Object.keys(cleanRow);
+            const placeholders = keys.map(() => '?').join(', ');
+            const safeKeys = keys.map(safeIdentifier);
+            const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})`;
+            const result = db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
 
-          if (table === 'engagements') {
-            db.prepare(`
-              INSERT OR IGNORE INTO engagement_assignments (engagement_id, user_id, role, assigned_by)
-              VALUES (?, ?, 'owner', ?)
-            `).run(cleanRow.id || insertedRow?.id, userId, userId);
+            // Fetch the inserted row to get the auto-generated ID
+            const insertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE rowid = ?`).get(result.lastInsertRowid);
+            out.push(insertedRow || cleanRow);
+
+            if (table === 'engagements') {
+              db.prepare(`
+                INSERT OR IGNORE INTO engagement_assignments (engagement_id, user_id, role, assigned_by)
+                VALUES (?, ?, 'owner', ?)
+              `).run(cleanRow.id || insertedRow?.id, userId, userId);
+            }
           }
-        }
+          return out;
+        })();
         return { data: inserted, error: null };
       }
 
@@ -1302,61 +1438,65 @@ function registerIpcHandlers() {
         if (conflictColumns.length === 0) {
           return { data: null, error: { message: 'Upsert requires explicit conflict columns.' } };
         }
-        const upserted = [];
 
-        for (const row of rows) {
-          if (!row || typeof row !== 'object' || Array.isArray(row)) {
-            return { data: null, error: { message: 'Each upserted row must be an object.' } };
+        const upserted = db.transaction(() => {
+          const out = [];
+          for (const row of rows) {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+              throw new QueryRejection('Each upserted row must be an object.');
+            }
+            const lookupWhere = conflictColumnNames.map((column) => `${safeIdentifier(column)} = ?`).join(' AND ');
+            const lookupParams = conflictColumnNames.map((column) => toSqliteValue(row[column]));
+            const existingRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams) || null;
+
+            const cleanRow = prepareRowForWrite(row, existingRow ? 'update' : 'insert');
+            if ('created_by' in cleanRow) cleanRow.created_by = userId;
+            if (existingRow) {
+              delete cleanRow.created_by;
+              delete cleanRow.created_at;
+              if (table === 'engagements') {
+                const moveError = engagementClientChangeError(db, context, cleanRow, [existingRow]);
+                if (moveError) throw new QueryRejection(moveError);
+              }
+              const prospectiveRow = { ...existingRow, ...cleanRow };
+              if (!canAccessTable(context, table, 'update')
+                || !rowIsAuthorized(db, context, table, existingRow)
+                || isProtectedUpdate(table, context, cleanRow, existingRow)
+                || !rowIsAuthorized(db, context, table, prospectiveRow)) {
+                throw new QueryRejection('Upsert conflicts with a protected or inaccessible row.');
+              }
+            } else {
+              if (!canAccessTable(context, table, 'insert')
+                || (table !== 'engagements' && !insertIsAuthorized(cleanRow))) {
+                throw new QueryRejection('Cannot upsert a row outside the authenticated user’s access.');
+              }
+              if (table === 'engagements') {
+                const createError = engagementCreateError(db, context, cleanRow);
+                if (createError) throw new QueryRejection(createError);
+              }
+              if (table === 'evidence_files') {
+                const pathError = cleanRow.uploaded_by !== userId
+                  ? 'Evidence must be uploaded by the authenticated user.'
+                  : evidencePathError(db, cleanRow, cleanRow.id ?? null);
+                if (pathError) throw new QueryRejection(pathError);
+              }
+            }
+
+            const keys = Object.keys(cleanRow);
+            const safeKeys = keys.map(safeIdentifier);
+            const placeholders = keys.map(() => '?').join(', ');
+            const updateKeys = safeKeys.filter((key) => !conflictColumns.includes(key));
+            const conflictSql = updateKeys.length > 0
+              ? ` ON CONFLICT(${conflictColumns.join(', ')}) DO UPDATE SET ${updateKeys.map((key) => `${key} = excluded.${key}`).join(', ')}`
+              : ` ON CONFLICT(${conflictColumns.join(', ')}) DO NOTHING`;
+            const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})${conflictSql}`;
+            db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
+
+            const upsertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams);
+            out.push(upsertedRow || cleanRow);
           }
-          const cleanRow = { ...row };
-          if ('created_by' in cleanRow) cleanRow.created_by = userId;
-
-          const lookupWhere = conflictColumnNames.map((column) => `${safeIdentifier(column)} = ?`).join(' AND ');
-          const lookupParams = conflictColumnNames.map((column) => toSqliteValue(cleanRow[column]));
-          const existingRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams) || null;
-          if (existingRow) {
-            delete cleanRow.created_by;
-            if (table === 'engagements') {
-              const moveError = engagementClientChangeError(db, context, cleanRow, [existingRow]);
-              if (moveError) return { data: null, error: { message: moveError } };
-            }
-            const prospectiveRow = { ...existingRow, ...cleanRow };
-            if (!canAccessTable(context, table, 'update')
-              || !rowIsAuthorized(db, context, table, existingRow)
-              || isProtectedUpdate(table, context, cleanRow, existingRow)
-              || !rowIsAuthorized(db, context, table, prospectiveRow)) {
-              return { data: null, error: { message: 'Upsert conflicts with a protected or inaccessible row.' } };
-            }
-          } else {
-            if (!canAccessTable(context, table, 'insert')
-              || (table !== 'engagements' && !rowIsAuthorized(db, context, table, cleanRow))) {
-              return { data: null, error: { message: 'Cannot upsert a row outside the authenticated user’s access.' } };
-            }
-            if (table === 'engagements') {
-              const createError = engagementCreateError(db, context, cleanRow);
-              if (createError) return { data: null, error: { message: createError } };
-            }
-            if (table === 'evidence_files') {
-              const pathError = cleanRow.uploaded_by !== userId
-                ? 'Evidence must be uploaded by the authenticated user.'
-                : evidencePathError(db, cleanRow, cleanRow.id ?? null);
-              if (pathError) return { data: null, error: { message: pathError } };
-            }
-          }
-
-          const keys = Object.keys(cleanRow);
-          const safeKeys = keys.map(safeIdentifier);
-          const placeholders = keys.map(() => '?').join(', ');
-          const updateKeys = safeKeys.filter((key) => !conflictColumns.includes(key));
-          const conflictSql = updateKeys.length > 0
-            ? ` ON CONFLICT(${conflictColumns.join(', ')}) DO UPDATE SET ${updateKeys.map((key) => `${key} = excluded.${key}`).join(', ')}`
-            : ` ON CONFLICT(${conflictColumns.join(', ')}) DO NOTHING`;
-          const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})${conflictSql}`;
-          db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
-
-          const upsertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams);
-          upserted.push(upsertedRow || cleanRow);
-        }
+          return out;
+        })();
 
         return { data: upserted, error: null };
       }
@@ -1365,25 +1505,27 @@ function registerIpcHandlers() {
         if (!data) {
           return { data: null, error: { message: 'No data to update.' } };
         }
-        const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
-        if (table === 'engagements') {
-          const moveError = engagementClientChangeError(db, context, data, targetRows);
-          if (moveError) return { data: null, error: { message: moveError } };
-        }
-        if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row)
-          || isProtectedUpdate(table, context, data, row)
-          || !rowIsAuthorized(db, context, table, { ...row, ...data }))) {
-          return { data: null, error: { message: 'Update includes a protected or inaccessible row or field.' } };
-        }
-        const keys = Object.keys(data);
-        if (keys.length === 0) {
-          return { data: null, error: { message: 'No fields to update.' } };
-        }
-        const setSql = keys.map((k) => `${safeIdentifier(k)} = ?`).join(', ');
-        const sql = `UPDATE ${safeTable} SET ${setSql}${authorizedWhereSql}`;
-        const stmt = db.prepare(sql);
-        stmt.run(...keys.map((k) => toSqliteValue(data[k])), ...authorizedParams);
-        const updatedRows = db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams);
+        const updateData = prepareRowForWrite(data, 'update');
+        const updatedRows = db.transaction(() => {
+          const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
+          if (table === 'engagements') {
+            const moveError = engagementClientChangeError(db, context, updateData, targetRows);
+            if (moveError) throw new QueryRejection(moveError);
+          }
+          if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row)
+            || isProtectedUpdate(table, context, updateData, row)
+            || !rowIsAuthorized(db, context, table, { ...row, ...updateData }))) {
+            throw new QueryRejection('Update includes a protected or inaccessible row or field.');
+          }
+          const keys = Object.keys(updateData);
+          if (keys.length === 0) {
+            throw new QueryRejection('No fields to update.');
+          }
+          const setSql = keys.map((k) => `${safeIdentifier(k)} = ?`).join(', ');
+          db.prepare(`UPDATE ${safeTable} SET ${setSql}${authorizedWhereSql}`)
+            .run(...keys.map((k) => toSqliteValue(updateData[k])), ...authorizedParams);
+          return db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams);
+        })();
         if (table === 'profiles') {
           updatedRows.forEach((row) => delete row.password_hash);
         }
@@ -1403,6 +1545,9 @@ function registerIpcHandlers() {
 
       return { data: null, error: { message: 'Unknown query action' } };
     } catch (error) {
+      if (error instanceof QueryRejection) {
+        return { data: null, error: { message: error.message } };
+      }
       console.error('SQLite query error:', error);
 
       // Better error reporting for missing tables
@@ -1433,6 +1578,39 @@ function registerIpcHandlers() {
     }
     return { storageRoot, resolved };
   };
+
+  // DB-12: permanent deletion of an archived engagement (Admin only). Removes the
+  // engagement, every row that cascades from it, its permanent-file links (the client's
+  // permanent-file documents themselves stay) and its evidence folder on disk.
+  ipcMain.handle('engagement:permanent-delete', async (event, engagementId) => {
+    try {
+      const db = getSqliteDb();
+      if (!db) throw new Error('SQLite not available.');
+      const context = getAuthorizedSession(db, event);
+      if (!context.isAdmin) throw new Error('Only an Admin can permanently delete an engagement.');
+      if (typeof engagementId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(engagementId)) {
+        throw new Error('A valid engagement ID is required.');
+      }
+      const engagement = db.prepare('SELECT id, deleted_at FROM engagements WHERE id = ?').get(engagementId);
+      if (!engagement) throw new Error('Engagement not found.');
+      if (!engagement.deleted_at) throw new Error('Archive the engagement before deleting it permanently.');
+
+      db.transaction(() => {
+        const hasPfLinks = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'permanent_file_engagements'").get();
+        if (hasPfLinks) db.prepare('DELETE FROM permanent_file_engagements WHERE engagement_id = ?').run(engagementId);
+        db.prepare('DELETE FROM engagements WHERE id = ?').run(engagementId);
+      })();
+
+      const { storageRoot, resolved } = resolveStoragePath('evidence', engagementId);
+      if (resolved !== path.resolve(storageRoot) && fs.existsSync(resolved)) {
+        fs.rmSync(resolved, { recursive: true, force: true });
+      }
+      safeLog(`Engagement ${engagementId} permanently deleted by ${context.userId}.`);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message || 'Permanent delete failed.' };
+    }
+  });
 
   ipcMain.handle('file-save', async (event, payload) => {
     try {
@@ -1576,7 +1754,9 @@ function registerIpcHandlers() {
         || !findCanonicalEvidenceFile(db, record.file_path)) {
         throw new Error('Only your own recent, unlocked draft upload can be rolled back.');
       }
-      const referenced = db.prepare('SELECT 1 FROM evidence_links WHERE evidence_id = ?').get(record.id)
+      // evidence_links was an unused table; it is dropped when empty (orphan clean-up).
+      const hasEvidenceLinks = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence_links'").get();
+      const referenced = (hasEvidenceLinks && db.prepare('SELECT 1 FROM evidence_links WHERE evidence_id = ?').get(record.id))
         || db.prepare('SELECT 1 FROM tax_audit_clause_evidence WHERE evidence_file_id = ?').get(record.id)
         || db.prepare('SELECT 1 FROM audit_program_attachments WHERE file_path = ?').get(record.file_path);
       if (referenced) {
@@ -1594,7 +1774,7 @@ function registerIpcHandlers() {
   });
 
   // Check if ODBC connection is already active (without creating new connection)
-  ipcMain.handle('odbc-check-connection', async () => {
+  handleWithSession('odbc-check-connection', async () => {
     try {
       if (!odbcConnection) {
         return { success: false, isConnected: false };
@@ -1614,7 +1794,7 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('odbc-test-connection', async (event, portOverride) => {
+  handleWithSession('odbc-test-connection', async (event, portOverride) => {
     try {
       if (!odbc) {
         return { success: false, error: 'ODBC module not available. Install the Tally ODBC driver and restart the app.' };
@@ -1634,7 +1814,12 @@ function registerIpcHandlers() {
 
       // Common Tally ODBC drivers
       const drivers = ['Tally ODBC Driver64', 'Tally ODBC Driver', 'Tally ODBC 64-bit Driver'];
-      const port = typeof portOverride === 'string' && portOverride.trim() ? portOverride.trim() : '9000';
+      let port;
+      try {
+        port = String(parsePort(portOverride, 9000));
+      } catch (validationError) {
+        return { success: false, error: validationError.message };
+      }
 
       for (const driver of drivers) {
         try {
@@ -1659,7 +1844,7 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('odbc-disconnect', async () => {
+  handleWithSession('odbc-disconnect', async () => {
     try {
       if (odbcConnection) {
         try {
@@ -1676,7 +1861,7 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('odbc-fetch-trial-balance', async (event, fromDate, toDate) => {
+  handleWithSession('odbc-fetch-trial-balance', async (event, fromDate, toDate) => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
@@ -1847,12 +2032,17 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('odbc-fetch-month-wise', async (event, fyStartYear, targetMonth) => {
+  handleWithSession('odbc-fetch-month-wise', async (event, fyStartYear, targetMonth) => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
       }
 
+      try {
+        assertFinancialYearStart(fyStartYear);
+      } catch (validationError) {
+        return { success: false, error: validationError.message };
+      }
       safeLog('fyStartYear:', fyStartYear, 'targetMonth:', targetMonth);
 
       const monthOrder = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
@@ -2000,7 +2190,7 @@ function registerIpcHandlers() {
 
   // Opening Balance Matching - Fetch Old Tally Ledger Data (Closing Balances)
   safeLog('Registering IPC handler: odbc-fetch-old-tally-ledgers');
-  ipcMain.handle('odbc-fetch-old-tally-ledgers', async () => {
+  handleWithSession('odbc-fetch-old-tally-ledgers', async () => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
@@ -2052,7 +2242,7 @@ function registerIpcHandlers() {
 
   // Opening Balance Matching - Fetch New Tally Ledger Data (Opening Balances)
   safeLog('Registering IPC handler: odbc-fetch-new-tally-ledgers');
-  ipcMain.handle('odbc-fetch-new-tally-ledgers', async () => {
+  handleWithSession('odbc-fetch-new-tally-ledgers', async () => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
@@ -2102,7 +2292,7 @@ function registerIpcHandlers() {
 
   // Opening Balance Matching - Compare balances and generate XML
   safeLog('Registering IPC handler: odbc-compare-opening-balances');
-  ipcMain.handle('odbc-compare-opening-balances', async (event, { oldData, newData }) => {
+  handleWithSession('odbc-compare-opening-balances', async (event, { oldData, newData }) => {
     try {
       // Create comparison report
       const comparison = {
@@ -2243,12 +2433,17 @@ function registerIpcHandlers() {
 
   // Fetch Month Wise Data via ODBC
   safeLog('Registering IPC handler: odbc-fetch-month-wise-data');
-  ipcMain.handle('odbc-fetch-month-wise-data', async (event, { fyStartYear, targetMonth }) => {
+  handleWithSession('odbc-fetch-month-wise-data', async (event, { fyStartYear, targetMonth }) => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
       }
 
+      try {
+        assertFinancialYearStart(fyStartYear);
+      } catch (validationError) {
+        return { success: false, error: validationError.message };
+      }
       // Map month names to numbers
       const monthMap = {
         'Apr': 4, 'May': 5, 'Jun': 6, 'Jul': 7, 'Aug': 8, 'Sep': 9,
@@ -2311,7 +2506,7 @@ function registerIpcHandlers() {
 
   // Fetch GST Not Feeded Data via ODBC
   safeLog('Registering IPC handler: odbc-fetch-gst-not-feeded');
-  ipcMain.handle('odbc-fetch-gst-not-feeded', async () => {
+  handleWithSession('odbc-fetch-gst-not-feeded', async () => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
@@ -2451,7 +2646,7 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('odbc-fetch-stock-items', async () => {
+  handleWithSession('odbc-fetch-stock-items', async () => {
     try {
       if (!odbcConnection) {
         return { success: false, error: 'Not connected to Tally ODBC' };
@@ -2501,7 +2696,8 @@ function registerIpcHandlers() {
   ipcMain.handle('ledger-analysis:tally-companies', async (event, { host, port } = {}) => {
     try {
       if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
-      const companies = await ledgerAnalysisTally.fetchCompanies(host, port);
+      assertTallyHost(host);
+      const companies = await ledgerAnalysisTally.fetchCompanies(host, parsePort(port, undefined));
       return { success: true, companies };
     } catch (error) {
       return { success: false, error: error.message };
@@ -2512,7 +2708,8 @@ function registerIpcHandlers() {
   ipcMain.handle('clients:tally-company-profile', async (event, { host, port, company } = {}) => {
     try {
       if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
-      const profile = await ledgerAnalysisTally.fetchCompanyProfile(host, port, company);
+      assertTallyHost(host);
+      const profile = await ledgerAnalysisTally.fetchCompanyProfile(host, parsePort(port, undefined), company);
       return { success: true, profile };
     } catch (error) {
       return { success: false, error: error.message };
@@ -2521,6 +2718,8 @@ function registerIpcHandlers() {
   ipcMain.handle('ledger-analysis:tally-fetch', async (event, payload = {}) => {
     try {
       if (!getAuthenticatedUserId(event)) return { success: false, error: 'Sign in first.' };
+      assertTallyHost(payload.host);
+      if (payload.port !== undefined) parsePort(payload.port, undefined);
       const data = await ledgerAnalysisTally.fetchAll(payload, (p) => {
         try { if (!event.sender.isDestroyed()) event.sender.send('ledger-analysis:progress', p); } catch (_) { /* window closed */ }
       });
@@ -2590,6 +2789,10 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
+      // S-02: OS-level renderer sandbox (preload.cjs only requires 'electron').
+      sandbox: true,
+      // S-03: no DevTools in installed builds (they expose every IPC channel).
+      devTools: !app.isPackaged,
     },
     ...iconConfig,
     title: 'ICAI VERA',

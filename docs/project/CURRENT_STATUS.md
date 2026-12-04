@@ -1,5 +1,212 @@
 # Current status
 
+## T-135 `main` merged into the PAF branch (4 December 2026)
+
+- Owner asked: "Yes, merge main". `origin/main` at `2f2e0bc` is merged into `claude/paf-implementation-635a9b` (local commit, not pushed). Not owner-accepted.
+- **Where `main` and the branch differed, the result is:** public sign-up is closed after the first account (`main`, S-05); only Managers and above open engagements and Partners reach every client, including its Permanent File (`main`, S-04, 2 December); moving an engagement to another client stays **Admin only** (branch rule, stricter than S-04's Partner or Admin); an account without a usable role cannot sign in (branch); `admin_set_role` does not touch the hidden support account.
+- **Open:** (1) Owner to confirm Admin-only or Partner-or-Admin for moving an engagement. (2) Add / Edit Client (`clients:save`, from `main`) does not write Permanent File audit events or revisions; only the Permanent File screen does. (3) The "awaiting role" sign-up path in the renderer can no longer be reached. (4) Branch task IDs T-113 and T-114 collide with different tasks on `main`; they are told apart by title.
+- **Checks:** see the [handoff](SESSION_HANDOFF.md).
+
+## Word report letterhead: CA India logo proportions (4 December 2026)
+
+- Owner asked for the fix. The audit report Word export drew `ca-india-logo.jpg` (1920×1357) as a 132×132 square; it is now 132×93. Branch `ui-redesign`, not merged, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#word-report-letterhead-logo-4-december-2026).
+
+## T-134 Faster statements, CARO preview, Tax Audit window (4 December 2026)
+
+- **Requested (owner, 4 December 2026):** CARO preview not good; 35,000-ledger Trial Balance slow and BS reloading after PL; Tax Audit clause list too small to read. Branch `Aditya`, committed and pushed for a pull request.
+- **Speed:** `financials.js` (3 queries) and `mappedTB:rows` look up the format row only for ledgers that need it: same rows on all 11 Trial Balances, 34,265 ledgers from 14 s to 0.4 s. `useFinancials` keeps the last 3 results until the database writes anything (`financials:dataVersion`, SQLite `total_changes()`). BS/PL/BS measured at 0.15 s.
+- **CARO preview:** one growing page, numbered paragraphs, company and year, signing block, list of rows not done, optional Order's text.
+- **Tax Audit:** 3CD Clause Workspace rows keep a readable height below 1280 px (`TaxAudit.tsx`, classes only). Form 26 not changed.
+- **Checks:** type check, build, `vitest src/modules/fsg` and `caroReport` 125/125, `lint:fsr-ui`, `test:fsg` 454/459 (same 5; untouched `main` 453/459), `test-fsg-ui` 237/238 ("PI the order is saved", recorded on main), app on a copy of the database. Not verified: a save followed by reload on screen, Word / PDF files, branch clients, owner UAT.
+
+## T-132 and T-133 FSG figures in other screens, CARO 2020 report (4 December 2026)
+
+- **Requested (owner, 3-4 December 2026):** Financial Statement Review (FSG) figures usable in other modules on a click, typing kept, latest Trial Balance version, year chosen by the user; VERA Tools not connected; CARO 2020 screen with the Order's text (paragraph 3 only), A/c Policy style remarks and the CA's own defaults, per user or per auditee, by Excel. Branch `Aditya` instead of the FSG-only scope.
+- **Where:** branch `Aditya`, base `main` at `be2774c`; committed and pushed for a pull request on the owner's instruction.
+- **T-132:** `src/modules/fsg/utils/engagementFigures.js` reads the Balance Sheet / P&L calculation of the latest version; `useFsgFigures.ts`, `FsgFigurePicker.tsx`; Materiality, Compliance Applicability and Audit Report Setup. Source shown, change notice with Update. Fixed: engagement summary added every version and ignored debit balances; Materiality read "12,34,567" as 12, took Net Profit as Profit Before Tax, dropped the minus sign, and refused a colleague's save (`created_by`).
+- **T-133:** `src/data/caro2020Clauses.ts` (51 rows, 21 clauses, cut by program from the ICAI reprint of S.O. 849(E)); `CARONavigator.tsx`, `caro/`, `caroReport.ts`, `caroDefaultsWorkbook.ts`, `useCaroReport.ts`, `useCaroDefaults.ts`. Answers are saved in `caro_clause_responses` columns that exist (the earlier screen wrote two that do not). New table `caro_default_answers` (`04_audit_report_tables.sql`), access in `sqlite-authorization.cjs`: own rows only for a user, client access for an auditee. VERA supplies no answer. Locked reports are read-only.
+- **Checks:** unit tests `caroReport.test.ts` 14/14; type check; build; `lint:fsr-ui`; `test:db-migrations` 4/4; real app on a copy of the database: figures equal the FSG screens for two clients, CARO save / reopen / lock / defaults, another user's defaults refused. `test:fsg` 454/459 (5 failures, all among the 6 recorded for main on 3 December; the engagement-summary ones expect one Trial Balance where the fixture now holds two or three). Whole-repository vitest: 99 failures, the same 99 on untouched `main` (compared). T-003 authorization 28/28.
+- **Not verified:** branch (consolidated) clients, previous-year Trial Balance, Word / PDF files of the CARO annexure, staff role on screen, owner UAT. Tax Audit is not connected yet.
+
+## Publication of recovery and PR #159 merge (3 December 2026)
+
+- The owner authorized publishing all pending changes on `main`. The local merge includes PR #159 and Admin recovery; the accompanying documentation records the Git preflight workflow and earlier synchronization. FSG integration and policy-order UI failures remain open; see [handoff](SESSION_HANDOFF.md#publication-of-recovery-and-pr-159-merge-3-december-2026).
+
+## Local main synchronization: PR #159 (3 December 2026)
+
+- Local `main` merged fetched `origin/main` at `48eeb1e` with the Admin recovery commit in merge commit `76afb32`. The incoming FSG changes cover T-127 to T-131 (feature F-008); local documentation changes were preserved. No push. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-159-3-december-2026) for validation and remaining failures.
+
+## Git commit workflow (3 December 2026)
+
+- The shared session-continuity workflow now covers fetching and integrating upstream, checking conflicts and writing meaningful commit messages. This documentation-only request has no feature or backlog task ID. The earlier divergence was subsequently merged locally; the workflow edits are included in the owner-authorized publication. See [handoff](SESSION_HANDOFF.md#git-commit-workflow-3-december-2026).
+
+## Admin access recovery (3 December 2026)
+
+- The owner restored the affected account from Partner to Admin through the in-app Support account and confirmed Admin Settings is visible after signing in again. A read-only check verified the Admin role and the Support-authored audit event. The Role Management dropdown previously omitted Admin; it now offers Admin for role changes, while main-process authorization remains unchanged. Prior backups checked all recorded Partner, so the earlier cause remains unknown. See the [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
+- The dashboard redesign made the moved Admin Settings page admin-only; the previous route allowed Partner and Manager. This recovery does not change those broader access rules.
+
+## T-127 to T-129 ALIE first, required marks, stock in the Trial Balance (3 December 2026)
+
+- **Requested (owner, 3 December 2026):** ALIE asked before Mapping 1; asterisk on compulsory mapping levels; asterisk on Signing Place; year lock as a tick box; Trial Balance to match before stock adjustments; "Status" renamed "Mapping Status".
+- **Where:** branch `FSG-AM`, base `main` at `8737a6b`; committed for a pull request on the owner's instruction (3 December 2026).
+- **T-127:** `src/modules/fsg/utils/mappingLevels.js`, `OverrideModal.jsx` (Add Ledger, Override, bulk, Annexures), `MappedTB/index.jsx`, `Exceptions/index.jsx`. A custom Mapping 1 takes the chosen ALIE (`mapped-tb.js`). No database structure change.
+- **T-128:** Tally stock-in-hand ledgers are imported at opening value when that brings the Trial Balance nearer to nil; the Stock tab moves the "Opening Stock" ledger out by an adjustment (`stockLedgers.js`, `tb.js`, `UploadTB.jsx`).
+- **T-129:** `PeriodLockTick.jsx`, `RequiredMark.jsx`, Signing Place mark, Mapping Status heading (grid, download, Rectification).
+- **Checks:** FSG vitest 109/109; build; `lint:fsr-ui`; stock checked on a copy of the database. `test:fsg`: 6 failures, the same 6 on untouched `8737a6b`. `test-fsg-ui` 237/238 (policy order "PI the order is saved"; not compared with `main`).
+- **T-131 (owner, 3 December 2026):** the plain Windows boxes of all FSG screens are VERA windows (`shared/FsgDialog.jsx`); the backup and version questions are one window. Committed for a pull request; Related Parties (shown in VERA Tools, outside FSG) still uses one plain box.
+- **T-130 (owner, 3 December 2026):** Tally import takes the Profit & Loss A/c opening from Tally's own closing on the day before (`periodiseTallyRows`, `tally-odbc.js`); Berhampore opening column was out by 72,17,357.46. Replayed on the saved Tally replies of three companies; `tallyPlOpening.test.js` 2/2. Committed for a pull request; re-import needed.
+- **Not verified:** live Tally import; owner UAT. BK needs re-import then Inventory save; BK_BARD and BEEKAY AUTO (TB 12) need an Inventory save.
+
+## Local main synchronization: PRs #155, #156 and #158 (3 December 2026)
+
+- Requested outcome: update local code from Git and execute the application once. Selected task: Git synchronization only; no new feature task ID. Local `main` fast-forwarded from `d61b389` to fetched `origin/main` at `98d0f5a` (10 commits, 69 changed paths); no push.
+- Incoming changes include the role-lookup duplicate-row fix, ERD/data dictionary, client master workspace and form changes, FSG master/stock changes, and team designation UI. See `git log --oneline d61b389..98d0f5a` and `git diff --name-only d61b389 98d0f5a`.
+- The prior local documentation edits were preserved using a path-limited stash and reconciled with the upstream status/handoff entries. The stash remains as a recovery copy. App launch and validation results are recorded in the [latest handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-155-156-and-158-3-december-2026).
+- No application test suite or renderer production build is claimed by this synchronization. Owner review/UAT remains pending.
+
+## Team designation UI (3 December 2026)
+
+- Now present on local `main` at `98d0f5a`. Add Member (Admin > Team and Settings) takes an optional designation, checked by the main process; the team assignment dialog shows it; the bulk import template and preview carry it. Bulk team import itself still creates no accounts. Checks and limits: [handoff](SESSION_HANDOFF.md#team-designations-the-remaining-screens-3-december-2026).
+
+## Local main synchronization: PR #154 (3 December 2026)
+
+- Fetched and fast-forwarded local `main` from `6df9883` to `d61b389` (five commits, PR #154; 25 incoming paths). No push or application-data operation.
+- Incoming changes cover Appointment letter/signatory updates, saved-draft reopening, app-wide tooltips, and the configurable team designation master with migration 6 and main-process authorization. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-154-3-december-2026).
+- Existing local documentation edits were preserved and reconciled. Application tests/build were not rerun for synchronization; owner review remains pending.
+
+## Previous local main synchronization: PRs #150-#153 (3 December 2026)
+
+- Requested: fetch the latest Git changes and merge them into the local checkout. Selected task: Git synchronization only; no new feature task ID. Local `main` advanced from `fde2914` to `6df9883` in a fast-forward of 27 commits, covering PRs #150-#153 and 130 changed paths.
+- Incoming work included the Help Centre and updated tours, the Appointment / dashboard / Evidence Vault changes, Financial Statement Review Pass AJE and screen updates, and the role-lookup duplicate-row fix. See `git log --oneline fde2914..6df9883` and `git diff --name-only fde2914 6df9883`.
+- Local documentation edits were preserved and reconciled. `npm run docs:check` and `git diff --check` passed at that time. Application tests/build and owner UAT were not performed; see the [handoff](SESSION_HANDOFF.md#previous-local-main-synchronization-prs-150-153-3-december-2026).
+- The first next step from that sync was desktop review; this session's requested launch is recorded in the latest handoff.
+
+## T-088 follow-up: merged Trial Balance screens, Mapped TB redesign, Pass AJE screen (2 December 2026)
+
+- **Requested (owner brief with design boards):** phase 1 merge and tidy, phase 2 polish, phase 3 Pass AJE. Branch `fix/role-lookup-duplicate-rows`, base `f3d9785`; uncommitted. Task ID T-088 (follow-up).
+- **Done (screen only; protected files changed only as the approved storage proposal says):** Trial Balance menu has two items (old keys `Actual TB`, `Mapped TB (Remarks)` kept as aliases, shortcuts A and R work); Upload and Actual Trial Balance are one screen; Mapped TB has views Mapping, Adjustments, Remarks (read only, replaces the Remarks screen, which is deleted), Custom, one toolbar, combined filters, floating selection bar, one row action; shared Year / Trial Balance / Previous Year bar with the Year check (warns only); branch Auditees open the selected year's Trial Balance; Ledger details drawer replaces Show all; one After upload strip replaces three popups; Pass AJE dialog, register, read-only Adjustments, AJE tags and re-import notice. **Storage approved by the owner and connected**: tables `tb_aje` / `tb_aje_lines`, `electron/fsg/ipc/aje.js`, 2 lines in `index.js`, 5 policy entries, `api.js`; `test:fsg` 455/455. Not built: carrying AJEs to a new TB version ("Import and keep AJEs" stays off), mapping a zero-balance ledger at posting (an unmapped ledger is refused with the way out), lock after sign-off.
+- **Needs the owner:** UAT of Pass AJE; [storage proposal](../proposals/aje-storage-proposal.md) as approved. Open questions: lock AJEs after Balance Sheet sign-off; pre-select the previous year's Trial Balance; Group column in Key fields (board 1 shows it, T-091 test says five fields).
+- **Checks:** `vite build` passed; `lint:fsr-ui` passed (`fsr-scale.css` regenerated); `npx vitest run src/modules/fsg` 133/133; `test:fsg-ui` 231/231. Test script changes: Workings is now a menu, Show all replaced by the drawer, new checks for the merged screens and Pass AJE, schema files 06/07 (removed by T-118) skipped when seeding the upgrade database. Local `node_modules` lacked `sanitize-html`; it was copied in by hand (not committed).
+- **Not verified:** a branch Auditee in the running app, After upload and re-import flows (no UI test uploads through the dialogs), owner UAT.
+## T-126 Help button, Help Centre and faster tours (2 December 2026)
+
+- **Requested (owner):** halve the time of every module-tour GIF; replace the small play icon with a clearly visible Help button; add a Help module with every GIF in one place. Owner choices: solid blue Help button, list-and-player Help Centre, re-record every tour on the redesigned interface, new branch `help-centre`.
+- **Where:** branch `help-centre` from `main` at `35eaf85`, merged with `main` at `77fd15a` (pull requests #146 and #147); merged to `main` in pull request #150 (2 December 2026, left-menu version). The move to Help > Help Centre follows in a second pull request from the same branch. Not owner-accepted. Task renumbered from T-120 (pull request #146 took T-120 to T-123) and then from T-124 (pull request #149 took T-124 and T-125); the first commits on this branch say T-120, later ones T-124. Merged again with `main` at `fde2914` (pull requests #148 and #149).
+- **What changed (F-034):**
+  - Header: solid blue **Help** pill with an F1 hint (`src/components/help/ModuleTourHelp.tsx`); its window links to the Help Centre.
+  - Help Centre page `/help` (`src/pages/HelpCentre.tsx`, route in `src/App.tsx`, signed-in users, no engagement needed), opened from **Help > Help Centre** in the application menu beside About ICAI VERA (`electron/main.cjs`, `electron/preload.cjs`, `src/components/help/HelpMenuBridge.tsx`; one menu event, no data) or from the Help window. After seeing it in the app the owner asked for this instead of a Help group in the left menu, which was removed (`AppSidebar.tsx` matches `main`).
+  - `src/lib/moduleTours.ts`: stages, play times, previous / next; `src/components/help/tourGifs.ts`: shared GIF URLs.
+  - All 19 GIFs re-recorded on the production build of this branch at 180/50/50/3,250 ms a step (half the original); Getting Started 17 steps (recorded again after the move to the Help menu), Assignments 17, the rest unchanged (256 steps in all). After the merge with `77fd15a`, Financial Statement Review and VERA Tools (redesigned in that merge) were recorded again on the merged build, and after the merge with `fde2914` Assignments (Open / Closed), Dashboard (readiness links) and VERA Tools (CAAT Fetch from Tally) were; step counts did not change.
+- **Checks passed:** scoped Vitest 52/52 after the merge with `77fd15a` (`moduleTours`, `HelpCentre`, `layout`, `primaryRole`); `tsc -p tsconfig.app.json --noEmit` 0; ESLint exit 0 on the changed files; `npm run build` (19 GIFs bundled once, 39 MB), also on the code merged with `77fd15a`; `npm run docs:inventory` (34 routes) and `npm run docs:check`; `node --test scripts/check-project-docs.test.mjs` 3/3; production app on a throw-away profile, 20/20 in-app checks before the merge (Help button in the top bar, filled blue, tooltip names the screen; window opens on the screen's tour with the new play time; GIF 1920 x 1080; link to the Help Centre; 19 tours listed; menu entry active; Next, choosing a tour, Restart, Enlarge, Escape; F1 on Tax Audit, Review Notes, Risk Register, Admin Settings and Financial Statement Review; no renderer errors). Every bundled GIF was checked for 1920 x 1080 and 3.53 s a step.
+- **After the merge with `fde2914`:** type check 0; scoped Vitest 44/44 (`moduleTours`, `HelpCentre`, `layout`, `tallyToCaat`); `npm run build` passed on the merged code; `docs:inventory` and `docs:check` passed.
+- **After the move to the Help menu:** scoped Vitest 43/43 (`helpMenu`, `moduleTours`, `HelpCentre`, `layout`); type check 0; ESLint exit 0 on the changed files; `node --check` on `electron/main.cjs` and `electron/preload.cjs`; `docs:inventory`, `docs:check` and the checker tests 3/3. The Help > Help Centre item itself is a native menu that the automated checks cannot click; the owner checks it in the app.
+- **In-app checks on the build merged with `fde2914`:** 20/20 again. **Not run:** a rebuild after the last asset-only commit (three GIFs). One build attempt between the merges failed for lack of memory with the other applications open; the next one passed.
+- **Full Vitest run:** 4,662 passed, 1 failed (`redactRun.test.ts` R1, PDF Tools; passed 67/67 when run alone, so a load-related flake), and three `node:test` files reported "No test suite found" by Vitest (`electron/dev-user-data.test.cjs`, `electron/taskbar-branding.test.cjs`, `scripts/check-project-docs.test.mjs`); none is touched by this branch.
+- **Not verified:** packaged installer (its size grows by the GIFs, as before), screen-reader use, owner UAT. ESLint still reports the existing `icon: any` in `AppSidebar.tsx` (line 35, present on `main`).
+
+## Previous local main synchronization: PR #149 (2 December 2026)
+
+- At the owner's request, local `main` fast-forwarded from `0ab0b30` to `fde2914`, including T-124 and T-125. Their branch-only publication statements below are historical; they are now on `origin/main`. No application tests or push were requested. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-149-2-december-2026).
+
+## T-124 CAAT Tools Fetch from Tally; T-125 Assignments Open / Closed (2 December 2026)
+
+- **Requested (owner):** CAAT Tools to load data both by browsing (already working) and from Tally using the Ledger Analysis code; Assignments to have an Open / Closed status.
+- **Where:** branch `feat/caat-tally-assignment-status`, from `origin/main` at `77fd15a`. Committed on the owner's instruction; not pushed.
+- **T-124:** see [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+- **T-125:** migration 5 adds `engagements.closed_at` / `closed_by` (backup first, existing assignments stay Open); the main process sets `closed_by`; `isProtectedUpdate` refuses `closed_at` / `closed_by` changes below manager. `Engagements.tsx` Open / Closed / All filter, badge and Close / Reopen menu item; `useEngagements.setEngagementClosed`; `EngagementContext` selects `closed_at`; the sidebar Assignments count is now open (not closed) assignments instead of not in the completion stage.
+- **Checks:** `tallyToCaat.test.ts` 3/3 with the Ledger Analysis tests (28/28), `test:db-migrations` 4/4, `test:caat-ui` all checks (first run lost `dist/index.html` to a concurrent build in the same checkout; rerun passed), `test-t003-authorization` 28/28, `tsc -p tsconfig.app.json --noEmit` 0 errors.
+- **Not verified:** live Tally fetch; desktop visual check of both screens; owner UAT.
+## Dashboard synchronization: PR #148 (2 December 2026)
+
+- Owner requested merging the latest remote changes and pushing local work. Remote `aeb9995` adds navigation links from engagement dashboard readiness rows to their related screens; the preceding local synchronization record `2975d56` is retained. No additional application implementation or tests were requested; owner review remains pending. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
+## Local main synchronization: PRs #143-#147 (2 December 2026)
+
+- At the owner's request, clean local `main` fast-forwarded from `ee6c70e` to `77fd15a`, incorporating 18 incoming commits without conflicts. No push or additional feature implementation was requested. Incoming changes include database/security work, shared client forms, Tax Audit and VERA Tools UI changes, and FSG T-120 through T-123.
+- Synthetic migration and FSG integration checks passed; the owner then requested no further application testing. The existing T-119 Read/Write proposal remains unimplemented. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-143-147-2-december-2026) for exact checks and limits.
+
+## T-118 Security and database fix register (2 December 2026)
+
+- **Requested (owner):** carry out the "Action" column of `ICAI_VERA_Fix_Register_2026-12-02.xlsx`, which is outside the repository. The owner also answered four questions: support password set at install; archive plus permanent delete, with the localStorage records moved into the database; amounts rounded on write; orphans dropped after a backup, only when empty.
+- **Where:** branch `fix/security-db-register` in a separate worktree, from `0091162`, with `origin/main` merged in. Committed and pushed for review in a pull request; not owner-accepted. Task number provisional.
+- **What changed:** see the [fix register](FIX_REGISTER_2026-12-02.md).
+  - Versioned migrations and start-up guards: `electron/db-migrations.cjs`.
+  - Orphan tables and columns removed when empty.
+  - Archive and Admin-only permanent delete; append-only data-change log.
+  - Closed sign-up, hidden support login, Change password.
+  - Sandbox, CSP and no DevTools in packaged builds.
+  - Tally/ODBC input checks; Supabase removed; SheetJS 0.20.3.
+  - FSG note sanitising; localStorage records moved into `engagement_records`.
+- **Checks passed:**
+  - type check 0;
+  - build;
+  - `test:db-migrations` 4/4 (new);
+  - `test:native`;
+  - `test:fsg` 440/440;
+  - Permanent File 10/10;
+  - `npx vitest run`: 4,936 of 4,936 tests;
+  - T-003 authorization 28/28;
+  - CAAT UI 41/41;
+  - `test:fsg-ui` 222/222.
+- **Checks failing, caused before this branch:**
+  - client Tally UI 17/18: a stale duplicate "state and constitution set" check, which assumes the State is text (T-115 made it a combobox);
+  - PDF Tools UI 7/8: the T-116 PAN pop-up covers the toolbar, because the fixture client has no PAN.
+- **Not verified:** the packaged installer (CSP, sandbox, DevTools off, support login set at install), and owner UAT of the new screens.
+
+## Engagement access decision (2 December 2026)
+
+- Owner requested replacing the confusing engagement-role selection with enforced Read only / Read & Write access. Existing assignments must retain their current access; administrators and partners retain their existing broader access. Read-only users may export what they can view. For shared client and comparative data, any Read & Write engagement for that client permits shared-data edits.
+- Not implemented: the existing assignment role is not a read/write permission. Engagement data also exists in renderer localStorage, including Appointment drafts and Audit Execution assignments. The owner approved a protected migration with backup and recovery. No UI-only permission label should be released as if it enforces this policy. See [handoff](SESSION_HANDOFF.md#engagement-access-decision-2-december-2026).
+
+## Main synchronization (2 December 2026)
+
+- Owner requested fetching the latest Git changes, merging them into `main` and publishing the existing local work. Local `main` started at `fbf6778`; the label-removal work was preserved as `a801f34`, and fetched `origin/main` at `6dc44c5` includes PRs #138-#142.
+- Merge `1276314` was pushed normally to `origin/main`; GitHub reported that the account bypassed its pull-request rule. The client/Tally UI runner has one pre-existing obsolete assertion failure; the remaining 17 checks passed.
+- The label removal (F-001, independently numbered T-112) and the incoming T-112 Create Client Tally prefill are distinct tasks. The redesigned login and module-tour control were retained without restoring the retired label. Historical branch and uncommitted-status statements below describe their original sessions, not current publication status.
+- Owner UAT, live Tally, installer checks and recorded product gaps remain open; see the [latest handoff](SESSION_HANDOFF.md).
+
+## T-112 Remove the developer repository-sync label (1 December 2026)
+
+- Owner requested removing the highlighted welcome/repository-sync/update box everywhere and deleting its now-unnecessary code. F-001; local `main` from `fbf6778`, uncommitted/not pushed. Removed it from login and the shared header, including the compact stale version/date badge and its build-details tooltip. Normal product branding, the genuine app-version display and updater remain unchanged.
+- Deleted the dedicated component, message configuration and obsolete label tests; removed the exclusive Vite Git probes/build globals and their declarations. The dependent Tax Audit UI runner now checks absence rather than reading the removed configuration or waiting for the tooltip. Historical label records remain, with superseding warnings on the relevant guides.
+- Fresh checks passed: two real-component render regressions (both failed before removal), zero-diagnostic application typecheck, renderer build, scoped ESLint with zero errors/one verified pre-existing Auth effect warning, UI-runner syntax and absence scans across active source/production JS/HTML. Inventory refreshed/reviewed: 33 routes, 11 schema files, 241 tests; the new consumer regression replaces the retired label test.
+- No financial, authentication, IPC, SQLite, dependency, data-path, icon or installer changes. No full application suites/native launch or owner UAT; exact checks and remaining limits are in the [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
+## Local main synchronization: PRs #133/#137 (1 December 2026)
+
+- Owner requested latest Git changes merged into local `main`, not a push or implementation of the copy-number design proposal. Clean `main` at `3898d3d` fast-forwarded to fetched `origin/main` at `af237da`: 19 incoming commits, 752 paths, no conflicts or local application-source edits. Includes Related Parties T-107/T-108 and UI/report/type work T-109/T-110/T-111; original branch-only statements below are provenance, not outstanding merge requests.
+- Fresh scoped checks passed: 46 tests across Related Parties and Ledger Analysis, renderer build, application typecheck with **zero diagnostics**, syntax of two changed Electron modules and two UI-test runners, inventory/docs and unchanged branding-source/assets comparison. The former 49-diagnostic typecheck baseline is no longer current. Full application/module UI suites were not rerun.
+- Existing build/plugin warnings, lint backlog, owner UAT and live Tally/installer checks remain open. The upstream proposed audit-report column upgrade remains a review-only patch, not an applied schema change. No package/dependency/data-path changes or application-data operations.
+- A local documentation-only sync record updates this file, NEXT_TASKS and the [handoff](SESSION_HANDOFF.md#local-main-synchronization-prs-133137-1-december-2026). No push requested/performed; the documentation commit is intentionally local. Next: review the incoming screens in the running application.
+
+## T-117 UI consistency, first-use fixes, screenshots and user manual (2 December 2026)
+
+- Requested (owner, overnight brief): make every module follow one design system, fix truncated text, walk the app as a first-time user and fix what breaks, take dummy-data screenshots, write a user manual. On `ui-redesign`, committed and pushed, not owner-accepted. T-117 is provisional.
+- Done: wrapped labels (sidebar, clause lists, programme, review summary), Feedback on the shared layout, Form No. 26 header styling, Setup labels tied to boxes, calmer AY notice, Status/name hint, stray "0" badges removed; layout audit 0 findings at 1280, 1366, 1440 and 1920; walkthrough 26/26. Manual: `docs/User_Manual.docx` and `.pdf` (40 pages) from `scripts/manual/`; 34 screenshots in `docs/screenshots/`.
+- Not fixed (see [Overnight report](../Overnight_Report.md)): Financial Statement Review does not open for Private Limited / Unlisted Public constitutions (`electron/fsg/index.js`, protected); Status shows a raw code; Admin pages and Form No. 26 tabs keep older patterns.
+
+## T-113 to T-116: brand colour, sign-in page, State dropdown, client identity numbers (1 December 2026)
+
+- Requested (owner, one brief, four workstreams): crimson to blue; Log In / Sign Up redesign (UI only); a State dropdown wherever a State is asked; PAN mandatory for new clients with CIN / LLPIN capture. On `ui-redesign`; committed and pushed with `origin/main` (T-112) merged. Not owner-accepted, no UAT. Task numbers T-113 to T-116 are provisional.
+- T-113 [colour swap](../colour-swap/summary.md): tokens `--brand*` / `--danger*`; brand = #2265C3, the existing primary; semantic red kept.
+- T-114 [sign-in redesign](../ui-refresh/login/summary.md): markup and styles only. "Terms of Service" and "Privacy Policy" are text, not links (no target exists).
+- T-115 [State dropdown](../state-dropdown/summary.md): `src/shared/indiaStates.ts`, `StateSelect`; client forms, Permanent File, Form 3CD clause 2, Form No. 26 Part C, ITR details tables, Excel import.
+- T-116 [client identity](../client-identity/summary.md): `src/shared/clientIdentity.ts`; the LLPIN is kept in `clients.cin`; PAN enforced in the forms, the pop-up, the import and the renderer database client. **Not enforced in the main process** (`electron/main.cjs` `sqlite-query`, protected): owner decision.
+- Checks after the merge: see the [handoff](SESSION_HANDOFF.md). The incoming `scripts/test-client-tally-ui.cjs` was adapted (State is now a combobox; a manual client needs a PAN).
+## T-114 Module tours as in-app help (2 December 2026)
+
+- Requested (owner): include the module-tour GIFs in the application as the help for every module, on a new branch `GIFs`, for approval through a pull request.
+- Built: a **Module tour** button (play icon) in the shared top bar and the F1 key open a window that plays the tour of the module on screen, loops it, and offers a list of all 19 tours ("(this screen)" marks the current one). Screens without their own tour fall back to the nearest one; see [Module tours](MODULE_TOURS.md).
+- Changed: `src/lib/moduleTours.ts`, `src/lib/moduleTours.test.ts`, `src/components/help/ModuleTourHelp.tsx`, `src/components/layout/Header.tsx`, `src/assets/help-tours/` (19 GIFs, 1920 x 1080, 38 MB), project records. No IPC, database, main-process or permission change.
+- The tours were recorded from the production build of `main` at `73bb665` with invented data only, after re-recording for the T-089/T-090/T-105 redesign; the recorder lives on the documentation branch `docs/user-manual`.
+- Verified: unit tests 31/31; whole-project type check 0 errors; ESLint clean on the four changed code files; `npm run build` bundles the 19 GIFs once into `dist/assets` (38 MB); production app on a throw-away profile, 13/13 checks (button on the Dashboard, window opens with the Dashboard tour, GIF loads at 1920 x 1080, list of 19 with the current one marked, switching tours, Escape closes, F1 on Tax Audit, Review Notes, Risk Register, Admin Settings and Financial Statement Review opens the matching tour, no renderer errors).
+- Not verified: packaged installer (size grows by the GIFs), screen-reader use, owner UAT. The tours show defects found while recording (Clear Note, Completion sample items) as they are; they are not fixed here.
+## T-113 New company constitutions accepted by Financial Statement Review and Permanent File (1 December 2026)
+
+- Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
+- Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
+- Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
+
 ## T-113 Engagement and client access fix (1 December 2026, provisional)
 
 - Requested: "Yes, fix them", the two critical access defects found during Permanent File discovery. Features F-003 and F-031. Written on `fix/engagement-client-access` (uncommitted there) and committed in the PAF branch as step 1.1; **not owner-accepted, no UAT**.
@@ -121,6 +328,10 @@
 
 ## T-091 to T-093 Guidance Notes, mapping defaults and Tally figures (1 December 2026)
 
+- T-123 fixed on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): the Tally import took last year's Debit / Credit off this year's for 35 income / expense ledgers of BEEKAY AUTO (e.g. SPARES (RAMPURHAT)); replayed on the saved Tally responses every P&L group now equals Tally. Re-import from Tally to correct the stored TB. Owner check pending.
+- T-122 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): the downloaded Mapped TB (and Remarks) shows Tally groups from the top down (Tally Group 1 = main group under Primary), so one filter gives any Tally group total, plus a Tally Group Totals sheet. No database change. Owner check pending. Finding on BEEKAY AUTO: Sales Accounts 34,72,02,389.63 against Tally's P&L 34,72,34,717.62 (32,327.99 short); Purchase Accounts 1,78,742.48 more; Indirect Expenses 9,23,472.85 short; Indirect Incomes 15,619.04 short; Direct Expenses equal. No opening balance, adjustment or missing group explains them, cause found and fixed in T-123 (the Tally import misread 35 income/expense ledgers); re-import from Tally to correct the stored TB.
+- T-120 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): every Trial Balance ledger now reaches the Mapped TB, including nil-balance ledgers (nil opening and closing, with or without entries in the year), which auto-mapping used to skip; one the rules cannot categorise is "Mapping not required" and blocks nothing. Mapped TB lists all ledgers with a Hide nil-balance filter. TB 8 (database copy): 2,903 of 2,903 mapped (1,122 before), statements unchanged (-0.03). Owner check pending.
+- T-121 built on `FSG-AM`, committed and pushed for a pull request (merged with `main` at `35eaf85`): clicking an Annexure ledger opens Change Categorisation (Consolidated view included), with **Open in Rectification / Recategorisation** for that one ledger. Checks passed; owner check pending.
 - T-106 built on `FSG-AM`, committed and pushed for a pull request: ledgers in Conflict / Discrepancy / Unmapped / Needs review with a known ALIE now appear as Uncategorised Assets / Equity and Liabilities / Income / Expenses instead of being left out, so the Balance Sheet tallies (TB 8: -0.03, was 2,32,50,199.76). Owner check pending.
 - T-103 built on `FSG-AM`, committed (10492a1): Mapped TB Ledger Status (Trial Balance / Updated); Trial Balance screen shows the closing balance as uploaded and after adjustments. Owner check pending. T-104 built, committed (10492a1): the Previous Year comes only from a Previous Year TB or Manual PY (the Stock tab's Previous Year columns for inventory); the Cash Flow keeps this year's opening balances. Checks passed; owner check pending.
 - T-101 and T-102 built on `FSG-AM`, committed (10492a1): the PDF and Excel Annexures list the Uncategorised items (ledgers per bucket, with the face total); Generate Financials offers figures in '000. Checks passed; owner check pending.

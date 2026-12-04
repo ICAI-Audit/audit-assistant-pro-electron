@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { AlertTriangle, Briefcase, Lock, LockOpen, PenLine, Pencil, Plus, Settings } from 'lucide-react'
+import { AlertTriangle, Briefcase, PenLine, Pencil, Plus } from 'lucide-react'
 import AuditeeFormModal from './AuditeeFormModal'
 import AuditeeReadModal from './AuditeeReadModal'
 import AuditorManageModal from './AuditorManageModal'
 import SignatoryManageModal from './SignatoryManageModal'
 import UnlockConfirmModal from '../shared/UnlockConfirmModal'
+import PeriodLockTick from '../shared/PeriodLockTick'
 import BranchMaster from '../BranchMaster'
 import { fsgApi } from '../../api.js'
 import { formatDisplayDate as showDate } from '../../../../utils/displayDate.js'
@@ -54,7 +55,7 @@ function PersonList({ people, describe, onManage, manageLabel }) {
         {people.map(p => (
           <li key={p.id} className="py-2 first:pt-0">
             <div className="text-sm font-medium text-slate-800 truncate">{p.name}{p.designation ? `, ${p.designation}` : ''}</div>
-            <div className="text-xs text-slate-500 truncate">{describe(p)}</div>
+            <div className="text-sm text-slate-500 truncate">{describe(p)}</div>
           </li>
         ))}
       </ul>
@@ -144,42 +145,40 @@ export default function Master({ entity, onEntityChange, onOpenMappingRules, act
                 </div>
               }
             >
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                <dt className="text-slate-500">Name</dt><dd className="text-right font-medium text-slate-900 line-clamp-2 break-words" title={entity.name}>{entity.name}</dd>
-                <dt className="text-slate-500">Constitution</dt><dd className="text-right text-slate-900">{entity.constitution_display || '—'}</dd>
-                <dt className="text-slate-500">Nature of business</dt><dd className="text-right text-slate-900 truncate">{entity.business_type || '—'}</dd>
-                <dt className="text-slate-500">Has branches</dt><dd className="text-right text-slate-900">{entity.has_branches ? 'Yes' : 'No'}</dd>
+              {/* The same groups as the Add / Edit Client form: Basic details, Registration & location. */}
+              <div className="mb-4 flex items-center gap-3">
+                <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-blue-400 text-sm font-semibold text-white shadow-sm">
+                  {(entity.name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '·'}
+                </span>
+                <div className="min-w-0">
+                  <p className="line-clamp-2 break-words text-sm font-semibold text-slate-900" title={entity.name}>{entity.name}</p>
+                  <p className="text-sm text-slate-500">{[entity.constitution_display, entity.business_type].filter(Boolean).join(' · ') || '—'}</p>
+                </div>
+              </div>
+
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-500"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-600" />Registration &amp; location</h3>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-sm">
                 <dt className="text-slate-500">PAN</dt><dd className="text-right text-slate-900 tracking-wide">{entity.pan || '—'}</dd>
                 {['Company', 'LLP'].includes(entity.constitution_display) && (<>
                   <dt className="text-slate-500">{entity.constitution_display === 'LLP' ? 'LLPIN' : 'CIN'}</dt>
                   <dd className="text-right text-slate-900 truncate" title={entity.cin || ''}>{entity.cin || '—'}</dd>
                 </>)}
+                <dt className="text-slate-500">Has branches</dt><dd className="text-right text-slate-900">{entity.has_branches ? 'Yes' : 'No'}</dd>
                 <dt className="text-slate-500">Address</dt><dd className="text-right text-slate-900 line-clamp-2 break-words" title={entity.address || ''}>{entity.address || '—'}</dd>
               </dl>
 
-              <h3 className="fsr-group-label mt-5 mb-2 text-slate-500">Financial periods</h3>
-              {lockError && <p role="alert" className="mb-2 text-xs text-red-700">{lockError}</p>}
+              <h3 className="mt-4 mb-2 text-sm font-semibold text-slate-500">Financial periods</h3>
+              {lockError && <p role="alert" className="mb-2 text-sm text-red-700">{lockError}</p>}
               {periodsLoading ? (
-                <p className="text-xs text-slate-400">Loading…</p>
+                <p className="text-sm text-slate-400">Loading…</p>
               ) : periods.length === 0 ? (
-                <p className="text-xs text-slate-500">No Financial Periods attached.</p>
+                <p className="text-sm text-slate-500">No Financial Periods attached.</p>
               ) : (
                 <ul className="space-y-2" aria-label="Financial periods">
                   {periods.map(ep => (
                     <li key={ep.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                       <span className="min-w-0 truncate text-slate-800"><span className="font-medium">{ep.year_label}</span> · {showDate(ep.date_from)} – {showDate(ep.date_till)}</span>
-                      {ep.locked ? (
-                        <span className="flex shrink-0 items-center gap-2">
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700"><Lock className="h-3.5 w-3.5" aria-hidden="true" /> Locked</span>
-                          <button type="button" onClick={() => setUnlockTarget(ep)} className="fsr-keep inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sm text-blue-700 hover:bg-blue-50" aria-label={`Unlock ${ep.year_label}`}>
-                            <LockOpen className="h-3.5 w-3.5" aria-hidden="true" /> Unlock
-                          </button>
-                        </span>
-                      ) : (
-                        <button type="button" onClick={() => doLock(ep)} className="fsr-keep inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-sm text-slate-600 hover:bg-slate-100" aria-label={`Lock ${ep.year_label}`}>
-                          <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Lock
-                        </button>
-                      )}
+                      <PeriodLockTick ep={ep} onLock={doLock} onUnlock={setUnlockTarget} />
                     </li>
                   ))}
                 </ul>
@@ -197,7 +196,7 @@ export default function Master({ entity, onEntityChange, onOpenMappingRules, act
                 </button>
               }
             >
-              {auditors === null ? <p className="text-xs text-slate-400">Loading…</p> : auditors.length === 0 ? (
+              {auditors === null ? <p className="text-sm text-slate-400">Loading…</p> : auditors.length === 0 ? (
                 <EmptyState icon={Briefcase} title="No auditors added yet" text="Pick from the Global Auditor list or add one manually." />
               ) : (
                 <PersonList people={auditors} describe={auditorText} onManage={() => setModal({ type: 'auditor-manage' })} manageLabel="Manage auditors" />
@@ -214,7 +213,7 @@ export default function Master({ entity, onEntityChange, onOpenMappingRules, act
                 </button>
               }
             >
-              {signatories === null ? <p className="text-xs text-slate-400">Loading…</p> : signatories.length === 0 ? (
+              {signatories === null ? <p className="text-sm text-slate-400">Loading…</p> : signatories.length === 0 ? (
                 <EmptyState icon={PenLine} title="No signing authorities added yet" text="Add the people who sign the financial statements." />
               ) : (
                 <PersonList people={signatories} describe={signatoryText} onManage={() => setModal({ type: 'signatory-manage' })} manageLabel="Manage signatories" />
@@ -222,20 +221,6 @@ export default function Master({ entity, onEntityChange, onOpenMappingRules, act
             </Card>
             </div>
             <div className="flex min-w-0 flex-col gap-4">
-
-            {onOpenMappingRules && (
-              <Card
-                title="Mapping rules"
-                testId="master-mapping-rules"
-                action={
-                  <button type="button" onClick={onOpenMappingRules} title="Open Mapping Rules (Ctrl+Shift+M, then M)" className={btnSecondary}>
-                    <Settings className="h-3.5 w-3.5" aria-hidden="true" /> Open
-                  </button>
-                }
-              >
-                <p className="text-sm text-slate-600">Manage the mapping rules used for this engagement.</p>
-              </Card>
-            )}
 
             <Card title="Branch Master" testId="master-branches" className="flex-1">
               <BranchMaster entity={entity} onChanged={onBranchesChanged} embedded />

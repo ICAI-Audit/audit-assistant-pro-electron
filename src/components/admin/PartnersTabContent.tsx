@@ -72,6 +72,7 @@ interface LinkedPartner extends PartnerUser {
 }
 
 interface ComplianceForm {
+  full_name: string;
   membership_number: string;
   date_of_joining: string;
   date_of_exit: string;
@@ -86,12 +87,16 @@ export function PartnersTabContent() {
   const [partnerUsers, setPartnerUsers] = useState<PartnerUser[]>([]);
   const [partnerRecords, setPartnerRecords] = useState<PartnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  // The partner list folds away to one line; the choice is remembered on this computer.
+  const [listOpen, setListOpen] = useState(() => { try { return localStorage.getItem('vera-admin-partners-open') !== 'false'; } catch { return true; } });
+  const toggleList = () => setListOpen((open) => { try { localStorage.setItem('vera-admin-partners-open', String(!open)); } catch { /* not remembered */ } return !open; });
 
   // Dialog states
   const [complianceDialogOpen, setComplianceDialogOpen] = useState(false);
   const [addPartnerDialogOpen, setAddPartnerDialogOpen] = useState(false);
   const [selectedPartner, setSelectedPartner] = useState<LinkedPartner | null>(null);
   const [complianceForm, setComplianceForm] = useState<ComplianceForm>({
+    full_name: '',
     membership_number: '',
     date_of_joining: '',
     date_of_exit: '',
@@ -104,7 +109,9 @@ export function PartnersTabContent() {
     phone: '',
     membership_number: '',
     date_of_joining: '',
+    date_of_exit: '',
   });
+  const [showExited, setShowExited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
 
@@ -195,10 +202,18 @@ export function PartnersTabContent() {
     return partnerRecords.filter(pr => !linkedRecordIds.has(pr.id));
   }, [linkedPartners, partnerRecords]);
 
+  // A partner whose date of exit has arrived has left the firm: hidden unless "Show exited partners" is on.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const hasExited = (p: LinkedPartner) => Boolean(p.complianceRecord?.date_of_exit) && (p.complianceRecord!.date_of_exit as string) <= todayIso;
+  const exitedCount = linkedPartners.filter(hasExited).length;
+  const currentPartners = linkedPartners.filter((p) => !hasExited(p));
+  const visiblePartners = showExited ? linkedPartners : currentPartners;
+
   const handleOpenComplianceDialog = (partner: LinkedPartner) => {
     setSelectedPartner(partner);
     if (partner.complianceRecord) {
       setComplianceForm({
+        full_name: partner.full_name || partner.complianceRecord.name || '',
         membership_number: partner.complianceRecord.membership_number || '',
         date_of_joining: partner.complianceRecord.date_of_joining || '',
         date_of_exit: partner.complianceRecord.date_of_exit || '',
@@ -207,6 +222,7 @@ export function PartnersTabContent() {
       });
     } else {
       setComplianceForm({
+        full_name: partner.full_name || '',
         membership_number: '',
         date_of_joining: '',
         date_of_exit: '',
@@ -220,6 +236,11 @@ export function PartnersTabContent() {
   const handleSaveCompliance = async () => {
     if (!selectedPartner) return;
 
+    const newName = complianceForm.full_name.trim().replace(/s+/g, ' ');
+    if (!newName) {
+      toast.error('Partner name is required');
+      return;
+    }
     if (!complianceForm.membership_number.trim()) {
       toast.error('Membership number is required');
       return;
@@ -232,12 +253,23 @@ export function PartnersTabContent() {
     setSaving(true);
     try {
       const complianceData = {
+        name: newName,
         membership_number: complianceForm.membership_number.trim(),
         date_of_joining: complianceForm.date_of_joining,
         date_of_exit: complianceForm.date_of_exit || null,
         pan: complianceForm.pan?.trim() || null,
         phone: complianceForm.phone?.trim() || null,
       };
+
+      // The name shown in the list comes from the user's profile, so a changed name is saved there too.
+      if (newName !== selectedPartner.full_name) {
+        const { error: nameError } = await db
+          .from('profiles')
+          .update({ full_name: newName })
+          .eq('user_id', selectedPartner.user_id)
+          .execute();
+        if (nameError) throw nameError;
+      }
 
       if (selectedPartner.complianceRecord) {
         // Update existing record
@@ -256,7 +288,6 @@ export function PartnersTabContent() {
           .insert({
             ...complianceData,
             user_id: selectedPartner.user_id,
-            name: selectedPartner.full_name,
             email: selectedPartner.email,
             created_by: user?.id,
           })
@@ -355,6 +386,11 @@ export function PartnersTabContent() {
       return;
     }
 
+    if (partnerForm.date_of_exit && partnerForm.date_of_joining && partnerForm.date_of_exit < partnerForm.date_of_joining) {
+      toast.error('Date of exit cannot be before the date of joining');
+      return;
+    }
+
     setSaving(true);
     try {
       // Check if user already exists
@@ -417,7 +453,7 @@ export function PartnersTabContent() {
       }
 
       // Add compliance record if provided
-      if (partnerForm.membership_number || partnerForm.date_of_joining) {
+      if (partnerForm.membership_number || partnerForm.date_of_joining || partnerForm.date_of_exit) {
         const { error: complianceError } = await db
           .from('partners')
           .insert({
@@ -427,6 +463,7 @@ export function PartnersTabContent() {
             phone: partnerForm.phone.trim() || null,
             membership_number: partnerForm.membership_number.trim() || null,
             date_of_joining: partnerForm.date_of_joining || null,
+            date_of_exit: partnerForm.date_of_exit || null,
             created_by: user?.id,
           })
           .execute();
@@ -451,6 +488,7 @@ export function PartnersTabContent() {
         phone: '',
         membership_number: '',
         date_of_joining: '',
+        date_of_exit: '',
       });
       fetchData();
     } catch (error: any) {
@@ -463,12 +501,18 @@ export function PartnersTabContent() {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0">
-        <div>
-          <CardTitle>Partner Users & Compliance</CardTitle>
-          <CardDescription>
-            Manage partner compliance details (ICAI membership, DOJ, etc.) for users with the partner role
-          </CardDescription>
-        </div>
+        <button type="button" onClick={toggleList} aria-expanded={listOpen} aria-controls="admin-partners-list"
+          className="flex min-w-0 flex-1 items-start gap-2 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          <ChevronDown aria-hidden="true" className={`mt-1 h-4 w-4 flex-none text-muted-foreground transition-transform ${listOpen ? '' : '-rotate-90'}`} />
+          <span className="min-w-0">
+            <CardTitle>Partner Users & Compliance</CardTitle>
+            <CardDescription>
+              {listOpen
+                ? 'Manage partner compliance details (ICAI membership, DOJ, etc.) for users with the partner role'
+                : `${currentPartners.length} partner${currentPartners.length === 1 ? '' : 's'}${currentPartners.length ? ': ' + currentPartners.map((p) => p.full_name).join(', ') : ''}`}
+            </CardDescription>
+          </span>
+        </button>
         <Dialog open={addPartnerDialogOpen} onOpenChange={setAddPartnerDialogOpen}>
           <Button onClick={() => {
             setPartnerForm({
@@ -477,6 +521,7 @@ export function PartnersTabContent() {
               phone: '',
               membership_number: '',
               date_of_joining: '',
+              date_of_exit: '',
             });
             setAddPartnerDialogOpen(true);
           }}>
@@ -522,13 +567,23 @@ export function PartnersTabContent() {
                   placeholder="123456"
                 />
               </div>
-              <div className="space-y-2">
-                <Label>Date of Joining</Label>
-                <Input
-                  type="date"
-                  value={partnerForm.date_of_joining}
-                  onChange={(e) => setPartnerForm(f => ({ ...f, date_of_joining: e.target.value }))}
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Date of Joining</Label>
+                  <Input
+                    type="date"
+                    value={partnerForm.date_of_joining}
+                    onChange={(e) => setPartnerForm(f => ({ ...f, date_of_joining: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Date of Exit</Label>
+                  <Input
+                    type="date"
+                    value={partnerForm.date_of_exit}
+                    onChange={(e) => setPartnerForm(f => ({ ...f, date_of_exit: e.target.value }))}
+                  />
+                </div>
               </div>
             </div>
             <DialogFooter>
@@ -541,9 +596,16 @@ export function PartnersTabContent() {
           </DialogContent>
         </Dialog>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent id="admin-partners-list" className={listOpen ? 'space-y-6' : 'hidden'}>
+        {exitedCount > 0 && (
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => setShowExited((v) => !v)} aria-pressed={showExited}>
+              {showExited ? 'Hide exited partners' : `Show exited partners (${exitedCount})`}
+            </Button>
+          </div>
+        )}
         {/* Primary list: Partner Users */}
-        <Table>
+        <Table className="text-sm [&_td]:!text-sm [&_td_*]:!text-sm [&_th]:!text-xs">
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
@@ -568,7 +630,7 @@ export function PartnersTabContent() {
                   <TableCell><Skeleton className="h-8 w-24" /></TableCell>
                 </TableRow>
               ))
-            ) : linkedPartners.length === 0 ? (
+            ) : visiblePartners.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-8">
                   <div className="flex flex-col items-center gap-3">
@@ -581,7 +643,7 @@ export function PartnersTabContent() {
                 </TableCell>
               </TableRow>
             ) : (
-              linkedPartners.map(partner => {
+              visiblePartners.map(partner => {
                 const cr = partner.complianceRecord;
                 const cleanPhone = cr?.phone?.replace(/[\s\-\(\)]/g, '').replace(/^\+/, '');
 
@@ -599,8 +661,8 @@ export function PartnersTabContent() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={partner.is_active ? 'default' : 'secondary'}>
-                        {partner.is_active ? 'Active' : 'Deactivated'}
+                      <Badge variant={partner.is_active && !hasExited(partner) ? 'default' : 'secondary'}>
+                        {hasExited(partner) ? 'Exited' : partner.is_active ? 'Active' : 'Deactivated'}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -700,7 +762,7 @@ export function PartnersTabContent() {
                   <p className="text-sm text-muted-foreground mb-4">
                     These partner records don't have a matching user account. You can invite them or link to an existing partner user.
                   </p>
-                  <Table>
+                  <Table className="text-sm [&_td]:!text-sm [&_td_*]:!text-sm [&_th]:!text-xs">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
@@ -764,6 +826,14 @@ export function PartnersTabContent() {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label>Partner Name *</Label>
+                <Input
+                  value={complianceForm.full_name}
+                  onChange={(e) => setComplianceForm(f => ({ ...f, full_name: e.target.value }))}
+                  placeholder="Full name as on ICAI records"
+                />
+              </div>
               <div className="space-y-2">
                 <Label>Membership Number *</Label>
                 <Input

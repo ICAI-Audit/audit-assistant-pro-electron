@@ -1,5 +1,7 @@
 # GSTIN changes: team test guide
 
+> Startup-label checks below are historical and superseded by [T-112](FEATURE_REGISTER.md#f-001-developer-sync-label-retired-t-112-1-december-2026). The owner retired that label and tooltip on 1 December 2026. Skip the "Current startup label" section for current builds; record the checkout with `git rev-parse HEAD` and use the normal app-version display. GSTIN checks and their recorded limits are unchanged.
+
 ## Builds to compare
 
 - PR #112 merged the GSTIN lookup and bulk-validation work to `main` at `6e5da5e` on 14 November 2026.

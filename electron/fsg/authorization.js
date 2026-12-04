@@ -152,6 +152,13 @@ export const CHANNEL_POLICY = {
   'mappedTB:adjustmentSummary': { access: 'auth', scopes: [R('tbOrEntity')] },
   'mappedTB:clearAdjustments': { access: 'auth', write: true, scopes: [R('tb')] },
   'mappedTB:adjustmentLog': { access: 'auth', scopes: [R('tb')] },
+  // T-088 phase 3: Year-End Adjustment Entries (an entry is reached through its Trial Balance)
+  'aje:list': { access: 'auth', scopes: [R('tb')] },
+  'aje:saveDraft': { access: 'auth', write: true, scopes: [R('tb', 0, { prop: 'tb_id' })] },
+  'aje:post': { access: 'auth', write: true, scopes: [R('tb', 0, { prop: 'tb_id' })] },
+  'aje:reverse': { access: 'auth', write: true, scopes: [R('aje')] },
+  'aje:delete': { access: 'auth', write: true, scopes: [R('aje')] },
+  'aje:carry': { access: 'auth', write: true, scopes: [R('tb', 0, { readOnly: true }), R('tb', 1)] },
   'mappedTB:approve': { access: 'auth', write: true, scopes: [R('mappedRow')] },
   'mappedTB:approveMany': { access: 'auth', write: true, scopes: [R('mappedRow', 0, { many: true })] },
   'mappedTB:override': { access: 'auth', write: true, scopes: [R('mappedRow')] },
@@ -171,6 +178,7 @@ export const CHANNEL_POLICY = {
   'learnedRules:list': { access: 'auth', scopes: [R('entity')] },
 
   // Statements
+  'financials:dataVersion': { access: 'auth' },
   'financials:getData': { access: 'auth', scopes: [R('tb')] },
   'financials:getMissingAlie': { access: 'auth', scopes: [R('tb')] },
   'financials:getConsolidatedMissingAlie': { access: 'auth', scopes: [R('entity'), R('tb', 1, { many: true, optional: true })] },
@@ -318,6 +326,7 @@ function makeResolvers(db) {
     entity,
     entityPeriod,
     mappedRow: viaTb('SELECT tb_id FROM mapped_tb WHERE id = ?'),
+    aje: viaTb('SELECT tb_id FROM tb_aje WHERE id = ?'),
     manualPyEntry: viaTb('SELECT tb_id FROM manual_py_entries WHERE id = ?'),
     manualFaceLine: viaTb('SELECT tb_id FROM manual_face_lines WHERE id = ?'),
     auditor: (id) => {

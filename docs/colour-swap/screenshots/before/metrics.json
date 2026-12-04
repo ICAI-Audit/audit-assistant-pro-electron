@@ -1,0 +1,522 @@
+{
+ "login--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login-error--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "signup-error--1536x864": {
+  "pageScrollY": 23,
+  "pageScrollX": -10
+ },
+ "login--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "login-error--1280x720": {
+  "pageScrollY": 43,
+  "pageScrollX": -10
+ },
+ "signup--1280x720": {
+  "pageScrollY": 104,
+  "pageScrollX": -10
+ },
+ "signup-error--1280x720": {
+  "pageScrollY": 167,
+  "pageScrollX": -10
+ },
+ "dashboard--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "dashboard-tab-overall--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "engagements--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-eligibility-cert--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-acceptance-continuation-checklist--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-engagement-letter--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-other-declarations--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "compliance--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "materiality--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "materiality-tab-materiality--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "materiality-tab-risk-register--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "risks--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-execution--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "fsr--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-main-report--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-caro-2020--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-ifc-report--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-export--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-overview--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-setup-and-applicability--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-acceptance-and-eligibility--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-compliance-tracker--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-audit-programme--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-3ca-3cb--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-review-summary--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes-tab-open-0---1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes-tab-responded-0---1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes-tab-cleared-0---1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "evidence--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "permanent-file--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings-tab-users--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings-tab-security--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings-tab-notifications--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-partners--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-clients--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-team--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-roles--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-caro--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-letter-templates--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-fy--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-security--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "misstatements--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "completion--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-trail--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-related-parties--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-caat-tools--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-gst-related--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-mca-data--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-income-tax--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-pdf-tools--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-analytics--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "select-engagement--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "dialog-new-engagement--1536x864": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "dashboard--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "dashboard-tab-overall--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "engagements--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-eligibility-cert--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-acceptance-continuation-checklist--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-engagement-letter--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "appointment-tab-other-declarations--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "compliance--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "materiality--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "materiality-tab-materiality--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "materiality-tab-risk-register--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "risks--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-execution--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "fsr--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-main-report--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-caro-2020--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-ifc-report--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-report-tab-export--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-overview--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-setup-and-applicability--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-acceptance-and-eligibility--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-compliance-tracker--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-audit-programme--1280x720": {
+  "pageScrollY": 64,
+  "pageScrollX": -10
+ },
+ "tax-audit-tab-3ca-3cb--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "tax-audit-tab-review-summary--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes-tab-open-0---1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes-tab-responded-0---1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "review-notes-tab-cleared-0---1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "evidence--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "permanent-file--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings-tab-users--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings-tab-security--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "settings-tab-notifications--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-partners--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-clients--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-team--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-roles--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-caro--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-letter-templates--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-fy--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin-settings-tab-security--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "admin--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "misstatements--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "completion--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-trail--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-related-parties--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-caat-tools--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-gst-related--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-mca-data--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-income-tax--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-pdf-tools--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "audit-tools-tab-analytics--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "select-engagement--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ },
+ "dialog-new-engagement--1280x720": {
+  "pageScrollY": 0,
+  "pageScrollX": 0
+ }
+}

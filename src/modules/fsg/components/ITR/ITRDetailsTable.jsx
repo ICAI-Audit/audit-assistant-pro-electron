@@ -1,5 +1,7 @@
 import React from 'react'
 import { fmtINR } from '../../hooks/useFinancials'
+import { StateSelect } from '@/components/shared/StateSelect'
+import { isIndia } from '@/shared/indiaStates'
 
 export default function ITRDetailsTable({ block, rows, onChange }) {
   const list = rows && rows.length ? rows : []
@@ -48,12 +50,23 @@ export default function ITRDetailsTable({ block, rows, onChange }) {
             <tr key={idx} className="border-t border-gray-100">
               {block.columns.map((c) => (
                 <td key={c.key} className="px-2 py-1">
+                  {c.key === 'state' && isIndia(r?.country) ? (
+                    <StateSelect
+                      aria-label={`${c.label}, row ${idx + 1}`}
+                      value={r?.[c.key] ?? ''}
+                      onChange={(value) => setCell(idx, c.key, value)}
+                      clearable
+                      className="min-w-[10rem]"
+                      inputClassName="h-7 border-orange-300 bg-orange-50 px-1.5 py-0.5 text-xs md:text-xs"
+                    />
+                  ) : (
                   <input
                     type={c.type === 'number' ? 'number' : 'text'}
                     className={`w-full border border-orange-300 bg-orange-50 rounded px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-orange-400 ${c.type === 'number' ? 'text-right font-mono' : ''}`}
                     value={r?.[c.key] ?? ''}
                     onChange={(e) => setCell(idx, c.key, e.target.value)}
                   />
+                  )}
                 </td>
               ))}
               <td className="px-1 py-1 text-center">

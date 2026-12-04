@@ -18,6 +18,7 @@ import { ensureSchema } from './db/schema.js'
 import { migrateMappingV3Captions, migrateMappingV3CaptionsPass2 } from './db/mapping-v3-migration.js'
 import { seedDefaultMapping, ensureStockCategories } from './services/excel.js'
 import { getRegisteredHandlers } from './ipc-registry.js'
+import { runWithRequestContext } from './request-context.js'
 import { registerTBHandlers } from './ipc/tb.js'
 import { registerMappingHandlers, applyMappingPatches } from './ipc/mapping.js'
 import { registerMappedTBHandlers } from './ipc/mapped-tb.js'
@@ -35,6 +36,7 @@ import { registerCfsHandlers } from './ipc/cfs.js'
 import { registerRelatedPartiesHandlers } from './ipc/related-parties.js'
 import { registerInvestmentHandlers } from './ipc/investments.js'
 import { registerWorkingsHandlers } from './ipc/workings.js'
+import { registerAjeHandlers } from './ipc/aje.js'
 import { summarizeEngagement } from './engagement-summary.js'
 import { AuthorizationError, CHANNEL_POLICY, authorizeCall, createPathGuard, filterResult } from './authorization.js'
 
@@ -50,6 +52,9 @@ const { saveClientMaster } = createRequire(import.meta.url)('../permanent-file/e
 // (Proprietorship / Partnership / Individual) formats only.
 const CONSTITUTION_MAP = {
   company: { code: 3, display: 'Company' },
+  // T-105 client-master options; same Schedule III format as Company.
+  private_limited_company: { code: 3, display: 'Company' },
+  unlisted_public_company: { code: 3, display: 'Company' },
   llp: { code: 2, display: 'LLP' },
   partnership: { code: 1, display: 'Partnership' },
   proprietorship: { code: 1, display: 'Proprietorship' },
@@ -201,11 +206,17 @@ async function applyClientFieldsToEntitySave(db, args, context) {
   const wanted = {
     name: norm(e.name), constitution_display: norm(e.constitution_display), address: norm(e.address),
     pan: norm(e.pan).toUpperCase(), cin: norm(e.cin).toUpperCase(),
+    // State and the kind of office the address is (Registered / Head) live on the client record only; the form sends them
+    // when it has them, and a missing value leaves the saved one alone.
+    state: e.state === undefined ? norm(row.state) : norm(e.state),
+    address_type: e.address_type === undefined ? norm(row.address_type) : norm(e.address_type),
   }
   const changed = wanted.name !== norm(current.name)
     || wanted.constitution_display !== norm(current.constitution_display)
     || wanted.address !== norm(current.address)
     || wanted.pan !== norm(current.pan)
+    || wanted.state !== norm(row.state)
+    || wanted.address_type !== norm(row.address_type)
     // CIN only applies to a Company / LLP; the form sends it blank otherwise.
     || (['Company', 'LLP'].includes(wanted.constitution_display) && wanted.cin !== norm(current.cin).toUpperCase())
   let client = row
@@ -217,7 +228,8 @@ async function applyClientFieldsToEntitySave(db, args, context) {
         name: wanted.name, constitution,
         cin: ['company', 'llp'].includes(constitution) ? wanted.cin : '',
         pan: wanted.pan, address: wanted.address,
-        industry: norm(row.industry), state: norm(row.state), pin: norm(row.pin),
+        industry: norm(row.industry), state: wanted.state, pin: norm(row.pin),
+        address_type: wanted.address_type,
       })
     } catch (err) {
       const why = /access denied/i.test(err?.message || '')
@@ -266,6 +278,7 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
   registerRelatedPartiesHandlers()
   registerInvestmentHandlers()
   registerWorkingsHandlers()
+  registerAjeHandlers()
 
   const handlers = getRegisteredHandlers()
   const missingPolicy = [...handlers.keys()].filter((channel) => !CHANNEL_POLICY[channel])
@@ -295,7 +308,8 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
         const policy = authorizeCall({ db, context, channel, args: rawArgs })
         pathGuard.check(policy, rawArgs)
         const args = channel === 'entity:save' ? await applyClientFieldsToEntitySave(db, rawArgs, context) : rawArgs
-        const result = await handler(event, ...args)
+        // The signed-in user is available to the handler (currentUserId()).
+        const result = await runWithRequestContext(context, () => handler(event, ...args))
         pathGuard.recordDialogResult(channel, result)
         return { ok: true, result: filterResult({ db, context, policy, result }) }
       } catch (err) {

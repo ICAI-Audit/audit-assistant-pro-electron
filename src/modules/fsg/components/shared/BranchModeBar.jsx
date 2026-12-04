@@ -59,7 +59,7 @@ function ConsolidationPicker() {
  *   onBranchSelect    : (id) => void
  *   hideModes         : boolean — when true, hides mode-switcher and only shows branch selector
  */
-export default function BranchModeBar({ fsMode, onFsModeChange, branchTBList = [], selectedBranchTBId, onBranchSelect, hideModes = false, allowConsolidated = false }) {
+export default function BranchModeBar({ fsMode, onFsModeChange, branchTBList = [], selectedBranchTBId, onBranchSelect, hideModes = false, allowConsolidated = false, inline = false }) {
   const MODES = [
     { key: 'single',       label: 'Single Branch',         icon: '📋' },
     { key: 'consolidated', label: 'Consolidated',           icon: '🔀' },
@@ -78,7 +78,7 @@ export default function BranchModeBar({ fsMode, onFsModeChange, branchTBList = [
     : null
 
   return (
-    <div className="flex flex-col shrink-0 border-b border-blue-100 bg-blue-50">
+    <div className={inline ? 'flex min-w-0 shrink-0 items-center' : 'flex flex-col shrink-0 border-b border-blue-100 bg-blue-50'}>
       {/* Mode selector row — hidden when hideModes=true */}
       {!hideModes && (
         <div className="flex items-center gap-1 px-3 py-1.5">
@@ -108,7 +108,7 @@ export default function BranchModeBar({ fsMode, onFsModeChange, branchTBList = [
 
       {/* Branch tab row — always shown when hideModes; otherwise only in single / columnar mode */}
       {(hideModes || fsMode === 'single' || fsMode === 'columnar') && branchTBList.length > 0 && (
-        <div className="flex items-center gap-1 px-3 pb-1.5 overflow-x-auto">
+        <div className={inline ? 'flex items-center gap-1 overflow-x-auto' : 'flex items-center gap-1 px-3 pb-1.5 overflow-x-auto'}>
           <span className="text-[10px] text-gray-400 mr-1 shrink-0">Branch:</span>
           {branchGroups.map(g => {
             const current = g.tbs.find(t => t.id === selectedBranchTBId)

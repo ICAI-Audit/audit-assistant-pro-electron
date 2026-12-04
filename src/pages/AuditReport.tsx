@@ -204,6 +204,7 @@ export default function AuditReport() {
               engagementId={currentEngagement.id}
               caroApplicableStatus={setup.caro_applicable_status}
               isStandalone={setup.is_standalone}
+              locked={Boolean(setup.locked)}
             />
           ) : (
             <Card>

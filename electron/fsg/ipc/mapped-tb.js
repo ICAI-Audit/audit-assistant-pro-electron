@@ -3,8 +3,10 @@ import { ipcMain } from '../ipc-registry.js'
 import { writeFileSync } from 'fs'
 import * as XLSX from 'xlsx'
 import { query, runInTransaction } from '../db/client.js'
+import { currentUserId } from '../request-context.js'
 import { STOCK_TAB_ADJUSTED } from '../shared/stockLedgers.js'
 import { runMappingEngine, persistMappingResults } from '../services/mapping-engine.js'
+import { tallyGroupPath, groupDepth, groupColumns, groupTotalsSheetRows } from '../shared/tallyGroups.js'
 
 // Strip "(specify nature)" for fuzzy LevelFormat matching (SQLite-compatible)
 const SPEC_NATURE_SQL = (col) =>
@@ -242,16 +244,17 @@ async function applyDecisions(tbId, byName) {
 async function resolveLevelFormatIds(tbId) {
   await query(`
     UPDATE mapped_tb AS mt SET level_format_id = (
-      SELECT lf.id FROM level_format lf
+      -- DB-28b: no outer-row reference in a correlated ORDER BY (rejected by
+      -- current SQLite); MIN(rank * 10^12 + id) % 10^12 picks the same row.
+      SELECT MIN((CASE WHEN mt.mapping3_resultant IS NOT NULL AND lf.level3 IS NOT NULL
+                            AND ${SPEC_NATURE_SQL('lf.level3')} = ${SPEC_NATURE_SQL('mt.mapping3_resultant')} THEN 0
+                       WHEN lf.level3 IS NULL THEN 1 ELSE 2 END) * 1000000000000 + lf.id) % 1000000000000
+      FROM level_format lf
       WHERE lf.rule_set_id = mt.rule_set_id
         AND ${SPEC_NATURE_SQL('lf.level1')} = ${SPEC_NATURE_SQL('mt.mapping1_resultant')}
         AND ((mt.mapping2_resultant IS NULL AND lf.level2 IS NULL)
           OR (mt.mapping2_resultant IS NOT NULL AND lf.level2 IS NOT NULL
-              AND ${SPEC_NATURE_SQL('lf.level2')} = ${SPEC_NATURE_SQL('mt.mapping2_resultant')}))
-      ORDER BY CASE WHEN mt.mapping3_resultant IS NOT NULL AND lf.level3 IS NOT NULL
-                         AND ${SPEC_NATURE_SQL('lf.level3')} = ${SPEC_NATURE_SQL('mt.mapping3_resultant')} THEN 0
-                    WHEN lf.level3 IS NULL THEN 1 ELSE 2 END, lf.id
-      LIMIT 1)
+              AND ${SPEC_NATURE_SQL('lf.level2')} = ${SPEC_NATURE_SQL('mt.mapping2_resultant')})))
     WHERE mt.tb_id = $1 AND mt.level_format_id IS NULL AND mt.mapping1_resultant IS NOT NULL AND mt.rule_set_id IS NOT NULL`,
     [tbId])
 }
@@ -458,7 +461,6 @@ export function registerMappedTBHandlers() {
     const userSnapshot = await snapshotUserRows(tbId)
     await query(`DELETE FROM mapped_tb WHERE tb_id = $1`, [tbId])
     const results = await runMappingEngine(tbId, rsId, tb.constitution, {
-      excludeZero: !!options.excludeZero,
       businessType: tb.business_type || null,
     })
     await persistMappingResults(results)
@@ -472,6 +474,7 @@ export function registerMappedTBHandlers() {
       conflict:    results.filter(r => r.status === 'conflict').length,
       discrepancy: results.filter(r => r.status === 'discrepancy').length,
       unmapped:    results.filter(r => r.status === 'unmapped').length,
+      notRequired: results.filter(r => r.status === 'not_required').length,
       carriedForward,
       carryRules,
     }
@@ -501,7 +504,7 @@ export function registerMappedTBHandlers() {
        FROM mapped_tb mt
        JOIN tb_rows tr ON tr.id = mt.tb_row_id
        LEFT JOIN level_format lf ON lf.id = mt.level_format_id
-       LEFT JOIN level_format lf2 ON lf2.id = (
+       LEFT JOIN level_format lf2 ON lf2.id = CASE WHEN mt.level_format_id IS NULL THEN (
          SELECT id FROM level_format
          WHERE rule_set_id = mt.rule_set_id
            AND mt.level_format_id IS NULL
@@ -518,7 +521,7 @@ export function registerMappedTBHandlers() {
               AND ${SPEC_NATURE_SQL('level1')} = ${SPEC_NATURE_SQL('mt.mapping1_resultant')})
            )
          LIMIT 1
-       )
+       ) END
        WHERE mt.tb_id = $1
        ORDER BY
          CASE mt.status
@@ -528,6 +531,7 @@ export function registerMappedTBHandlers() {
            WHEN 'auto_low'     THEN 4
            WHEN 'auto_medium'  THEN 5
            WHEN 'auto_high'    THEN 6
+           WHEN 'not_required' THEN 8
            ELSE 7
          END, tr.name`,
       [tbId]
@@ -587,10 +591,10 @@ export function registerMappedTBHandlers() {
       [nxt.id, nxt.imp, nxt.d, nxt.c])
     await query(
       `INSERT INTO tb_adjustment_log
-         (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10 + COALESCE($8, 0) - COALESCE($7, 0))`,
+         (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after, changed_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10 + COALESCE($8, 0) - COALESCE($7, 0), $11)`,
       [nxt.tb_id, nxt.id, nxt.name, nxt.ledger_code, nxt.adj_debit, nxt.adj_credit, nxt.d, nxt.c,
-       nxt.closing_balance, nxt.imp])
+       nxt.closing_balance, nxt.imp, currentUserId()])
     return query(
       `SELECT id AS tb_row_id, tb_id, adj_debit, adj_credit, closing_balance, imported_closing_balance FROM tb_rows WHERE id = $1`,
       [nxt.id])
@@ -713,9 +717,9 @@ export function registerMappedTBHandlers() {
     if (!cur) throw new Error('Ledger not found.')
     if (cur.upload_nature !== MANUAL_NATURE) throw new Error('Only a ledger added on the Mapped TB can be removed. A ledger from the imported Trial Balance can be adjusted back to its imported figure instead.')
     await query(
-      `INSERT INTO tb_adjustment_log (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
-       VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL, $7, 0)`,
-      [cur.tb_id, cur.id, `${cur.name} (ledger removed)`, cur.ledger_code, cur.adj_debit, cur.adj_credit, cur.closing_balance])
+      `INSERT INTO tb_adjustment_log (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after, changed_by)
+       VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL, $7, 0, $8)`,
+      [cur.tb_id, cur.id, `${cur.name} (ledger removed)`, cur.ledger_code, cur.adj_debit, cur.adj_credit, cur.closing_balance, currentUserId()])
     await query(`DELETE FROM tb_rows WHERE id = $1`, [cur.id])
     await query(`UPDATE trial_balances SET row_count = (SELECT COUNT(*) FROM tb_rows WHERE tb_id = $1) WHERE id = $1`, [cur.tb_id])
     return { removed: true }
@@ -767,17 +771,20 @@ export function registerMappedTBHandlers() {
   // Back to the imported figures: every adjustment on the TB removed in one go.
   ipcMain.handle('mappedTB:clearAdjustments', async (_, tbId) => {
     await assertPeriodUnlockedForTB(tbId)
+    // T-088: a posted AJE is never cleared - it is reversed, which leaves both entries in the register.
+    const { rows: [posted] } = await query(`SELECT 1 AS x FROM tb_aje WHERE tb_id = $1 AND status <> 'draft' LIMIT 1`, [tbId])
+    if (posted) throw new Error('Posted AJEs cannot be cleared. Reverse them from the AJE register instead.')
     // SQLite has no data-modifying CTEs: the log lines (from the pre-update
     // values) and the reset run as two statements in one transaction.
     const { rowCount: cleared } = await runInTransaction(async () => {
       await query(
         `INSERT INTO tb_adjustment_log
-           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
+           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after, changed_by)
          SELECT tr.tb_id, tr.id, tr.name, tr.ledger_code, tr.adj_debit, tr.adj_credit, NULL, NULL, tr.closing_balance,
-                COALESCE(tr.imported_closing_balance, tr.closing_balance, 0)
+                COALESCE(tr.imported_closing_balance, tr.closing_balance, 0), $2
            FROM tb_rows tr LEFT JOIN mapped_tb mt ON mt.tb_row_id = tr.id AND mt.tb_id = tr.tb_id
           WHERE tr.tb_id = $1 AND (tr.adj_debit IS NOT NULL OR tr.adj_credit IS NOT NULL) AND ${OWN_ADJ}`,
-        [tbId])
+        [tbId, currentUserId()])
       return query(
         `UPDATE tb_rows
             SET adj_debit = NULL, adj_credit = NULL,
@@ -794,7 +801,7 @@ export function registerMappedTBHandlers() {
   ipcMain.handle('mappedTB:adjustmentLog', async (_, tbId) => {
     const { rows } = await query(
       `SELECT id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit,
-              closing_before, closing_after, changed_at
+              closing_before, closing_after, changed_at, changed_by
          FROM tb_adjustment_log WHERE tb_id = $1 ORDER BY id DESC LIMIT 1000`, [tbId])
     return rows
   })
@@ -824,6 +831,8 @@ export function registerMappedTBHandlers() {
   })
 
   // ── Override single row ───────────────────────────────────────────────────
+  // T-127: the ALIE chosen on screen, used only for a custom Mapping 1 (one in the Level Format has its own side).
+  const chosenAlie = (data) => ['ASSETS', 'EQUITY AND LIABILITIES', 'Income', 'Expenses'].find(a => a === data.alie) || null
   // The override of one ledger's mapping - the same code serves the Override button and a ledger added on the Mapped TB
   const doOverride = async (id, data) => {
     let alie = null
@@ -832,7 +841,7 @@ export function registerMappedTBHandlers() {
         `SELECT alie FROM level_format WHERE level1 = $1 AND alie IS NOT NULL LIMIT 1`,
         [data.mapping1_resultant]
       )
-      if (lfRow) alie = lfRow.alie
+      alie = lfRow ? lfRow.alie : chosenAlie(data)
     }
     const { rows: [r] } = await query(
       `UPDATE mapped_tb SET
@@ -880,7 +889,7 @@ export function registerMappedTBHandlers() {
         `SELECT alie FROM level_format WHERE level1 = $1 AND alie IS NOT NULL LIMIT 1`,
         [data.mapping1_resultant]
       )
-      if (lfRow) alie = lfRow.alie
+      alie = lfRow ? lfRow.alie : chosenAlie(data)
     }
     for (const id of ids) {
       await query(
@@ -1050,7 +1059,7 @@ export function registerMappedTBHandlers() {
          tr.parent, tr.group_parent,
          tr.group_parent_1, tr.group_parent_2, tr.group_parent_3,
          tr.group_parent_4, tr.group_parent_5, tr.group_parent_6,
-         tr.group_parent_7, tr.group_parent_8,
+         tr.group_parent_7, tr.group_parent_8, tr.upload_nature,
          mt.alie, mt.mapping1_resultant, mt.mapping2_resultant, mt.mapping3_resultant,
          mt.level4_value, mt.level5_value, mt.level6_value, mt.level7_value,
          mt.status, mt.confidence, mt.override_note,
@@ -1066,7 +1075,11 @@ export function registerMappedTBHandlers() {
       [tbId]
     )
 
-    const data = rows.map(r => ({
+    // T-122: Tally groups read from the top down (shared/tallyGroups.js) - "Tally Group 1" is always the main group
+    // under Primary, so one filter gives a group's total whatever depth its ledgers sit at.
+    const paths = rows.map(tallyGroupPath)
+    const depth = groupDepth(paths)
+    const data = rows.map((r, i) => ({
       'Period': r.period,
       // The branch this whole Trial Balance belongs to (set when it was
       // uploaded) — same on every row, but lets a CA tell branch files apart
@@ -1089,9 +1102,10 @@ export function registerMappedTBHandlers() {
       'Adjustments (Credit)': r.adj_credit,
       'Revised Clos Bal (Debit)':  r.is_deemed_positive ? (r.closing_balance || 0) * -1 : null,
       'Revised Clos Bal (Credit)': r.is_deemed_positive ? null : r.closing_balance,
+      ...groupColumns(paths[i], depth),
       'Is Revenue': r.is_revenue,
       'Is Deemed Positive': r.is_deemed_positive,
-      'Trail Balance': r.trail_balance,
+      'Trial Balance': r.trail_balance,
       'Parent': r.parent,
       'Group Parent': r.group_parent,
       'Group Parent 1': r.group_parent_1,
@@ -1113,7 +1127,7 @@ export function registerMappedTBHandlers() {
       'Mapping 5': r.level5_value || r.lf_level5,
       'Mapping 6': r.level6_value || r.lf_level6,
       'Mapping 7': r.level7_value || r.lf_level7,
-      'Status': r.status,
+      'Mapping Status': r.status,
       'Confidence': r.confidence,
       'Override Note': r.override_note,
     }))
@@ -1121,7 +1135,17 @@ export function registerMappedTBHandlers() {
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.json_to_sheet(data)
     ws['!cols'] = Object.keys(data[0] || {}).map(() => ({ wch: 20 }))
+    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] }
     XLSX.utils.book_append_sheet(wb, ws, 'Mapped TB')
+    // T-122: every Tally group and sub-group with its totals (closing as imported = what Tally shows).
+    const totals = groupTotalsSheetRows(rows.map((r, i) => ({
+      path: paths[i], opening: r.opening_balance, debit: r.debit, credit: r.credit,
+      closing: r.imported_closing_balance ?? r.closing_balance,
+    })), depth)
+    const wt = XLSX.utils.json_to_sheet(totals)
+    wt['!cols'] = Object.keys(totals[0] || {}).map(k => ({ wch: k === 'Level' || k === 'Ledgers' ? 8 : k === 'Tally Group' ? 44 : 20 }))
+    if (wt['!ref']) wt['!autofilter'] = { ref: wt['!ref'] }
+    XLSX.utils.book_append_sheet(wb, wt, 'Tally Group Totals')
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
   })
 

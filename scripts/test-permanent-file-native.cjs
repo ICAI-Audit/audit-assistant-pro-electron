@@ -15,7 +15,8 @@ app.whenReady().then(async () => {
     db.pragma('foreign_keys = ON');
     db.exec(`
       CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, industry TEXT, constitution TEXT, cin TEXT,
-        pan TEXT, address TEXT, state TEXT, pin TEXT, updated_at TEXT);
+        pan TEXT, address TEXT, state TEXT, pin TEXT, address_type TEXT, updated_at TEXT);
+      CREATE TABLE entity_periods (engagement_id TEXT, is_final INTEGER);
       CREATE TABLE engagements (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, client_name TEXT, updated_at TEXT);
       CREATE TABLE engagement_assignments (engagement_id TEXT NOT NULL, user_id TEXT NOT NULL);
       CREATE TABLE client_gstins (client_id TEXT NOT NULL, gstin TEXT NOT NULL);

@@ -1,7 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { execFileSync } from "node:child_process";
 import { componentTagger } from "lovable-tagger";
 
 // Vite plugin to exclude SQLite from bundling
@@ -53,27 +52,41 @@ function xlsxJsStyleWithoutFs() {
   };
 }
 
-// Short commit and local-changes flag shown by BuildInfoLabel. Falls back to
-// "unknown" when git is unavailable (for example a source archive).
-function readBuildInfo() {
-  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  try {
-    const commit = git(['rev-parse', '--short', 'HEAD']);
-    const dirty = git(['status', '--porcelain', '--untracked-files=no']).length > 0;
-    return { commit, dirty };
-  } catch {
-    return { commit: 'unknown', dirty: false };
-  }
+// S-02: Content-Security-Policy for the packaged renderer (file://). Added to the
+// production build only; the Vite dev server needs inline scripts and websockets
+// for hot reload. Remote hosts are the ones the renderer calls today: Google Fonts,
+// PostHog (Feedback page) and GSTZen (GST tools). Everything else is local.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://*.posthog.com",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self' data: blob: https://*.posthog.com https://app.posthog.com https://*.gstzen.in",
+  "frame-src 'self' blob: data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+function contentSecurityPolicy() {
+  return {
+    name: 'content-security-policy',
+    apply: 'build' as const,
+    transformIndexHtml(html: string) {
+      return html.replace(
+        '<meta charset="UTF-8" />',
+        `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}" />`
+      );
+    },
+  };
 }
-const buildInfo = readBuildInfo();
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   base: mode === "development" ? "/" : "./",
-  define: {
-    __BUILD_COMMIT__: JSON.stringify(buildInfo.commit),
-    __BUILD_DIRTY__: JSON.stringify(buildInfo.dirty),
-  },
   server: {
     host: "::",
     port: 8080,
@@ -88,7 +101,8 @@ export default defineConfig(({ mode }) => ({
     xlsxJsStyleWithoutFs(),
     react(),
     mode === "development" && componentTagger(),
-    excludeSQLite()
+    excludeSQLite(),
+    contentSecurityPolicy(),
   ].filter(Boolean),
   resolve: {
     alias: {

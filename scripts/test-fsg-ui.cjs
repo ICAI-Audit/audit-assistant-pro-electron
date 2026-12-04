@@ -56,6 +56,8 @@ function seedUpgradeDatabase() {
   fs.mkdirSync(dir);
   for (const file of files) {
     const sql = spawnSync('git', ['show', `HEAD:sqlite/schema/${file}`], { cwd: projectRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    // 06 and 07 were retired from the schema by the T-118 fix register; a file HEAD no longer has is left out of the seed.
+    if (sql.status !== 0 && /does not exist in/.test(sql.stderr)) continue;
     if (sql.status !== 0) throw new Error(`git show failed for ${file}: ${sql.stderr}`);
     fs.writeFileSync(path.join(dir, file), sql.stdout);
   }
@@ -480,6 +482,16 @@ async function main() {
   const modalOpen = `[...document.querySelectorAll('.fsg-root .modal-box h2')].some(h => h.textContent.trim() === 'Override Mapping')`;
   check('T-039 the Mapped TB categorisation dialog opens from the Annexure', await waitFor(modalOpen, 5000));
   check('T-039 the dialog starts from the ledger\'s current Mapping 1', await evaluate(`(() => { const s = document.querySelector('.fsg-root .modal-box select'); return !!(s && s.value) })()`));
+  // T-127: ALIE is asked first, Mapping 1 lists that side, and required levels carry an asterisk.
+  const t127 = await evaluate(`(() => { const g = l => document.querySelector('.fsg-root .modal-box select[aria-label^="' + l + '"]'); const a = g('ALIE'), m = g('Mapping 1'); return { alie: a?.value, m1: m?.value, first: document.querySelector('.fsg-root .modal-box select') === a, marks: document.querySelectorAll('.fsg-root .modal-box .fsg-required').length, n: m?.options.length } })()`);
+  check('T-127 the dialog asks ALIE first and marks the required levels', t127.first && !!t127.alie && !!t127.m1 && t127.marks >= 2, t127);
+  const t127b = await evaluate(`(async () => { const a = document.querySelector('.fsg-root .modal-box select[aria-label="ALIE"]'); const set = async v => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(a, v); a.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 300)) }; const m = () => document.querySelector('.fsg-root .modal-box select[aria-label^="Mapping 1"]'); const list = () => [...m().options].map(o => o.value).filter(Boolean); await set('Income'); const inc = list(), blank = m().value; await set('ASSETS'); const as = list(); return { inc, as, blank } })()`);
+  check('T-127 changing ALIE clears Mapping 1 and lists only that side', t127b.blank === '' && t127b.inc.length > 0 && t127b.as.length > 0 && !t127b.inc.some(x => t127b.as.includes(x)), t127b);
+  await evaluate(`([...document.querySelectorAll('.fsg-root .modal-box button')].find(b => b.textContent.trim() === 'Cancel')?.click(), true)`);
+  await waitFor(`!(${modalOpen})`, 5000);
+  await evaluate(`(${editButtons}[0]?.click(), true)`);
+  await waitFor(modalOpen, 5000);
+  await waitFor(`!!document.querySelector('.fsg-root .modal-box select[aria-label="ALIE"]')?.value`, 5000);
   await evaluate(`(() => { const t = document.querySelector('.fsg-root .modal-box textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'T-039 annexure recategorisation'); t.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
   await evaluate(`([...document.querySelectorAll('.fsg-root .modal-box button')].find(b => b.textContent.trim() === 'Save Override')?.click(), true)`);
   check('T-039 saving closes the dialog', await waitFor(`!(${modalOpen})`, 10000));
@@ -491,6 +503,22 @@ async function main() {
   check('T-039 the annexure change is saved and read back after the refresh', await evaluate(`document.querySelector('.fsg-root .modal-box textarea')?.value === 'T-039 annexure recategorisation'`));
   await evaluate(`([...document.querySelectorAll('.fsg-root .modal-box button')].find(b => b.textContent.trim() === 'Cancel')?.click(), true)`);
   await waitFor(`!(${modalOpen})`, 5000);
+
+  // T-121: clicking an annexure ledger's name opens Recategorisation too, and the dialog can open that one ledger on
+  // the full Rectification / Recategorisation screen.
+  {
+    const ledgerLinks = `[...document.querySelectorAll('.fsg-root button.fsg-annex-ledger')]`;
+    check('T-121 annexure ledger names are clickable', await waitFor(`${ledgerLinks}.length > 0`, 10000));
+    const linkName = await evaluate(`${ledgerLinks}[0]?.textContent.trim() || ''`);
+    await evaluate(`(${ledgerLinks}[0]?.click(), true)`);
+    check('T-121 clicking the ledger name opens the categorisation dialog', await waitFor(modalOpen, 5000));
+    check('T-121 the dialog offers the full Rectification / Recategorisation screen',
+      await waitFor(`!!document.querySelector('.fsg-root .modal-box button.fsg-override-secondary')`, 3000));
+    await evaluate(`(document.querySelector('.fsg-root .modal-box button.fsg-override-secondary')?.click(), true)`);
+    check('T-121 the full screen opens with just that ledger',
+      await waitFor(`!(${modalOpen}) && /Showing\\s+1\\s+of\\s+1\\s+rows/.test(document.querySelector('.fsg-root')?.innerText || '') && (document.querySelector('.fsg-root')?.innerText || '').includes(${JSON.stringify(linkName)})`, 20000),
+      await evaluate(`(document.querySelector('.fsg-root')?.innerText || '').match(/Showing[^.]*\\./)?.[0] || 'no Showing line'`));
+  }
 
   // T-038: run after the Notes checks, since opening Policy saves its default text
   // (whose ratio and useful-life tables still use Current/Previous Year headings).
@@ -732,11 +760,11 @@ async function main() {
   // ── T-088 (owner request, 27 Nov 2026): the Auditee page, every action clicked through the screen ──────────────────
   // Helpers in the page: fill a dialog field by its label, click a button by its text; confirm() answers yes (restored after).
   await evaluate(`(window.__t = {
-    modal: () => { const b = [...document.querySelectorAll('.modal-backdrop')].pop(); return b ? b.firstElementChild : null },
+    modal: () => { const b = [...document.querySelectorAll('.modal-backdrop, [role=dialog]')].pop(); return b ? (b.classList.contains('modal-backdrop') ? b.firstElementChild : b) : null },
     fill(label, value) {
       const root = window.__t.modal(); if (!root) return false;
       const l = [...root.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(label));
-      const el = l && l.parentElement.querySelector('input, textarea'); if (!el) return false;
+      const el = l && (l.parentElement.querySelector('input, textarea') || l.parentElement.parentElement.querySelector('input, textarea')); if (!el) return false;
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
       el.dispatchEvent(new Event('input', { bubbles: true })); return true;
@@ -761,6 +789,7 @@ async function main() {
   check('T-088 Lock on the Auditee page locks the period', t88Locked && !!t88LockRow?.locked, t88LockRow);
   await evaluate(`(document.querySelector('[aria-label="Unlock 2024-25"]')?.click(), true)`);
   await waitFor(`!!window.__t.modal()`, 5000);
+  check('T-129 the lock is a tick box and stays ticked until UNLOCK is confirmed', await evaluate(`document.querySelector('[aria-label="Unlock 2024-25"]')?.type === 'checkbox' && document.querySelector('[aria-label="Unlock 2024-25"]').checked`));
   await evaluate(`window.__t.click('Continue', window.__t.modal())`);
   await waitFor(`!!window.__t.modal()?.querySelector('input[placeholder="UNLOCK"]')`, 5000);
   await setInputValue('.modal-box input[placeholder="UNLOCK"]', 'UNLOCK');
@@ -782,6 +811,8 @@ async function main() {
   await evaluate(`window.__t.click('Manage auditors')`);
   await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Partner T088')`, 5000);
   await evaluate(`window.__t.click('Delete', window.__t.modal())`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
   await waitFor(`!(window.__t.modal()?.innerText || '').includes('Synthetic Partner T088')`, 8000);
   await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
   check('T-088 Manage auditors > Delete removes the auditor and the card shows the empty state',
@@ -800,6 +831,8 @@ async function main() {
   await evaluate(`window.__t.click('Manage signatories')`);
   await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 5000);
   await evaluate(`window.__t.click('Delete', window.__t.modal())`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
   await waitFor(`!(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 8000);
   await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
   check('T-088 Manage signatories > Delete removes the person',
@@ -815,6 +848,8 @@ async function main() {
   await evaluate(`window.__t.click('Save', document.querySelector('[aria-label="New name for Synthetic Branch T088"]').closest('tr'))`);
   const t88BranchRenamed = await waitFor(`[...document.querySelectorAll('[data-testid="branch-row"]')].some(r => r.innerText.includes('Synthetic Branch T088 Renamed'))`, 8000);
   await evaluate(`window.__t.click('Delete', [...document.querySelectorAll('[data-testid="branch-row"]')].find(r => r.innerText.includes('Synthetic Branch T088 Renamed')))`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
   const t88BranchDeleted = await waitFor(`![...document.querySelectorAll('[data-testid="branch-row"]')].some(r => r.innerText.includes('Synthetic Branch T088'))`, 8000);
   check('T-088 Branch Master on the Auditee page adds, renames and deletes a branch', t88BranchAdded && t88BranchRenamed && t88BranchDeleted,
     { t88BranchAdded, t88BranchRenamed, t88BranchDeleted, list: (await fsg('tb:listBranchMaster', entityId)).result });
@@ -823,9 +858,11 @@ async function main() {
   const t88ClientAddress = () => evaluate(`globalThis.electronAPI.sqliteQuery({table:'clients',action:'select',columns:'*'}).then(r => r.data?.find(c => c.id === ${JSON.stringify(client.id)})?.address)`);
   const t88EditAddress = async (value) => {
     await evaluate(`window.__t.click('Edit', window.__t.card('master-auditee'))`);
-    await waitFor(`!!window.__t.modal() && !window.__t.modal().querySelector('textarea')?.disabled`, 5000);
+    // Edit Auditee is the Edit Client workspace: the address is in the Locations & branches section, and Save changes is enabled once something changed.
+    await waitFor(`!!window.__t.modal() && !!window.__t.modal().querySelector('textarea')`, 8000);
+    await evaluate(`window.__t.click('Locations & branches', window.__t.modal())`);
     await evaluate(`window.__t.fill('Address', ${JSON.stringify(value)})`);
-    await evaluate(`window.__t.click('Save Changes', window.__t.modal())`);
+    await evaluate(`window.__t.click('Save changes', window.__t.modal())`);
     return waitFor(`!window.__t.modal()`, 8000);
   };
   const t88Saved = await t88EditAddress('2 Synthetic Lane, Bengaluru');
@@ -842,7 +879,11 @@ async function main() {
   await evaluate(`(document.querySelector('.fsg-root [role=tablist] > button[data-key="TB"]')?.click(), true)`);
   await waitFor(`document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]').length > 0`, 5000);
   await evaluate(`(document.querySelector('.fsg-root [role=menu] [role=menuitem][data-key="Upload TB"]')?.click(), true)`);
-  check('T-044 Upload TB offers Download all workings and Upload all workings', await waitFor(`!!document.querySelector('.fsg-root .fsg-workings-download') && !!document.querySelector('.fsg-root .fsg-workings-upload')`, 10000));
+  // The Trial Balance screen is one merged screen: its Workings button opens a menu with the two items (they used to be two buttons).
+  await waitFor(`!!document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]')`, 10000);
+  await evaluate(`(document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]')?.click(), true)`);
+  check('T-044 Upload TB offers Download all workings and Upload all workings', await waitFor(`!!document.querySelector('[role=menu] [role=menuitem][data-key="workings-download"]') && !!document.querySelector('[role=menu] [role=menuitem][data-key="workings-upload"]')`, 10000));
+  await evaluate(`(document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]')?.getAttribute('aria-expanded') === 'true' && document.querySelector('.fsg-root [role=toolbar][aria-label="Trial Balance"] button[aria-label="Workings"]').click(), true)`);
 
   const tbGrid = `document.querySelector('[data-testid="actual-tb-grid"]')`;
   const tbHeaders = `[...${tbGrid}.querySelectorAll('.ag-header-cell[col-id]')].map(e => e.getAttribute('col-id'))`;
@@ -850,7 +891,7 @@ async function main() {
   check('T-091 TB defaults to Ledger Name, opening/debit/credit/closing values and one actions column',
     await waitFor(`JSON.stringify(${tbHeaders}) === JSON.stringify(['name','opening_balance','debit','credit','closing_balance','actions'])`));
   check('T-091 TB selector formats dates and retains its source filename in a tooltip',
-    await evaluate(`(() => { const s = document.querySelector('[aria-label="Trial Balance"] select'); return s?.selectedOptions[0].text.includes('01-Apr-24 to 31-Mar-25') && s.title.includes('synthetic-tb.xlsx') })()`));
+    await evaluate(`(() => { const s = document.querySelector('button[aria-label="Trial Balance"][aria-haspopup="menu"]'); return s?.title.includes('01-Apr-24 to 31-Mar-25') && s.title.includes('synthetic-tb.xlsx') })()`));
   for (const [width, height] of [[1280, 720], [1536, 864], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const fit = await waitFor(`(() => {
@@ -912,14 +953,18 @@ async function main() {
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
   await setInputValue('.fsg-root input[aria-label="Search trial balance"]', 'ABC Traders');
-  await clickFsgButton('Show all');
-  check('T-091 Show all reveals Period and metadata without clearing search',
-    await waitFor(`${tbHeaders}.includes('period') && document.querySelector('.fsg-root input[aria-label="Search trial balance"]').value === 'ABC Traders'`));
-  check('T-091 a blank imported row period displays the TB header financial year',
-    await waitFor(`[...${tbGrid}.querySelectorAll('.ag-cell[col-id="period"]')].some(e => e.textContent.trim() === '24-25')`));
-  await clickFsgButton('Show key fields');
-  check('T-091 compact mode restores five fields and keeps row icons accessible',
-    await waitFor(`!${tbHeaders}.includes('period') && !!${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]') && !!${tbGrid}.querySelector('button[aria-label="Delete ABC Traders"]')`));
+  // T-088 phase 2: the Ledger details drawer replaces "Show all". A click on a ledger shows everything imported for it, beside the grid.
+  // the search narrows the grid to the one ledger before it is clicked (the filter applies a moment after typing)
+  await waitFor(`[...${tbGrid}.querySelectorAll('.ag-cell[col-id="name"]')].filter(e => e.textContent.trim() === 'ABC Traders').length === 1 && ${tbGrid}.querySelectorAll('.ag-center-cols-container .ag-row').length === 1`, 10000);
+  await evaluate(`([...${tbGrid}.querySelectorAll('.ag-cell[col-id="name"]')].find(e => e.textContent.trim() === 'ABC Traders')?.click(), true)`);
+  check('T-091 clicking a ledger opens the Ledger details drawer with its period and imported fields, without clearing search',
+    await waitFor(`(() => { const d = document.querySelector('[aria-label="Ledger details"]'); return !!d && d.innerText.includes('ABC Traders') && /Period\\s+24-25/.test(d.innerText) && /Group path/i.test(d.innerText) && document.querySelector('.fsg-root input[aria-label="Search trial balance"]').value === 'ABC Traders' })()`),
+    await evaluate(`document.querySelector('[aria-label="Ledger details"]')?.innerText`));
+  check('T-091 a blank imported row period displays the TB header financial year in the drawer',
+    await evaluate(`/Period\\s+24-25/.test(document.querySelector('[aria-label="Ledger details"]')?.innerText || '')`));
+  await evaluate(`(document.querySelector('[aria-label="Ledger details"] button[aria-label="Close details"]')?.click(), true)`);
+  check('T-091 closing the drawer leaves the five key fields, with row icons accessible and no Show all button',
+    await waitFor(`!document.querySelector('[aria-label="Ledger details"]') && !${tbHeaders}.includes('period') && ![...document.querySelectorAll('.fsg-root button')].some(b => b.textContent.trim() === 'Show all') && !!${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]') && !!${tbGrid}.querySelector('button[aria-label="Delete ABC Traders"]')`));
   await evaluate(`${tbGrid}.querySelector('button[aria-label="Add remark for ABC Traders"]').click()`);
   check('T-091 compact remark icon opens the existing editor', await waitFor(`!!document.querySelector('.fsg-root .modal-backdrop textarea')`));
   await clickFsgButton('Cancel');
@@ -946,6 +991,48 @@ async function main() {
   check('T-091 confirmed icon deletion removes only the added synthetic row',
     await waitFor(`!${tbGrid}.querySelector('button[aria-label="Delete Synthetic T091 row"]')`)
       && JSON.stringify((await fsg('tb:rows', up.result.tb.id)).result) === beforeTBRows);
+
+  // T-088 (owner brief, merged Trial Balance screens): two menu items, old keys still work, Mapped Trial Balance has four views,
+  // read-only Remarks and Adjustments, one toolbar, and the Pass AJE dialog.
+  const menuItems = `JSON.stringify([...document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]')].map(b => b.textContent.trim()).filter(Boolean))`;
+  await evaluate(`(document.querySelector('.fsg-root [role=tablist] > button[data-key="TB"]')?.click(), true)`);
+  await waitFor(`document.querySelectorAll('.fsg-root [role=menu] [role=menuitem]').length > 0`, 5000);
+  check('T-088 the Trial Balance menu has exactly two items: Trial Balance and Mapped Trial Balance',
+    await evaluate(menuItems) === JSON.stringify(['Trial Balance', 'Mapped Trial Balance']), await evaluate(menuItems));
+  await evaluate(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true })), true)`);
+  const mappedView = `document.querySelector('[data-testid="mapped-tb-grid"]')?.getAttribute('data-view')`;
+  check('T-088 the old key R (Mapped TB (Remarks)) still opens Mapped Trial Balance on its Remarks tab', await waitFor(`${mappedView} === 'Remarks'`, 15000), await evaluate(mappedView));
+  check('T-088 Mapped Trial Balance has the views Mapping, Adjustments, Remarks and Custom',
+    await evaluate(`JSON.stringify([...document.querySelectorAll('.fsg-root [role=tablist][aria-label="Mapped Trial Balance views"] [role=tab]')].map(b => b.textContent.trim()))`) === JSON.stringify(['Mapping', 'Adjustments', 'Remarks', 'Custom']));
+  check('T-088 the Remarks view is read only: no remark button, no editor, every remark column present',
+    await waitFor(`(() => { const g = document.querySelector('[data-testid="mapped-tb-grid"]'); if (!g) return false;
+      const heads = [...g.querySelectorAll('.ag-header-cell-text')].map(e => e.textContent.trim());
+      return ['TB remark', 'BS remark', 'P&L remark', 'Notes remark', 'Annexure remark'].every(h => heads.includes(h)) && !g.querySelector('.ag-cell button, .ag-cell textarea, .ag-cell-inline-editing') })()`, 15000));
+  await evaluate(`(document.querySelector('[role=tab][data-view="Mapping"]')?.click(), true)`);
+  check('T-088 Mapping view: toolbar holds Add Ledger, Pass AJE, Export, split Run Auto-Mapping and the more menu; filters show All, High, Medium, Low and the review meter',
+    await waitFor(`(() => { const t = document.querySelector('[role=toolbar][aria-label="Mapped Trial Balance actions"]'); const f = document.querySelector('[role=group][aria-label="Filters"]');
+      if (!t || !f) return false; const txt = t.innerText; const ft = f.innerText;
+      return /Add Ledger/.test(txt) && /Pass AJE/.test(txt) && /Export/.test(txt) && /Run Auto-Mapping/.test(txt) && !!t.querySelector('button[aria-label="Run options"]') && !!t.querySelector('button[aria-label="More actions"]')
+        && !!f.querySelector('button[aria-label="Filter ledgers"]') && /Reviewed \\d+ of \\d+/.test(f.textContent) })()`, 15000));
+  check('T-088 a mapped row has one contextual action button and a row menu, and Clear Mappings is no longer beside Download Excel',
+    await waitFor(`(() => { const g = document.querySelector('[data-testid="mapped-tb-grid"]'); const row = g?.querySelector('.ag-pinned-right-cols-container .ag-row[row-index="0"]'); if (!row) return false;   // Action is pinned right
+      const acts = row.querySelectorAll('button[data-row-action]'); return acts.length === 1 && ['Resolve', 'Review', 'Override', 'Approve'].includes(acts[0].dataset.rowAction) && (acts[0].dataset.rowAction === 'Override') === /^(Unmapped|✓ Approved)$/.test(row.querySelector('[col-id="status"]')?.textContent.trim() || '') && !!row.querySelector('button[aria-label^="Row menu for"]')
+        && ![...document.querySelectorAll('[role=toolbar][aria-label="Mapped Trial Balance actions"] > button')].some(b => /Clear Mappings|Download Excel/.test(b.textContent)) })()`, 15000));
+  await evaluate(`(document.querySelector('[role=tab][data-view="Adjustments"]')?.click(), true)`);
+  check('T-088 Adjustments view: the Adj Dr and Adj Cr columns are read only (lock in the header, no editor opens)',
+    await waitFor(`(() => { const g = document.querySelector('[data-testid="mapped-tb-grid"]'); if (!g) return false;
+      const heads = [...g.querySelectorAll('.ag-header-cell-text')].map(e => e.textContent.trim());
+      const cell = g.querySelector('.ag-cell[col-id="adj_debit"]'); if (cell) { cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); cell.click() }
+      return heads.some(h => h.startsWith('🔒') && /Debit/.test(h)) && heads.some(h => h.startsWith('🔒') && /Credit/.test(h)) && !g.querySelector('.ag-cell-inline-editing') })()`, 15000));
+  await evaluate(`(Array.from(document.querySelectorAll('[role=toolbar][aria-label="Mapped Trial Balance actions"] button')).find(b => b.textContent.trim() === 'Pass AJE')?.click(), true)`);
+  check('T-088 Pass AJE opens: number locked, date at the period end, reason required, Post disabled until the entry balances',
+    await waitFor(`(() => { const d = document.querySelector('[data-testid="aje-dialog"]'); if (!d) return false;
+      const no = d.querySelector('#aje-no'), date = d.querySelector('#aje-date'), post = d.querySelector('[data-testid="aje-post"]');
+      return no?.readOnly && /^AJE-001$/.test(no.value) && date?.value === '2025-03-31' && date.min === '2024-04-01' && date.max === '2025-03-31'
+        && d.querySelector('#aje-reason')?.getAttribute('aria-required') === 'true' && post?.disabled && !d.querySelector('[data-testid="aje-not-connected"]') })()`, 10000),
+    await evaluate(`document.querySelector('[data-testid="aje-dialog"]')?.innerText.slice(0, 400)`));
+  await evaluate(`(document.querySelector('[data-testid="aje-dialog"] button[aria-label="Close"]')?.click(), true)`);
+  check('T-088 Pass AJE closes without a prompt when nothing was entered', await waitFor(`!document.querySelector('[data-testid="aje-dialog"]')`, 5000));
 
   check('Statement of Profit and Loss renders', pl, (await evaluate(`document.querySelector('.fsg-root')?.innerText || ''`)).slice(0, 1200));
   check('T-055 the Exception report is shown as Check Control', await clickFsgButton('Check Control') && await waitFor(`/Check Control/.test(document.querySelector('.fsg-root h2')?.textContent || '') && !/variance/i.test(document.querySelector('.fsg-root')?.innerText || '')`, 15000));
@@ -1040,7 +1127,9 @@ async function main() {
   // ── Database file ───────────────────────────────────────────────────────
   const db = inspectDatabase();
   check('legacy schedule_iii_config / tb_new_* tables are gone', db.legacyTables.length === 0, db.legacyTables);
-  check('shared trial balance tables are kept', db.sharedTables.length === 3, db.sharedTables);
+  // Orphan clean-up (2 Dec 2026): the unused engagement_trial_balance_* tables are dropped when empty.
+  check('shared trial balance table is kept and unused engagement TB tables are gone',
+    db.sharedTables.length === 1 && db.sharedTables[0] === 'trial_balance_lines', db.sharedTables);
   check('existing client data survived the upgrade', db.existingClient);
   check('FSG tables exist with the saved data', db.fsgTables === 6 && db.tbRows === 9 && db.mappedRows === 9, db);
   check('database integrity and foreign keys', db.integrity === 'ok' && db.fk === 0, db);

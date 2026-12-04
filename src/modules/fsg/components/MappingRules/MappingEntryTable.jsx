@@ -1,3 +1,4 @@
+import { tellDialog } from '../shared/FsgDialog'
 import React, { useState, useMemo } from 'react'
 import { fsgApi } from '../../api.js'
 
@@ -205,14 +206,14 @@ export default function MappingEntryTable({ entity, rsId, constitution, levelFor
 
   const handleSave = async () => {
     const filled = rows.filter(r => r.constitution && r.alie)
-    if (!filled.length) return alert('Add at least one row with Constitution and ALIE filled.')
+    if (!filled.length) return tellDialog('Nothing to save', 'Fill Constitution and ALIE in at least one row.')
     setSaving(true)
     try {
       await fsgApi?.saveUserMapping({ entityId: entity?.id, rows: filled })
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     } catch (err) {
-      alert('Save failed: ' + err.message)
+      tellDialog('Save failed', err.message)
     } finally {
       setSaving(false)
     }

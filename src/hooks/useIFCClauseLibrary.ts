@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { toast } from 'sonner';
+import { parseJsonArray, toBoolean } from '@/integrations/sqlite/values';
 
 const db = getSQLiteClient();
 
@@ -25,6 +26,16 @@ export interface IFCClause {
   is_active: boolean;
 }
 
+const toClause = (row: any): IFCClause => ({
+  ...row,
+  key_controls: parseJsonArray(row.key_controls),
+  testing_procedures: parseJsonArray(row.testing_procedures),
+  evidence_checklist: parseJsonArray(row.evidence_checklist),
+  red_flags: parseJsonArray(row.red_flags),
+  reviewer_prompts: parseJsonArray(row.reviewer_prompts),
+  is_active: toBoolean(row.is_active),
+});
+
 export function useIFCClauseLibrary() {
   const [clauses, setClauses] = useState<IFCClause[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,7 +56,7 @@ export function useIFCClauseLibrary() {
         .execute();
 
       if (error) throw error;
-      setClauses(data || []);
+      setClauses((data || []).map(toClause));
     } catch (err: any) {
       console.error('Error fetching IFC clauses:', err);
       setError(err.message);

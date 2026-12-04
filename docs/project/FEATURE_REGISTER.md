@@ -1,5 +1,49 @@
 # Feature register
 
+## F-001 / F-002 Admin role recovery (3 December 2026)
+
+The Role Management dropdown now offers Admin when changing an existing account's role. Existing main-process authorization remains unchanged: an Admin can change another user's role, but cannot change their own. An affected account was restored through the in-app Support account; the owner confirmed Admin Settings is visible and the audit log records the change. See [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).
+
+## F-008 FSG: ALIE first, required marks, stock in the Trial Balance, lock tick box (T-127 to T-129, 3 December 2026)
+
+Categorising a ledger asks ALIE first and marks the compulsory mapping levels with an asterisk. Tally stock ledgers are imported at opening value, and the Inventory tab moves the books' Opening Stock ledger out, so the Trial Balance matches before and after the stock entries. The Profit & Loss A/c opening includes earlier years' profit or loss (T-130). FSG messages are VERA windows (T-131). The year lock is a tick box. Committed for a pull request on `FSG-AM`; owner check pending.
+
+## F-029 CAAT Tools: Fetch from Tally (T-124, 2 December 2026)
+
+CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+
+## F-003 Assignments: Open / Closed status (T-125, 2 December 2026)
+
+Each active assignment is Open or Closed (`engagements.closed_at`, migration 5). The Assignments page filters Open / Closed / All (Open by default) and shows a badge; Close / Reopen is for manager, partner and admin, enforced in the main process. The sidebar count shows open assignments. Automated checks passed; desktop visual check and owner UAT pending.
+## F-003 Engagement dashboard readiness links (PR #148, 2 December 2026)
+
+The engagement dashboard readiness rows link to their corresponding screens; their existing completion calculations and details remain. Merged from `origin/main`; this synchronization did not rerun application tests or establish owner acceptance. See [handoff](SESSION_HANDOFF.md#dashboard-synchronization-pr-148-2-december-2026).
+
+## F-008 Tally import: income ledgers keep the year's own totals (T-123, 2 December 2026)
+
+An income / expense ledger with entries last year and nothing brought forward no longer loses last year's Debit / Credit from this year's on a Tally import for a period after the books' beginning. Replayed on the BEEKAY AUTO responses, every P&L group equals Tally; a live re-import and owner check are pending. See [T-123 handoff](SESSION_HANDOFF.md).
+
+## F-007 Tally groups top-down in the Mapped TB download (T-122, 2 December 2026)
+
+The downloaded Mapped TB and Mapped TB (Remarks) list each ledger's Tally groups from the top down (Tally Group 1 = main group under Primary) and add a Tally Group Totals sheet, so a Tally group total is one filter away. Excel only; automated and database-copy checks passed; owner UAT pending. See [T-122 handoff](SESSION_HANDOFF.md).
+
+## F-007 / F-009 nil-balance ledgers and Annexure recategorisation (T-120, T-121, 1 December 2026)
+
+F-007: every Trial Balance ledger reaches the Mapped TB, nil-balance ones too; one the rules cannot categorise is "Mapping not required" (status `not_required`), pending nowhere and left out of the statements (T-120). F-009: an Annexure ledger click opens Change Categorisation, Consolidated view included, with a link to the full Rectification / Recategorisation screen for that ledger (T-121). Automated and database-copy checks passed; owner UAT pending. See [T-120 / T-121 handoff](SESSION_HANDOFF.md).
+## F-001 Developer sync label retired (T-112, 1 December 2026)
+
+Status: **Automated verified** before synchronization; owner visual acceptance pending. Owner explicitly retired the highlighted development coordination label and its code. Login and the shared header no longer show the welcome/repository-sync/update banner, compact dated badge or build-details tooltip. Dedicated message/component/test files and exclusive Vite Git-metadata injection are removed. The actual app-version display, updater, product branding and sign-in controls remain unchanged.
+
+Evidence: two login/header component-render regressions failed before removal and pass after it; typecheck/build/scoped lint/runner syntax and source/bundle absence checks passed. Historical label-refresh records below are superseded, not future instructions to recreate or update this label. See [handoff](SESSION_HANDOFF.md#t-112-remove-the-developer-repository-sync-label-1-december-2026).
+
+## F-034 Help button, Help Centre and faster tours (T-126, 2 December 2026)
+
+Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. Extends F-033 on the owner's request: the header's play icon becomes a solid blue **Help** button with an F1 hint; **Help > Help Centre** in the application menu at the top (beside About ICAI VERA) and a link in the Help window open the **Help Centre** (`/help`, every signed-in user, no engagement needed), which lists all 19 tours by the menu's stages and plays the chosen one large with Previous, Restart, Next and Enlarge; every tour was re-recorded on the redesigned interface at half the original step time (about 3.5 s a step). Unit tests: `src/lib/moduleTours.test.ts`, `src/pages/HelpCentre.test.tsx`, `src/components/help/helpMenu.test.ts`. One main-to-window menu event (`help:open-help-centre`, no data); no database or permission change. See [Module tours and Help Centre](MODULE_TOURS.md).
+
+## F-033 Module tours: in-app help (T-114, 2 December 2026)
+
+Status: **Implemented**, automated checks passed (see the [handoff](SESSION_HANDOFF.md)); owner review and UAT pending. A **Module tour** button in the shared top bar, and the F1 key, open a window that plays the animated tour of the module on screen; a list switches to any of the 19 tours. The tours are 1920 x 1080 GIFs recorded from the production build with invented data only and bundled by Vite (`src/assets/help-tours`). Route matching and file presence are unit-tested (`src/lib/moduleTours.test.ts`). No IPC, database or permission change. The tours show the interface at the recording commit and must be re-recorded after a UI change; see [Module tours](MODULE_TOURS.md).
+
 ## F-001 branding asset distribution (T-105 follow-up, 1 December 2026)
 
 Status: **Automated verified** for asset delivery and missing-file handling; other-machine visual/UAT acceptance pending. The previous taskbar check used ignored local build icons and did not establish fresh-checkout behavior. The existing ICAI `build/icon.ico` (16/32/64/128/256px) and `build/icon.png` (512px) are now explicitly included by Git; other build output remains ignored. Runtime and packaging paths stay unchanged. A missing resolved icon warns and prevents development shell registration instead of registering a missing relaunch icon.
@@ -110,9 +154,14 @@ F-009 / VERA Tools, 1 December 2026 (T-107, branch `caat_tools`): Related Partie
 
 F-009 / VERA Tools, 1 December 2026 (T-099, branch `caat_tools`): **VERA Tools > Related Parties** (2nd tab): Trial Balance ledgers marked as related parties, a count / Debit / Credit summary by voucher type from **Get from Tally** (the Trial Balance year, automatic on entering the step), an editable worksheet (relationship, nature, increase / decrease with basis, year-end balance, Show ticks) and Post to Notes into the Related Party point of A/c Policy, with on-screen confirmation. A/c Policy offers Copy from VERA Tools, and Financial Statement Review asks Yes / No / Maybe later when the prepared table is newer than A/c Policy. Implemented and tested with synthetic data; live Tally and owner UAT pending.
 
+F-002/F-003/F-004/F-032 and shell, 1 December 2026 (T-113 to T-116, branch `ui-redesign`, not owner-accepted): brand colour is blue (#2265C3); Log In / Sign Up is a split page with a static preview; a searchable State dropdown (28 States, 8 Union Territories) replaces State text and select boxes in client forms, Permanent File, Form 3CD clause 2, Form No. 26 Part C, ITR details tables, with import normalisation; PAN is required to create a client (forms, import, renderer database client), CIN and LLPIN are format-checked (LLPIN with automatic hyphen, kept in `clients.cin`), and a "Complete client details" pop-up asks for a missing PAN once per session. Main-process PAN enforcement is not done (protected file). See [colour swap](../colour-swap/summary.md), [sign-in](../ui-refresh/login/summary.md), [State dropdown](../state-dropdown/summary.md), [client identity](../client-identity/summary.md).
+F-002/F-007/F-031, 1 December 2026 (T-113, branch `VP`): Private Limited Company and Unlisted Public Company clients open Financial Statement Review with the Company (Schedule III) format, and the Permanent File client master accepts them with the Company PAN and CIN checks. Fixes a T-105 defect. See [handoff](SESSION_HANDOFF.md).
+
 F-002/F-003/F-008, 1 December 2026 (T-112, branch `feat/client-tally-prefill`): Add New Client asks **Allow access to Tally?** (off by default); on yes it reads the chosen open Tally company master over the read-only XML server and fills name, address, state, PIN, email, phone, PAN, CIN / LLPIN and a suggested constitution, marked "from Tally" and editable; the client records `tally_access` and `tally_company`. Synthetic end-to-end check only; live Tally run and owner UAT pending. See [handoff](SESSION_HANDOFF.md#t-112-create-client-allow-access-to-tally-1-december-2026).
 
 F-007/F-009 and shared shell, 27 November 2026 (T-088, branch `ui-redesign`, D-016): no Master tab; the top-bar Auditee button opens one Auditee page (details with PAN/CIN/address, financial periods with Lock/Unlock, auditors, signing authorities, mapping rules, Branch Master) that fills the screen. Edit Auditee saves name, constitution, address, PAN and CIN/LLPIN to the VERA client record. Tabs show full names, falling back to Cash Flow / Checks only where the bar would scroll. Upload Trial Balance shows the existing Trial Balance with a regrouped toolbar. Rectification header in two rows. Display density in FSR Tools. Sidebar fills the window height without scrolling. Compliance Applicability and Materiality > Risk Assessment fit one screen (UI only). Owner UAT pending.
+
+F-006, F-010 and F-018 updates, 4 December 2026 (on `Aditya`, pull request): T-132 Financial Statement Review figures on a click in Compliance Applicability, Materiality and Audit Report Setup. T-133 CARO 2020 report with the Order's text and the CA's own default answers. Owner UAT pending.
 
 F-009 updates, 23 November 2026, second list (on `FSG-AM`, pull request to main pending): T-075 Dr / Cr beside the amount in Rectification / Recategorisation. T-076 shareholding % on Excel upload over every Equity class, with promoters' % change. T-077 partners' share of profit divided by the share %. T-078 the P&L Deferred tax line points to the Balance Sheet Deferred tax note when it has a figure. T-079 Dep (Books) compares depreciation for the year with the P&L. Implemented; owner UAT pending.
 

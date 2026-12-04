@@ -14,7 +14,8 @@ function fixture(t) {
   t.after(() => { db.close(); fs.rmSync(dir, { recursive: true }); });
   db.exec(`
     PRAGMA foreign_keys=ON;
-    CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, industry TEXT, constitution TEXT, cin TEXT, pan TEXT, address TEXT, state TEXT, pin TEXT, updated_at TEXT);
+    CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, industry TEXT, constitution TEXT, cin TEXT, pan TEXT, address TEXT, state TEXT, pin TEXT, address_type TEXT, updated_at TEXT);
+    CREATE TABLE entity_periods (engagement_id TEXT, is_final INTEGER);
     CREATE TABLE engagements (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, name TEXT NOT NULL, financial_year TEXT NOT NULL, client_name TEXT, updated_at TEXT);
     CREATE TABLE engagement_assignments (engagement_id TEXT NOT NULL, user_id TEXT NOT NULL);
     CREATE TABLE client_gstins (client_id TEXT NOT NULL, gstin TEXT NOT NULL);
@@ -82,7 +83,14 @@ test('master editing validates, isolates, atomically syncs names and reconciles 
   assert.equal(db.prepare("SELECT client_name FROM engagements WHERE id='eng-a'").get().client_name, 'Updated A again');
   assert.equal(db.prepare("SELECT client_name FROM engagements WHERE id='eng-b'").get().client_name, 'B');
   assert.equal(db.prepare('SELECT count(*) AS n FROM client_gstins').get().n, 3);
-  const llp = { ...master, constitution: 'llp', pan: 'AAAFB1234A', cin: 'ABC-1234' };
+  // T-105 company constitutions follow the Company PAN and CIN rules.
+  for (const constitution of ['private_limited_company', 'unlisted_public_company']) {
+    const company = { ...master, name: 'Updated A again', constitution };
+    assert.equal((await handler(manager, { action: 'saveClientMaster', clientId: 'client-a', master: company })).success, true);
+    assert.equal(db.prepare("SELECT constitution FROM clients WHERE id='client-a'").get().constitution, constitution);
+    assert.equal((await handler(manager, { action: 'saveClientMaster', clientId: 'client-a', master: { ...company, cin: 'ABC-1234' } })).success, false);
+  }
+  const llp ={ ...master, constitution: 'llp', pan: 'AAAFB1234A', cin: 'ABC-1234' };
   assert.equal((await handler(manager, { action: 'saveClientMaster', clientId: 'client-b', master: llp })).success, false);
   assert.equal((await handler({ user: 'user-b', manager: true }, { action: 'saveClientMaster', clientId: 'client-b', master: { ...llp, cin: 'ABC1234' } })).success, false);
 });

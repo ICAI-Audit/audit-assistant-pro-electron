@@ -138,26 +138,19 @@ export default function MapSheetView({ mapType, rsId, constitution }) {
   if (!config) return null
 
   return (
-    <div className="flex flex-col h-full p-4 gap-3">
+    <div className="flex flex-col h-full px-4 pb-3 pt-3 gap-2.5">
       {/* Header */}
       <div className="shrink-0">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold text-blue-900">{config.title}</h3>
-            <p className="text-xs text-gray-500 mt-0.5 max-w-2xl">{config.description}</p>
-          </div>
-          {/* Stats */}
-          <div className="shrink-0 flex gap-4 text-xs text-gray-500">
-            <span className="bg-blue-50 border border-blue-100 rounded px-2 py-1">
-              <strong className="text-blue-800">{filtered.length}</strong>
-              {search ? ` of ${rows.length}` : ''} rule{rows.length !== 1 ? 's' : ''}
-            </span>
+            <h3 className="text-sm font-semibold text-slate-900">{config.title}</h3>
+            <p className="mt-0.5 max-w-3xl text-xs text-slate-600">{config.description}</p>
           </div>
         </div>
 
         {/* Info banner: group-first explanation for Map2/Map3 */}
         {(mapType === 'map2' || mapType === 'map3') && (
-          <div className="mt-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded px-3 py-2 text-xs text-amber-800">
+          <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
             <span className="shrink-0 mt-0.5">⚡</span>
             <span>
               <strong>Keyword matching order:</strong> Keywords are checked against the Tally group
@@ -170,7 +163,7 @@ export default function MapSheetView({ mapType, rsId, constitution }) {
 
       {/* Search */}
       <div className="shrink-0 flex items-center gap-2">
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative w-full max-w-sm">
           <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none"
             fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0" />
@@ -180,7 +173,7 @@ export default function MapSheetView({ mapType, rsId, constitution }) {
             placeholder={`Search ${mapType === 'map1' ? 'Map 1' : mapType === 'map2' ? 'Map 2' : 'Map 3'}…`}
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-8 pr-8 py-1.5 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-blue-400 focus:outline-none"
+            className="h-8 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-8 text-xs text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-blue-400 focus:outline-none"
           />
           {search && (
             <button
@@ -190,12 +183,15 @@ export default function MapSheetView({ mapType, rsId, constitution }) {
           )}
         </div>
         {search && filtered.length === 0 && (
-          <span className="text-xs text-amber-600">No matches for "{search}"</span>
+          <span className="text-xs text-amber-700">No matches for "{search}"</span>
         )}
+        <span className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 shadow-sm">
+          <strong className="tabular-nums text-slate-900">{filtered.length}</strong>{search ? ` of ${rows.length}` : ''} rule{rows.length !== 1 ? 's' : ''}
+        </span>
       </div>
 
       {/* Table */}
-      <div className="flex-1 overflow-auto border border-blue-100 rounded">
+      <div className="flex-1 overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
           <div className="flex items-center justify-center h-full text-gray-400 text-sm">Loading…</div>
         ) : rows.length === 0 ? (
@@ -225,10 +221,10 @@ function FlatTable({ rows, columns, search }) {
     <table className="w-full text-xs border-collapse" style={{ minWidth: 600 }}>
       <thead className="sticky top-0 z-10">
         <tr>
-          <th className="bg-blue-800 text-white px-3 py-2 text-left font-semibold border-r border-blue-700 w-10">#</th>
+          <th className="bg-slate-50 text-slate-700 px-3 py-2.5 text-left font-semibold border-b border-slate-300 border-r border-r-slate-200 w-10">#</th>
           {columns.map(col => (
             <th key={col.key} title={col.hint}
-              className="bg-blue-800 text-white px-3 py-2 text-left font-semibold border-r border-blue-700 whitespace-nowrap cursor-help">
+              className="bg-slate-50 text-slate-700 px-3 py-2.5 text-left font-semibold border-b border-slate-300 border-r border-r-slate-200 whitespace-nowrap cursor-help">
               {col.label}
             </th>
           ))}
@@ -236,10 +232,10 @@ function FlatTable({ rows, columns, search }) {
       </thead>
       <tbody>
         {rows.map((row, idx) => (
-          <tr key={row.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-blue-50/30'} hover:bg-blue-50 transition-colors`}>
-            <td className="px-3 py-2 text-gray-400 border-r border-gray-100 text-center">{idx + 1}</td>
+          <tr key={row.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'} hover:bg-blue-50/60 transition-colors`}>
+            <td className="px-3 py-2.5 text-slate-400 border-r border-slate-100 text-center tabular-nums">{idx + 1}</td>
             {columns.map(col => (
-              <td key={col.key} className="px-3 py-2 border-r border-gray-100 max-w-xs align-top">
+              <td key={col.key} className="px-3 py-2.5 border-r border-slate-100 max-w-xs align-top text-slate-900">
                 <Cell col={col} val={row[col.key]} query={search} />
               </td>
             ))}
@@ -267,10 +263,10 @@ function GroupedTable({ groups, columns, search, mapType }) {
     <table className="w-full text-xs border-collapse" style={{ minWidth: 700 }}>
       <thead className="sticky top-0 z-10">
         <tr>
-          <th className="bg-blue-800 text-white px-3 py-2 text-left font-semibold border-r border-blue-700 w-10">#</th>
+          <th className="bg-slate-50 text-slate-700 px-3 py-2.5 text-left font-semibold border-b border-slate-300 border-r border-r-slate-200 w-10">#</th>
           {innerColumns.map(col => (
             <th key={col.key} title={col.hint}
-              className="bg-blue-800 text-white px-3 py-2 text-left font-semibold border-r border-blue-700 whitespace-nowrap cursor-help">
+              className="bg-slate-50 text-slate-700 px-3 py-2.5 text-left font-semibold border-b border-slate-300 border-r border-r-slate-200 whitespace-nowrap cursor-help">
               {col.label}
             </th>
           ))}
@@ -283,28 +279,28 @@ function GroupedTable({ groups, columns, search, mapType }) {
             <React.Fragment key={group.key}>
               {/* Group header row */}
               <tr
-                className="bg-blue-700 cursor-pointer select-none hover:bg-blue-600 transition-colors"
+                className="cursor-pointer select-none border-y border-slate-200 bg-slate-100 transition-colors hover:bg-slate-200"
                 onClick={() => toggleGroup(group.key)}
               >
-                <td colSpan={innerColumns.length + 1} className="px-3 py-2">
+                <td colSpan={innerColumns.length + 1} className="px-3 py-2.5">
                   <div className="flex items-center gap-2">
                     <svg
-                      className={`w-3.5 h-3.5 text-blue-200 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                      className={`w-3.5 h-3.5 text-slate-500 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
                       fill="none" stroke="currentColor" viewBox="0 0 24 24"
                     >
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                     </svg>
                     {mapType === 'map2' ? (
-                      <span className="text-white font-semibold text-xs">
-                        Mapping 1: <span className="text-blue-200">{group.label1 || '—'}</span>
-                        <span className="ml-3 text-blue-300 font-normal">{group.rows.length} rule{group.rows.length !== 1 ? 's' : ''}</span>
+                      <span className="text-slate-900 font-semibold text-xs">
+                        Mapping 1: <span className="text-blue-700">{group.label1 || '—'}</span>
+                        <span className="ml-3 text-slate-500 font-normal">{group.rows.length} rule{group.rows.length !== 1 ? 's' : ''}</span>
                       </span>
                     ) : (
-                      <span className="text-white font-semibold text-xs">
-                        Mapping 1: <span className="text-blue-200">{group.label1 || '—'}</span>
-                        <span className="mx-2 text-blue-400">›</span>
-                        Mapping 2: <span className="text-blue-200">{group.label2 || '—'}</span>
-                        <span className="ml-3 text-blue-300 font-normal">{group.rows.length} rule{group.rows.length !== 1 ? 's' : ''}</span>
+                      <span className="text-slate-900 font-semibold text-xs">
+                        Mapping 1: <span className="text-blue-700">{group.label1 || '—'}</span>
+                        <span className="mx-2 text-slate-400">›</span>
+                        Mapping 2: <span className="text-blue-700">{group.label2 || '—'}</span>
+                        <span className="ml-3 text-slate-500 font-normal">{group.rows.length} rule{group.rows.length !== 1 ? 's' : ''}</span>
                       </span>
                     )}
                   </div>
@@ -316,10 +312,10 @@ function GroupedTable({ groups, columns, search, mapType }) {
                 rowNum++
                 const n = rowNum
                 return (
-                  <tr key={row.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-blue-50/30'} hover:bg-blue-50 transition-colors`}>
-                    <td className="px-3 py-2 text-gray-400 border-r border-gray-100 text-center">{n}</td>
+                  <tr key={row.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'} hover:bg-blue-50/60 transition-colors`}>
+                    <td className="px-3 py-2.5 text-slate-400 border-r border-slate-100 text-center tabular-nums">{n}</td>
                     {innerColumns.map(col => (
-                      <td key={col.key} className="px-3 py-2 border-r border-gray-100 max-w-xs align-top">
+                      <td key={col.key} className="px-3 py-2.5 border-r border-slate-100 max-w-xs align-top text-slate-900">
                         <Cell col={col} val={row[col.key]} query={search} />
                       </td>
                     ))}

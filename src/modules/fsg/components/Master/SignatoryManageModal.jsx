@@ -1,3 +1,4 @@
+import { confirmDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { fsgApi } from '../../api.js'
@@ -113,7 +114,7 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
   useEffect(() => { if (startInCreate) setEditing({}) }, [startInCreate])
 
   const handleDelete = async (s) => {
-    if (!window.confirm(`Remove Signatory "${s.name}"?`)) return
+    if (!(await confirmDialog('Remove this signatory?', `"${s.name}" will be removed.`, 'Remove'))) return
     setError('')
     try {
       await fsgApi?.deleteSignatory(s.id)
@@ -136,7 +137,7 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
       >
         <div className="flex items-center justify-between mb-4 shrink-0">
           <h2 id="fsg-signatories-title" className="text-lg font-semibold text-slate-900">Signing Authorities{entity ? ` — ${entity.name}` : ''}</h2>
-          <button onClick={onClose} aria-label="Close" className="text-slate-500 hover:text-slate-900 text-xl leading-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800">&times;</button>
+          <button onClick={onClose} aria-label="Close" className="text-slate-500 hover:text-slate-900 text-xl leading-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">&times;</button>
         </div>
 
         {!entity && <p className="text-gray-400 text-sm py-6 text-center">Select an Auditee first.</p>}

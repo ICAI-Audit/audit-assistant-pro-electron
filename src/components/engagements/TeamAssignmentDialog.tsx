@@ -21,7 +21,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Users, Plus, Trash2, Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ENGAGEMENT_ROLES } from './engagementOptions';
+import { ENGAGEMENT_ROLES, defaultEngagementRole } from './engagementOptions';
 
 interface TeamAssignmentDialogProps {
   engagementId: string;
@@ -66,6 +66,7 @@ export function TeamAssignmentDialog({
   } = useEngagementAssignments(engagementId);
 
   const assignedUserIds = assignments.map((a) => a.user_id);
+  const designationOf = (userId: string) => members.find((m) => m.user_id === userId)?.designation;
   const availableMembers = members.filter((m) => !assignedUserIds.includes(m.user_id));
 
   const handleAdd = async () => {
@@ -129,7 +130,11 @@ export function TeamAssignmentDialog({
           {/* Add new assignment */}
           {canManageAssignments && (
             <div className="flex gap-2">
-              <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+              <Select value={selectedUserId} onValueChange={(id) => {
+                setSelectedUserId(id);
+                const picked = members.find((m) => m.user_id === id);
+                if (picked) setSelectedRole(defaultEngagementRole(picked.role));
+              }}>
                 <SelectTrigger className="flex-1">
                   <SelectValue placeholder="Select team member" />
                 </SelectTrigger>
@@ -148,7 +153,7 @@ export function TeamAssignmentDialog({
                         <div className="flex items-center gap-2">
                           <span>{member.full_name}</span>
                           <Badge variant="outline" className="text-xs">
-                            {member.role}
+                            {member.designation || member.role}
                           </Badge>
                         </div>
                       </SelectItem>
@@ -226,7 +231,7 @@ export function TeamAssignmentDialog({
                           {assignment.user?.full_name}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {assignment.user?.email}
+                          {[designationOf(assignment.user_id), assignment.user?.email].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                     </div>

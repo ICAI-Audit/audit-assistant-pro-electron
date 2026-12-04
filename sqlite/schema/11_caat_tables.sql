@@ -17,8 +17,8 @@ CREATE TABLE IF NOT EXISTS caat_workspaces (
     state_version INTEGER NOT NULL DEFAULT 1,
     created_by TEXT,
     updated_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE
 );
 
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS caat_source_files (
     size_bytes INTEGER,
     content_base64 TEXT NOT NULL,
     created_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (engagement_id, file_key),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE
 );
@@ -44,5 +44,5 @@ CREATE INDEX IF NOT EXISTS idx_caat_source_files_engagement ON caat_source_files
 CREATE TRIGGER IF NOT EXISTS update_caat_workspaces_timestamp
 AFTER UPDATE ON caat_workspaces
 BEGIN
-    UPDATE caat_workspaces SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE caat_workspaces SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;

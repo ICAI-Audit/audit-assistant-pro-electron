@@ -15,6 +15,7 @@ import {
 import { AuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { useCAROClauseResponses } from '@/hooks/useCAROClauseResponses';
 import { useCAROClauseLibrary } from '@/hooks/useCAROClauseLibrary';
+import { applicableCaroRows, caroResponseFromRow, caroStatus } from '@/lib/caroReport';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
 import { useKeyAuditMatters } from '@/hooks/useKeyAuditMatters';
@@ -53,6 +54,7 @@ import {
   buildCaroPreviewHtml,
   buildIfcPreviewHtml,
   buildMainReportPreviewHtml,
+  reportSignatureLines,
 } from '@/utils/auditReportPreviewHtml';
 import {
   CARO_REPORT_PREVIEW_SECTION,
@@ -149,15 +151,22 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
   };
 
   // Calculate completion stats
-  const applicableClauses = clauses.filter(clause => {
-    if (setup.caro_applicable_status === 'not_applicable') return false;
-    if (setup.caro_applicable_status === 'cfs_only_xxi' && clause.clause_id !== '3(xxi)') return false;
-    return true;
-  });
+  // T-132: the CARO rows are the Order's own text (src/data/caro2020Clauses.ts); answers come from the saved responses.
+  const applicableClauses = useMemo(() => applicableCaroRows(setup.caro_applicable_status), [setup.caro_applicable_status]);
+  const caroResponses = useMemo(
+    () => Object.fromEntries(responses.map((response) => [response.clause_id, caroResponseFromRow(response)])),
+    [responses]
+  );
 
   const generatedCaroPreviewHtml = useMemo(
-    () => buildCaroPreviewHtml({ responses, clauses: applicableClauses }),
-    [responses, applicableClauses]
+    () => buildCaroPreviewHtml({
+      responses: caroResponses,
+      rows: applicableClauses,
+      clientName: currentEngagement?.client_name || '',
+      financialYear: financialYearLabel,
+      signature: reportSignatureLines({ setup, firmSettings, signingPartner }),
+    }),
+    [caroResponses, applicableClauses, currentEngagement?.client_name, financialYearLabel, setup, firmSettings, signingPartner]
   );
 
   const resolvedMainPreviewHtml =
@@ -169,7 +178,7 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
   const includeCaro = setup.caro_applicable_status !== 'not_applicable';
   const hasProfitOrLoss = Boolean(setup.company_profit_or_loss);
 
-  const completedResponses = responses.filter(r => r.status === 'final' || r.status === 'ready_for_review' || r.status === 'in_progress');
+  const completedResponses = applicableClauses.filter((row) => caroStatus(caroResponses[row.id]) === 'completed');
   const completionPercentage = applicableClauses.length > 0 
     ? Math.round((completedResponses.length / applicableClauses.length) * 100)
     : 0;
@@ -913,7 +922,8 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
             children: [
               new ImageRun({
                 data: logoBuffer,
-                transformation: { width: 132, height: 132 },
+                // ca-india-logo.jpg is 1920 x 1357 px: the height follows the width so the mark is not stretched.
+                transformation: { width: 132, height: Math.round((132 * 1357) / 1920) },
                 type: 'jpg',
                 floating: {
                   horizontalPosition: {

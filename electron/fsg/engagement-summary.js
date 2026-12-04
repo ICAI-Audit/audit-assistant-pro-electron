@@ -49,17 +49,21 @@ function periodSummary(db, entityId, fy) {
   }
 }
 
-// Absolute closing balance per row, as the Audit Report cross-check used for
-// the legacy table. Branch trial balances of the same year are added together.
+// T-132: net balance (Cr positive, so a debit balance reduces the total) of the latest version of each branch.
+// Adding every version together counted the same ledgers two or three times.
 function faceLineAmounts(db, entityPeriodId) {
   const rows = db.prepare(`
     SELECT lower(COALESCE(lf.level2, mt.mapping2_resultant)) AS caption,
-           SUM(ABS(COALESCE(tr.closing_balance, 0))) AS amount
+           SUM(COALESCE(tr.closing_balance, 0)) AS amount
       FROM trial_balances tb
       JOIN mapped_tb mt ON mt.tb_id = tb.id
       JOIN tb_rows tr ON tr.id = mt.tb_row_id
       LEFT JOIN level_format lf ON lf.id = mt.level_format_id
      WHERE tb.entity_period_id = ? AND mt.status IN (${STATUS_LIST})
+       AND NOT EXISTS (
+         SELECT 1 FROM trial_balances newer
+          WHERE newer.entity_period_id = tb.entity_period_id AND newer.branch_name = tb.branch_name
+            AND (COALESCE(newer.tb_version, 0), newer.id) > (COALESCE(tb.tb_version, 0), tb.id))
      GROUP BY 1`).all(entityPeriodId)
   const byCaption = new Map(rows.map((r) => [r.caption, Number(r.amount) || 0]))
   const total = (captions) => captions.reduce((sum, c) => sum + (byCaption.get(c) || 0), 0)
@@ -88,5 +92,5 @@ export function summarizeEngagement(db, engagementId) {
   const current = periodSummary(db, entity.id, fy)
   const previous = periodSummary(db, entity.id, previousYear(fy))
   const amounts = current.found && current.classifiedRows > 0 ? faceLineAmounts(db, current.entityPeriodId) : null
-  return { ...base, current, previous, amounts }
+  return { ...base, entityId: entity.id, current, previous, amounts }
 }

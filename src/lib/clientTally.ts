@@ -100,6 +100,12 @@ export function applyTallyProfile(
   return { form: next, filled };
 }
 
+/** Details Create Client can take from Tally; the ones not filled were blank in the Tally company. */
+const FROM_TALLY_FIELDS: TallyFilledField[] = ['name', 'address', 'state', 'pin', 'contact_email', 'contact_phone', 'pan', 'cin'];
+export function missingTallyFields(filled: TallyFilledField[]): TallyFilledField[] {
+  return FROM_TALLY_FIELDS.filter((f) => !filled.includes(f));
+}
+
 export const TALLY_FIELD_LABELS: Record<TallyFilledField, string> = {
   name: 'Client name',
   constitution: 'Constitution',

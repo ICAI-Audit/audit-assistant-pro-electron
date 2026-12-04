@@ -3,8 +3,10 @@ import { userDataPath } from '../paths.js'
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { query, runInTransaction } from '../db/client.js'
+import { currentUserId } from '../request-context.js'
+import tallyGuard from '../../tally-guard.cjs'
 import { parseTBExcel, generateTBTemplate } from '../services/excel.js'
-import { BOOKS_STOCK_LEDGERS_SQL } from '../shared/stockLedgers.js'
+import { BOOKS_STOCK_LEDGERS_SQL, OPENING_STOCK_LEDGERS_SQL } from '../shared/stockLedgers.js'
 import { checkTallyRunning, getTallyCompanies, listTallyCompanies, getTallyTrialBalance, getTallyLedgerMasters, parseTallyTBXml, parseTallyMasterXml, tcpPing, getTallyDataViaOdbc, getTallyStockTotals, resolveStockFigures, getTallyCompanyBooks, getTallyLedgerBalancesAsOf, periodiseTallyRows, dayBefore, isProfitAndLossLedger } from '../services/tally-odbc.js'
 
 // T-070: the period an import reads from Tally. Both dates are required (the
@@ -130,7 +132,9 @@ export function registerTBHandlers() {
   })
 
   ipcMain.handle('entity:save', async (_, e) => {
-    const hasBranches = e.has_branches ? 1 : 0
+    // D5 (3 December 2026): whether an Auditee has branches follows its branch list (triggers in 10_fsg_tables.sql). A caller that
+    // does not send the flag leaves it as it is.
+    const hasBranches = e.has_branches === undefined ? null : (e.has_branches ? 1 : 0)
     const businessType = e.business_type || null
     const address = e.address || null
     const cin = e.cin || null
@@ -139,7 +143,7 @@ export function registerTBHandlers() {
     if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) throw new Error('PAN must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F).')
     if (e.id) {
       const { rows } = await query(
-        `UPDATE entities SET name=$1, constitution=$2, constitution_display=$3, has_branches=$4, business_type=$5, address=$6, cin=$7, pan=$8, updated_at=now()
+        `UPDATE entities SET name=$1, constitution=$2, constitution_display=$3, has_branches=COALESCE($4, has_branches), business_type=$5, address=$6, cin=$7, pan=$8, updated_at=now()
          WHERE id=$9 RETURNING *`,
         [e.name, e.constitution, e.constitution_display, hasBranches, businessType, address, cin, pan, e.id]
       )
@@ -147,7 +151,7 @@ export function registerTBHandlers() {
     } else {
       const { rows } = await query(
         `INSERT INTO entities (name, constitution, constitution_display, has_branches, business_type, address, cin, pan) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-        [e.name, e.constitution, e.constitution_display, hasBranches, businessType, address, cin, pan]
+        [e.name, e.constitution, e.constitution_display, hasBranches ?? 0, businessType, address, cin, pan]
       )
       return rows[0]
     }
@@ -498,9 +502,21 @@ export function registerTBHandlers() {
 
     // The books stock ledgers: their closing moved out to the Stock tab's rows when the Stock tab gives a closing
     // figure, back to the imported figure otherwise. Each change goes into the adjustment log like a typed one.
-    for (const r of stockLedgers) {
+    // T-128: a stock ledger standing at its opening value (the Tally import) is moved out for the opening stock too, and
+    // so is the Trial Balance's own "Opening Stock" ledger, which the Opening Stock rows below re-state by category.
+    const { rows: openingLedgers } = await query(OPENING_STOCK_LEDGERS_SQL, [tbId])
+    for (const r of openingLedgers) {
+      // The row VERA's Tally import adds (no Tally group) holds the opening stock in the opening column as well; the
+      // Balance Sheet rows carry it there once the Stock tab is saved.
+      if (r.upload_nature !== 'Opening Stock (Tally)' || r.parent) continue
+      const ob = totOpeningStock > 0 && !booksCarryStock ? 0 : num(r.imp)
+      if (num(r.opening_balance) !== ob) await query('UPDATE tb_rows SET opening_balance = $2 WHERE id = $1', [r.id, ob])
+    }
+    for (const r of [...stockLedgers, ...openingLedgers.map(x => ({ ...x, isOpening: true }))]) {
       const imp = num(r.imp)
-      const move = booksCarryStock && totClosingStock > 0 && Math.abs(imp) >= 0.005
+      const atOpening = Math.abs(imp - num(r.opening_balance)) < 0.005
+      const move = Math.abs(imp) >= 0.005 && (r.isOpening ? totOpeningStock > 0
+        : booksCarryStock && (totClosingStock > 0 || (totOpeningStock > 0 && atOpening)))
       const d = move && imp > 0 ? imp : null      // a Cr balance is moved out by a debit
       const c = move && imp < 0 ? -imp : null     // a Dr balance (the usual) by a credit
       if (num(r.adj_debit) === num(d) && num(r.adj_credit) === num(c) && (r.adj_debit == null) === (d == null) && (r.adj_credit == null) === (c == null)) continue
@@ -511,9 +527,9 @@ export function registerTBHandlers() {
       )
       await query(
         `INSERT INTO tb_adjustment_log
-           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [tbId, r.id, `${r.name} (Stock tab)`, r.ledger_code, r.adj_debit, r.adj_credit, d, c, r.closing_balance, after]
+           (tb_id, tb_row_id, ledger_name, ledger_code, old_adj_debit, old_adj_credit, new_adj_debit, new_adj_credit, closing_before, closing_after, changed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [tbId, r.id, `${r.name} (Stock tab)`, r.ledger_code, r.adj_debit, r.adj_credit, d, c, r.closing_balance, after, currentUserId()]
       )
     }
 
@@ -767,7 +783,7 @@ export function registerTBHandlers() {
   ipcMain.handle('tb:getOpeningStockCheck', async (_, tbId) => {
     if (!tbId) return null
     const { rows } = await query(
-      `SELECT id, name, opening_balance, closing_balance, is_deemed_positive, upload_nature FROM tb_rows
+      `SELECT id, name, opening_balance, COALESCE(imported_closing_balance, closing_balance) AS closing_balance, is_deemed_positive, upload_nature FROM tb_rows
        WHERE tb_id = $1 AND (upload_nature IS NULL OR upload_nature NOT IN ('Stock Entry', 'Stock Entry PY'))`,
       [tbId]
     )
@@ -930,18 +946,25 @@ export function registerTBHandlers() {
     return { host: 'localhost', port: 9000 }
   }
 
-  ipcMain.handle('tally:check', async (_, cfg) => {
+  // S-12: Tally runs on this computer or another machine in the office network.
+  function guardedTallyTarget(cfg) {
     const { host, port } = cfg || loadTallyConfig()
+    tallyGuard.assertTallyHost(host)
+    return { host, port: tallyGuard.parsePort(port, 9000) }
+  }
+
+  ipcMain.handle('tally:check', async (_, cfg) => {
+    const { host, port } = guardedTallyTarget(cfg)
     return checkTallyRunning(host, port)
   })
 
   ipcMain.handle('tally:tcpPing', async (_, cfg) => {
-    const { host, port } = cfg || loadTallyConfig()
+    const { host, port } = guardedTallyTarget(cfg)
     return tcpPing(host, port)
   })
 
   ipcMain.handle('tally:companies', async (_, cfg) => {
-    const { host, port } = cfg || loadTallyConfig()
+    const { host, port } = guardedTallyTarget(cfg)
     return getTallyCompanies(host, port)
   })
 
@@ -949,14 +972,15 @@ export function registerTBHandlers() {
   // full list, not just the first, so the user can say which branch they are
   // importing when several are open at once.
   ipcMain.handle('tally:listCompanies', async (_, cfg) => {
-    const { host, port } = cfg || loadTallyConfig()
+    const { host, port } = guardedTallyTarget(cfg)
     return listTallyCompanies(host, port)
   })
 
   ipcMain.handle('tally:fetchTB', async (_, { host, port, keepPLLedger, company: chosenCompany, multipleCompanies = false, period: askedPeriod } = {}) => {
     const cfg = loadTallyConfig()
     const h = host || cfg.host
-    const p = port || cfg.port
+    const p = tallyGuard.parsePort(port || cfg.port, 9000)
+    tallyGuard.assertTallyHost(h)
     // T-070: the dates are compulsory; every request below is made for them.
     const period = checkImportPeriod(askedPeriod)
     let httpErr = null

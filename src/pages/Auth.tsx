@@ -1,14 +1,17 @@
-import { BuildInfoLabel } from '@/components/layout/BuildInfoLabel';
 import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { auth as sqliteAuth } from '@/integrations/sqlite/client';
+import { auth as sqliteAuth, getSQLiteClient } from '@/integrations/sqlite/client';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Building2, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Trash2 } from 'lucide-react';
+import { Loader2, AlertCircle, CheckCircle2, ArrowLeft, ArrowRight, UserPlus, Trash2, Mail, KeyRound, User, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { AuthPreview } from '@/components/auth/AuthPreview';
+import iCAILogo from '@/assets/icai-logo.png';
+import './auth.css';
 import { z } from 'zod';
 
 // Storage keys for Remember Me functionality
@@ -73,8 +76,135 @@ const updatePasswordSchema = z.object({
   path: ['confirmPassword'],
 });
 
+// A password box with its key icon and a show / hide button. Only the box's type changes.
+function PasswordControl(props: Omit<React.ComponentProps<typeof Input>, 'type' | 'className'>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="auth-control">
+      <KeyRound aria-hidden="true" />
+      <Input {...props} type={visible ? 'text' : 'password'} className="auth-has-eye" />
+      <button type="button" className="auth-eye" aria-label={visible ? 'Hide password' : 'Show password'} aria-controls={props.id}
+        aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
+        {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
+
+const SUPPORT_MIN_PASSWORD = 10;
+
+// Hidden super-admin ("support") sign-in. No visible control opens it; Ctrl+Shift+Alt+S does.
+// The first use on an install sets the support password; later uses log in with it.
+function SupportLoginDialog({ open, onOpenChange, onSignIn }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSignIn: (password: string) => Promise<{ error: Error | null }>;
+}) {
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setPassword('');
+    setConfirm('');
+    setDialogError(null);
+    setConfigured(null);
+    let cancelled = false;
+    getSQLiteClient().supportStatus().then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) setDialogError(error.message);
+      setConfigured(Boolean(data?.configured));
+    }).catch((err) => {
+      if (!cancelled) setDialogError(err instanceof Error ? err.message : 'Support status unavailable');
+    });
+    return () => { cancelled = true; };
+  }, [open]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDialogError(null);
+    if (configured === null) return;
+    if (!configured) {
+      if (password.length < SUPPORT_MIN_PASSWORD) {
+        setDialogError(`Support password must be at least ${SUPPORT_MIN_PASSWORD} characters`);
+        return;
+      }
+      if (password !== confirm) {
+        setDialogError("Passwords don't match");
+        return;
+      }
+    } else if (!password) {
+      setDialogError('Enter the support password');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (!configured) {
+        const { error } = await getSQLiteClient().supportSetup(password);
+        if (error) {
+          setDialogError(error.message);
+          return;
+        }
+      }
+      const { error } = await onSignIn(password);
+      if (error) {
+        setDialogError(error.message || 'Support login failed');
+        return;
+      }
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{configured === false ? 'Set support password' : 'Support sign-in'}</DialogTitle>
+          <DialogDescription>
+            {configured === false
+              ? `Set the support password for this installation (at least ${SUPPORT_MIN_PASSWORD} characters). It can be set only once.`
+              : 'Sign in with the support password.'}
+          </DialogDescription>
+        </DialogHeader>
+        {configured === null && !dialogError ? (
+          <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin" /></div>
+        ) : (
+          <form onSubmit={submit} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="support-password">Support password</Label>
+              <PasswordControl id="support-password" value={password} autoFocus autoComplete="off"
+                onChange={(e) => setPassword(e.target.value)} required />
+            </div>
+            {configured === false && (
+              <div className="space-y-1">
+                <Label htmlFor="support-password-confirm">Confirm support password</Label>
+                <PasswordControl id="support-password-confirm" value={confirm} autoComplete="off"
+                  onChange={(e) => setConfirm(e.target.value)} required />
+              </div>
+            )}
+            {dialogError && (
+              <p role="alert" className="text-sm text-destructive">{dialogError}</p>
+            )}
+            <Button type="submit" className="w-full" disabled={busy || configured === null}>
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {configured === false ? 'Set password and sign in' : 'Sign in'}
+            </Button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Auth() {
-  const { user, loading, signIn, signUp } = useAuth();
+  const { user, loading, role, signIn, signInSupport, signUp } = useAuth();
+  const [signupAllowed, setSignupAllowed] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState('login');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -100,6 +230,33 @@ export default function Auth() {
   // Update password state
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  // Public sign-up is offered only while no user exists yet (first-run setup); the main process enforces it.
+  useEffect(() => {
+    let cancelled = false;
+    getSQLiteClient().signupAllowed().then(({ data }) => {
+      if (!cancelled) setSignupAllowed(Boolean(data?.allowed));
+    }).catch(() => {
+      if (!cancelled) setSignupAllowed(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!signupAllowed && activeTab === 'signup') setActiveTab('login');
+  }, [signupAllowed, activeTab]);
+
+  // Hidden support sign-in shortcut: Ctrl+Shift+Alt+S.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.altKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
+        e.preventDefault();
+        setSupportOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Load remembered email on component mount
   useEffect(() => {
@@ -147,7 +304,8 @@ export default function Auth() {
 
   // Redirect if already logged in (but not during password reset)
   if (user && !loading && !showUpdatePassword) {
-    return <Navigate to="/" replace />;
+    // An admin lands on the Admin tab of the Dashboard.
+    return <Navigate to={role === 'admin' ? '/?view=admin' : '/'} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -292,23 +450,41 @@ export default function Auth() {
     );
   }
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md space-y-8 animate-fade-in">
-        {/* Logo */}
-        <div className="text-center">
-          <div className="mx-auto h-16 w-16 rounded-xl bg-primary flex items-center justify-center mb-4">
-            <Building2 className="h-10 w-10 text-primary-foreground" />
-          </div>
-          <h1 className="text-3xl font-bold text-foreground">AuditPro</h1>
-          <p className="text-muted-foreground mt-2">
-            Professional audit management for chartered accountants
-          </p>
-          <BuildInfoLabel className="mt-3" />
-        </div>
+  const showTabs = !showUpdatePassword && !showForgotPassword;
 
-        {/* Auth Card */}
-        <div className="audit-card">
+  return (
+    <div className="auth-split">
+      <svg className="auth-waves" viewBox="0 0 1440 320" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,224 C240,160 420,300 720,236 C1000,176 1180,120 1440,200 L1440,320 L0,320 Z" fill="rgba(37,99,235,0.10)" />
+        <path d="M0,264 C300,200 520,320 820,262 C1080,214 1240,180 1440,244 L1440,320 L0,320 Z" fill="rgba(37,99,235,0.14)" />
+      </svg>
+
+      <header className="auth-top">
+        <img src={iCAILogo} alt="The Institute of Chartered Accountants of India" className="auth-emblem" />
+        <span className="auth-top-rule" aria-hidden="true" />
+        <div className="auth-brand">
+          <h1>AuditPro</h1>
+          <p>Professional audit management for chartered accountants</p>
+        </div>
+      </header>
+
+      <div className="auth-stage">
+        <section className="auth-hero" aria-label="ICAI VERA">
+          <AuthPreview />
+        </section>
+
+        <section className="auth-main">
+        <div className="auth-middle">
+        <div className="auth-form animate-fade-in">
+          <div className="auth-badge" aria-hidden="true"><ShieldCheck /></div>
+          {showTabs && (
+            <div className="auth-heading">
+              <h2 className="auth-title">{activeTab === 'login' ? 'Sign In to VERA' : 'Create your account'}</h2>
+              <p className="auth-subtitle">
+                {activeTab === 'login' ? 'Welcome back. Sign in to continue to your engagements' : 'Set up AuditPro for your practice'}
+              </p>
+            </div>
+          )}
           {showUpdatePassword ? (
             <div className="space-y-4">
               <div>
@@ -432,10 +608,6 @@ export default function Auth() {
             </div>
           ) : (
             <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); setError(null); setSuccessMessage(null); }} className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="login">Log In</TabsTrigger>
-                <TabsTrigger value="signup">Sign Up</TabsTrigger>
-              </TabsList>
 
               {/* Error Display */}
               {error && (
@@ -454,22 +626,27 @@ export default function Auth() {
               )}
 
               {/* Login Form */}
-              <TabsContent value="login" className="mt-6">
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="login-email">Email</Label>
-                    <Input
-                      id="login-email"
-                      type="email"
-                      placeholder="you@firm.com"
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      required
-                    />
+              <TabsContent value="login" className="auth-panel" tabIndex={-1}>
+                <form onSubmit={handleLogin} className="auth-fields">
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="login-email" className="auth-label">Email</Label>
+                    </div>
+                    <div className="auth-control">
+                      <Mail aria-hidden="true" />
+                      <Input
+                        id="login-email"
+                        type="email"
+                        placeholder="you@firm.com"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="login-password">Password</Label>
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="login-password" className="auth-label">Password</Label>
                       <button
                         type="button"
                         onClick={() => {
@@ -477,14 +654,13 @@ export default function Auth() {
                           setError(null);
                           setSuccessMessage(null);
                         }}
-                        className="text-sm text-primary hover:underline"
+                        className="auth-link"
                       >
                         Forgot password?
                       </button>
                     </div>
-                    <Input
+                    <PasswordControl
                       id="login-password"
-                      type="password"
                       placeholder="••••••••"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
@@ -493,13 +669,13 @@ export default function Auth() {
                   </div>
 
                   {/* Remember Me Checkbox */}
-                  <div className="flex items-center space-x-2 py-2">
+                  <div className="auth-remember">
                     <Checkbox
                       id="remember-me"
                       checked={rememberMe}
                       onCheckedChange={(checked) => setRememberMe(checked as boolean)}
                     />
-                    <Label htmlFor="remember-me" className="font-normal cursor-pointer flex-1">
+                    <Label htmlFor="remember-me">
                       Remember this email
                     </Label>
                     {rememberMe && loginEmail && (
@@ -510,75 +686,98 @@ export default function Auth() {
                           setRememberMe(false);
                           setLoginEmail('');
                         }}
-                        className="p-1 hover:bg-destructive/10 rounded transition-colors"
-                        title="Clear remembered email"
+                        className="auth-clear"
+                        title="Clear saved email"
+                        aria-label="Clear saved email"
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <Trash2 aria-hidden="true" />
                       </button>
                     )}
                   </div>
 
-                  <Button type="submit" className="w-full" disabled={isSubmitting}>
+                  <Button type="submit" className="auth-submit" disabled={isSubmitting}>
                     {isSubmitting ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Signing in...
                       </>
                     ) : (
-                      'Sign In'
+                      <>Sign In<ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></>
                     )}
                   </Button>
+                  {/* Always shown. Public sign-up is open only on a first-run install; otherwise accounts are created by an administrator (T-118). */}
+                  <div className="auth-or" aria-hidden="true"><span>or</span></div>
+                  <button type="button" className="auth-secondary" onClick={() => {
+                    setSuccessMessage(null);
+                    if (signupAllowed) { setActiveTab('signup'); setError(null); }
+                    else setError('Sign-up is closed on this installation. Ask your administrator to create your account.');
+                  }}>
+                    <UserPlus aria-hidden="true" />Create an Account
+                  </button>
                 </form>
               </TabsContent>
 
-              {/* Signup Form */}
-              <TabsContent value="signup" className="mt-6">
-                <form onSubmit={handleSignup} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-name">Full Name</Label>
-                    <Input
-                      id="signup-name"
-                      type="text"
-                      placeholder="CA Your Name"
-                      value={signupFullName}
-                      onChange={(e) => setSignupFullName(e.target.value)}
-                      required
-                    />
+              {/* Signup Form (first-run only) */}
+              {signupAllowed && (
+              <TabsContent value="signup" className="auth-panel auth-signup" tabIndex={-1}>
+                <form onSubmit={handleSignup} className="auth-fields">
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-name" className="auth-label">Full Name</Label>
+                    </div>
+                    <div className="auth-control">
+                      <User aria-hidden="true" />
+                      <Input
+                        id="signup-name"
+                        type="text"
+                        placeholder="CA Your Name"
+                        value={signupFullName}
+                        onChange={(e) => setSignupFullName(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-email">Email</Label>
-                    <Input
-                      id="signup-email"
-                      type="email"
-                      placeholder="you@firm.com"
-                      value={signupEmail}
-                      onChange={(e) => setSignupEmail(e.target.value)}
-                      required
-                    />
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-email" className="auth-label">Email</Label>
+                    </div>
+                    <div className="auth-control">
+                      <Mail aria-hidden="true" />
+                      <Input
+                        id="signup-email"
+                        type="email"
+                        placeholder="you@firm.com"
+                        value={signupEmail}
+                        onChange={(e) => setSignupEmail(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-password">Password</Label>
-                    <Input
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-password" className="auth-label">Password</Label>
+                    </div>
+                    <PasswordControl
                       id="signup-password"
-                      type="password"
                       placeholder="••••••••"
                       value={signupPassword}
                       onChange={(e) => setSignupPassword(e.target.value)}
                       required
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-confirm">Confirm Password</Label>
-                    <Input
+                  <div>
+                    <div className="auth-label-row">
+                      <Label htmlFor="signup-confirm" className="auth-label">Confirm Password</Label>
+                    </div>
+                    <PasswordControl
                       id="signup-confirm"
-                      type="password"
                       placeholder="••••••••"
                       value={signupConfirmPassword}
                       onChange={(e) => setSignupConfirmPassword(e.target.value)}
                       required
                     />
                   </div>
-                  <Button type="submit" className="w-full" disabled={isSubmitting}>
+                  <Button type="submit" className="auth-submit" disabled={isSubmitting}>
                     {isSubmitting ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -588,16 +787,25 @@ export default function Auth() {
                       'Create Account'
                     )}
                   </Button>
+                  <button type="button" className="auth-secondary" onClick={() => { setActiveTab('login'); setError(null); setSuccessMessage(null); }}>
+                    <ArrowLeft aria-hidden="true" />Back to Sign In
+                  </button>
                 </form>
               </TabsContent>
+              )}
             </Tabs>
           )}
         </div>
+        </div>
 
-        <p className="text-center text-xs text-muted-foreground">
-          By signing up, you agree to our Terms of Service and Privacy Policy.
-        </p>
+        {signupAllowed && (
+          <p className="auth-terms">
+            By signing up, you agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
+          </p>
+        )}
+        </section>
       </div>
+      <SupportLoginDialog open={supportOpen} onOpenChange={setSupportOpen} onSignIn={signInSupport} />
     </div>
   );
 }

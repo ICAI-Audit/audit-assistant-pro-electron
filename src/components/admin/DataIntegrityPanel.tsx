@@ -63,6 +63,8 @@ import {
   Unlink
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ClientIdentityFields, useIdentityFields } from '@/components/clients/ClientIdentityFields';
+import { normalisePan } from '@/shared/clientIdentity';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface ProblemEngagement {
@@ -140,6 +142,10 @@ export function DataIntegrityPanel() {
   const [bulkReassignType, setBulkReassignType] = useState<'orphan' | 'unlinked'>('orphan');
   const [bulkArchiving, setBulkArchiving] = useState(false);
 
+  const [newClientPan, setNewClientPan] = useState('');
+  // A client created here takes the database's default constitution, company.
+  const newClientIdentity = useIdentityFields({ pan: newClientPan, cin: '', llpin: '' }, 'company');
+
   const activeClients = useMemo(() => 
     allClients.filter(c => c.status === 'active'),
     [allClients]
@@ -152,6 +158,7 @@ export function DataIntegrityPanel() {
       const { data: engagements, error: engError } = await db
         .from('engagements')
         .select('id, name, client_id, client_name, financial_year, status, created_at')
+        .is('deleted_at', null)
         .execute();
 
       if (engError) throw engError;
@@ -277,6 +284,7 @@ export function DataIntegrityPanel() {
       toast.error(`Client "${newClientName}" already exists. Please use "Reassign" instead.`);
       return;
     }
+    if (!newClientIdentity.submit(['pan'])) return;
     
     setCreatingClient(true);
     try {
@@ -285,6 +293,7 @@ export function DataIntegrityPanel() {
         .from('clients')
         .insert({
           name: newClientName.trim(),
+          pan: normalisePan(newClientPan),
           industry: newClientIndustry.trim() || 'General',
           created_by: user?.id || 'system',
           status: 'active'
@@ -310,6 +319,8 @@ export function DataIntegrityPanel() {
       setCreateClientTarget(null);
       setNewClientName('');
       setNewClientIndustry('');
+      setNewClientPan('');
+      newClientIdentity.reset();
       handleScan();
     } catch (error: any) {
       toast.error(error.message || 'Failed to create client');
@@ -326,7 +337,7 @@ export function DataIntegrityPanel() {
     try {
       const { error } = await db
         .from('engagements')
-        .update({ status: 'archived' })
+        .update({ deleted_at: new Date().toISOString() })
         .eq('id', archiveTarget.id)
         .execute();
 
@@ -361,13 +372,17 @@ export function DataIntegrityPanel() {
     
     setDeleting(true);
     try {
-      const { error } = await db
+      // DB-12: hard delete only through the admin-only permanent-delete API, and only once archived.
+      const { error: archiveError } = await db
         .from('engagements')
-        .delete()
+        .update({ deleted_at: new Date().toISOString() })
         .eq('id', deleteTarget.id)
         .execute();
-
-      if (error) throw error;
+      if (archiveError) throw archiveError;
+      const permanentDelete = window.electronAPI?.engagementPermanentDelete;
+      if (!permanentDelete) throw new Error('Permanent delete is not available in this version');
+      const result = await permanentDelete(deleteTarget.id);
+      if (!result?.ok) throw new Error(result?.error || 'Failed to delete engagement');
       toast.success('Engagement deleted permanently');
       setDeleteDialogOpen(false);
       setDeleteTarget(null);
@@ -392,7 +407,7 @@ export function DataIntegrityPanel() {
       const updates = Array.from(selectedIds).map(id =>
         db
           .from('engagements')
-          .update({ status: 'archived' })
+          .update({ deleted_at: new Date().toISOString() })
           .eq('id', id)
           .execute()
       );
@@ -814,6 +829,14 @@ export function DataIntegrityPanel() {
                   placeholder="e.g., Manufacturer (optional)"
                 />
               </div>
+              <ClientIdentityFields
+                values={{ pan: newClientPan, cin: '', llpin: '' }}
+                onChange={(_field, value) => setNewClientPan(value)}
+                entityType="company"
+                state={newClientIdentity}
+                fields={['pan']}
+                className="grid gap-4"
+              />
               {allClients.some(c => c.name.toLowerCase() === newClientName.trim().toLowerCase()) && (
                 <div className="p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-lg">
                   <p className="text-sm text-amber-800 dark:text-amber-200">

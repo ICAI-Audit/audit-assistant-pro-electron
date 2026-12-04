@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
-// Edge functions not available in SQLite - Tally Bridge needs alternative implementation
-// import { supabase } from "@/integrations/supabase/client";
+// The remote Tally Bridge ran on Supabase edge functions, which were removed
+// (the app no longer uses Supabase). Local Tally import uses ODBC/XML instead.
 
 // Helper function to sanitize XML response from Tally
 // Tally sometimes returns illegal XML 1.0 characters (often as character references like "&#x4;")
@@ -162,20 +162,10 @@ export function TallyProvider({ children }: { children: ReactNode }) {
     // Edge functions not available in SQLite
     toast({
       title: "Not Available",
-      description: "Tally Bridge requires edge functions. Please use Supabase or implement alternative service.",
+      description: "The remote Tally Bridge is not available in this desktop version.",
       variant: "destructive",
     });
     return false;
-    // try {
-    //   const { data, error } = await supabase.functions.invoke("tally-bridge", {
-    //     body: { action: "check-session", sessionCode },
-    //   });
-    //   if (error) throw error;
-    //   return data?.connected || false;
-    // } catch (err) {
-    //   console.error("Error checking session:", err);
-    //   return false;
-    // }
   }, [toast]);
 
   const checkAndRestoreSession = async (sessionCode: string, savedCompanyInfo: TallyCompanyInfo | null) => {
@@ -197,48 +187,10 @@ export function TallyProvider({ children }: { children: ReactNode }) {
     // Edge functions not available in SQLite
     toast({
       title: "Not Available",
-      description: "Tally Bridge requires edge functions. Please use Supabase or implement alternative service.",
+      description: "The remote Tally Bridge is not available in this desktop version.",
       variant: "destructive",
     });
-    throw new Error("Tally Bridge requires edge functions. Not available in SQLite.");
-    // try {
-    //   // 1) Create request (fast, should never time out)
-    //   const { data: createData, error: createError } = await supabase.functions.invoke("tally-bridge", {
-    //     body: { action: "send-request", sessionCode, xmlRequest },
-    //   });
-    //   if (createError) throw createError;
-    //   if (createData?.error) throw new Error(createData.error);
-    //   // Backward compatibility: old API returned { data: "...xml..." }
-    //   if (typeof createData?.data === "string") {
-    //     return createData.data;
-    //   }
-    //   const requestId = createData?.requestId as string | undefined;
-    //   if (!requestId) {
-    //     throw new Error("Failed to create request (missing requestId)");
-    //   }
-    //   // 2) Poll status from client (so edge function doesn't hit runtime timeout)
-    //   const timeoutMs = 600000; // 10 minutes
-    //   const pollEveryMs = 1000;
-    //   const start = Date.now();
-    //   while (Date.now() - start < timeoutMs) {
-    //     const { data: statusData, error: statusError } = await supabase.functions.invoke("tally-bridge", {
-    //       body: { action: "get-request-status", requestId },
-    //     });
-    //     if (statusError) throw statusError;
-
-    //     if (statusData?.status === "completed") {
-    //       return (statusData?.data as string) || null;
-    //     }
-    //     if (statusData?.status === "failed") {
-    //       throw new Error(statusData?.error || "Tally request failed");
-    //     }
-    //     await new Promise((resolve) => setTimeout(resolve, pollEveryMs));
-    //   }
-    //   throw new Error("Request timeout - Tally is taking too long to respond");
-    // } catch (err) {
-    //   console.error("Error sending Tally request:", err);
-    //   throw err;
-    // }
+    throw new Error("The remote Tally Bridge is not available in this desktop version.");
   }, [toast]);
 
   const connectWithSession = useCallback(async (sessionCode: string) => {

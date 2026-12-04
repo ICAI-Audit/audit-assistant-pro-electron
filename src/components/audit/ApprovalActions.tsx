@@ -109,7 +109,7 @@ export function ApprovalActions({
           </DropdownMenuItem>
         )}
 
-        {locked && !showUnlock && (
+        {Boolean(locked) && !showUnlock && (
           <DropdownMenuItem disabled className="gap-2 text-muted-foreground">
             <Lock className="h-4 w-4" />
             Locked (Approved)

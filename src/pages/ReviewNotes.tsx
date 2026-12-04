@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useReviewNotes } from '@/hooks/useReviewNotes';
+import { isReviewNoteCleared, useReviewNotes } from '@/hooks/useReviewNotes';
 import { useEngagements } from '@/hooks/useEngagements';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -91,7 +91,7 @@ export default function ReviewNotes() {
     if (activeTab === 'all') return matchesSearch;
     if (activeTab === 'open') return matchesSearch && note.status === 'open';
     if (activeTab === 'responded') return matchesSearch && note.status === 'responded';
-    if (activeTab === 'cleared') return matchesSearch && note.status === 'cleared';
+    if (activeTab === 'cleared') return matchesSearch && isReviewNoteCleared(note.status);
     return matchesSearch;
   });
 
@@ -99,7 +99,7 @@ export default function ReviewNotes() {
     all: notes.length,
     open: notes.filter((n) => n.status === 'open').length,
     responded: notes.filter((n) => n.status === 'responded').length,
-    cleared: notes.filter((n) => n.status === 'cleared').length,
+    cleared: notes.filter((n) => isReviewNoteCleared(n.status)).length,
   };
 
   const handleCreate = async () => {
@@ -498,7 +498,7 @@ export default function ReviewNotes() {
                 </div>
               )}
 
-              {selectedNote.status === 'cleared' && selectedNote.resolved_at && (
+              {isReviewNoteCleared(selectedNote.status) && selectedNote.resolved_at && (
                 <div className="p-4 bg-success/10 rounded-lg">
                   <Label className="text-muted-foreground">Cleared</Label>
                   <p className="text-sm text-foreground mt-1">
@@ -519,7 +519,7 @@ export default function ReviewNotes() {
                 </div>
               )}
 
-              {selectedNote.locked && (
+              {Boolean(selectedNote.locked) && (
                 <div className="p-4 bg-muted rounded-lg flex items-center gap-2">
                   <Lock className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">

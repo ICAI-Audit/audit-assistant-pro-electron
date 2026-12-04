@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { StateSelect } from '@/components/shared/StateSelect';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   TaxAudit3CDFieldSchema,
@@ -140,6 +141,11 @@ const renderInput = ({
   disabled?: boolean;
   onChange: (value: StructuredValue) => void;
 }) => {
+  // Clause 2: the State is chosen from the list; the saved value is the same plain string.
+  if (field.key === 'state' && field.type === 'text') {
+    return <StateSelect value={String(value ?? '')} onChange={onChange} disabled={disabled} clearable aria-label={field.label} />;
+  }
+
   if (field.type === 'textarea') {
     return (
       <Textarea
@@ -1878,8 +1884,8 @@ export function StructuredClauseFields({ clause, schema, activeTableKey, disable
                     <div className="grid gap-2 md:grid-cols-3">
                       {summaryColumns.map((column) => (
                         <div key={column.key} className="min-w-0">
-                          <p className="truncate text-[11px] text-muted-foreground">{column.label}</p>
-                          <p className="truncate text-sm" title={getColumnDisplayValue(column, row)}>
+                          <p className="break-words text-[11px] text-muted-foreground">{column.label}</p>
+                          <p className="break-words text-sm" title={getColumnDisplayValue(column, row)}>
                             {getColumnDisplayValue(column, row)}
                           </p>
                         </div>

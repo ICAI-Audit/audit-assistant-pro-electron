@@ -7,12 +7,14 @@
  * cannot be bundled by Vite for the browser/renderer process.
  */
 
+import { CIN_PATTERN, IDENTITY_MESSAGES, LLPIN_PATTERN, normaliseLlpin, validateClientIdentity } from '@/shared/clientIdentity';
+
 // Type definitions (without importing the actual modules)
 export interface DatabaseManager {
   from: (table: string) => any;
   login: (email: string, password: string) => Promise<any>;
   signup: (email: string, password: string, fullName: string) => Promise<any>;
-  adminCreateUser: (email: string, password: string, fullName: string, role: string, phone?: string) => Promise<{
+  adminCreateUser: (email: string, password: string, fullName: string, role: string, phone?: string, designation?: string) => Promise<{
     data: { id: string; user_id: string; email: string; full_name: string; role: string } | null;
     error: { message: string } | null;
   }>;
@@ -22,6 +24,38 @@ export interface DatabaseManager {
   }>;
   logout: () => void;
   getCurrentUser: () => any;
+  /** True only while no user exists yet; public signup is otherwise refused by the main process. */
+  signupAllowed: () => Promise<{ data: { allowed: boolean } | null; error: { message: string } | null }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ data: { ok: true } | null; error: { message: string } | null }>;
+  supportStatus: () => Promise<{ data: { configured: boolean } | null; error: { message: string } | null }>;
+  supportSetup: (password: string) => Promise<{ data: any; error: { message: string } | null }>;
+  supportLogin: (password: string) => Promise<{ data: any; error: { message: string } | null }>;
+}
+
+/**
+ * Client identity numbers (T-116). A client cannot be created without a valid PAN; an update is checked only for
+ * the numbers it carries. Every other table passes through untouched.
+ */
+function checkClientWrite(table: string, kind: 'create' | 'update', data: any): { data?: any; error?: { message: string } } {
+  if (table !== 'clients' || !data) return { data };
+  const rows: any[] = Array.isArray(data) ? data : [data];
+  const checked: any[] = [];
+  for (const row of rows) {
+    const next = { ...row };
+    if (kind === 'create' || 'pan' in row) {
+      const { errors, values } = validateClientIdentity({ pan: row.pan, entityType: row.constitution });
+      if (errors.pan) return { error: { message: errors.pan } };
+      next.pan = values.pan;
+    }
+    if (row.cin) {
+      next.cin = normaliseLlpin(row.cin) || null;
+      if (kind === 'update' && next.cin && !CIN_PATTERN.test(next.cin) && !LLPIN_PATTERN.test(next.cin)) {
+        return { error: { message: row.constitution === 'llp' ? IDENTITY_MESSAGES.llpinInvalid : IDENTITY_MESSAGES.cinInvalid } };
+      }
+    }
+    checked.push(next);
+  }
+  return { data: Array.isArray(data) ? checked : checked[0] };
 }
 
 // Singleton instance (will be initialized via IPC)
@@ -81,12 +115,14 @@ function createIPCClient(electronAPI: any): DatabaseManager {
         };
 
         const execute = async () => {
+          const checked = action === 'update' ? checkClientWrite(table, 'update', state.data) : { data: state.data };
+          if (checked.error) return { data: null, error: checked.error };
           const result = await electronAPI.sqliteQuery?.({
             table,
             action,
             columns: state.columns,
             filters: state.filters,
-            data: state.data,
+            data: checked.data,
             orderBy: state.orderBy,
             limit: state.limit,
           });
@@ -182,10 +218,12 @@ function createIPCClient(electronAPI: any): DatabaseManager {
 
       const createInsertQuery = (data: any) => {
         const execute = async () => {
+          const checked = checkClientWrite(table, 'create', data);
+          if (checked.error) return { data: null, error: checked.error };
           const result = await electronAPI.sqliteQuery?.({
             table,
             action: 'insert',
-            data,
+            data: checked.data,
             returnData: true
           });
           return normalizeResult(result);
@@ -220,10 +258,12 @@ function createIPCClient(electronAPI: any): DatabaseManager {
 
       const createUpsertQuery = (data: any, options?: { onConflict?: string }) => {
         const execute = async () => {
+          const checked = checkClientWrite(table, 'create', data);
+          if (checked.error) return { data: null, error: checked.error };
           const result = await electronAPI.sqliteQuery?.({
             table,
             action: 'upsert',
-            data,
+            data: checked.data,
             onConflict: options?.onConflict,
             returnData: true
           });
@@ -271,8 +311,8 @@ function createIPCClient(electronAPI: any): DatabaseManager {
       return { data: result?.data || null, error: result?.error || null };
     },
     // Admin only: creates another user with one role; the Admin stays logged in.
-    adminCreateUser: async (email: string, password: string, fullName: string, role: string, phone?: string) => {
-      const result = await electronAPI.sqliteAuth?.({ action: 'admin_create_user', email, password, fullName, role, phone });
+    adminCreateUser: async (email: string, password: string, fullName: string, role: string, phone?: string, designation?: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_create_user', email, password, fullName, role, phone, designation });
       return { data: result?.data || null, error: result?.error || null };
     },
     // Admin only: gives another user exactly one role.
@@ -282,6 +322,27 @@ function createIPCClient(electronAPI: any): DatabaseManager {
     },
     logout: () => {
       electronAPI.sqliteAuth?.({ action: 'logout' });
+    },
+    signupAllowed: async () => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'signup_allowed' });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    changePassword: async (currentPassword: string, newPassword: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'change_password', currentPassword, newPassword });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    supportStatus: async () => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'support_status' });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    // Hidden super-admin ("support") account: set its password once per install, then log in with it.
+    supportSetup: async (password: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'support_setup', password });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    supportLogin: async (password: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'support_login', password });
+      return { data: result?.data || null, error: result?.error || null };
     },
     getCurrentUser: () => {
       return electronAPI.sqliteGetCurrentUser?.() || null;
@@ -338,6 +399,24 @@ export const auth = {
         }
       },
       error: null
+    };
+  },
+
+  /**
+   * Hidden super-admin ("support") login; same session shape as signInWithPassword.
+   */
+  signInSupport: async (password: string) => {
+    const db = getSQLiteClient();
+    const result = await db.supportLogin(password);
+    if (result.error || !result.data) {
+      return { data: { user: null, session: null }, error: result.error || { message: 'Support login failed' } };
+    }
+    return {
+      data: {
+        user: result.data,
+        session: { user: result.data, access_token: 'local-session', refresh_token: 'local-session' },
+      },
+      error: null,
     };
   },
 

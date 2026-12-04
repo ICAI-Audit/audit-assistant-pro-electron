@@ -17,6 +17,7 @@ export function mergeMappingEdit(rowData, updates) {
   for (const key of FIELDS) {
     merged[key] = Object.prototype.hasOwnProperty.call(updates || {}, key) ? updates[key] : (rowData?.[key] ?? null)
   }
+  if (updates?.alie || rowData?.alie) merged.alie = updates?.alie || rowData.alie   // used for a custom Mapping 1 only
   merged.override_note = rowData?.override_note || null
   return merged
 }

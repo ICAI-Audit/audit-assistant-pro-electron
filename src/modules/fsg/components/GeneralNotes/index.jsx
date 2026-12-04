@@ -1,3 +1,4 @@
+import { askDialog, confirmDialog, tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { withCurrentTitleDeedsText, GN_TITLE_OLD, GN_TITLE_COMPANY } from '../../utils/generalNoteText'
 import { useEditor, EditorContent } from '@tiptap/react'
@@ -39,6 +40,7 @@ import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, 
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
 import { pointLabel } from '../../utils/pointLabel'
+import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import PolicyIndex from './PolicyIndex'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { preparedTable, relatedPartyTarget, withRelatedPartyTable, friendlyError, fmtAmt } from '../../utils/relatedParties'
@@ -330,8 +332,8 @@ const isRatiosPoint = (point) => (point?.header || '').trim().toLowerCase() === 
 function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast, quickInsert }) {
   const comments = point.comments || []
   const setComments = (next) => onChange({ ...point, comments: next })
-  const removeComment = (i) => {
-    if (!window.confirm('Remove this comment paragraph?')) return
+  const removeComment = async (i) => {
+    if (!(await confirmDialog('Remove this comment?', 'The comment paragraph will be deleted.', 'Remove'))) return
     setComments(comments.filter((_, ci) => ci !== i))
   }
 
@@ -460,6 +462,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   // The index on the left (PolicyIndex): its search, the point in view, and the scroll pane it follows.
   const [indexQuery, setIndexQuery] = useState('')
   const [activePointId, setActivePointId] = useState(null)
+  const [section, setSection] = useState('policies')   // 'policies' | 'regulatory' (a Company's note has both)
   const pointsPaneRef = useRef(null)
   const indexSearchRef = useRef(null)
   const scrollLock = useRef(0)
@@ -531,21 +534,34 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     persist({ ...note, points })
   }
 
+  // A Company's note has two sections in one list of points: Significant Accounting Policies, then Additional Regulatory
+  // Information from `split` on (-1: one section only). An edit keeps the split where it belongs, and pins it on the note.
+  const split = regulatoryStart(note)
+  const withSplit = (next, nextSplit) => (nextSplit >= 0 ? { ...next, regulatoryStart: nextSplit } : { ...next, regulatoryStart: undefined })
+
   const addPoint = () => {
-    persist({ ...note, points: [...note.points, { id: newPointId(), header: '', contentHtml: '<p></p>' }] })
+    const blank = { id: newPointId(), header: '', contentHtml: '<p></p>' }
+    if (split >= 0 && section === 'policies') {
+      const points = [...note.points.slice(0, split), blank, ...note.points.slice(split)]
+      persist(withSplit({ ...note, points }, split + 1))
+      return
+    }
+    persist(withSplit({ ...note, points: [...note.points, blank] }, split))
   }
 
-  const removePoint = (idx) => {
-    if (!window.confirm('Remove this point?')) return
-    persist({ ...note, points: note.points.filter((_, i) => i !== idx) })
+  const removePoint = async (idx) => {
+    if (!(await confirmDialog('Remove this point?', note.points[idx]?.header ? `"${note.points[idx].header}" will be deleted.` : 'The point will be deleted.', 'Remove'))) return
+    persist(withSplit({ ...note, points: note.points.filter((_, i) => i !== idx) }, split >= 0 && idx < split ? split - 1 : split))
   }
 
   const movePoint = (idx, dir) => {
     const points = [...note.points]
     const target = idx + dir
     if (target < 0 || target >= points.length) return
+    // A point moves within its own section only.
+    if (split >= 0 && (idx < split) !== (target < split)) return
     ;[points[idx], points[target]] = [points[target], points[idx]]
-    persist({ ...note, points })
+    persist(withSplit({ ...note, points }, split))
   }
 
   // The default template (defaultPoints, above) only ever seeds a BRAND NEW
@@ -555,12 +571,12 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   // instead", e.g. after Company's template was rewritten but this entity
   // already had the old one on file. It discards every point on screen, so
   // it asks first, in plain terms, before touching anything.
-  const resetToDefault = () => {
-    if (!window.confirm(
-      `Reset "${note.title || 'this note'}" to the tool's current standard template?\n\n` +
-      `This replaces every point below with the default wording for ${entity?.constitution_display || 'this constitution'} — anything you've typed or changed here will be gone. This cannot be undone.`
-    )) return
-    persist({ title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, computeRatios(finData)) })
+  const resetToDefault = async () => {
+    if (!(await confirmDialog('Reset to the standard template?', [
+      `Every point in "${note.title || 'this note'}" will be replaced with the standard wording for ${entity?.constitution_display || 'this constitution'}.`,
+      'Anything you typed or changed will be lost. This cannot be undone.',
+    ], 'Reset'))) return
+    persist({ title: defaultTitleFor(entity), position: 'first', regulatoryStart: undefined, points: defaultPoints(entity, computeRatios(finData)) })
   }
 
   // Scoped alternative to resetToDefault: only the Financial Ratios point's
@@ -579,11 +595,11 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   const refreshRatios = () => {
     const idx = note.points.findIndex(pt => (pt.header || '').trim() === 'Financial Ratios')
     if (idx === -1) {
-      window.alert('No point titled exactly "Financial Ratios" was found in this note. Rename a point\'s header to "Financial Ratios", or use "Reset to Default Template" to restore the standard one.')
+      tellDialog('Financial Ratios not found', 'No point in this note has the exact heading "Financial Ratios". Rename a point to that heading, or use "Reset to Default Template".')
       return
     }
     if (!computeRatios(finData)) {
-      window.alert('Could not read figures from the financial statements yet \u2014 make sure a Trial Balance is loaded and finished loading, then try again.')
+      tellDialog('Figures are not ready yet', 'Make sure a Trial Balance is open and has finished loading, then try again.')
       return
     }
     persist(refreshRatiosInNote(note, finData))
@@ -609,7 +625,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       const wb = withoutLegacyPolicyGuide(filled ? buildPolicyFilledWorkbook(note.points) : buildPolicyBlankWorkbook())
       const saved = await saveRatioWorkbook(wb, filled ? `${eName}_Policy.xlsx` : 'Policy_Format.xlsx', policyExcelSpec(filled ? 'filled' : 'template'))
       if (saved) { setSaveStatus('Saved'); setTimeout(() => setSaveStatus(''), 1500) }
-    } catch (e) { window.alert('Download failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Download failed', e?.message || '') }
   }
   const uploadPolicyFormat = async () => {
     try {
@@ -619,15 +635,17 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       const bytes = await fsgApi?.readFile(filePath)
       const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' })
       const { points, warnings, errors } = parsePolicyWorkbook(wb, note.points)
-      if (errors.length) { window.alert(`The Policy format could not be used:\n\n${errors.slice(0, 8).join('\n')}`); return }
-      const list = points.slice(0, 12).map((p, i) => `${pointLabel(i)} ${p.header}`).join('\n') + (points.length > 12 ? `\n... and ${points.length - 12} more` : '')
-      const ok = window.confirm(
-        `Replace this year's Policy with ${points.length} section${points.length !== 1 ? 's' : ''} from the file?\n\n${list}` +
-        (warnings.length ? `\n\nNote:\n${warnings.slice(0, 5).join('\n')}` : '') +
-        `\n\nThe current ${note.points.length} section${note.points.length !== 1 ? 's are' : ' is'} replaced. Download "Policy Format (Filled)" first if you want a copy.`)
+      if (errors.length) { await tellDialog('The file could not be used', errors.slice(0, 8).join('\n')); return }
+      const { ok } = await askDialog({
+        title: 'Replace this year\'s policies?',
+        text: [`The file has ${points.length} section${points.length !== 1 ? 's' : ''}. ${points.length !== 1 ? 'They' : 'It'} will replace the current ${note.points.length}. To keep a copy, cancel and download "Policy Format (Filled)" first.`,
+          warnings.length ? `Note:\n${warnings.slice(0, 5).join('\n')}` : ''],
+        list: [...points.slice(0, 12).map((p, i) => ({ label: `${pointLabel(i)} ${p.header}` })), ...(points.length > 12 ? [{ label: `and ${points.length - 12} more` }] : [])],
+        confirmLabel: 'Replace', cancelLabel: 'Cancel', tone: 'warning',
+      })
       if (!ok) return
-      persist({ ...note, points: points.map(p => ({ ...p, id: newPointId() })) })
-    } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
+      persist({ ...note, regulatoryStart: undefined, points: points.map(p => ({ ...p, id: newPointId() })) })
+    } catch (e) { tellDialog('Upload failed', e?.message || '') }
   }
 
   // A blank, reusable template — just the 11 Particulars/Numerator/
@@ -637,7 +655,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     try {
       const saved = await saveRatioWorkbook(buildRatioBlankTemplate(), 'Financial_Ratios_Template.xlsx', ratioExcelSpec('template'))
       if (saved) { setSaveStatus('Template saved'); setTimeout(() => setSaveStatus(''), 1500) }
-    } catch (e) { window.alert('Download failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Download failed', e?.message || '') }
   }
 
   // A snapshot of whatever the Financial Ratios point currently shows
@@ -648,7 +666,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       const eName = (entity?.name || 'Entity').replace(/[^A-Za-z0-9]+/g, '_')
       const saved = await saveRatioWorkbook(buildRatioFilledWorkbook(computeRatios(finData)), `${eName}_Financial_Ratios.xlsx`, ratioExcelSpec('filled'))
       if (saved) { setSaveStatus('Saved'); setTimeout(() => setSaveStatus(''), 1500) }
-    } catch (e) { window.alert('Download failed: ' + (e?.message || '')) }
+    } catch (e) { tellDialog('Download failed', e?.message || '') }
   }
 
   // Reads a filled-in workbook back and rebuilds ONLY the Financial Ratios
@@ -665,7 +683,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
 
       const idx = note.points.findIndex(pt => (pt.header || '').trim() === 'Financial Ratios')
       if (idx === -1) {
-        window.alert('No point titled exactly "Financial Ratios" was found in this note. Rename a point\'s header to "Financial Ratios", or use "Reset to Default Template" to restore the standard one.')
+        tellDialog('Financial Ratios not found', 'No point in this note has the exact heading "Financial Ratios". Rename a point to that heading, or use "Reset to Default Template".')
         return
       }
       const rebuilt = defaultPointsCompany(entity, parsedRows).find(pt => pt.header === 'Financial Ratios')
@@ -675,8 +693,8 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       let msg = `Uploaded \u2014 ${matched} of ${RATIO_ROWS_META.length} rows matched.`
       if (unmatched.length) msg += ` Not found in the file (left blank): ${unmatched.join(', ')}.`
       if (extraRows.length) msg += ` Ignored row(s) that don't match a known ratio: ${extraRows.join(', ')}.`
-      window.alert(msg)
-    } catch (e) { window.alert('Upload failed: ' + (e?.message || '')) }
+      await tellDialog('Ratios uploaded', msg, { tone: 'info' })
+    } catch (e) { tellDialog('Upload failed', e?.message || '') }
   }
 
   // The index: choosing an entry brings its point to the top of the editor pane;
@@ -721,7 +739,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
+  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance on the Trial Balance screen first.</div>
   // VERA Tools > Related Parties prepares the Related Party table; this brings
   // it into the Related Party point here (asks first, on screen). The time is
   // recorded on the working, so Financial Statement Review does not offer it again.
@@ -760,6 +778,12 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     auditorName: primaryAuditor ? `${primaryAuditor.firm_name || ''}${primaryAuditor.firm_name ? ', ' : ''}${primaryAuditor.name || ''}` : '',
     signatoryName: primarySignatory ? `${primarySignatory.name || ''}${primarySignatory.designation ? ' (' + primarySignatory.designation + ')' : ''}` : '',
   }
+
+  // The points the open tab shows (all of them when the note has one section only).
+  const showRegulatory = split >= 0 && section === 'regulatory'
+  const rangeStart = showRegulatory ? split : 0
+  const rangeEnd = split >= 0 && !showRegulatory ? split : note.points.length
+  const visiblePoints = note.points.slice(rangeStart, rangeEnd)
 
   const toolBtn = 'px-2.5 py-1 border border-gray-300 text-gray-600 rounded bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition text-xs font-medium'
 
@@ -849,7 +873,9 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         </div>
         <div className="flex items-center gap-4 mt-2">
           <span className="text-xs text-gray-500">
-            This whole section is a single note, with every point below lettered (a), (b), (c)... within it.
+            {split >= 0
+              ? `This whole section is a single note: the points of each tab are lettered (a), (b), (c)... and ${REGULATORY_HEADING} starts again at (a).`
+              : 'This whole section is a single note, with every point below lettered (a), (b), (c)... within it.'}
           </span>
           <span className="text-xs font-medium text-gray-600">Place as</span>
           <div className="flex items-center gap-1 rounded border border-gray-300 overflow-hidden shrink-0">
@@ -870,13 +896,30 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         </div>
       </div>
 
+      {split >= 0 && (
+        <div className="flex-shrink-0 flex gap-1 border-b border-gray-300 bg-gray-50 px-6 pt-2" role="tablist" aria-label="General Notes sections">
+          {[
+            { id: 'policies', label: 'Significant Accounting Policies', count: split },
+            { id: 'regulatory', label: REGULATORY_HEADING, count: note.points.length - split },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={section === tab.id}
+              onClick={() => { setSection(tab.id); setActivePointId(null); if (pointsPaneRef.current) pointsPaneRef.current.scrollTop = 0 }}
+              className={`px-4 py-2 text-xs font-semibold rounded-t border border-b-0 transition ${section === tab.id ? 'bg-white text-blue-700 border-gray-300 -mb-px' : 'bg-gray-100 text-gray-600 border-transparent hover:bg-white'}`}
+            >{tab.label} <span className="ml-1 text-[10px] font-normal text-gray-400">({tab.count})</span></button>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0">
       <PolicyIndex
-        points={note.points}
-        activeId={activePointId ?? note.points[0]?.id}
+        points={visiblePoints}
+        activeId={activePointId ?? visiblePoints[0]?.id}
         onSelect={selectPoint}
         onMove={(idx, dir, id) => {
-          movePoint(idx, dir)
+          movePoint(idx + rangeStart, dir)
           // The moved point stays the active one and the editor follows it to its new place.
           setTimeout(() => selectPoint(id), 0)
         }}
@@ -885,21 +928,24 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         searchRef={indexSearchRef}
       />
       <div ref={pointsPaneRef} onScroll={onPointsScroll} className="fsg-policy-points relative flex-1 min-w-0 overflow-y-auto p-6">
-        {note.points.map((pt, idx) => (
+        {visiblePoints.map((pt, i) => {
+          const idx = rangeStart + i
+          return (
           <div key={pt.id} data-point-id={pt.id} className="rounded-lg transition-shadow">
           <Point
             point={pt}
-            displayNum={pointLabel(idx)}
+            displayNum={noteLabel(note, idx)}
             onChange={(updated) => updatePoint(idx, updated)}
             onRemove={() => removePoint(idx)}
             onMove={(dir) => movePoint(idx, dir)}
-            isFirst={idx === 0}
-            isLast={idx === note.points.length - 1}
+            isFirst={i === 0}
+            isLast={i === visiblePoints.length - 1}
             quickInsert={quickInsert}
           />
           </div>
-        ))}
-        {note.points.length === 0 && (
+          )
+        })}
+        {visiblePoints.length === 0 && (
           <div className="text-center text-gray-400 text-sm py-10">No points yet — click "+ Add Point" to start.</div>
         )}
       </div>

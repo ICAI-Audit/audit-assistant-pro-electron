@@ -22,6 +22,7 @@
  * note.itBlockSummaryData wiring in useFinancials.js / Notes / buildHTML /
  * buildExcel.
  */
+import { askDialog, confirmDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import * as XLSX from 'xlsx-js-style'
 import { fmtINR } from '../../hooks/useFinancials'
@@ -504,7 +505,7 @@ export default function DepreciationIT({ entity, activeTB }) {
     }).finally(() => setLoading(false))
   }, [tbId, isCompany])
 
-  const addManualRow = () => {
+  const addManualRow = async () => {
     if (isCompany) {
       // A blank row, ready to fill: pick its Block and type the figures.
       let n = 1
@@ -514,16 +515,16 @@ export default function DepreciationIT({ entity, activeTB }) {
       setInputs(prev => ({ ...prev, [name]: emptyLedgerInput() }))
       return
     }
-    const name = (window.prompt('Asset row name (e.g. "Plant & Machinery — all branches")') || '').trim()
+    const name = ((await askDialog({ title: 'Add an asset row', input: { label: 'Row name', placeholder: 'Plant & Machinery, all branches' }, confirmLabel: 'Add', cancelLabel: 'Cancel' })).value || '').trim()
     if (!name) return
     if (ledgers.some(l => l.ledger_name === name)) return showToast('A row with that name already exists.')
     setLedgers(prev => [...prev, { ledger_name: name, m3_name: '', tbAmount: 0 }])
     setInputs(prev => ({ ...prev, [name]: emptyLedgerInput() }))
   }
 
-  const removeRow = (name) => {
+  const removeRow = async (name) => {
     const inp = inputs[name]
-    if (rowHasData(inp) && !window.confirm('Remove this row and what is entered in it?')) return
+    if (rowHasData(inp) && !(await confirmDialog('Remove this row?', 'What you entered in it will be lost.', 'Remove'))) return
     setLedgers(prev => prev.filter(l => l.ledger_name !== name))
     setInputs(prev => { const next = { ...prev }; delete next[name]; return next })
   }
@@ -534,7 +535,7 @@ export default function DepreciationIT({ entity, activeTB }) {
   // actual entries instead of needing to be retyped from scratch.
   const pullFromBranches = async () => {
     if (!store.consolidated || pulling || !entity?.id) return
-    if (!window.confirm('This refreshes the branch-total rows below with each branch\'s current Dep (Income Tax) figures. Any other row you\'ve added yourself is left as it is. Continue?')) return
+    if (!(await confirmDialog('Pull figures from the branches?', 'The branch total rows will be replaced with the current Income Tax depreciation figures of each branch. Rows you added yourself stay as they are.', 'Pull figures'))) return
     setPulling(true)
     try {
       // T-087: the latest version of each branch only (A_v1 and A_v2 are the same branch)
@@ -759,7 +760,7 @@ export default function DepreciationIT({ entity, activeTB }) {
 
   if (!activeTB) return (
     <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-      Load a Trial Balance in the Actual TB tab first.
+      Load a Trial Balance on the Trial Balance screen first.
     </div>
   )
 

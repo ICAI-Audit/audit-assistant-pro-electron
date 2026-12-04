@@ -44,7 +44,7 @@ async function addClient(name) {
 }
 
 const engagementRow = (id, clientId, user) => ({
-  id, name: id, client_id: clientId, client_name: 'Synthetic', financial_year: '2025-26', created_by: users[user],
+  id, name: id, client_id: clientId, client_name: 'Synthetic', financial_year: `FY ${id}`, created_by: users[user],
 });
 const insertEngagement = (id, clientId, user, extra = {}) => query({ table: 'engagements', action: 'insert', data: { ...engagementRow(id, clientId, user), ...extra } });
 const updateEngagement = (id, data) => query({ table: 'engagements', action: 'update', data, filters: [{ column: 'id', value: id }] });
@@ -90,23 +90,26 @@ const rolesOf = async (userId) => {
   return result.data.map((row) => row.role);
 };
 
-check('a self-registered account has no role, no session and cannot sign in', async () => {
+// main closed public sign-up after the first account (S-05). An account without a usable role
+// ('viewer') can still exist, and must not get a session.
+check('sign-up is closed, and an account without a usable role cannot sign in', async () => {
   await call('sqlite-auth', { action: 'logout' });
-  const result = await signUp('outsider');
-  allowed(result, 'signup');
-  users.outsider = result.data.user_id;
-  assert.equal(result.data.role, null);
-  assert.equal(await call('sqlite-get-current-user'), null);
-  refused(await query({ table: 'clients', action: 'select' }), 'read clients');
-  refused(await insertEngagement('eng-outsider', target, 'outsider'), 'insert');
-  assert.equal(await canOpen(target), false);
+  const closed = await signUp('intruder');
+  refused(closed, 'second sign-up');
+  assert.match(closed.error.message, /Sign-up is closed/);
+  await login('admin');
+  await addUser('outsider', 'staff');
+  allowed(await setRole(users.outsider, 'viewer'), 'take the role away');
+  await call('sqlite-auth', { action: 'logout' });
   const attempt = await signIn('outsider');
   refused(attempt, 'sign in');
   assert.match(attempt.error.message, /waiting for an Admin/);
   assert.equal(await call('sqlite-get-current-user'), null);
+  refused(await query({ table: 'clients', action: 'select' }), 'read clients');
+  assert.equal(await canOpen(target), false);
   const wrong = await call('sqlite-auth', { action: 'login', email: 'outsider@example.test', password: 'wrong-password' });
   assert.equal(wrong.error.message, 'Invalid login credentials');
-  assert.deepEqual(await rolesOf(users.outsider), []);
+  assert.deepEqual(await rolesOf(users.outsider), ['viewer']);
 });
 
 check('only an Admin can give a role, to another account, and one role at a time', async () => {
@@ -142,10 +145,14 @@ check('a team member cannot create an engagement for an unassigned client', asyn
   assert.equal(await canOpen(target), false);
 });
 
+// main lets only Managers and above open engagements (S-04); Staff are assigned to them.
 check('permitted creation still works', async () => {
   await login('staff');
-  allowed(await insertEngagement('eng-staff-again', other, 'staff'), 'assigned client');
-  allowed(await insertEngagement('eng-staff-unlinked', null, 'staff'), 'no client');
+  refused(await insertEngagement('eng-staff-own', other, 'staff'), 'staff, assigned client');
+  await login('admin');
+  allowed(await insertEngagement('eng-staff-again', other, 'admin'), 'for the staff tests');
+  allowed(await query({ table: 'engagement_assignments', action: 'insert', data: { engagement_id: 'eng-staff-again', user_id: users.staff, role: 'staff' } }), 'assign staff');
+  allowed(await insertEngagement('eng-staff-unlinked', null, 'admin'), 'no client');
   await login('manager');
   allowed(await insertEngagement('eng-manager-first', fresh, 'manager'), 'first engagement of a new client');
   assert.equal(await canOpen(fresh), true);
@@ -164,8 +171,9 @@ check('only an Admin can move an engagement to another client', async () => {
     refused(await updateEngagement(id, { CLIENT_ID: target }), `${name} cased update`);
     refused(await upsertEngagement({ ...engagementRow(id, target, name) }), `${name} upsert`);
     refused(await upsertEngagement({ ...engagementRow(id, target, name) }, 'ID'), `${name} cased conflict column`);
-    assert.equal(await canOpen(target), false, name);
-    assert.equal((await engagementRecord(id)).client_id, before, name);
+    // S-04: Partners and Admins have organisation-wide access.
+    assert.equal(await canOpen(target), name === 'partner', `${name} can open target`);
+    assert.equal((await engagementRecord(id)).client_id, before, `${name} client changed`);
   }
 });
 

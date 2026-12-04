@@ -3,6 +3,7 @@ import { getSQLiteClient } from '@/integrations/sqlite/client';
 
 const db = getSQLiteClient();
 import { useAuth } from '@/contexts/AuthContext';
+import { creatableRolesFor } from '@/hooks/useTeamMembers';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,11 +57,15 @@ import {
   UserX,
   MessageCircle,
   Mail,
-  FileText
+  FileText,
+  ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BulkClientImportDialog } from '@/components/admin/BulkClientImportDialog';
 import { BulkTeamImportDialog } from '@/components/admin/BulkTeamImportDialog';
+import { DesignationMasterDialog } from '@/components/admin/DesignationMasterDialog';
+import { DesignationSelect } from '@/components/admin/DesignationSelect';
+import { useDesignations } from '@/hooks/useDesignations';
 import { ClientFormDialog, ClientFormData } from '@/components/clients/ClientFormDialog';
 import { PartnersTabContent } from '@/components/admin/PartnersTabContent';
 import { DataIntegrityPanel } from '@/components/admin/DataIntegrityPanel';
@@ -73,7 +78,7 @@ interface FinancialYear {
   created_at: string;
 }
 
-const ROLES = ['partner', 'manager', 'senior', 'staff', 'viewer'] as const;
+const ROLES = ['admin', 'partner', 'manager', 'senior', 'staff', 'viewer'] as const;
 interface Client {
   id: string;
   name: string;
@@ -97,12 +102,20 @@ interface TeamMember {
   email: string;
   phone: string | null;
   role: string;
+  designation: string | null;
 }
 
-export default function AdminSettings() {
-  const { user } = useAuth();
+export default function AdminSettings({ embedded = false }: { embedded?: boolean } = {}) {
+  const { user, role: currentUserRole } = useAuth();
+  // S-05: roles this user may give a new account (enforced again by the main process).
+  const creatableRoles = creatableRolesFor(currentUserRole);
+  const { designations, activeDesignations, refetch: refetchDesignations } = useDesignations();
+  const canSetDesignation = ['admin', 'partner', 'manager'].includes(currentUserRole || '');
   const { refreshEngagements } = useEngagement();
   const [activeTab, setActiveTab] = useState('firm');
+  // The firm details fold away to one line; the choice is remembered on this computer.
+  const [firmOpen, setFirmOpen] = useState(() => { try { return localStorage.getItem('vera-admin-firm-open') !== 'false'; } catch { return true; } });
+  const toggleFirm = () => setFirmOpen((open) => { try { localStorage.setItem('vera-admin-firm-open', String(!open)); } catch { /* not remembered */ } return !open; });
 
   // Clients state
   const [clients, setClients] = useState<Client[]>([]);
@@ -115,7 +128,7 @@ export default function AdminSettings() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
   const [teamDialogOpen, setTeamDialogOpen] = useState(false);
-  const [teamForm, setTeamForm] = useState({ full_name: '', email: '', phone: '', role: 'staff' });
+  const [teamForm, setTeamForm] = useState({ full_name: '', email: '', phone: '', role: 'staff', designation: '' });
   const [savingTeam, setSavingTeam] = useState(false);
 
   // Financial years state
@@ -254,10 +267,11 @@ export default function AdminSettings() {
         setFirmSettings({
           id: data.id,
           firm_name: data.firm_name || '',
-          icai_unique_sl_no: data.icai_unique_sl_no || '',
+          icai_unique_sl_no: data.firm_registration_no || data.icai_unique_sl_no || '',
           constitution: data.constitution || '',
           no_of_partners: data.no_of_partners,
-          firm_registration_no: data.firm_registration_no || '',
+          // One number: the ICAI unique serial number is the firm registration number.
+          firm_registration_no: data.firm_registration_no || data.icai_unique_sl_no || '',
           address: data.address || '',
           place: data.place || '',
         });
@@ -282,7 +296,7 @@ export default function AdminSettings() {
           .from('firm_settings')
           .update({
             firm_name: firmSettings.firm_name,
-            icai_unique_sl_no: firmSettings.icai_unique_sl_no || null,
+            icai_unique_sl_no: firmSettings.firm_registration_no || null,
             constitution: firmSettings.constitution || null,
             no_of_partners: firmSettings.no_of_partners,
             firm_registration_no: firmSettings.firm_registration_no || null,
@@ -297,7 +311,7 @@ export default function AdminSettings() {
           .from('firm_settings')
           .insert({
             firm_name: firmSettings.firm_name,
-            icai_unique_sl_no: firmSettings.icai_unique_sl_no || null,
+            icai_unique_sl_no: firmSettings.firm_registration_no || null,
             constitution: firmSettings.constitution || null,
             no_of_partners: firmSettings.no_of_partners,
             firm_registration_no: firmSettings.firm_registration_no || null,
@@ -364,9 +378,9 @@ export default function AdminSettings() {
     try {
       const { error } = await db.from('clients').delete().eq('id', id).execute();
       if (error) {
-        // Handle FK violation specifically
-        if (error.code === '23503' || error.message?.includes('violates foreign key constraint')) {
-          toast.error(`Cannot delete "${clientName}": engagements exist. Deactivate client instead.`);
+        // DB-14: the main process refuses to delete a client that still has engagements (archived ones included).
+        if (String(error.message || '').toLowerCase().includes('has engagements')) {
+          toast.error(`Cannot delete "${clientName}": it still has engagements (including archived ones). Deactivate the client instead.`);
         } else {
           throw error;
         }
@@ -404,10 +418,17 @@ export default function AdminSettings() {
   const fetchMembers = async () => {
     setLoadingMembers(true);
     try {
-      const { data: profiles, error: profilesError } = await db
+      // An older database without the designation column still loads (designation is then empty).
+      let { data: profiles, error: profilesError } = await db
         .from('profiles')
-        .select('user_id, full_name, email, phone')
+        .select('user_id, full_name, email, phone, designation')
         .execute();
+      if (profilesError) {
+        ({ data: profiles, error: profilesError } = await db
+          .from('profiles')
+          .select('user_id, full_name, email, phone')
+          .execute());
+      }
 
       if (profilesError) throw profilesError;
 
@@ -421,6 +442,7 @@ export default function AdminSettings() {
       const membersWithRoles = (profiles || []).map(p => ({
         ...p,
         phone: p.phone || null,
+        designation: p.designation || null,
         role: roles?.find(r => r.user_id === p.user_id)?.role || 'pending'
       }));
 
@@ -430,6 +452,16 @@ export default function AdminSettings() {
     } finally {
       setLoadingMembers(false);
     }
+  };
+
+  const handleSetDesignation = async (member: TeamMember, designation: string | null) => {
+    const { error } = await db.from('profiles').update({ designation }).eq('user_id', member.user_id).execute();
+    if (error) {
+      toast.error(error.message || 'Could not update the designation');
+      return;
+    }
+    setMembers((prev) => prev.map((m) => (m.user_id === member.user_id ? { ...m, designation } : m)));
+    toast.success('Designation updated');
   };
 
   const handleSaveTeamMember = async () => {
@@ -465,7 +497,8 @@ export default function AdminSettings() {
         defaultPassword,
         teamForm.full_name.trim(),
         teamForm.role,
-        teamForm.phone.trim()
+        teamForm.phone.trim(),
+        teamForm.designation
       );
 
       if (authError) throw authError;
@@ -476,7 +509,7 @@ export default function AdminSettings() {
       );
 
       setTeamDialogOpen(false);
-      setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' });
+      setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' });
       fetchMembers();
     } catch (error: any) {
       console.error('Error adding team member:', error);
@@ -533,8 +566,8 @@ export default function AdminSettings() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center gap-3">
+      {/* Header (hidden when shown inside the Admin tab of the Dashboard) */}
+      {!embedded && <div className="flex items-center gap-3">
         <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
           <Settings className="h-5 w-5 text-primary" />
         </div>
@@ -542,17 +575,13 @@ export default function AdminSettings() {
           <h1 className="text-2xl font-bold text-foreground">Admin Settings</h1>
           <p className="text-muted-foreground">Manage clients, team, and firm settings</p>
         </div>
-      </div>
+      </div>}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-9">
+        <TabsList className="grid w-full grid-cols-8">
           <TabsTrigger value="firm" className="gap-2">
             <Landmark className="h-4 w-4" />
-            Firm
-          </TabsTrigger>
-          <TabsTrigger value="partners" className="gap-2">
-            <UserCheck className="h-4 w-4" />
-            Partners
+            Firm &amp; Partners
           </TabsTrigger>
           <TabsTrigger value="clients" className="gap-2">
             <Building2 className="h-4 w-4" />
@@ -585,13 +614,27 @@ export default function AdminSettings() {
         </TabsList>
 
         {/* FIRM TAB */}
-        <TabsContent value="firm">
+        <TabsContent value="firm" className="space-y-4">
           <Card>
-            <CardHeader>
-              <CardTitle>About the CA Firm</CardTitle>
-              <CardDescription>Manage your firm details and registration information</CardDescription>
+            <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 pb-3">
+              <button type="button" onClick={toggleFirm} aria-expanded={firmOpen} aria-controls="admin-firm-details"
+                className="flex min-w-0 flex-1 items-start gap-2 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                <ChevronDown aria-hidden="true" className={`mt-1 h-4 w-4 flex-none text-muted-foreground transition-transform ${firmOpen ? '' : '-rotate-90'}`} />
+                <span className="min-w-0">
+                  <CardTitle>About the CA Firm</CardTitle>
+                  <CardDescription>
+                    {firmOpen ? 'Manage your firm details and registration information' : [firmSettings.firm_name, firmSettings.firm_registration_no && `FRN ${firmSettings.firm_registration_no}`, firmSettings.place].filter(Boolean).join(' · ') || 'Firm details not filled in yet'}
+                  </CardDescription>
+                </span>
+              </button>
+              {!loadingFirm && firmOpen && (
+                <Button onClick={handleSaveFirmSettings} disabled={savingFirm}>
+                  {savingFirm && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                  Save Firm Settings
+                </Button>
+              )}
             </CardHeader>
-            <CardContent>
+            <CardContent id="admin-firm-details" className={firmOpen ? undefined : 'hidden'}>
               {loadingFirm ? (
                 <div className="space-y-4">
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -599,27 +642,27 @@ export default function AdminSettings() {
                   ))}
                 </div>
               ) : (
-                <div className="space-y-6">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-2">
+                <div className="space-y-4">
+                  <div className="grid items-start gap-x-3 gap-y-3 md:grid-cols-12">
+                    <div className="space-y-1.5 md:col-span-6">
                       <Label htmlFor="firm_name">Name of Firm *</Label>
                       <Input
                         id="firm_name"
                         value={firmSettings.firm_name}
                         onChange={(e) => setFirmSettings(prev => ({ ...prev, firm_name: e.target.value }))}
-                        placeholder="ABC & Associates"
+                        placeholder="ABC & Associates" maxLength={100}
                       />
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="icai_unique_sl_no">ICAI Unique Sl No</Label>
+                    <div className="space-y-1.5 md:col-span-3">
+                      <Label htmlFor="firm_registration_no">Firm Registration No</Label>
                       <Input
-                        id="icai_unique_sl_no"
-                        value={firmSettings.icai_unique_sl_no}
-                        onChange={(e) => setFirmSettings(prev => ({ ...prev, icai_unique_sl_no: e.target.value }))}
-                        placeholder="XXXXXX"
+                        id="firm_registration_no"
+                        value={firmSettings.firm_registration_no}
+                        onChange={(e) => setFirmSettings(prev => ({ ...prev, firm_registration_no: e.target.value }))}
+                        placeholder="XXXXXXX" maxLength={12}
                       />
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-1.5 md:col-span-3">
                       <Label htmlFor="constitution">Constitution</Label>
                       <Select
                         value={firmSettings.constitution}
@@ -635,58 +678,39 @@ export default function AdminSettings() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-1.5 md:col-span-2">
                       <Label htmlFor="no_of_partners">No of Partners</Label>
                       <Input
                         id="no_of_partners"
                         type="number"
-                        min={1}
+                        min={1} max={999}
                         value={firmSettings.no_of_partners ?? ''}
                         onChange={(e) => setFirmSettings(prev => ({ ...prev, no_of_partners: e.target.value ? parseInt(e.target.value) : null }))}
                         placeholder="1"
                       />
                     </div>
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="firm_registration_no">Firm Registration No</Label>
-                      <Input
-                        id="firm_registration_no"
-                        value={firmSettings.firm_registration_no}
-                        onChange={(e) => setFirmSettings(prev => ({ ...prev, firm_registration_no: e.target.value }))}
-                        placeholder="XXXXXXX"
-                      />
-                    </div>
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="admin-firm-place">Place</Label>
+                    <div className="space-y-1.5 md:col-span-4">
+                      <Label htmlFor="admin-firm-place">Place <span className="font-normal text-muted-foreground">(default signing place)</span></Label>
                       <Input id="admin-firm-place" value={firmSettings.place}
                         onChange={(e) => setFirmSettings(prev => ({ ...prev, place: e.target.value }))}
-                        placeholder="City / town of the firm" />
-                      <p className="text-sm text-muted-foreground">Default signing place for financial statements; editable when generating financials.</p>
+                        placeholder="City / town of the firm" maxLength={60} />
                     </div>
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="firm_address">Firm Address (for letterhead footer)</Label>
+                    <div className="space-y-1.5 md:col-span-6">
+                      <Label htmlFor="firm_address">Firm Address (letterhead footer)</Label>
                       <Textarea
                         id="firm_address"
                         value={firmSettings.address}
                         onChange={(e) => setFirmSettings(prev => ({ ...prev, address: e.target.value }))}
-                        placeholder="Enter your firm's complete address for report letterheads"
+                        placeholder="Complete address for report letterheads"
                         rows={2}
+                        maxLength={250}
                       />
                     </div>
-                  </div>
-                  <div className="flex justify-end">
-                    <Button onClick={handleSaveFirmSettings} disabled={savingFirm}>
-                      {savingFirm && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                      Save Firm Settings
-                    </Button>
                   </div>
                 </div>
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-
-        {/* PARTNERS TAB */}
-        <TabsContent value="partners">
           <PartnersTabContent />
         </TabsContent>
 
@@ -720,6 +744,7 @@ export default function AdminSettings() {
                     cin: editingClient.cin || '',
                     state: editingClient.state || '',
                     pin: editingClient.pin || '',
+                    address_type: (editingClient as any).address_type || '',
                     notes: editingClient.notes || '',
                   } : null}
                   onSuccess={fetchClients}
@@ -808,10 +833,11 @@ export default function AdminSettings() {
                 <CardDescription>Add team members manually or bulk import via Excel.</CardDescription>
               </div>
               <div className="flex items-center gap-2">
+                {canSetDesignation && <DesignationMasterDialog onChanged={() => { refetchDesignations(); fetchMembers(); }} />}
                 <BulkTeamImportDialog onSuccess={fetchMembers} />
                 <Dialog open={teamDialogOpen} onOpenChange={setTeamDialogOpen}>
                   <DialogTrigger asChild>
-                    <Button onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' })}>
+                    <Button onClick={() => setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' })}>
                       <Plus className="h-4 w-4 mr-2" />
                       Add Member
                     </Button>
@@ -848,13 +874,17 @@ export default function AdminSettings() {
                         />
                       </div>
                       <div className="space-y-2">
+                        <Label>Designation</Label>
+                        <DesignationSelect value={teamForm.designation} onChange={(designation) => setTeamForm(f => ({ ...f, designation }))} />
+                      </div>
+                      <div className="space-y-2">
                         <Label>Role</Label>
                         <Select value={teamForm.role} onValueChange={(value) => setTeamForm(f => ({ ...f, role: value }))}>
                           <SelectTrigger>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {ROLES.map(role => (
+                            {creatableRoles.map(role => (
                               <SelectItem key={role} value={role} className="capitalize">{role}</SelectItem>
                             ))}
                           </SelectContent>
@@ -879,6 +909,7 @@ export default function AdminSettings() {
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Phone</TableHead>
+                    <TableHead>Designation</TableHead>
                     <TableHead>Role</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -889,16 +920,17 @@ export default function AdminSettings() {
                         <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-40" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-28" /></TableCell>
+                        <TableCell><Skeleton className="h-6 w-24" /></TableCell>
                         <TableCell><Skeleton className="h-6 w-20" /></TableCell>
                       </TableRow>
                     ))
                   ) : members.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center py-8">
+                      <TableCell colSpan={5} className="text-center py-8">
                         <div className="flex flex-col items-center gap-3">
                           <Users className="h-10 w-10 text-muted-foreground/50" />
                           <p className="text-muted-foreground">No team members yet</p>
-                          <Button size="sm" onClick={() => { setTeamForm({ full_name: '', email: '', phone: '', role: 'staff' }); setTeamDialogOpen(true); }}>
+                          <Button size="sm" onClick={() => { setTeamForm({ full_name: '', email: '', phone: '', role: 'staff', designation: '' }); setTeamDialogOpen(true); }}>
                             <Plus className="h-4 w-4 mr-2" />
                             Add Your First Team Member
                           </Button>
@@ -947,6 +979,28 @@ export default function AdminSettings() {
                                 </Button>
                               )}
                             </div>
+                          </TableCell>
+                          <TableCell>
+                            {canSetDesignation ? (
+                              <Select
+                                value={member.designation || 'none'}
+                                onValueChange={(value) => handleSetDesignation(member, value === 'none' ? null : value)}
+                              >
+                                <SelectTrigger className="h-8 w-44" data-tip="Set this team member's designation. Customise the list with the Designations button.">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="none">Not set</SelectItem>
+                                  {designations
+                                    .filter((d) => d.is_active === 1 || d.name === member.designation)
+                                    .map((d) => (
+                                      <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <span className="text-muted-foreground">{member.designation || '—'}</span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Badge variant="outline" className="capitalize">{member.role === 'pending' ? 'Awaiting role' : member.role}</Badge>

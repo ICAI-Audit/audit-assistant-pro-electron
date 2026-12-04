@@ -567,12 +567,13 @@ function allTags(inner, name) {
 }
 
 /** Parses one COMPANY block of a Company collection export into the fields Create Client asks for. */
-function parseCompanyProfile(open, inner, extraText = '') {
+function parseCompanyProfile(open, inner, extraText = '', gstText = '') {
   const own = stripLists(inner);
   const addressLines = blocks(inner, 'ADDRESS.LIST').flatMap((b) => allTags(b.inner, 'ADDRESS'));
   const phones = [tag(own, 'PHONENUMBER'), tag(own, 'MOBILENO'), tag(own, 'MOBILENUMBER')].filter(Boolean);
   const scan = `${inner}\n${extraText}`.toUpperCase();
-  const gstin = (tag(own, 'GSTREGISTRATIONNUMBER') || tag(own, 'GSTIN') || (scan.match(GSTIN_RX) || [''])[0]).toUpperCase();
+  const gstin = (tag(own, 'GSTREGISTRATIONNUMBER') || tag(own, 'GSTIN')
+    || (scan.match(GSTIN_RX) || String(gstText).toUpperCase().match(GSTIN_RX) || [''])[0]).toUpperCase();
   let pan = tag(own, 'INCOMETAXNUMBER').toUpperCase();
   if (!PAN_RX.test(pan)) pan = gstin ? gstin.slice(2, 12) : '';
   const cin = (scan.match(CIN_RX) || scan.match(LLPIN_RX) || [''])[0];
@@ -595,7 +596,8 @@ async function fetchCompanyProfile(host, port, company) {
   const name = String(company || '').trim();
   if (!name) throw new Error('Choose the Tally company first.');
   const opts = { company: name };
-  // Fields every TallyPrime / ERP 9 release knows; an unknown name here would make Tally refuse the request.
+  // Fields every TallyPrime / ERP 9 release knows. Tally sends an empty tag for a field the company
+  // leaves blank (e.g. PAN, phone) and no ADDRESS.LIST when no address is entered.
   const xml = envelope('VERA Client Profile', `
     <COLLECTION NAME="VERA Client Profile" ISMODIFY="No"><TYPE>Company</TYPE>
       <FETCH>Name,BasicCompanyFormalName,Address,StateName,CountryName,PinCode,Email,PhoneNumber,IncomeTaxNumber</FETCH>
@@ -620,7 +622,19 @@ async function fetchCompanyProfile(host, port, company) {
     }
   } catch (_) { /* optional fields only */ }
 
-  const profile = parseCompanyProfile(block.open, block.inner, extra);
+  // TallyPrime 3.0 and later keep GST registrations as Tax Unit masters of the company, not on the
+  // company itself. Read them too; only a well-formed GSTIN is taken from this text (by pattern).
+  let taxUnits = '';
+  try {
+    const xml3 = envelope('VERA Client Profile GST', `
+      <COLLECTION NAME="VERA Client Profile GST" ISMODIFY="No"><TYPE>TaxUnit</TYPE>
+        <FETCH>Name,GSTIN,GSTRegNumber,GSTRegistrationNumber,GSTRegistrationDetails</FETCH>
+      </COLLECTION>`, opts);
+    const text3 = await tallyRequest(xml3, host, port, 30000);
+    if (!tag(text3, 'LINEERROR')) taxUnits = text3;
+  } catch (_) { /* older releases have no Tax Unit */ }
+
+  const profile = parseCompanyProfile(block.open, block.inner, extra, taxUnits);
   if (!profile.phone && extra) profile.phone = tag(stripLists(extra), 'MOBILENO');
   return profile;
 }

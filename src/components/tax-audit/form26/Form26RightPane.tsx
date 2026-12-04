@@ -70,7 +70,7 @@ export function Form26RightPane({ parts, row, evidence, open, onOpenChange, onLi
 
   if (!open) {
     return (
-      <div className="flex h-full flex-col items-center gap-3 rounded-md border bg-background p-2">
+      <div className="flex h-full flex-col items-center gap-3 rounded-md border bg-card p-2">
         <Button id={FORM26_PANE_OPEN_BUTTON_ID} type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={() => onOpenChange(true)} aria-label="Show sources, evidence and review" title="Show sources, evidence and review">
           <PanelRightOpen aria-hidden="true" className="h-4 w-4" />
         </Button>
@@ -106,7 +106,7 @@ export function Form26RightPane({ parts, row, evidence, open, onOpenChange, onLi
   const tabsLabel = lastYear && threeCdDraft ? 'Evidence, last year or 3CD draft' : lastYear ? 'Evidence or last year' : 'Evidence or 3CD draft';
   return (
     // One frame; its first line is the title row: the tabs and the fold button. `overflow-clip`, never hidden.
-    <section aria-label={FORM26_PANE_TITLE} ref={paneRef} className="relative flex h-full min-h-0 flex-col overflow-clip rounded-md border bg-background" onKeyDown={onKeyDown}>
+    <section aria-label={FORM26_PANE_TITLE} ref={paneRef} className="relative flex h-full min-h-0 flex-col overflow-clip rounded-md border bg-card" onKeyDown={onKeyDown}>
       {/* An inactive tab keeps Radix's `hidden`: no display class on a TabsContent, only its size in the column. */}
       <Tabs value={shown} onValueChange={(next) => onTabChange?.(next as Form26PaneTab)} className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/30 px-2 py-1.5" data-f26-pane-title="">

@@ -1,10 +1,12 @@
-import { Check, CheckCircle2, FileText, FolderOpen, MessageSquare, Play } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ChevronRight, CheckCircle2, FileText, FolderOpen, MessageSquare, Play } from 'lucide-react';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Chip, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { StatTile } from '@/components/dashboard/StatTile';
 import { useEngagementDashboardData } from '@/hooks/useEngagementDashboardData';
+import { computeWeightedProgress } from '@/lib/engagementProgress';
 
 interface EngagementDashboardProps {
   engagementId?: string;
@@ -18,10 +20,7 @@ const formatFileSize = (bytes: number) => {
 
 export function EngagementDashboard({ engagementId }: EngagementDashboardProps) {
   const { data, loading } = useEngagementDashboardData(engagementId);
-  const executionProgress =
-    data.auditExecution.total > 0
-      ? Math.round((data.auditExecution.complete / data.auditExecution.total) * 100)
-      : 0;
+  const executionProgress = computeWeightedProgress(data.readiness);
 
   if (!engagementId && !loading) {
     return (
@@ -53,7 +52,12 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
           ) : (
             <ul className="divide-y">
               {data.readiness.map((item) => (
-                <li key={item.label} className="flex items-center gap-3 py-2">
+                <li key={item.label}>
+                  <Link
+                    to={item.href}
+                    title={`Go to ${item.label}`}
+                    className="group flex items-center gap-3 rounded-md px-1 py-2 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                   {item.complete ? (
                     <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-ink">
                       <Check className="h-3 w-3" aria-label="Done" />
@@ -62,9 +66,12 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
                     <span className="h-5 w-5 shrink-0 rounded-full border-2 border-input" role="img" aria-label="Pending" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-medium leading-5 text-foreground">{item.label}</p>
+                    <p className="text-sm font-medium leading-5 text-foreground group-hover:text-primary group-hover:underline">{item.label}</p>
                     {item.detail && <p className="text-xs text-muted-foreground">{item.detail}</p>}
                   </div>
+                  <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground" title="Weight in overall progress">{item.weight}%</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -75,17 +82,15 @@ export function EngagementDashboard({ engagementId }: EngagementDashboardProps) 
       <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
         <div className="grid shrink-0 gap-4 md:grid-cols-2">
           <Panel>
-            <PanelHeader icon={Play} title="Audit Execution Progress" className="py-2.5" />
+            <PanelHeader icon={Play} title="Engagement Execution Progress" className="py-2.5" />
             <div className="px-5 py-3">
               {loading ? (
                 <Skeleton className="h-8 w-full" />
               ) : (
                 <>
                   <div className="mb-3 flex items-center justify-between text-sm text-muted-foreground">
-                    <span>Completed</span>
-                    <span className="font-semibold text-foreground">
-                      {data.auditExecution.complete}/{data.auditExecution.total}
-                    </span>
+                    <span>Weighted completion</span>
+                    <span className="font-semibold text-foreground">{executionProgress}%</span>
                   </div>
                   <Progress value={executionProgress} className="h-2" />
                 </>

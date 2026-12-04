@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { INDIAN_STATES } from '@/data/indianStates';
+import { normalise } from '@/shared/indiaStates';
 import { formatClientCategory, parseClientCategory } from '@/data/clientCategories';
 
 export const downloadClientTemplate = () => {
@@ -36,7 +37,8 @@ export const downloadClientTemplate = () => {
   
   // Add notes about mandatory fields and valid states
   const notesData = [
-    { 'Notes': 'Mandatory Fields: Client Name, Category' },
+    { 'Notes': 'Mandatory Fields: Client Name, Category, PAN (for example ABCDE1234F)' },
+    { 'Notes': 'CIN / LLPIN: a 21-character CIN, or an LLPIN such as AAA-1234; separate CIN and LLPIN columns are also read' },
     { 'Notes': 'Category: one or more of Manufacturer, Trader, Service Provider, separated by commas; anything else is saved as Others' },
     { 'Notes': 'All other fields are optional' },
     { 'Notes': '' },
@@ -72,12 +74,14 @@ export const downloadTeamTemplate = () => {
       'Email': 'john@example.com',
       'Phone': '+91 98765 43210',
       'Role': 'staff',
+      'Designation': 'Associate',
     },
     {
       'Full Name': 'Jane Smith',
       'Email': 'jane@example.com',
       'Phone': '+91 87654 32109',
       'Role': 'senior',
+      'Designation': 'Audit Executive',
     },
   ];
 
@@ -88,6 +92,7 @@ export const downloadTeamTemplate = () => {
   // Add notes about valid roles
   const notesData = [
     { 'Notes': 'Valid Roles: partner, manager, senior, staff, viewer' },
+    { 'Notes': 'Designation is optional: use a name from the Designations list' },
     { 'Notes': 'Phone number is optional but recommended for WhatsApp integration' },
   ];
   const notesWs = XLSX.utils.json_to_sheet(notesData);
@@ -99,12 +104,17 @@ export const downloadTeamTemplate = () => {
     { wch: 30 }, // Email
     { wch: 20 }, // Phone
     { wch: 15 }, // Role
+    { wch: 20 }, // Designation
   ];
 
   XLSX.writeFile(wb, 'team_import_template.xlsx');
 };
 
 export interface ParsedClient {
+  /** Row number in the sheet (the headings are row 1). */
+  row?: number;
+  /** The LLPIN column, when the sheet has one. */
+  llpin?: string | null;
   name: string;
   industry: string;
   contact_person: string | null;
@@ -122,6 +132,7 @@ export interface ParsedTeamMember {
   email: string;
   phone: string | null;
   role: string;
+  designation: string | null;
 }
 
 export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
@@ -136,6 +147,8 @@ export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
 
         const clients: ParsedClient[] = jsonData.map((row: any) => ({
+          row: typeof row.__rowNum__ === 'number' ? row.__rowNum__ + 1 : undefined,
+          llpin: row['LLPIN']?.toString().trim()?.toUpperCase() || null,
           name: row['Client Name']?.toString().trim() || '',
           industry: formatClientCategory(parseClientCategory((row['Category'] ?? row['Industry'])?.toString())),
           contact_person: row['Contact Person']?.toString().trim() || null,
@@ -144,7 +157,7 @@ export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
           address: row['Address']?.toString().trim() || null,
           pan: row['PAN']?.toString().trim()?.toUpperCase() || null,
           cin: (row['CIN / LLPIN'] ?? row['CIN'])?.toString().trim()?.toUpperCase() || null,
-          state: row['State']?.toString().trim() || null,
+          state: normalise(row['State']?.toString()) || null,
           pin: row['PIN']?.toString().trim() || null,
         })).filter(c => c.name && c.industry);
 
@@ -178,6 +191,7 @@ export const parseTeamExcel = (file: File): Promise<ParsedTeamMember[]> => {
           role: validRoles.includes(row['Role']?.toString().toLowerCase().trim()) 
             ? row['Role'].toString().toLowerCase().trim() 
             : 'staff',
+          designation: row['Designation']?.toString().trim() || null,
         })).filter(m => m.full_name && m.email);
 
         resolve(members);

@@ -2,6 +2,11 @@ declare global {
   interface Window {
     electronAPI: {
       platform: string;
+      /** DB-12: admin-only permanent delete of an archived engagement, its cascaded rows and evidence files. */
+      engagementPermanentDelete?: (engagementId: string) => Promise<{ ok: boolean; error?: string }>;
+      clients?: {
+        save: (payload: { clientId: string | null; master: Record<string, unknown> }) => Promise<{ success: true; data: { id: string } } | { success: false; error: string }>;
+      };
       permanentFile: {
         request: (payload: import('./modules/permanent-file/types').PermanentFileRequest) => Promise<
           { success: true; data: import('./modules/permanent-file/types').PermanentFileData }
@@ -83,6 +88,8 @@ declare global {
         error?: string;
         items?: any[];
       }>;
+      /** T-126: Help > Help Centre in the application menu; returns an unsubscribe function. */
+      onOpenHelpCentre?: (listener: () => void) => () => void;
       // Financial Statement Review (FSG) module: fsg:* channels only
       fsg?: {
         invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;

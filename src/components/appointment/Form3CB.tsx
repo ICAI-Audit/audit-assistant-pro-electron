@@ -1,3 +1,4 @@
+import { SavedDraftNotice } from '@/components/appointment/SavedDraftNotice';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Document, Packer } from 'docx';
 import { toast } from 'sonner';
@@ -506,6 +507,12 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
   );
 
   const handleOpenPreview = async () => {
+    if (
+      savedDocument &&
+      !window.confirm('A saved draft of Form 3CB exists for this engagement. Generating again replaces it with a fresh form. Continue?')
+    ) {
+      return;
+    }
     setShowEditor(true);
     if (!currentEngagement) return;
     await saveDocument(templateHtml, 'Form 3CB', buildDraftJson());
@@ -674,6 +681,7 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
         <PanelHeader icon={FileText} tone="primary" title="Form 3CB" subtitle="Generate Form 3CB using engagement, client master and firm master data." />
         <div className="space-y-3 px-5 py-4">
           <p className="text-sm text-muted-foreground">Generate Form 3CB for the selected engagement and save the draft.</p>
+          <SavedDraftNotice document={savedDocument} onOpen={() => setShowEditor(true)} />
           <Button size="sm" onClick={handleOpenPreview}>Generate Form 3CB</Button>
         </div>
       </Panel>

@@ -15,6 +15,7 @@ import {
   Download,
   FileCheck,
   FileSpreadsheet,
+  Filter,
   Lock,
   Paperclip,
   PanelRightClose,
@@ -66,7 +67,10 @@ import {
 } from '@/components/vera/layout';
 import { SectionButton } from '@/components/tax-audit/SectionButton';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { CollapsedStrip, PanelResizeHandle, CENTRE_MIN, PANEL_MAX_RIGHT, defaultLeftWidth, usePanelWidth } from '@/components/tax-audit/PanelResize';
 import { AuditProgrammePanel } from '@/components/tax-audit/AuditProgrammePanel';
+import '@/components/tax-audit/taxAuditTheme.css';
+import '@/components/tax-audit/taxAuditRound2.css';
 import { ProfessionalResponsibilityPanel } from '@/components/tax-audit/ProfessionalResponsibilityPanel';
 import { StructuredClauseFields } from '@/components/tax-audit/StructuredClauseFields';
 import { SourceLinkChip } from '@/components/tax-audit/SourceLinkChip';
@@ -122,6 +126,7 @@ import {
   renderTaxAuditForm3CDHtml,
   TaxAuditForm3CDExport,
 } from '@/lib/taxAuditForm3CDExport';
+import { statusNameHint } from '@/lib/taxAuditStatusHint';
 import { getTaxAuditStatutoryVersionWarning, TAX_AUDIT_STATUTORY_SCOPE_LABEL } from '@/lib/taxAuditStatutoryVersion';
 import { resolveTaxAuditReportFormState } from '@/lib/taxAuditReportFormSelection';
 import { TaxAuditFormChooser } from '@/components/tax-audit/form26/TaxAuditFormChooser';
@@ -201,7 +206,34 @@ type ReviewSummaryFilter =
   | 'has_remarks'
   | 'has_qualification';
 
-const taxTab = cn(segmentedTrigger, 'px-2.5 text-[13px] min-[1800px]:px-4 min-[1800px]:text-sm');
+const taxTab = 'ta-tab';
+
+/** Presentation only: the tab track scrolls sideways when it cannot fit, with a fade at the edges that have more. */
+function TabScroller({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () =>
+      setEdges({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, []);
+  return (
+    <div className="ta-tabscroll" data-left={edges.left} data-right={edges.right}>
+      <div ref={ref} className="ta-tabscroll-inner">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 const TAX_AUDIT_BETA_LABEL = 'Tax Audit Beta v0.1 RC1';
 const TAX_AUDIT_PHASE_LABEL = 'Phase 1: Structured Tax Audit Workflow';
@@ -454,7 +486,6 @@ function MetricCard({
   label,
   value,
   detail,
-  icon: Icon,
   tone = 'default',
   onClick,
   footer,
@@ -463,37 +494,36 @@ function MetricCard({
   value: string | number;
   detail?: string;
   footer?: ReactNode;
-  icon: ElementType;
+  icon?: ElementType;
   tone?: 'default' | 'warning' | 'success' | 'info';
   onClick?: () => void;
 }) {
+  // Numbers and percentages are large; a text value (a status) is smaller and amber when it needs attention.
+  const numeric = typeof value === 'number' || /^[\d.,]+%?$/.test(String(value));
   return (
     <button
       type="button"
       disabled={!onClick}
       onClick={onClick}
-      title={detail}
+      title={detail ? `${label}: ${value} - ${detail}` : undefined}
       className={cn(
-        'flex min-w-0 flex-col rounded-[10px] border bg-card px-3 py-2 text-left shadow-sm transition-colors',
-        onClick && 'hover:border-primary/40 hover:bg-muted/40'
+        'ta-metric flex min-w-0 flex-col rounded-[12px] bg-card px-3 py-1.5 text-left transition-colors',
+        onClick && 'hover:bg-[#F7F9FC]'
       )}
     >
-      <span className="flex w-full items-start justify-between gap-2">
-        <span className="text-[11.5px] font-semibold uppercase leading-4 tracking-wide text-muted-foreground">{label}</span>
-        <span
-          aria-hidden="true"
-          className={cn(
-            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-neutral-soft text-neutral-ink',
-            tone === 'warning' && 'bg-warning-soft text-warning-ink',
-            tone === 'success' && 'bg-success-soft text-success-ink',
-            tone === 'info' && 'bg-info-soft text-info-ink'
-          )}
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </span>
+      <span className="w-full truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.02em] text-muted-foreground">{label}</span>
+      <span
+        className={cn(
+          'block w-full truncate font-bold tabular-nums',
+          numeric ? 'ta-kpi-num' : 'ta-kpi-text',
+          !numeric && tone === 'warning' && 'text-[#92400E]',
+          !numeric && tone === 'success' && 'text-[#166534]',
+          !numeric && tone !== 'warning' && tone !== 'success' && 'text-foreground'
+        )}
+      >
+        {value}
       </span>
-      <span className={cn('mt-1 text-base font-bold leading-5 tabular-nums', (value === 0 || value === '0%') && 'text-muted-foreground')}>{value}</span>
-      {detail && <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{detail}</span>}
+      {detail && <span className="block w-full truncate text-xs text-muted-foreground">{detail}</span>}
       {footer}
     </button>
   );
@@ -562,15 +592,12 @@ function ComplianceTrackerCard({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">Specified Date, Filing and UDIN Tracker</h2>
-          <p className="text-[13px] text-muted-foreground">
-            Manual tracker for post-applicability compliance steps. Dates are editable for statutory extensions or engagement-specific facts.
-          </p>
-        </div>
+      <div className="ta-actionrow">
+        <p className="ta-actionrow-text" title="Manual tracker for post-applicability compliance steps. Dates are editable for statutory extensions or engagement-specific facts.">
+          <strong>Specified Date, Filing and UDIN Tracker</strong> &middot; Manual tracker for post-applicability compliance steps. Dates are editable for statutory extensions or engagement-specific facts.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={summary.completed ? 'success' : 'neutral'}>● {summary.badge}</Chip>
+          <span className="ta-chip" data-tone={summary.completed ? 'done' : 'warn'}>{summary.badge}</span>
           <Button size="sm" onClick={onSave} disabled={saving}>
             <Save className="h-4 w-4" />
             {saving ? 'Saving...' : 'Save Tracker'}
@@ -586,7 +613,7 @@ function ComplianceTrackerCard({
         </Callout>
       )}
 
-      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-3 lg:grid-rows-[minmax(0,max-content)]">
+      <div className="grid content-start gap-3 lg:grid-cols-3">
         <Panel className="lg:min-h-0">
           <PanelHeader
             icon={CalendarDays}
@@ -869,8 +896,8 @@ function SetupPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted-foreground">Maintain assessee profile, activity thresholds, report form and applicability conclusion.</p>
+      <div className="ta-actionrow">
+        <p className="ta-actionrow-text">Maintain assessee profile, activity thresholds, report form and applicability conclusion.</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={save} disabled={saving}>
             <RefreshCw className="h-4 w-4" />
@@ -883,14 +910,14 @@ function SetupPanel({
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden min-[1800px]:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px] min-[1440px]:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-3">
           <Panel className="shrink-0">
             <PanelHeader icon={Building2} tone="info" title="Assessee Profile" className="py-2" />
             <div className="grid grid-cols-2 gap-3 px-4 py-3 xl:grid-cols-4">
               <div className="space-y-1">
-                <Label>Assessee</Label>
-                <Input value={draft.assessee_name || ''} onChange={(e) => updateDraft({ assessee_name: e.target.value })} />
+                <Label htmlFor="ta-setup-assessee">Assessee</Label>
+                <Input id="ta-setup-assessee" value={draft.assessee_name || ''} onChange={(e) => updateDraft({ assessee_name: e.target.value })} />
               </div>
               <div className="space-y-1">
                 <Label>PAN</Label>
@@ -907,8 +934,8 @@ function SetupPanel({
                 <Input value={draft.assessment_year || ''} disabled />
               </div>
               <div className="space-y-1">
-                <Label>Status</Label>
-                <Input value={draft.status || ''} onChange={(e) => updateDraft({ status: e.target.value })} />
+                <Label htmlFor="ta-setup-status">Status</Label>
+                <Input id="ta-setup-status" value={draft.status || ''} onChange={(e) => updateDraft({ status: e.target.value })} />
               </div>
               <div className="space-y-1 xl:col-span-3">
                 <Label>Address</Label>
@@ -921,9 +948,12 @@ function SetupPanel({
                 <p className="text-xs text-muted-foreground">From Client Master</p>
               </div>
               <div className="space-y-1">
-                <Label>Nature</Label>
-                <Input value={draft.nature_of_business || ''} onChange={(e) => updateDraft({ nature_of_business: e.target.value })} />
+                <Label htmlFor="ta-setup-nature">Nature</Label>
+                <Input id="ta-setup-nature" value={draft.nature_of_business || ''} onChange={(e) => updateDraft({ nature_of_business: e.target.value })} />
               </div>
+              {statusNameHint(draft.status, draft.assessee_name) && (
+                <p role="status" className="ta-strip col-span-full" data-testid="status-name-hint">{statusNameHint(draft.status, draft.assessee_name)}</p>
+              )}
             </div>
           </Panel>
 
@@ -956,8 +986,9 @@ function SetupPanel({
                 </div>
                 {hasBusinessActivity && (
                   <div className="space-y-1">
-                    <Label>Business Turnover</Label>
+                    <Label htmlFor="ta-setup-turnover">Business Turnover</Label>
                     <Input
+                      id="ta-setup-turnover"
                       type="number"
                       value={businessTurnover}
                       onChange={(e) => {
@@ -970,8 +1001,9 @@ function SetupPanel({
                 )}
                 {hasProfessionalActivity && (
                   <div className="space-y-1">
-                    <Label>Professional Gross Receipts</Label>
+                    <Label htmlFor="ta-setup-receipts">Professional Gross Receipts</Label>
                     <Input
+                      id="ta-setup-receipts"
                       type="number"
                       value={professionalGrossReceipts}
                       onChange={(e) => {
@@ -983,12 +1015,12 @@ function SetupPanel({
                   </div>
                 )}
                 <div className="space-y-1">
-                  <Label>Cash Receipts %</Label>
-                  <Input type="number" value={draft.cash_receipts_percent ?? 0} onChange={(e) => updateDraft({ cash_receipts_percent: Number(e.target.value) })} />
+                  <Label htmlFor="ta-setup-cash-receipts">Cash Receipts %</Label>
+                  <Input id="ta-setup-cash-receipts" type="number" value={draft.cash_receipts_percent ?? 0} onChange={(e) => updateDraft({ cash_receipts_percent: Number(e.target.value) })} />
                 </div>
                 <div className="space-y-1">
-                  <Label>Cash Payments %</Label>
-                  <Input type="number" value={draft.cash_payments_percent ?? 0} onChange={(e) => updateDraft({ cash_payments_percent: Number(e.target.value) })} />
+                  <Label htmlFor="ta-setup-cash-payments">Cash Payments %</Label>
+                  <Input id="ta-setup-cash-payments" type="number" value={draft.cash_payments_percent ?? 0} onChange={(e) => updateDraft({ cash_payments_percent: Number(e.target.value) })} />
                 </div>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
@@ -1006,7 +1038,14 @@ function SetupPanel({
                   />
                   Income lower than presumptive threshold
                 </label>
-                <div className="text-xs text-muted-foreground">
+                <div
+                  className={cn(
+                    'rounded-xl border px-3 py-2 text-[13px] md:col-span-3',
+                    draft.applicability_result === 'Applicable'
+                      ? 'border-[#BFD4F2] bg-[#EAF1FB] text-[#164585]'
+                      : 'border-[#FDE68A] bg-[#FFF8E6] text-[#92400E]'
+                  )}
+                >
                   {draft.applicability_reason || 'Save setup to evaluate applicability.'}
                 </div>
               </div>
@@ -1072,7 +1111,7 @@ function SetupPanel({
 
         </div>
 
-        <Panel className="self-start lg:max-h-full lg:min-h-0">
+        <Panel className="ta-sticky self-start">
           <PanelHeader
             icon={ShieldCheck}
             tone="primary"
@@ -1175,7 +1214,9 @@ function ClauseNavigator({
   clausesByKey,
   evidenceLinks,
   onSelect,
+  collapsed = false,
 }: {
+  collapsed?: boolean;
   selectedKey: string;
   selectedStructuredTableKey?: string;
   clausesByKey: Map<string, TaxAuditClauseResponse>;
@@ -1263,41 +1304,72 @@ function ClauseNavigator({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border bg-card shadow-sm">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border bg-card shadow-sm" data-collapsed={collapsed}>
+      {collapsed ? (
+        <div className="flex shrink-0 flex-col items-center gap-1.5 border-b bg-card p-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button type="button" size="icon" variant={searchTerm ? 'default' : 'outline'} className="h-8 w-8" aria-label="Search clause" title="Search clause">
+                <Search className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent side="right" align="start" className="w-64 p-2">
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clause" aria-label="Search clause" className="h-8" autoFocus />
+            </PopoverContent>
+          </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button type="button" size="icon" variant={filter !== 'all' ? 'default' : 'outline'} className="h-8 w-8" aria-label="Filter clauses" title="Filter clauses">
+                <Filter className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent side="right" align="start" className="flex w-64 flex-wrap gap-1 p-2">
+              {filterItems.map((item) => (
+                <Button key={item.key} type="button" size="sm" variant={filter === item.key ? 'default' : 'outline'} className="h-7 gap-1 px-2 text-xs" onClick={() => setFilter(item.key)}>
+                  {item.label}
+                  <span className="text-[10px] opacity-75">{item.count}</span>
+                </Button>
+              ))}
+            </PopoverContent>
+          </Popover>
+        </div>
+      ) : (
       <div className="shrink-0 space-y-2 border-b bg-card p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-sm font-semibold">Form 3CD Clauses</p>
-            <p className="text-xs text-muted-foreground">{visibleClauses.length} visible</p>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">Form 3CD Clauses</p>
+            <p className="truncate text-xs text-muted-foreground">{visibleClauses.length} visible</p>
           </div>
           <Badge variant="outline">{FORM_3CD_CLAUSES.length}</Badge>
         </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search clause"
-            className="h-8 pl-8"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {filterItems.map((item) => (
-            <Button
-              key={item.key}
-              type="button"
-              size="sm"
-              variant={filter === item.key ? 'default' : 'outline'}
-              className="h-7 gap-1 px-2 text-xs"
-              onClick={() => setFilter(item.key)}
-            >
-              {item.label}
-              <span className="text-[10px] opacity-75">{item.count}</span>
-            </Button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search clause"
+              aria-label="Search clause"
+              className="h-8 truncate pl-8"
+            />
+          </div>
+          <Select value={filter} onValueChange={(value: ClauseFilter) => setFilter(value)}>
+            <SelectTrigger aria-label="Filter clauses" className="h-8 w-auto min-w-[104px] shrink-0 gap-1.5 px-2.5">
+              <Filter className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {filterItems.map((item) => (
+                <SelectItem key={item.key} value={item.key}>
+                  <span>{item.label}</span> <span className="tabular-nums text-muted-foreground">{item.count}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
-      <div className="min-h-0 flex-1 divide-y overflow-y-auto scrollbar-thin">
+      )}
+      <div className="min-h-0 flex-1 divide-y overflow-y-auto overflow-x-hidden scrollbar-thin">
         {FORM_3CD_GROUPS.map((group) => {
           const groupClauses = visibleClauses.filter((clause) => clause.group === group);
           const allGroupClauses = FORM_3CD_CLAUSES.filter((clause) => clause.group === group);
@@ -1317,20 +1389,27 @@ function ClauseNavigator({
               <button
                 type="button"
                 onClick={() => toggleGroup(group)}
-                className="flex w-full items-center gap-1.5 bg-muted/30 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase text-muted-foreground hover:bg-muted/50"
+                className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 bg-muted/30 px-2.5 py-1.5 data-[c=true]:flex-nowrap data-[c=true]:justify-center data-[c=true]:px-1 text-left text-[10px] font-semibold uppercase text-muted-foreground hover:bg-muted/50"
+                data-c={collapsed}
                 title={isCollapsed ? `Expand ${group}` : `Collapse ${group}`}
               >
                 {isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                <span className="min-w-0 flex-1 truncate">{group}</span>
+                {collapsed ? (
+                  <span className="flex-1 text-center" title={group}>{group.match(/PART\s+([A-Z0-9]+)/i)?.[1]?.toUpperCase() ?? group.charAt(0)}</span>
+                ) : (
+                  <span className="min-w-[8rem] flex-1 break-words">{group}</span>
+                )}
+                {!collapsed && (
                 <span className="shrink-0 font-medium normal-case">
                   {allGroupClauses.length} clauses{pendingCount > 0 ? ` · ${pendingCount} pending` : ''}
                 </span>
-                {evidenceNeededCount > 0 && (
+                )}
+                {!collapsed && evidenceNeededCount > 0 && (
                   <span className="shrink-0 rounded-sm border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] normal-case text-amber-700">
                     {evidenceNeededCount} evidence
                   </span>
                 )}
-                {reviewedCount > 0 && (
+                {!collapsed && reviewedCount > 0 && (
                   <span className="shrink-0 rounded-sm border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] normal-case text-emerald-700">
                     {reviewedCount} reviewed
                   </span>
@@ -1352,12 +1431,14 @@ function ClauseNavigator({
                         type="button"
                         onClick={() => onSelect(definition.key)}
                         title={title}
+                        aria-current={selected ? 'true' : undefined}
                         className={cn(
-                          'flex w-full items-center gap-2 border-l-2 border-transparent px-2.5 py-1 text-left text-sm hover:bg-muted/50',
-                          selected && 'border-primary bg-primary/10'
+                          'flex w-full items-center gap-2 border-l-[3px] border-transparent px-2.5 py-1 text-left text-sm hover:bg-[#F7F9FC]',
+                          collapsed && 'justify-center gap-1 !px-1',
+                          selected && 'border-primary bg-[#EAF1FB]'
                         )}
                       >
-                        <span className={cn('w-8 shrink-0 font-mono text-[11px] text-muted-foreground', selected && 'font-semibold text-primary')}>
+                        <span className={cn('w-8 shrink-0 font-mono text-[11px] text-muted-foreground', collapsed && 'w-auto', selected && 'font-semibold text-primary')}>
                           {definition.clauseNo}
                         </span>
                         <span
@@ -1365,10 +1446,12 @@ function ClauseNavigator({
                           title={statusText}
                           aria-label={statusText}
                         />
+                        {!collapsed && (
                         <span className={cn('min-w-0 flex-1 truncate text-xs leading-6', selected && 'font-medium')}>
                           {definition.title}
                         </span>
-                        <span className="flex shrink-0 items-center gap-1">
+                        )}
+                        <span className={cn('flex shrink-0 items-center gap-1', collapsed && 'hidden')}>
                           {selected && clause && (
                             <span className="rounded-sm border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground">
                               {statusText}
@@ -1385,7 +1468,7 @@ function ClauseNavigator({
                           ) : null}
                         </span>
                       </button>
-                      {subClauseTables.length > 0 && (
+                      {!collapsed && subClauseTables.length > 0 && (
                         <div className="bg-muted/10 pb-1">
                           {subClauseTables.map((table) => {
                             const rowCount = getStructuredRows(clause, table.key).length;
@@ -1498,13 +1581,13 @@ function ClauseEditor({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <h2 className="truncate text-base font-semibold leading-snug">
+              <h2 className="break-words text-base font-semibold leading-snug">
                 Clause {headerClauseNo} <span className="font-normal text-muted-foreground">·</span> {headerTitle}
               </h2>
               {locked && <Lock className="h-4 w-4 shrink-0 text-muted-foreground" />}
             </div>
             {activeStructuredTable?.description && (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{activeStructuredTable.description}</p>
+              <p className="mt-0.5 break-words text-xs text-muted-foreground">{activeStructuredTable.description}</p>
             )}
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span
@@ -1591,7 +1674,7 @@ function ClauseEditor({
                     <span className="rounded-sm border bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">Contains text</span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate pl-6 text-xs text-muted-foreground">
+                <p className="mt-0.5 break-words pl-6 text-xs text-muted-foreground">
                   Optional report-facing narrative when structured fields are not sufficient.
                 </p>
               </div>
@@ -1623,7 +1706,7 @@ function ClauseEditor({
                     <span className="rounded-sm border bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">Has remarks</span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate pl-6 text-xs text-muted-foreground">
+                <p className="mt-0.5 break-words pl-6 text-xs text-muted-foreground">
                   Optional auditor review notes and working paper observations.
                 </p>
               </div>
@@ -1706,6 +1789,10 @@ function AcceptanceChecklistPanel({
   onSave: (updates: Omit<TaxAuditAcceptanceCheck, 'tax_audit_id'>) => Promise<unknown>;
 }) {
   const { toast } = useToast();
+  const railPanel = usePanelWidth('acceptanceRail', defaultLeftWidth);
+  const statusPanel = usePanelWidth('acceptanceStatus', 290, { max: PANEL_MAX_RIGHT });
+  const acceptanceGridRef = useRef<HTMLDivElement>(null);
+  const acceptanceRoom = () => acceptanceGridRef.current?.clientWidth ?? 0;
   const [checklist, setChecklist] = useState<TaxAuditAcceptanceChecklist>(() =>
     normalizeAcceptanceChecklist(acceptanceCheck?.checklist_json)
   );
@@ -1796,29 +1883,29 @@ function AcceptanceChecklistPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold">Acceptance and Eligibility</h2>
-            <p className="text-[13px] text-muted-foreground">
+        <div className="ta-actionrow">
+          <div className="ta-actionrow-text flex items-center gap-3">
+            <span>
               {reviewedCount} of {totalCount} checklist items reviewed
-            </p>
+            </span>
+            <Progress value={totalCount ? Math.round((reviewedCount / totalCount) * 100) : 0} className="h-1.5 w-40" aria-label="Checklist review progress" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={acceptanceStatusBadgeVariant[overallStatus]}>
+            <span className="ta-chip" data-tone={overallStatus === 'completed' ? 'done' : 'warn'}>
               {acceptanceStatusLabel[overallStatus]}
-            </Badge>
+            </span>
             <Button size="sm" onClick={save} disabled={saving}>
               <Save className="h-4 w-4" />
               {saving ? 'Saving...' : 'Save Checklist'}
             </Button>
           </div>
         </div>
-        <Progress value={totalCount ? Math.round((reviewedCount / totalCount) * 100) : 0} className="mt-2 h-1.5" />
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[190px_minmax(0,1fr)_260px] gap-3 min-[1800px]:grid-cols-[260px_minmax(0,1fr)_340px]">
-        <Panel className="min-h-0 self-start max-h-full">
-          <PanelHeader icon={ClipboardCheck} tone="primary" title="Sections" className="py-2.5" />
+      <div ref={acceptanceGridRef} className="grid min-h-0 flex-1 grid-cols-[var(--ta-rail)_minmax(0,1fr)_var(--ta-status)] gap-4" style={{ ['--ta-rail' as string]: `${railPanel.width}px`, ['--ta-status' as string]: `${statusPanel.width}px` }}>
+        <div className="relative min-h-0">
+        <Panel className="h-full min-h-0 overflow-hidden">
+          {railPanel.collapsed ? <p className="px-1 pt-3 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Sec.</p> : <PanelHeader icon={ClipboardCheck} tone="primary" title="Sections" className="py-2.5" />}
           <nav aria-label="Checklist sections" className="min-h-0 space-y-1 overflow-y-auto scrollbar-thin p-2">
             {checklist.sections.map((section) => (
               <SectionButton
@@ -1827,11 +1914,21 @@ function AcceptanceChecklistPanel({
                 done={answered(section.items)}
                 total={section.items.length}
                 active={section.id === activeSection?.id}
+                compact={railPanel.collapsed}
                 onClick={() => setActiveSectionId(section.id)}
               />
             ))}
           </nav>
         </Panel>
+          <PanelResizeHandle
+            label="Resize sections list"
+            maxAllowed={() => acceptanceRoom() - statusPanel.width - 32 - CENTRE_MIN}
+            width={railPanel.width}
+            onChange={(value) => railPanel.setWidth(value, false)}
+            onCommit={railPanel.setWidth}
+            onReset={railPanel.reset}
+          />
+        </div>
 
         <Panel className="min-h-0">
           {activeSection && (
@@ -1881,7 +1978,12 @@ function AcceptanceChecklistPanel({
           )}
         </Panel>
 
-        <Panel className="min-h-0 self-start max-h-full">
+        <div className="relative min-h-0">
+        <Panel className="h-full min-h-0 overflow-hidden">
+          {statusPanel.collapsed ? (
+            <CollapsedStrip label="checklist status" onExpand={statusPanel.reset} />
+          ) : (
+          <>
           <PanelHeader icon={CheckCircle2} tone="success" title="Checklist Status" className="py-2.5" />
           <PanelBody className="space-y-3 py-3">
               <div className="space-y-1">
@@ -1927,7 +2029,20 @@ function AcceptanceChecklistPanel({
                 {approvedAt && <p className="text-xs text-muted-foreground">Approved at {formatDisplayDate(approvedAt, { time: true })}</p>}
               </div>
           </PanelBody>
+          </>
+          )}
         </Panel>
+          <PanelResizeHandle
+            edge="left"
+            max={PANEL_MAX_RIGHT}
+            maxAllowed={() => acceptanceRoom() - railPanel.width - 32 - CENTRE_MIN}
+            label="Resize checklist status"
+            width={statusPanel.width}
+            onChange={(value) => statusPanel.setWidth(value, false)}
+            onCommit={statusPanel.setWidth}
+            onReset={statusPanel.reset}
+          />
+        </div>
       </div>
     </div>
   );
@@ -2106,8 +2221,8 @@ function TaxAuditPageHeader({
         </>
       }
     >
-      <Chip tone="info">Form {selectedReportForm} + 3CD</Chip>
-      {statutoryVersionWarning && <Chip tone="warning">● AY review required</Chip>}
+      <Chip tone="info" className="bg-[#EAF1FB] text-[#164585]">Form {selectedReportForm} + 3CD</Chip>
+      {statutoryVersionWarning && <Chip tone="warning" className="bg-[#FEF3C7] text-[#92400E]">● AY review required</Chip>}
       <Popover>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="About this module">
@@ -2200,18 +2315,18 @@ function TaxAuditOverview({
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto scrollbar-thin">
-      <div className={cn('grid shrink-0 gap-3', statutoryVersionWarning && 'lg:grid-cols-2')}>
-        <Callout className="py-2 text-[13px]">
+    <div className="flex flex-col gap-3">
+      <div className={cn('grid shrink-0 items-stretch gap-3', statutoryVersionWarning && 'lg:grid-cols-2')}>
+        <Callout className="ta-banner border border-[#BFD4F2] bg-[#EAF1FB] py-2.5 text-[13px] text-[#164585]">
           <span className="font-semibold">{TAX_AUDIT_BETA_LABEL} - {TAX_AUDIT_PHASE_LABEL}. </span>
           Beta version for pilot testing. This tool assists in tax audit documentation and review. It does not replace the auditor&apos;s professional judgment or responsibility.
         </Callout>
         {statutoryVersionWarning && (
-          <Callout tone="warning" className="py-2 text-[13px]">{statutoryVersionWarning}</Callout>
+          <Callout tone="warning" className="ta-banner border border-[#FDE68A] bg-[#FFF8E6] py-2.5 text-[13px] text-[#92400E]">{statutoryVersionWarning}</Callout>
         )}
       </div>
 
-      <div className="grid shrink-0 grid-cols-4 gap-3 xl:grid-cols-8">
+      <div className="grid shrink-0 grid-cols-4 gap-2 min-[1200px]:grid-cols-8">
         <MetricCard
           label="Applicability"
           value={setup.applicability_result || 'Not assessed'}
@@ -2274,7 +2389,7 @@ function TaxAuditOverview({
         />
       </div>
 
-      <div className="grid flex-1 content-start gap-3 lg:min-h-[360px] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <div className="grid shrink-0 content-start items-start gap-3 lg:grid-cols-[minmax(0,1fr)_clamp(340px,40%,540px)]">
         <ProfessionalResponsibilityPanel
           setup={setup}
           saving={saving}
@@ -2282,7 +2397,7 @@ function TaxAuditOverview({
           onSave={onSaveAcknowledgement}
         />
 
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:scrollbar-thin">
+        <div className="flex min-w-0 flex-col gap-3">
           <Panel className="shrink-0">
             <PanelHeader icon={AlertCircle} tone="warning" title="Known Limitations" className="py-2.5" />
             <div className="space-y-1 px-4 py-3 text-[13px] text-muted-foreground">
@@ -2291,7 +2406,7 @@ function TaxAuditOverview({
                   <li key={item}>{item}</li>
                 ))}
               </ul>
-              <div className="!mt-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-warning-ink">
+              <div className="!mt-2 rounded-xl border border-[#FDE68A] bg-[#FFF8E6] px-3 py-2 text-[#92400E]">
                 Pilot users should avoid using confidential client data unless specifically permitted by ICAI or their firm. For pilot testing, use dummy data or anonymised data where possible.
               </div>
             </div>
@@ -2335,10 +2450,10 @@ function CollapsedCard({ icon, title, hint, children }: { icon: LucideIcon; titl
     <Collapsible className="shrink-0">
       <Panel>
         <CollapsibleTrigger asChild>
-          <button type="button" className="group flex w-full items-center gap-3 px-5 py-2 text-left">
-            <IconTile icon={icon} tone="neutral" />
+          <button type="button" className="ta-collapsed group flex w-full items-center gap-3 px-4 text-left">
+            <IconTile icon={icon} tone="info" />
             <span className="shrink-0 text-base font-semibold">{title}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{hint}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={hint}>{hint}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
           </button>
         </CollapsibleTrigger>
@@ -2374,35 +2489,58 @@ function ClauseWorkspacePanel({
   onUnlinkEvidence: (linkId: string) => Promise<void>;
 }) {
   const [evidencePaneOpen, setEvidencePaneOpen] = useState(true);
+  const leftPanel = usePanelWidth('clauseList', defaultLeftWidth);
+  const rightPanel = usePanelWidth('clauseEvidence', 300, { max: PANEL_MAX_RIGHT });
+  const clauseGridRef = useRef<HTMLDivElement>(null);
+  const clauseRoom = () => {
+    const width = clauseGridRef.current?.clientWidth ?? 0;
+    const threeColumns = typeof window !== 'undefined' && window.innerWidth >= 1280;
+    return { width, threeColumns };
+  };
+  const evidenceShown = evidencePaneOpen && !rightPanel.collapsed;
   const linkedEvidenceCount = selectedClause
     ? evidenceLinks.filter((link) => link.clause_response_id === selectedClause.id).length
     : 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       {acceptanceCheck?.overall_status !== 'completed' && (
         <Callout tone="warning" className="shrink-0 py-2">
           Acceptance checklist is not completed. Clause work remains available.
         </Callout>
       )}
       <div
+        ref={clauseGridRef}
         className={cn(
-          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[250px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:overflow-hidden min-[1800px]:grid-cols-[300px_minmax(0,1fr)]',
-          evidencePaneOpen
-            ? 'xl:grid-cols-[240px_minmax(0,1fr)_264px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_320px]'
-            : 'xl:grid-cols-[250px_minmax(0,1fr)_56px] min-[1800px]:grid-cols-[300px_minmax(0,1fr)_56px]'
+          'grid min-h-0 flex-1 gap-3 overflow-y-auto scrollbar-thin lg:grid-cols-[var(--ta-left)_minmax(0,1fr)] lg:grid-rows-[minmax(520px,1fr)_auto] xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden',
+          evidencePaneOpen ? 'xl:grid-cols-[var(--ta-left)_minmax(0,1fr)_var(--ta-right)]' : 'xl:grid-cols-[var(--ta-left)_minmax(0,1fr)_56px]'
         )}
+        style={{ ['--ta-left' as string]: `${leftPanel.width}px`, ['--ta-right' as string]: `${rightPanel.width}px` }}
       >
-        <ClauseNavigator
-          selectedKey={selectedClause?.clause_key || selectedClauseKey}
-          selectedStructuredTableKey={selectedStructuredTableKey}
-          clausesByKey={clausesByKey}
-          evidenceLinks={evidenceLinks}
-          onSelect={onOpenClause}
-        />
+        <div className="relative h-full min-h-[360px] lg:row-span-2 xl:row-span-1 xl:min-h-0">
+          <ClauseNavigator
+            selectedKey={selectedClause?.clause_key || selectedClauseKey}
+            selectedStructuredTableKey={selectedStructuredTableKey}
+            clausesByKey={clausesByKey}
+            evidenceLinks={evidenceLinks}
+            onSelect={onOpenClause}
+            collapsed={leftPanel.collapsed}
+          />
+          <PanelResizeHandle
+            className="max-lg:hidden"
+            maxAllowed={() => {
+              const { width, threeColumns } = clauseRoom();
+              return width - (threeColumns ? (evidencePaneOpen ? rightPanel.width : 56) + 12 : 0) - 12 - CENTRE_MIN;
+            }}
+            width={leftPanel.width}
+            onChange={(value) => leftPanel.setWidth(value, false)}
+            onCommit={leftPanel.setWidth}
+            onReset={leftPanel.reset}
+          />
+        </div>
         {selectedClause ? (
           <>
-            <div className="min-h-0">
+            <div className="min-h-[420px] xl:min-h-0">
               <ClauseEditor
                   clause={selectedClause}
                   activeStructuredTableKey={selectedStructuredTableKey}
@@ -2410,8 +2548,21 @@ function ClauseWorkspacePanel({
                   onStatus={(status, options) => onUpdateClauseStatus(selectedClause.id, status, options)}
                 />
             </div>
-            <div className="min-h-[320px] lg:col-start-2 xl:col-start-auto xl:min-h-0">
-              {evidencePaneOpen ? (
+            <div className="relative min-h-[320px] lg:col-start-2 xl:col-start-auto xl:min-h-0">
+              {evidencePaneOpen && (
+                <PanelResizeHandle
+                  className="max-xl:hidden"
+                  edge="left"
+                  max={PANEL_MAX_RIGHT}
+                  maxAllowed={() => clauseRoom().width - leftPanel.width - 24 - CENTRE_MIN}
+                  label="Resize evidence panel"
+                  width={rightPanel.width}
+                  onChange={(value) => rightPanel.setWidth(value, false)}
+                  onCommit={rightPanel.setWidth}
+                  onReset={rightPanel.reset}
+                />
+              )}
+              {evidenceShown ? (
                 <EvidenceRail
                   clause={selectedClause}
                   evidenceLinks={evidenceLinks}
@@ -2426,7 +2577,10 @@ function ClauseWorkspacePanel({
                     size="icon"
                     variant="ghost"
                     className="h-8 w-8"
-                    onClick={() => setEvidencePaneOpen(true)}
+                    onClick={() => {
+                      setEvidencePaneOpen(true);
+                      if (rightPanel.collapsed) rightPanel.reset();
+                    }}
                     title="Expand evidence pane"
                   >
                     <PanelRightOpen className="h-4 w-4" />
@@ -2560,8 +2714,8 @@ function ReportReadinessPanel({
           </div>
           <Badge variant="outline">{readiness.attentionItems.length} item(s)</Badge>
         </div>
-        <div className="mt-3 overflow-x-auto rounded-md border">
-          <div className="grid min-w-[1040px] grid-cols-[160px_minmax(0,1.2fr)_140px_170px_minmax(0,1.4fr)_100px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+        <div className="mt-3 overflow-hidden rounded-md border">
+          <div className="grid grid-cols-[110px_minmax(60px,1.2fr)_96px_120px_minmax(60px,1.4fr)_64px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
             <span>Area</span>
             <span>Item</span>
             <span>Severity</span>
@@ -2577,21 +2731,21 @@ function ReportReadinessPanel({
                 key={item.id}
                 type="button"
                 className={cn(
-                  'grid min-w-[1040px] w-full grid-cols-[160px_minmax(0,1.2fr)_140px_170px_minmax(0,1.4fr)_100px] items-center gap-2 border-b px-3 py-2 text-left text-sm',
+                  'grid w-full grid-cols-[110px_minmax(60px,1.2fr)_96px_120px_minmax(60px,1.4fr)_64px] items-center gap-2 border-b px-3 py-2 text-left text-sm',
                   item.action && 'hover:bg-muted/40'
                 )}
                 onClick={() => item.action && onOpenAction(item.action)}
                 disabled={!item.action}
               >
-                <span className="truncate">{item.area}</span>
-                <span className="truncate">{item.item}</span>
+                <span className="break-words">{item.area}</span>
+                <span className="break-words">{item.item}</span>
                 <span>
                   <Badge variant="outline" className={readinessSeverityClass(item.severity)}>
                     {readinessSeverityLabel[item.severity]}
                   </Badge>
                 </span>
-                <span className="truncate text-xs text-muted-foreground">{item.status}</span>
-                <span className="truncate text-xs">{item.suggestedAction}</span>
+                <span className="break-words text-xs text-muted-foreground">{item.status}</span>
+                <span className="break-words text-xs">{item.suggestedAction}</span>
                 <span className="flex items-center justify-between text-xs text-muted-foreground">
                   {item.action ? 'Open' : '-'}
                   {item.action && <ArrowRight className="h-4 w-4" />}
@@ -2839,6 +2993,7 @@ function ReviewSummaryPanel({
   const { toast } = useToast();
   const [filter, setFilter] = useState<ReviewSummaryFilter>('all');
   const [search, setSearch] = useState('');
+  const [summarySection, setSummarySection] = useState<'readiness' | 'clauses' | 'pack' | 'export'>('readiness');
   const [reportPackPreviewOpen, setReportPackPreviewOpen] = useState(false);
   const [reportPackMarkdown, setReportPackMarkdown] = useState('');
   const [reportPackGeneratedAt, setReportPackGeneratedAt] = useState('');
@@ -3027,11 +3182,41 @@ function ReviewSummaryPanel({
     { key: 'has_qualification', label: 'Has qualification', count: counts.clausesWithQualification },
   ];
 
-  return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-thin pr-1">
-      <ReportReadinessPanel readiness={readiness} onOpenAction={onOpenReadinessAction} />
+  const summarySections: Array<{ key: 'readiness' | 'clauses' | 'pack' | 'export'; label: string; badge?: string }> = [
+    { key: 'readiness', label: 'Report readiness', badge: readiness.label },
+    { key: 'clauses', label: 'Clause review', badge: String(counts.totalActiveClauses) },
+    { key: 'pack', label: 'Working Paper Report Pack' },
+    { key: 'export', label: 'Statutory Form 3CD Export' },
+  ];
 
-      <Card className="rounded-[10px]">
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
+        <MetricCard label="Overall status" value={readiness.label} detail="Report readiness" tone={readiness.level === 'ready' ? 'success' : 'warning'} onClick={() => setSummarySection('readiness')} />
+        <MetricCard label="Items pending" value={readiness.criticalCount + readiness.reviewRequiredCount} detail={`${readiness.criticalCount} critical, ${readiness.reviewRequiredCount} review required`} tone={readiness.criticalCount + readiness.reviewRequiredCount > 0 ? 'warning' : 'success'} onClick={() => setSummarySection('readiness')} />
+        <MetricCard label="Open remarks" value={counts.clausesWithQualification} detail="Clauses with qualification / observation" tone={counts.clausesWithQualification > 0 ? 'warning' : 'default'} onClick={() => { setFilter('has_qualification'); setSummarySection('clauses'); }} />
+        <MetricCard label="Evidence coverage" value={`${counts.clausesWithEvidence} / ${counts.totalActiveClauses}`} detail="Clauses with evidence / active clauses" onClick={() => { setFilter('has_evidence'); setSummarySection('clauses'); }} />
+      </div>
+
+      <div className="ta-summary-bench grid min-h-0 flex-1 gap-3 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <Panel className="min-h-0 overflow-hidden">
+          <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Sections</p>
+          <nav aria-label="Review Summary sections" className="ta-scroll min-h-0 flex-1 pb-2">
+            {summarySections.map((item) => (
+              <button key={item.key} type="button" aria-current={summarySection === item.key ? 'true' : undefined} onClick={() => setSummarySection(item.key)} className="ta-row !px-4 !py-2">
+                <span className={cn('min-w-0 flex-1 truncate text-sm font-medium', summarySection === item.key && 'font-semibold text-primary')} title={item.label}>{item.label}</span>
+                {item.badge && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.badge}</span>}
+              </button>
+            ))}
+          </nav>
+        </Panel>
+
+        <div className="ta-scroll min-h-0 space-y-3 pr-1" aria-label="Review Summary detail">
+          {summarySection === 'readiness' && (
+            <ReportReadinessPanel readiness={readiness} onOpenAction={onOpenReadinessAction} />
+          )}
+          {summarySection === 'pack' && (
+            <Card className="rounded-[10px]">
         <CardHeader className="px-4 pb-2 pt-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 gap-3">
@@ -3083,7 +3268,9 @@ function ReviewSummaryPanel({
         </CardContent>
       </Card>
 
-      <Card className="rounded-[10px]">
+          )}
+          {summarySection === 'export' && (
+            <Card className="rounded-[10px]">
         <CardHeader className="px-4 pb-2 pt-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 gap-3">
@@ -3153,22 +3340,9 @@ function ReviewSummaryPanel({
         </CardContent>
       </Card>
 
-      <Dialog open={reportPackPreviewOpen} onOpenChange={setReportPackPreviewOpen}>
-        <DialogContent className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>Working Paper Report Pack Preview</DialogTitle>
-            <DialogDescription>
-              Markdown preview generated for internal review. This is not final statutory Form 3CD generation.
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            value={reportPackMarkdown}
-            readOnly
-            className="h-[60vh] resize-none font-mono text-xs"
-          />
-        </DialogContent>
-      </Dialog>
-
+          )}
+          {summarySection === 'clauses' && (
+            <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <MetricCard label="Total active clauses" value={counts.totalActiveClauses} detail="Active Form 3CD clauses only" icon={FileSpreadsheet} onClick={() => setFilter('all')} />
         <MetricCard label="Not started" value={counts.notStarted} icon={ClipboardCheck} tone={counts.notStarted > 0 ? 'warning' : 'default'} onClick={() => setFilter('not_started')} />
@@ -3212,8 +3386,8 @@ function ReviewSummaryPanel({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-md border">
-          <div className="grid min-w-[1040px] grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+        <div className="overflow-hidden rounded-md border">
+          <div className="grid grid-cols-[56px_minmax(60px,1.5fr)_104px_56px_56px_96px_104px_84px_52px] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
             <span>Clause No.</span>
             <span>Clause title</span>
             <span>Data status</span>
@@ -3232,10 +3406,10 @@ function ReviewSummaryPanel({
                 key={row.clauseKey}
                 type="button"
                 onClick={() => onOpenClause(row.clauseKey)}
-                className="grid min-w-[1040px] w-full grid-cols-[88px_minmax(0,1.5fr)_128px_96px_96px_120px_150px_120px_92px] items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted/40"
+                className="grid w-full grid-cols-[56px_minmax(60px,1.5fr)_104px_56px_56px_96px_104px_84px_52px] items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted/40"
               >
                 <span className="font-mono text-xs">{row.clauseNo}</span>
-                <span className="truncate">{row.clauseTitle}</span>
+                <span className="break-words">{row.clauseTitle}</span>
                 <span>
                   <Badge variant="outline" className={dataStatusBadgeClass(row.dataStatus)}>
                     {dataStatusLabel[row.dataStatus]}
@@ -3287,6 +3461,26 @@ function ReviewSummaryPanel({
           )}
         </div>
       </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <Dialog open={reportPackPreviewOpen} onOpenChange={setReportPackPreviewOpen}>
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>Working Paper Report Pack Preview</DialogTitle>
+            <DialogDescription>
+              Markdown preview generated for internal review. This is not final statutory Form 3CD generation.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={reportPackMarkdown}
+            readOnly
+            className="h-[60vh] resize-none font-mono text-xs"
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -3402,29 +3596,32 @@ function TaxAudit3CD() {
   );
 
   return (
-    <VeraPage className="tax-audit-ui gap-3">
-      <TaxAuditPageHeader
-        setup={setup}
-        onRefreshPrefill={async () => {
-          await refreshPrefill();
-          toast({ title: 'Prefill refreshed', description: 'Draft clauses were refreshed from available source data.' });
-        }}
-        onOpenReviewQueue={() => setReviewQueueOpen(true)}
-      />
+    <VeraPage className="tax-audit-ui" data-screen={activeTab}>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
+        <div className="ta-top">
+          <TaxAuditPageHeader
+            setup={setup}
+            onRefreshPrefill={async () => {
+              await refreshPrefill();
+              toast({ title: 'Prefill refreshed', description: 'Draft clauses were refreshed from available source data.' });
+            }}
+            onOpenReviewQueue={() => setReviewQueueOpen(true)}
+          />
+          <TabScroller>
+            <TabsList className="ta-tablist">
+              <TabsTrigger value="overview" className={taxTab}>Overview</TabsTrigger>
+              <TabsTrigger value="setup" className={taxTab}>Setup and Applicability</TabsTrigger>
+              <TabsTrigger value="acceptance" className={taxTab}>Acceptance and Eligibility</TabsTrigger>
+              <TabsTrigger value="compliance" className={taxTab}>Compliance Tracker</TabsTrigger>
+              <TabsTrigger value="programme" className={taxTab}>Audit Programme</TabsTrigger>
+              <TabsTrigger value="3ca3cb" className={taxTab}>3CA/3CB</TabsTrigger>
+              <TabsTrigger value="clauses" className={taxTab}>3CD Clause Workspace</TabsTrigger>
+              <TabsTrigger value="summary" className={taxTab}>Review Summary</TabsTrigger>
+            </TabsList>
+          </TabScroller>
+        </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col gap-3">
-        <TabsList className={cn(segmentedList, 'w-full shrink-0 justify-start')}>
-          <TabsTrigger value="overview" className={taxTab}>Overview</TabsTrigger>
-          <TabsTrigger value="setup" className={taxTab}>Setup and Applicability</TabsTrigger>
-          <TabsTrigger value="acceptance" className={taxTab}>Acceptance and Eligibility</TabsTrigger>
-          <TabsTrigger value="compliance" className={taxTab}>Compliance Tracker</TabsTrigger>
-          <TabsTrigger value="programme" className={taxTab}>Audit Programme</TabsTrigger>
-          <TabsTrigger value="3ca3cb" className={taxTab}>3CA/3CB</TabsTrigger>
-          <TabsTrigger value="clauses" className={taxTab}>3CD Clause Workspace</TabsTrigger>
-          <TabsTrigger value="summary" className={taxTab}>Review Summary</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className={fillContent}>
+        <TabsContent value="overview" className={cn(fillContent, 'ta-pane ta-pane-scroll')}>
           <TaxAuditOverview
             setup={setup}
             acceptanceCheck={acceptanceCheck}
@@ -3438,11 +3635,11 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="setup" className={fillContent}>
+        <TabsContent value="setup" className={cn(fillContent, 'ta-pane ta-pane-scroll')}>
           <SetupPanel setup={setup} saving={saving} onSave={updateSetup} client={client} />
         </TabsContent>
 
-        <TabsContent value="acceptance" className={fillContent}>
+        <TabsContent value="acceptance" className={cn(fillContent, 'ta-pane ta-pane-fill')}>
           <AcceptanceChecklistPanel
             acceptanceCheck={acceptanceCheck}
             saving={saving}
@@ -3450,11 +3647,11 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="compliance" className={fillContent}>
+        <TabsContent value="compliance" className={cn(fillContent, 'ta-pane ta-pane-scroll')}>
           <ComplianceTrackerPanel setup={setup} saving={saving} onSave={updateSetup} />
         </TabsContent>
 
-        <TabsContent value="programme" className={fillContent}>
+        <TabsContent value="programme" className={cn(fillContent, 'ta-pane ta-pane-fill')}>
           <AuditProgrammePanel
             setup={setup}
             saving={saving}
@@ -3463,7 +3660,7 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="3ca3cb" className={fillContent}>
+        <TabsContent value="3ca3cb" className={cn(fillContent, 'ta-pane ta-pane-scroll')}>
           <Tabs value={activeReportFormTab} className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex shrink-0 flex-wrap items-center gap-3">
             <TabsList className={segmentedList}>
@@ -3493,7 +3690,7 @@ function TaxAudit3CD() {
           </Tabs>
         </TabsContent>
 
-        <TabsContent value="clauses" className={fillContent}>
+        <TabsContent value="clauses" className={cn(fillContent, 'ta-pane ta-pane-fill')}>
           <ClauseWorkspacePanel
             selectedClause={selectedClause}
             selectedClauseKey={selectedClauseKey}
@@ -3509,7 +3706,7 @@ function TaxAudit3CD() {
           />
         </TabsContent>
 
-        <TabsContent value="summary" className={fillContent}>
+        <TabsContent value="summary" className={cn(fillContent, 'ta-pane ta-pane-fill')}>
           <ReviewSummaryPanel
             setup={setup}
             clientName={currentEngagement.client_name}

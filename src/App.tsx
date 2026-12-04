@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { GlobalTooltips } from "@/components/ui/GlobalTooltips";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -11,8 +12,8 @@ import { TallyProvider } from "@/contexts/TallyContext";
 import { AppUpdaterManager } from "@/components/AppUpdaterManager";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { ProtectedEngagementRoute } from "@/components/auth/ProtectedEngagementRoute";
-import { ProtectedAdminRoute } from "@/components/auth/ProtectedAdminRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { ClientDetailsPrompt } from "@/components/clients/ClientDetailsPrompt";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import Dashboard from "./pages/Dashboard";
 import SelectEngagement from "./pages/SelectEngagement";
@@ -31,8 +32,8 @@ import AuditTrail from "./pages/AuditTrail";
 import Completion from "./pages/Completion";
 import Settings from "./pages/Settings";
 import Feedback from "./pages/Feedback";
-import AdminDashboard from "./pages/AdminDashboard";
-import AdminSettings from "./pages/AdminSettings";
+import HelpCentre from "./pages/HelpCentre";
+import { HelpMenuBridge } from "@/components/help/HelpMenuBridge";
 import AuditTools from "./pages/AuditTools";
 import PermanentFile from "./pages/PermanentFile";
 import AuditReport from "./pages/AuditReport";
@@ -67,13 +68,16 @@ function AuthRedirector() {
 const App = () => (
   <QueryClientProvider client={queryClient}>
       <TooltipProvider>
+        <GlobalTooltips />
         <AppUpdaterManager />
         <Toaster />
         <Sonner />
         <HashRouter>
           <AuthProvider>
           <AuthRedirector />
+          <HelpMenuBridge />
           <EngagementProvider>
+          <ClientDetailsPrompt />
             <TallyProvider>
               <Routes>
                 {/* Public route */}
@@ -311,6 +315,16 @@ const App = () => (
                   }
                 />
                 <Route
+                  path="/help"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <HelpCentre />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/gstr1-integration"
                   element={
                     <ProtectedRoute>
@@ -338,26 +352,8 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/admin"
-                  element={
-                    <ProtectedAdminRoute>
-                      <MainLayout>
-                        <AdminDashboard />
-                      </MainLayout>
-                    </ProtectedAdminRoute>
-                  }
-                />
-                <Route
-                  path="/admin/settings"
-                  element={
-                    <ProtectedAdminRoute>
-                      <MainLayout>
-                        <AdminSettings />
-                      </MainLayout>
-                    </ProtectedAdminRoute>
-                  }
-                />
+                <Route path="/admin" element={<Navigate to="/?view=admin" replace />} />
+                <Route path="/admin/settings" element={<Navigate to="/?view=admin&section=settings" replace />} />
                 <Route
                   path="/compliance-applicability"
                   element={

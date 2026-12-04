@@ -1,3 +1,4 @@
+import { tellDialog } from './FsgDialog'
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { fsgApi } from '../../api.js'
 import { fmtINR } from '../../hooks/useFinancials'
@@ -110,7 +111,7 @@ function ReasonInput({ tbId, scope, scopeKey, initial, onSaved, dark }) {
       await fsgApi?.saveRemark({ tbId, scope, scope_key: scopeKey, remark: next })
       onSaved?.(scope, scopeKey, next)
     } catch (e) {
-      window.alert('Could not save the reason: ' + (e?.message || e))
+      tellDialog('The reason could not be saved', String(e?.message || e))
       setText(initial)
     } finally { setSaving(false) }
   }

@@ -7,12 +7,41 @@ const db = getSQLiteClient();
 
 type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' | 'user' | 'pending';
 
+/**
+ * S-05: roles a signed-in user may give a new account (the main process enforces the same rule on
+ * 'admin_create_user'): a manager creates manager, senior or staff; a partner may also create partners;
+ * only an admin creates admins. Others create nobody. ('viewer' is not a server role.)
+ */
+export function creatableRolesFor(role: string | null | undefined): AppRole[] {
+  switch (role) {
+    case 'admin':
+      return ['admin', 'partner', 'manager', 'senior', 'staff'];
+    case 'partner':
+      return ['partner', 'manager', 'senior', 'staff'];
+    case 'manager':
+      return ['manager', 'senior', 'staff'];
+    default:
+      return [];
+  }
+}
+
+export const canCreateUsers = (role: string | null | undefined) => creatableRolesFor(role).length > 0;
+
 interface TeamMember {
   user_id: string;
   full_name: string;
   email: string;
   avatar_url: string | null;
+  designation: string | null;
   role: AppRole;
+}
+
+/** Reads profiles with the designation; an older database without that column still loads (designation is then empty). */
+async function fetchProfiles() {
+  const withDesignation = await db.from('profiles').select('user_id, full_name, email, avatar_url, designation').execute();
+  if (!withDesignation.error) return withDesignation;
+  const legacy = await db.from('profiles').select('user_id, full_name, email, avatar_url').execute();
+  return { ...legacy, data: (legacy.data || []).map((p: Record<string, unknown>) => ({ ...p, designation: null })) };
 }
 
 export function useTeamMembers(engagementId?: string) {
@@ -46,7 +75,7 @@ export function useTeamMembers(engagementId?: string) {
 
       // Fetch all profiles and roles, filter in JavaScript if needed
       const [{ data: allProfiles, error: profilesError }, { data: allRoles, error: rolesError }] = await Promise.all([
-        db.from('profiles').select('user_id, full_name, email, avatar_url').execute(),
+        fetchProfiles(),
         db.from('user_roles').select('user_id, role').execute(),
       ]);
       

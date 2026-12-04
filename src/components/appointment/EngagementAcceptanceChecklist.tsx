@@ -12,11 +12,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
+import { useEngagementRecord } from '@/hooks/useEngagementRecord';
+import { announceAcceptanceDecisionSaved } from '@/hooks/useAcceptanceDecision';
 import { Building2, Check, ChevronDown, ClipboardCheck, Eye, FileDown, Pencil, Plus, Save, Shield, Trash2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
+import { Document, HeightRule, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 
 const CHECKLIST_CRITERIA = [
   'The reputation of the company and its management',
@@ -129,9 +131,15 @@ export function EngagementAcceptanceChecklist() {
 
   const [formState, setFormState] = useState<ChecklistFormState>(defaultState);
 
+  // DB-29: kept in engagement_records; the old localStorage key is moved there once.
   const storageKey = currentEngagement?.id
     ? `engagement_acceptance_checklist_${currentEngagement.id}`
     : null;
+  const checklistRecord = useEngagementRecord<ChecklistFormState & { version?: number }>(
+    currentEngagement?.id,
+    'acceptance_checklist',
+    { legacyStorageKey: storageKey },
+  );
 
   useEffect(() => {
     setIsEditing(true);
@@ -141,10 +149,11 @@ export function EngagementAcceptanceChecklist() {
 
   useEffect(() => {
     if (!storageKey) return;
-    const stored = localStorage.getItem(storageKey);
+    if (!checklistRecord.loaded) return;
+    const stored = checklistRecord.value;
     if (stored) {
       try {
-        const parsed = JSON.parse(stored) as ChecklistFormState & { version?: number };
+        const parsed = stored;
         const parsedVersion = typeof parsed.version === 'number' ? parsed.version : 1;
         const normalizedDecision = normalizeDecision(parsed.decision);
         const legacyRemarks = typeof (parsed as any).remarks === 'string' ? (parsed as any).remarks : '';
@@ -215,11 +224,11 @@ export function EngagementAcceptanceChecklist() {
       }
     }
     setFormState(defaultState);
-  }, [defaultState, storageKey]);
+  }, [defaultState, storageKey, checklistRecord.loaded, checklistRecord.value]);
 
-  const persistChecklist = (value: ChecklistFormState) => {
-    if (!storageKey) return;
-    localStorage.setItem(storageKey, JSON.stringify({ version: CHECKLIST_VERSION, ...value }));
+  const persistChecklist = async (value: ChecklistFormState) => {
+    if (!storageKey) return false;
+    return checklistRecord.save({ version: CHECKLIST_VERSION, ...value });
   };
 
   const signedChecklistFiles = files.filter(
@@ -341,7 +350,7 @@ export function EngagementAcceptanceChecklist() {
     }
   };
 
-  const handleSaveChecklist = () => {
+  const handleSaveChecklist = async () => {
     if (!storageKey) {
       toast.error('Select an engagement before saving.');
       return;
@@ -350,8 +359,12 @@ export function EngagementAcceptanceChecklist() {
       ...formState,
       items: formState.items.map((item) => ({ ...item })),
     };
-    persistChecklist(snapshot);
+    if (!(await persistChecklist(snapshot))) {
+      toast.error('Checklist could not be saved. Please try again.');
+      return;
+    }
     toast.success('Checklist saved');
+    if (currentEngagement?.id) announceAcceptanceDecisionSaved(currentEngagement.id);
     setIsEditing(false);
     cancelEditCriteria();
   };
@@ -499,6 +512,17 @@ export function EngagementAcceptanceChecklist() {
             ...(remarksLabel
               ? [new Paragraph(`${remarksLabel} - ${remarksValue || ''}`)]
               : []),
+            new Paragraph(''),
+            new Paragraph(''),
+            new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              rows: [
+                new TableRow({ children: [makeCell('Prepared by', true), makeCell('Reviewed by', true)] }),
+                new TableRow({ children: [makeCell(`Name: ${formState.preparedBy || ''}`), makeCell(`Name: ${formState.reviewedBy || ''}`)] }),
+                new TableRow({ height: { value: 900, rule: HeightRule.ATLEAST }, children: [makeCell('Signature:'), makeCell('Signature:')] }),
+                new TableRow({ children: [makeCell('Date:'), makeCell('Date:')] }),
+              ],
+            }),
           ],
         },
       ],
@@ -587,6 +611,18 @@ export function EngagementAcceptanceChecklist() {
       currentY = writeWrappedText(`${remarksLabel} - ${remarksValue || ''}`, currentY);
     }
 
+    autoTable(doc, {
+      startY: currentY + 24,
+      head: [['Prepared by', 'Reviewed by']],
+      body: [
+        [`Name: ${formState.preparedBy || ''}`, `Name: ${formState.reviewedBy || ''}`],
+        ['Signature:\n\n', 'Signature:\n\n'],
+      ],
+      theme: 'grid',
+      styles: { fontSize: 9 },
+      headStyles: { fillColor: [230, 230, 230], textColor: 20 },
+    });
+
     const clientName = formState.clientName || currentEngagement?.client_name || 'Client';
     const financialYear = currentEngagement?.financial_year || 'FY';
     doc.save(`Engagement_Acceptance_Checklist_${clientName.replace(/\\s+/g, '_')}_${financialYear}.pdf`);
@@ -661,6 +697,29 @@ export function EngagementAcceptanceChecklist() {
       {formState.decision === 'reject' && (
         <p>Remarks for not accepting - {formState.rejectRemarks}</p>
       )}
+
+      <table className="w-full table-fixed border-collapse">
+        <thead>
+          <tr className="bg-muted/40">
+            <th className="border px-2 py-1 text-left">Prepared by</th>
+            <th className="border px-2 py-1 text-left">Reviewed by</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="border px-2 py-1">Name: {formState.preparedBy}</td>
+            <td className="border px-2 py-1">Name: {formState.reviewedBy}</td>
+          </tr>
+          <tr>
+            <td className="h-16 border px-2 py-1 align-top">Signature:</td>
+            <td className="h-16 border px-2 py-1 align-top">Signature:</td>
+          </tr>
+          <tr>
+            <td className="border px-2 py-1">Date:</td>
+            <td className="border px-2 py-1">Date:</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 

@@ -1,9 +1,10 @@
+import { confirmDialog } from '../shared/FsgDialog'
 import { noteColumnLabels, statementColumnLabels } from '../../utils/statementDates'
 import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { useFinancials, fmtINR, displayAmt as rowAmt } from '../../hooks/useFinancials'
 import { mapSavedRowsToLiveNotes } from '../../utils/savedNoteData'
-import { pointLabel } from '../../utils/pointLabel'
+import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import PYTBSelector from '../shared/PYTBSelector'
 import ManualPYButton from '../shared/ManualPYButton'
 import PYModeSelect from '../shared/PYModeSelect'
@@ -38,12 +39,13 @@ import OwnersCapitalAccountForm from './OwnersCapitalAccountForm'
 import { NoteFormatRefButton } from '../shared/FormatReference'
 import { depStoreFor, isConsolidatedTB } from '../../utils/depStore'
 import { withNet } from '../../utils/depCompNet'
+import { sanitizeNoteHtml } from '../../utils/sanitizeHtml'
 import { plNoteShowsLines, plNoteLineLabel, plNoteLineDisplay, plNoteTotalLabel, isPrintedPlNoteLine, bsNoteFallbackLines } from '../../utils/annexureGrouping'
 import { plLineFix, bsRowFix } from '../../utils/notesFixQueue'
 import { fsgApi } from '../../api.js'
 
 function Guard({ activeTB, loading, hasData, error, children }) {
-  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance in the Actual TB tab first.</div>
+  if (!activeTB) return <div className="flex items-center justify-center h-full text-gray-400 text-sm">Load a Trial Balance on the Trial Balance screen first.</div>
   // Only block on the FIRST load (or after switching to a different TB,
   // which useFinancials.js clears data for). A background refresh of the
   // same TB — e.g. after saving one Manual PY figure — keeps rendering the
@@ -273,9 +275,9 @@ function ManualPyCell({ tbId, entityId, noteNum, noteTitle, label, value, onSave
   // template-driven line (Share Capital, Statutory dues payable, etc.) is a
   // structural fact of the Schedule III format, not something to remove;
   // clearing its figure is done by blanking the input, not deleting the row.
-  const del = () => {
+  const del = async () => {
     if (!entryId || deleting) return
-    if (!window.confirm(`Remove "${label}"? This deletes the row, not just its figure.`)) return
+    if (!(await confirmDialog('Remove this row?', `"${label}" will be deleted, not just its figure.`, 'Remove'))) return
     setDeleting(true)
     const p = tbId === '__consolidated__'
       ? fsgApi?.deleteEntityManualPyEntry(entryId)
@@ -1954,10 +1956,11 @@ export default function Notes({ entity, activeTB, prevTB, activeRsId, onPrevTBCh
       <div className="px-4 py-3 bg-white divide-y divide-gray-100">
         {data.generalNotes.points.map((pt, idx) => (
           <div key={pt.id || idx} className="py-2.5">
-            <div className="text-xs font-bold text-gray-800 mb-1">{pointLabel(idx)} {pt.header || '(untitled)'}</div>
+            {idx === regulatoryStart(data.generalNotes) && <div className="text-sm font-bold text-blue-800 mb-2">{REGULATORY_HEADING}</div>}
+            <div className="text-xs font-bold text-gray-800 mb-1">{noteLabel(data.generalNotes, idx)} {pt.header || '(untitled)'}</div>
             <div className="max-h-[360px] overflow-y-auto overflow-x-auto tiptap-editor pl-4">
               <div className="prose prose-sm max-w-none"
-                dangerouslySetInnerHTML={{ __html: pt.contentHtml || '' }} />
+                dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(pt.contentHtml) }} />
             </div>
           </div>
         ))}

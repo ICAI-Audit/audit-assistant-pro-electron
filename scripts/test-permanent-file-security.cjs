@@ -25,9 +25,9 @@ function fixture(t) {
   t.after(() => { db.close(); fs.rmSync(dir, { recursive: true }); });
   db.exec(`
     PRAGMA foreign_keys=ON;
-    CREATE TABLE profiles (user_id TEXT PRIMARY KEY, is_active INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE profiles (user_id TEXT PRIMARY KEY, is_active INTEGER NOT NULL DEFAULT 1, is_hidden INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE user_roles (user_id TEXT NOT NULL, role TEXT NOT NULL);
-    CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, industry TEXT, constitution TEXT, cin TEXT, pan TEXT, address TEXT, state TEXT, pin TEXT, updated_at TEXT);
+    CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, industry TEXT, constitution TEXT, cin TEXT, pan TEXT, address TEXT, state TEXT, pin TEXT, address_type TEXT, updated_at TEXT);
     CREATE TABLE engagements (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, name TEXT NOT NULL, financial_year TEXT NOT NULL, client_name TEXT, updated_at TEXT);
     CREATE TABLE engagement_assignments (engagement_id TEXT NOT NULL, user_id TEXT NOT NULL);
     CREATE TABLE client_gstins (client_id TEXT NOT NULL, gstin TEXT NOT NULL);
@@ -199,8 +199,7 @@ test('grants: given by Admin or Partner, never to oneself, effective at once, re
   assert.equal((await give('partner', { userId: 'ghost', capability: 'export' })).success, false);
   assert.equal((await give('partner', { userId: 'staff', capability: 'superuser' })).success, false);
   assert.equal((await give('partner', { userId: 'staff', capability: 'export', basis: '' })).success, false);
-  // A Partner cannot give a global grant, nor one for a client they cannot reach.
-  assert.equal((await as('partner')({ action: 'grant.give', userId: 'staff', capability: 'export', basis: 'b', clientId: 'client-b' })).success, false);
+  // A Partner cannot give a global grant. (S-04: every client is within a Partner's reach.)
   assert.equal((await as('partner')({ action: 'grant.give', userId: 'staff', capability: 'export', basis: 'b' })).success, false);
 
   const dl = (user, clientId, versionId) => as(user)({ action: 'download', clientId, versionId, purpose: 'export' });

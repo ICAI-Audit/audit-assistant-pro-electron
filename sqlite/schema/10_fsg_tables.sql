@@ -239,6 +239,77 @@ CREATE INDEX IF NOT EXISTS idx_entity_periods_entity ON entity_periods(entity_id
 CREATE INDEX IF NOT EXISTS idx_entity_periods_engagement ON entity_periods(engagement_id);
 CREATE INDEX IF NOT EXISTS idx_trial_balances_entity ON trial_balances(entity_id);
 CREATE INDEX IF NOT EXISTS idx_trial_balances_period ON trial_balances(entity_period_id);
+-- DB-24: leading indexes for foreign-key / cascade child columns.
+CREATE INDEX IF NOT EXISTS idx_mapped_tb_tb_row_id       ON mapped_tb(tb_row_id);
+CREATE INDEX IF NOT EXISTS idx_mapped_tb_rule_set_id     ON mapped_tb(rule_set_id);
+CREATE INDEX IF NOT EXISTS idx_mapped_tb_level_format_id ON mapped_tb(level_format_id);
+CREATE INDEX IF NOT EXISTS idx_entity_periods_prev_tb    ON entity_periods(prev_tb_id);
+CREATE INDEX IF NOT EXISTS idx_entity_periods_fin_period ON entity_periods(financial_period_id);
+CREATE INDEX IF NOT EXISTS idx_mapping_rule_sets_entity  ON mapping_rule_sets(entity_id);
+
+-- T-087 Branch Master: the branches of an Auditee with branches. Databases
+-- created before this declaration got the table from electron/fsg/db/schema.js
+-- without a foreign key (DB-05); the triggers below give them the same
+-- guarantees: no branch for an Auditee that does not exist, and an Auditee's
+-- branches go with it. created_at is ISO-8601 UTC like the rest of FSG (DB-22).
+CREATE TABLE IF NOT EXISTS fsg_branches (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_id  INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (entity_id, name COLLATE NOCASE)
+);
+CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_entity_insert
+BEFORE INSERT ON fsg_branches
+WHEN NOT EXISTS (SELECT 1 FROM entities WHERE id = NEW.entity_id)
+BEGIN
+    SELECT RAISE(ABORT, 'fsg_branches.entity_id does not reference an existing entity');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_entity_update
+BEFORE UPDATE OF entity_id ON fsg_branches
+WHEN NOT EXISTS (SELECT 1 FROM entities WHERE id = NEW.entity_id)
+BEGIN
+    SELECT RAISE(ABORT, 'fsg_branches.entity_id does not reference an existing entity');
+END;
+-- D5 (3 December 2026): "has branches" follows the branch list. The first branch sets it; deleting the last one clears it.
+CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_set_has_branches
+AFTER INSERT ON fsg_branches
+BEGIN
+    UPDATE entities SET has_branches = 1 WHERE id = NEW.entity_id AND has_branches = 0;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_clear_has_branches
+AFTER DELETE ON fsg_branches
+WHEN NOT EXISTS (SELECT 1 FROM fsg_branches WHERE entity_id = OLD.entity_id)
+ AND EXISTS (SELECT 1 FROM entities WHERE id = OLD.entity_id)
+BEGIN
+    UPDATE entities SET has_branches = 0 WHERE id = OLD.entity_id AND has_branches = 1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_entities_delete_fsg_branches
+AFTER DELETE ON entities
+BEGIN
+    DELETE FROM fsg_branches WHERE entity_id = OLD.id;
+END;
+
+-- ── Category and Nature of Business are one thing ──────────────────────────
+-- The client's Category (clients.industry: "Manufacturer", "Trader, Others: Hotel"...) is the one place it is entered. The Auditee's
+-- business_type follows it: one standard category is that business type, two or more are "Mixed". A Category with none of
+-- Manufacturer / Trader / Service Provider leaves business_type as it was. The triggers keep the two in step whichever code saves
+-- the client, and give a new Auditee the business type of its client.
+CREATE TRIGGER IF NOT EXISTS trg_entities_business_type_from_client
+AFTER UPDATE OF industry ON clients
+WHEN ((instr(lower(COALESCE(NEW.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'service provider') > 0)) >= 1
+BEGIN
+    UPDATE entities SET business_type = IIF((((instr(lower(COALESCE(NEW.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(NEW.industry, '')), 'service provider') > 0)) + (instr(lower(COALESCE(NEW.industry, '')), 'others:') > 0)) >= 2, 'Mixed', IIF(instr(lower(COALESCE(NEW.industry, '')), 'manufacturer') > 0, 'Manufacturer', IIF(instr(lower(COALESCE(NEW.industry, '')), 'trader') > 0, 'Trader', 'Service Provider')))
+    WHERE client_id = NEW.id;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_entities_business_type_on_insert
+AFTER INSERT ON entities
+WHEN NEW.client_id IS NOT NULL
+ AND (SELECT (instr(lower(COALESCE(c.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(c.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(c.industry, '')), 'service provider') > 0) FROM clients c WHERE c.id = NEW.client_id) >= 1
+BEGIN
+    UPDATE entities SET business_type = (SELECT IIF((((instr(lower(COALESCE(c.industry, '')), 'manufacturer') > 0) + (instr(lower(COALESCE(c.industry, '')), 'trader') > 0) + (instr(lower(COALESCE(c.industry, '')), 'service provider') > 0)) + (instr(lower(COALESCE(c.industry, '')), 'others:') > 0)) >= 2, 'Mixed', IIF(instr(lower(COALESCE(c.industry, '')), 'manufacturer') > 0, 'Manufacturer', IIF(instr(lower(COALESCE(c.industry, '')), 'trader') > 0, 'Trader', 'Service Provider'))) FROM clients c WHERE c.id = NEW.client_id)
+    WHERE id = NEW.id;
+END;
 
 -- ── Auditors and signatories ───────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS auditors (
@@ -292,6 +363,7 @@ CREATE TABLE IF NOT EXISTS global_signatories (
     email               TEXT,
     membership_category TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_global_signatories_firm ON global_signatories(firm_id);
 
 -- ── Notes ──────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS note_details (
@@ -429,9 +501,13 @@ CREATE TABLE IF NOT EXISTS tb_adjustment_log (
     new_adj_credit NUMERIC,
     closing_before NUMERIC,
     closing_after  NUMERIC,
-    changed_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    changed_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    -- DB-05: VERA user id behind the change (NULL for rows written before it
+    -- was recorded). Added to installed databases by electron/fsg/db/schema.js.
+    changed_by     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tb_adjustment_log_tb ON tb_adjustment_log(tb_id);
+CREATE INDEX IF NOT EXISTS idx_tb_adjustment_log_tb_row ON tb_adjustment_log(tb_row_id);
 
 CREATE TABLE IF NOT EXISTS manual_face_lines (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -485,6 +561,7 @@ CREATE TABLE IF NOT EXISTS form_3cd (
     updated_at           TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
+CREATE INDEX IF NOT EXISTS idx_form_3cd_entity_period ON form_3cd(entity_period_id);
 
 CREATE TABLE IF NOT EXISTS ppe_ledgers (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -499,6 +576,7 @@ CREATE TABLE IF NOT EXISTS ppe_ledgers (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id, ledger_name)
 );
+CREATE INDEX IF NOT EXISTS idx_ppe_ledgers_entity_period ON ppe_ledgers(entity_period_id);
 CREATE INDEX IF NOT EXISTS idx_ppe_ledgers_group ON ppe_ledgers(ledger_group);
 
 CREATE TABLE IF NOT EXISTS ratio_gp_selection (
@@ -509,21 +587,7 @@ CREATE TABLE IF NOT EXISTS ratio_gp_selection (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
-
--- Versioned snapshots of finalised statements. In FSG_Bharat an external tool
--- (Cloudtail MCA) read these from the shared PostgreSQL server; in VERA they
--- are kept locally as the record of each publish.
-CREATE TABLE IF NOT EXISTS fs_snapshots (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    entity_id        INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
-    entity_period_id INTEGER NOT NULL REFERENCES entity_periods(id) ON DELETE CASCADE,
-    version          INTEGER NOT NULL,
-    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    app_version      TEXT,
-    created_by       TEXT,
-    payload          TEXT NOT NULL CHECK (json_valid(payload)),
-    UNIQUE (entity_period_id, version)
-);
+CREATE INDEX IF NOT EXISTS idx_ratio_gp_selection_entity_period ON ratio_gp_selection(entity_period_id);
 
 CREATE TABLE IF NOT EXISTS general_notes (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -533,6 +597,7 @@ CREATE TABLE IF NOT EXISTS general_notes (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
+CREATE INDEX IF NOT EXISTS idx_general_notes_entity_period ON general_notes(entity_period_id);
 
 CREATE TABLE IF NOT EXISTS deferred_tax_computations (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -542,6 +607,7 @@ CREATE TABLE IF NOT EXISTS deferred_tax_computations (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
+CREATE INDEX IF NOT EXISTS idx_deferred_tax_computations_entity_period ON deferred_tax_computations(entity_period_id);
 
 CREATE TABLE IF NOT EXISTS tax_computations (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -551,6 +617,7 @@ CREATE TABLE IF NOT EXISTS tax_computations (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
+CREATE INDEX IF NOT EXISTS idx_tax_computations_entity_period ON tax_computations(entity_period_id);
 
 -- Related Parties (General Notes > Related Parties): one JSON document per
 -- (entity, financial year): the ledgers marked as related parties, the
@@ -564,6 +631,7 @@ CREATE TABLE IF NOT EXISTS related_party_workings (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
+CREATE INDEX IF NOT EXISTS idx_related_party_workings_entity_period ON related_party_workings(entity_period_id);
 
 CREATE TABLE IF NOT EXISTS cash_flow_entries (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -573,3 +641,44 @@ CREATE TABLE IF NOT EXISTS cash_flow_entries (
     updated_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (entity_id, entity_period_id)
 );
+CREATE INDEX IF NOT EXISTS idx_cash_flow_entries_entity_period ON cash_flow_entries(entity_period_id);
+
+-- ── T-088 phase 3: Year-End Adjustment Entries (AJE) ─────────────────────────
+-- A posted entry feeds tb_rows.adj_debit / adj_credit (and tb_adjustment_log) exactly as mappedTB:setAdjustment does; see
+-- electron/fsg/ipc/aje.js and docs/proposals/aje-storage-proposal.md. Additive: empty on an existing database.
+CREATE TABLE IF NOT EXISTS tb_aje (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    tb_id            INTEGER NOT NULL REFERENCES trial_balances(id) ON DELETE CASCADE,
+    seq              INTEGER NOT NULL,
+    aje_no           TEXT    NOT NULL,
+    aje_date         TEXT,
+    narration        TEXT    NOT NULL DEFAULT '',
+    reason           TEXT CHECK (reason IS NULL OR reason IN
+                       ('Accrual','Prepayment','Provision','Depreciation','Reclass','Error correction','Reversal')),
+    status           TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','reversed')),
+    reverses_aje_id  INTEGER REFERENCES tb_aje(id),
+    reversal_aje_id  INTEGER REFERENCES tb_aje(id),
+    attachment_name  TEXT,
+    attachment_path  TEXT,
+    created_by       TEXT,
+    created_at       TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    passed_by        TEXT,
+    passed_at        TEXT,
+    reversed_by      TEXT,
+    reversed_at      TEXT,
+    UNIQUE (tb_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_tb_aje_tb ON tb_aje(tb_id);
+
+CREATE TABLE IF NOT EXISTS tb_aje_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    aje_id      INTEGER NOT NULL REFERENCES tb_aje(id) ON DELETE CASCADE,
+    line_no     INTEGER NOT NULL,
+    side        TEXT    NOT NULL CHECK (side IN ('dr','cr')),
+    tb_row_id   INTEGER NOT NULL REFERENCES tb_rows(id) ON DELETE CASCADE,
+    ledger_name TEXT,
+    ledger_code TEXT,
+    amount      NUMERIC NOT NULL CHECK (amount > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_tb_aje_lines_aje ON tb_aje_lines(aje_id);
+CREATE INDEX IF NOT EXISTS idx_tb_aje_lines_row ON tb_aje_lines(tb_row_id);

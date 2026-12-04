@@ -18,7 +18,7 @@
 // Summary and worksheet amounts are positive, with the side (Dr / Cr) kept
 // separately.
 
-import { pointLabel } from './pointLabel'
+import { noteLabel } from './pointSections'
 
 export const RELATIONSHIPS = [
   'Key Management Personnel (KMP)',
@@ -468,13 +468,14 @@ export function withRelatedPartyTable(note, html, { isCompany } = {}) {
   if (idx >= 0) {
     return {
       note: { ...note, points: points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) },
-      target: { exists: true, label: pointLabel(idx), header: points[idx].header },
+      target: { exists: true, label: noteLabel(note, idx), header: points[idx].header },
     }
   }
   const header = isCompany ? 'Related Party Disclosure' : 'Related Party Transaction'
+  const appended = { ...note, points: [...points, { id: `pt_${Date.now()}_rp`, header, contentHtml: html }] }
   return {
-    note: { ...note, points: [...points, { id: `pt_${Date.now()}_rp`, header, contentHtml: html }] },
-    target: { exists: false, label: pointLabel(points.length), header },
+    note: appended,
+    target: { exists: false, label: noteLabel(appended, points.length), header },
   }
 }
 

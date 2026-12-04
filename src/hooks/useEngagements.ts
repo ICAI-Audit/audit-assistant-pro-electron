@@ -12,6 +12,9 @@ export interface Engagement {
   client_name: string;
   engagement_type: string;
   status: string;
+  /** Set when the assignment is closed (Open / Closed status); null while open. */
+  closed_at?: string | null;
+  closed_by?: string | null;
   financial_year: string;
   start_date: string | null;
   end_date: string | null;
@@ -24,12 +27,16 @@ export interface Engagement {
   created_by: string;
   created_at: string;
   updated_at: string;
+  /** Set when the engagement is archived (DB-12); archived engagements are hidden from lists by default. */
+  deleted_at?: string | null;
+  deleted_by?: string | null;
   partner?: { full_name: string } | null;
   manager?: { full_name: string } | null;
 }
 
 export function useEngagements() {
   const [engagements, setEngagements] = useState<Engagement[]>([]);
+  const [archivedEngagements, setArchivedEngagements] = useState<Engagement[]>([]);
   const [loading, setLoading] = useState(true);
   const { user, profile } = useAuth();
 
@@ -55,7 +62,10 @@ export function useEngagements() {
         .execute();
 
       if (error) throw error;
-      setEngagements(data || []);
+      const rows: Engagement[] = data || [];
+      // Archived engagements (deleted_at set) are kept apart from the default list.
+      setEngagements(rows.filter((row) => !row.deleted_at));
+      setArchivedEngagements(rows.filter((row) => Boolean(row.deleted_at)));
     } catch (error) {
       console.error('Error fetching engagements:', error);
       toast.error('Failed to load engagements');
@@ -116,25 +126,98 @@ export function useEngagements() {
     }
   };
 
-  const deleteEngagement = async (id: string) => {
+  /** Close or reopen an assignment: manager, partner or admin. The main process sets closed_by and enforces the role. */
+  const setEngagementClosed = async (id: string, closed: boolean) => {
     const engagement = engagements.find(e => e.id === id);
     try {
       const { error } = await db
         .from('engagements')
-        .delete()
+        .update({ closed_at: closed ? new Date().toISOString() : null })
         .eq('id', id)
         .execute();
 
       if (error) throw error;
-      
-      // Log activity
-      await logActivity('Deleted', 'Engagement', `Deleted engagement: ${engagement?.name || 'Unknown'}`, id, id);
-      
-      toast.success('Engagement deleted');
+
+      await logActivity(closed ? 'Closed' : 'Reopened', 'Engagement', `${closed ? 'Closed' : 'Reopened'} assignment: ${engagement?.name || 'Unknown'}`, id, id);
+
+      toast.success(closed ? 'Assignment closed' : 'Assignment reopened');
       await fetchEngagements();
+      return true;
+    } catch (error: unknown) {
+      console.error('Error changing assignment status:', error);
+      toast.error((error as { message?: string })?.message || 'Failed to change the assignment status');
+      return false;
+    }
+  };
+
+  /** Archive (soft delete): manager, partner or admin. The main process sets deleted_by and enforces the role. */
+  const archiveEngagement = async (id: string) => {
+    const engagement = engagements.find(e => e.id === id);
+    try {
+      const { error } = await db
+        .from('engagements')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id)
+        .execute();
+
+      if (error) throw error;
+
+      await logActivity('Archived', 'Engagement', `Archived engagement: ${engagement?.name || 'Unknown'}`, id, id);
+
+      toast.success('Engagement archived');
+      await fetchEngagements();
+      return true;
     } catch (error: any) {
-      console.error('Error deleting engagement:', error);
-      toast.error(error.message || 'Failed to delete engagement');
+      console.error('Error archiving engagement:', error);
+      toast.error(error.message || 'Failed to archive engagement');
+      return false;
+    }
+  };
+
+  const restoreEngagement = async (id: string) => {
+    const engagement = archivedEngagements.find(e => e.id === id);
+    try {
+      const { error } = await db
+        .from('engagements')
+        .update({ deleted_at: null })
+        .eq('id', id)
+        .execute();
+
+      if (error) throw error;
+
+      await logActivity('Restored', 'Engagement', `Restored engagement: ${engagement?.name || 'Unknown'}`, id, id);
+
+      toast.success('Engagement restored');
+      await fetchEngagements();
+      return true;
+    } catch (error: any) {
+      console.error('Error restoring engagement:', error);
+      toast.error(error.message || 'Failed to restore engagement');
+      return false;
+    }
+  };
+
+  /**
+   * Permanent delete (admin only, archived engagements only). Goes through the dedicated main-process API, which
+   * removes the engagement, every cascaded child row and its evidence files folder. It cannot be undone.
+   */
+  const permanentlyDeleteEngagement = async (id: string) => {
+    const engagement = archivedEngagements.find(e => e.id === id);
+    try {
+      const api = window.electronAPI?.engagementPermanentDelete;
+      if (!api) throw new Error('Permanent delete is not available in this version');
+      const result = await api(id);
+      if (!result?.ok) throw new Error(result?.error || 'Failed to permanently delete engagement');
+
+      await logActivity('Permanently deleted', 'Engagement', `Permanently deleted engagement: ${engagement?.name || 'Unknown'}`, id);
+
+      toast.success('Engagement permanently deleted');
+      await fetchEngagements();
+      return true;
+    } catch (error: any) {
+      console.error('Error permanently deleting engagement:', error);
+      toast.error(error.message || 'Failed to permanently delete engagement');
+      return false;
     }
   };
 
@@ -149,10 +232,14 @@ export function useEngagements() {
 
   return {
     engagements,
+    archivedEngagements,
     loading,
     createEngagement,
     updateEngagement,
-    deleteEngagement,
+    setEngagementClosed,
+    archiveEngagement,
+    restoreEngagement,
+    permanentlyDeleteEngagement,
     refetch: fetchEngagements,
   };
 }

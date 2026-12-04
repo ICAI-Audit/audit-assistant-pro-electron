@@ -1,4 +1,6 @@
+import { tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { AgGridReact } from 'ag-grid-react'
 import 'ag-grid-community/styles/ag-grid.css'
 import 'ag-grid-community/styles/ag-theme-alpine.css'
@@ -6,6 +8,7 @@ import RemarkCell, { useRemarks } from '../shared/RemarkCell'
 import { fsgApi } from '../../api.js'
 import { Plus, Trash2 } from 'lucide-react'
 import { tbPeriodLabel } from '../../utils/tbPeriod.js'
+import { cleanGroupName, groupPathText, groupPathOf } from '../../utils/tbYear.js'
 
 const TB_COLUMNS = [
   { field: 'period',            headerName: 'Period',          pinned: 'left', width: 90 },
@@ -18,17 +21,11 @@ const TB_COLUMNS = [
   { field: 'closing_balance',   headerName: 'Closing Balance', headerTooltip: 'Closing Balance', width: 140, type: 'numericColumn', valueFormatter: numFmt },
   { field: 'is_revenue',        headerName: 'Is Revenue',      width: 100 },
   { field: 'is_deemed_positive',headerName: 'Deemed +ve',      width: 100 },
-  { field: 'trail_balance',     headerName: 'Trail Balance',   width: 130, type: 'numericColumn', valueFormatter: numFmt },
-  { field: 'parent',            headerName: 'Parent',          width: 200 },
-  { field: 'group_parent',      headerName: 'Group.$Parent',   width: 200 },
-  { field: 'group_parent_1',    headerName: 'Group.$Parent.1', width: 200 },
-  { field: 'group_parent_2',    headerName: 'Group.$Parent.2', width: 200 },
-  { field: 'group_parent_3',    headerName: 'Group.$Parent.3', width: 200 },
-  { field: 'group_parent_4',    headerName: 'Group.$Parent.4', width: 180 },
-  { field: 'group_parent_5',    headerName: 'Group.$Parent.5', width: 180 },
-  { field: 'group_parent_6',    headerName: 'Group.$Parent.6', width: 180 },
-  { field: 'group_parent_7',    headerName: 'Group.$Parent.7', width: 180 },
-  { field: 'group_parent_8',    headerName: 'Group.$Parent.8', width: 180 },
+  { field: 'trail_balance',     headerName: 'Trial Balance Amount', width: 150, type: 'numericColumn', valueFormatter: numFmt },
+  // One readable group path (nearest group first) in place of the nine raw Tally columns Parent and Group.$Parent.1 to .8;
+  // Tally's hidden marker on the top group is removed (utils/tbYear.js).
+  { field: 'parent',            headerName: 'Parent group',    width: 200 },
+  { field: 'group_path',        headerName: 'Group',           width: 320, valueGetter: p => (p.data ? groupPathText(p.data, { withPrimary: true }) : ''), tooltipValueGetter: p => (p.data ? groupPathText(p.data, { withPrimary: true }) : '') },
   { field: 'upload_nature',     headerName: 'Nature of Upload', width: 140 },
 ]
 
@@ -41,12 +38,106 @@ const NUM_FIELDS = ['opening_balance','debit','credit','closing_balance','trail_
 const KEY_FIELDS = ['name', 'opening_balance', 'debit', 'credit', 'closing_balance']
 const SHORT_HEADERS = { opening_balance: 'OB', debit: 'Dr', credit: 'Cr', closing_balance: 'CB' }
 
+const yes = (v) => /^(1|true|yes|y)$/i.test(String(v ?? '').trim())
+
+// Ledger details (T-088 phase 2, replaces "Show all"): a click on a ledger opens everything imported for it - the group path
+// (nearest group first), the imported fields with readable names, and its remark - beside the grid, instead of widening the
+// grid with columns that are the same on every row.
+function LedgerDrawer({ row, activeTB, remark, onRemarkSaved, onClose, onDelete }) {
+  const [text, setText] = useState(remark || '')
+  const [saving, setSaving] = useState(false)
+  useEffect(() => { setText(remark || '') }, [row?.id, remark])
+  const code = row.ledger_code || row.name
+  const path = groupPathOf(row)
+  const save = async () => {
+    setSaving(true)
+    try {
+      await fsgApi?.saveRemark({ tbId: activeTB.id, scope: 'tb', scope_key: code, remark: text })
+      onRemarkSaved('tb', code, text)
+    } catch (e) { tellDialog('The remark could not be saved', String(e?.message || e)) }
+    finally { setSaving(false) }
+  }
+  const debit = yes(row.is_deemed_positive)
+  const fields = [
+    ['Nature', <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${debit ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'}`}>{debit ? 'Debit (deemed positive)' : 'Credit'}</span>],
+    ['Is revenue', yes(row.is_revenue) ? 'Yes' : 'No'],
+    ['Trial balance amount', numFmt({ value: row.trail_balance ?? 0 })],
+    ['Nature of upload', row.upload_nature || ''],
+    ['Period', tbPeriodLabel(String(row.period || '').trim() || activeTB?.period) || 'Not recorded'],
+    ['Branch · Code', [row.branch || activeTB?.branch_name, row.ledger_code].filter(Boolean).join(' · ') || ''],
+  ].filter(([, v]) => v !== '')   // a field with nothing in it takes no row
+  const figures = [
+    ['Opening', row.opening_balance, 'text-slate-900'],
+    ['Debit', row.debit, 'text-amber-800'],
+    ['Credit', row.credit, 'text-sky-800'],
+    ['Closing', row.closing_balance, 'text-violet-800'],
+  ]
+  const head = 'mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500'
+  return (
+    <aside aria-label="Ledger details" data-testid="ledger-details" className="flex w-72 shrink-0 flex-col gap-3 self-stretch overflow-y-auto rounded-xl border border-slate-200 bg-white p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Ledger details</div>
+          <div className="break-words text-sm font-semibold leading-snug text-slate-900">{row.name}</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close details" className="fsr-keep -mr-1 -mt-0.5 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">✕</button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5" aria-label="Ledger figures">
+        {figures.map(([k, v, c]) => (
+          <div key={k} className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+            <div className="text-xs font-medium text-slate-600">{k}</div>
+            <div className={`text-sm font-semibold tabular-nums ${c}`}>{numFmt({ value: v ?? 0 })}</div>
+          </div>
+        ))}
+      </div>
+
+      <section>
+        <div className={head}>Group path</div>
+        <ol data-testid="ledger-group-path" className="m-0 flex list-none flex-wrap items-center gap-x-1 gap-y-0.5 p-0 text-sm">
+          {path.length ? path.map((g, i) => (
+            <li key={g + i} className="flex items-center gap-1">
+              {i > 0 && <span aria-hidden="true" className="text-slate-400">›</span>}
+              <span className={i === 0 ? 'font-semibold text-slate-900' : 'text-slate-700'}>{g}</span>
+            </li>
+          )) : <li className="text-slate-500">No group recorded</li>}
+        </ol>
+      </section>
+
+      <section>
+        <div className={head}>Imported fields</div>
+        <dl className="m-0 divide-y divide-slate-100 rounded-lg border border-slate-100 text-sm">
+          {fields.map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-3 px-2.5 py-1">
+              <dt className="shrink-0 whitespace-nowrap text-slate-600">{k}</dt>
+              <dd className="m-0 min-w-0 truncate text-right tabular-nums text-slate-900">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="flex flex-col gap-1">
+        <label htmlFor="ledger-remark" className={head + ' mb-0'}>Remark</label>
+        <textarea id="ledger-remark" value={text} onChange={e => setText(e.target.value)} placeholder="Add a remark for this ledger…" rows={4}
+          className="resize-none rounded-lg border border-slate-300 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        <div className="flex gap-2">
+          <button type="button" onClick={save} disabled={saving || text === (remark || '')} className="fsr-primary inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3 text-sm font-semibold disabled:opacity-40">{saving ? 'Saving…' : 'Save remark'}</button>
+          <button type="button" onClick={onDelete} className="fsr-keep inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-red-300 bg-white px-3 text-sm font-semibold text-red-700 hover:bg-red-50">Delete row</button>
+        </div>
+      </section>
+    </aside>
+  )
+}
+
 // `embedded` (T-088): drawn inside Upload Trial Balance, which supplies the padding.
 export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const [rows, setRows]             = useState([])
   const [loading, setLoading]       = useState(false)
   const [quickFilter, setQuickFilter] = useState('')
-  const [showAll, setShowAll] = useState(false)
+  // The search box sits in the screen's toolbar (next to Template, Workings and Upload) when there is one, else on a row of its own.
+  const [searchSlot, setSearchSlot] = useState(null)
+  useEffect(() => { setSearchSlot(document.getElementById('tb-search-slot')) }, [activeTB?.id, embedded])
+  const [detailRow, setDetailRow] = useState(null)   // the ledger shown in the Ledger details drawer
   const [error, setError]           = useState('')
   const [showAddRow, setShowAddRow] = useState(false)
   const [addRowData, setAddRowData] = useState({ name: '', ledger_code: '', opening_balance: '', debit: '', credit: '', closing_balance: '' })
@@ -122,6 +213,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   }
 
   useEffect(() => {
+    setDetailRow(null)
     if (!activeTB) { setRows([]); return }
     loadRows(activeTB.id)
   }, [activeTB])
@@ -155,18 +247,28 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const colDefs = [
     ...TB_COLUMNS.map(c => ({
       ...c,
-      hide: !showAll && !KEY_FIELDS.includes(c.field),
-      pinned: showAll ? c.pinned : null,
-      flex: !showAll ? (c.field === 'name' ? 2 : 1) : 0,
-      minWidth: c.field === 'name' ? 180 : 120,
+      // The key fields are on screen; every other imported field is in the Ledger details drawer (a click on the ledger) and
+      // stays searchable here.
+      hide: !KEY_FIELDS.includes(c.field),
+      pinned: null,
+      flex: c.field === 'name' ? 2 : 1,
+      minWidth: c.field === 'name' ? 180 : (detailRow ? 150 : 120),   // wide enough for the full heading while the details panel narrows the grid
       ...(SHORT_HEADERS[c.field] ? { headerValueGetter: amountHeader } : {}),
       ...(c.field === 'period' ? {
         valueGetter: p => tbPeriodLabel(String(p.data?.period || '').trim() || activeTB?.period) || 'Not recorded',
         getQuickFilterText: p => `${p.value || ''} ${p.data?.period || ''} ${activeTB?.period || ''}`,
       } : {}),
       ...(c.field === 'branch' ? { valueGetter: p => p.data?.branch || activeTB?.branch_name || '' } : {}),
+      ...(c.field === 'parent' ? { valueGetter: p => cleanGroupName(p.data?.parent) } : {}),
       filter: NUM_FIELDS.includes(c.field) ? 'agNumberColumnFilter' : 'agTextColumnFilter',
-      floatingFilter: true,
+      ...(NUM_FIELDS.includes(c.field) ? {
+        cellStyle: (p) => {
+          const n = Number(p.value)
+          if (!Number.isFinite(n) || Math.abs(n) < 0.005) return { color: '#94a3b8' }          // nil: recedes
+          return c.field === 'closing_balance' ? { color: '#0f172a', fontWeight: 600 } : { color: '#1e293b' }
+        },
+      } : { cellStyle: { fontWeight: 500, color: '#0f172a' } }),
+      floatingFilter: false,   // one header row
       resizable: true,
       sortable: true,
     })),
@@ -174,7 +276,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       colId: 'actions', headerName: '', width: 84, minWidth: 84, maxWidth: 84, pinned: 'right',
       headerComponent: () => (
         <button type="button" onClick={() => setShowAddRow(true)} aria-label="Add Trial Balance row" title="Add a row"
-          className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
           <Plus size={14} aria-hidden="true" />
         </button>
       ),
@@ -194,7 +296,7 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
               onClick={() => setRowToDelete(p.data)}
               title="Delete this row"
               aria-label={`Delete ${p.data.name || 'row'}`}
-              className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800"
+              className="text-red-600 hover:text-red-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             >
               <Trash2 size={14} aria-hidden="true" />
             </button>
@@ -226,83 +328,79 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
   const movement = totals.closing_balance - totals.revised_closing
 
   return (
-    <div className={`flex flex-col h-full gap-3 ${embedded ? '' : 'p-4'}`}>
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 flex-wrap shrink-0">
-        {activeTB && (
-          <button
-            onClick={() => setShowAll(value => !value)}
-            aria-pressed={showAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50 transition font-medium"
-            title={showAll ? 'Show the key Trial Balance fields' : 'Show every imported field, including Period and Branch'}
-          >
-            {showAll ? 'Show key fields' : 'Show all'}
-          </button>
-        )}
-
-        {/* Global search */}
-        <div className="ml-auto flex items-center gap-2">
+    <div className={`flex h-full gap-2 ${embedded ? '' : 'p-4'}`}>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      {searchSlot ? createPortal(
+        <>
           <input
             type="text"
-            placeholder="Search trial balance..."
+            placeholder="Search trial balance…"
             aria-label="Search trial balance"
             value={quickFilter}
             onChange={e => setQuickFilter(e.target.value)}
-            className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-56 focus:ring-2 focus:ring-rose-800 focus:outline-none"
+            className="h-8 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-brand focus:outline-none"
           />
           {quickFilter && (
-            <button onClick={() => setQuickFilter('')} aria-label="Clear trial balance search" className="text-slate-500 hover:text-slate-800 text-sm rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-800">✕</button>
+            <button onClick={() => setQuickFilter('')} aria-label="Clear trial balance search" className="fsr-keep text-sm text-slate-500 hover:text-slate-800">✕</button>
           )}
+        </>, searchSlot) : (
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <>
+          <input
+            type="text"
+            placeholder="Search trial balance…"
+            aria-label="Search trial balance"
+            value={quickFilter}
+            onChange={e => setQuickFilter(e.target.value)}
+            className="h-8 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-brand focus:outline-none"
+          />
+          {quickFilter && (
+            <button onClick={() => setQuickFilter('')} aria-label="Clear trial balance search" className="fsr-keep text-sm text-slate-500 hover:text-slate-800">✕</button>
+          )}
+        </>
         </div>
-      </div>
+      )}
 
       {!activeTB && (
         <div className="text-amber-600 text-sm bg-amber-50 border border-amber-200 rounded px-3 py-2">
-          No Trial Balance selected — go to Trial Balance → Upload TB to upload or select one.
+          No Trial Balance selected — use Upload Trial Balance above to upload one, or pick one from the Trial Balance list.
         </div>
       )}
 
       {error && <div className="text-red-500 text-sm bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>}
 
-      {hasAdjustments && (
-        <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded px-3 py-2 shrink-0">
-          This is the Trial Balance <strong>as uploaded</strong>.
-          {stockCount > 0 && <> {stockCount} ledger{stockCount === 1 ? ' carries' : 's carry'} Stock tab entries (the stock movement Tally works out internally).</>}
-          {' '}{typedCount} ledger{typedCount === 1 ? ' carries' : 's carry'} adjustments typed on the Mapped TB.
-          {' '}The Balance Sheet, P&amp;L, notes and ratios use the revised closing balances (Mapped TB → Revised Clos Bal, Ledger Status "Updated").
-        </div>
-      )}
-
-      {/* Summary totals */}
-      {rows.length > 0 && (
-        <div className="flex gap-3 shrink-0">
-          {[
-            { label: 'Opening Balance', value: totals.opening_balance },
-            { label: 'Total Debit',     value: totals.debit },
-            { label: 'Total Credit',    value: totals.credit },
-            { label: hasAdjustments ? 'Closing Balance (as uploaded)' : 'Closing Balance', value: totals.closing_balance,
-              hint: hasAdjustments && stockCount > 0 && Math.abs(movement) >= 0.005
-                ? `The difference as uploaded includes ${fmt(Math.abs(movement))} taken in by the Adjustments - with Stock tab entries, the change in inventories Tally works out internally.`
-                : '' },
-            ...(hasAdjustments ? [{ label: 'Closing Balance (after adjustments)', value: totals.revised_closing,
-              hint: 'Revised closing balance: as uploaded, plus the Adjustments typed on the Mapped TB and the Stock tab entries - the figures the statements use.' }] : []),
-          ].map(({ label, value, hint }) => (
-            <div key={label} title={hint || undefined} className="summary-card flex-1 min-w-0 !border-slate-200 !rounded-xl !text-left">
-              <div className="text-xs text-gray-500">{label}</div>
-              <div className={`text-sm font-semibold tabular-nums mt-0.5 ${value < 0 ? 'text-red-600' : 'text-slate-900'}`}>
-                {fmt(value)}
+      {/* Figures of the Trial Balance: five tiles and one verdict. Opening and Closing are the net of every ledger (nil when it balances),
+          shown with Dr / Cr; the verdict says in one place whether the Trial Balance balances. */}
+      {rows.length > 0 && (() => {
+        const sideOf = (n) => (Math.abs(n) < 0.005 ? '0.00' : `${fmt(Math.abs(n))} ${n < 0 ? 'Dr' : 'Cr'}`)
+        const drCrDiff = Math.abs(totals.debit - totals.credit)
+        const balanced = drCrDiff < 0.005 && Math.abs(totals.opening_balance) < 0.005 && Math.abs(totals.closing_balance) < 0.005
+        const off = Math.max(drCrDiff, Math.abs(totals.opening_balance), Math.abs(totals.closing_balance))
+        const tiles = [
+          { label: 'Ledgers', value: rows.length.toLocaleString('en-IN'), bar: 'bg-slate-400' },
+          { label: 'Opening Balance', value: sideOf(totals.opening_balance), bar: 'bg-blue-500', hint: 'Net of the opening balances of all ledgers (nil in a balanced Trial Balance).' },
+          { label: 'Total Debit', value: fmt(totals.debit), bar: 'bg-amber-500' },
+          { label: 'Total Credit', value: fmt(totals.credit), bar: 'bg-sky-500' },
+          // One Closing Balance tile: with adjustments it is the revised figure the statements use, otherwise the closing as imported.
+          { label: 'Closing Balance', value: sideOf(hasAdjustments ? totals.revised_closing : totals.closing_balance), bar: 'bg-violet-500',
+            hint: hasAdjustments ? 'After the Adjustments and the Stock tab entries - the figure the statements use.' : 'Net of the closing balances of all ledgers (nil in a balanced Trial Balance).' },
+        ]
+        return (
+          <div className="grid shrink-0 gap-2 grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.5fr)]" data-testid="tb-checks" aria-label="Trial Balance figures" role="group">
+            {tiles.map(t => (
+              <div key={t.label} title={t.hint || undefined} className="relative min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white px-3 pb-1.5 pt-2">
+                <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-0.5 ${t.bar}`} />
+                <div className="text-[11px] font-medium text-slate-600">{t.label}</div>
+                <div className="truncate text-sm font-semibold tabular-nums text-slate-900">{t.value}</div>
               </div>
-            </div>
-          ))}
-          <div className="summary-card flex-1 min-w-0 !border-slate-200 !rounded-xl !text-left">
-            <div className="text-xs text-gray-500">Total Rows</div>
-            <div className="text-sm font-semibold tabular-nums mt-0.5 text-slate-900">{rows.length.toLocaleString()}</div>
+            ))}
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Grid */}
-      <div ref={gridContainerRef} className="flex-1 min-h-0 ag-theme-alpine fsg-neutral-tb-grid overflow-hidden rounded-xl border border-slate-200" data-testid="actual-tb-grid">
+      <div className="flex min-h-0 flex-1 gap-2">
+      <div ref={gridContainerRef} className="min-w-0 flex-1 ag-theme-alpine fsg-neutral-tb-grid fsg-tb-table overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="actual-tb-grid">
         {loading ? (
           <div className="flex items-center justify-center h-full text-gray-400">Loading…</div>
         ) : !activeTB ? (
@@ -324,18 +422,30 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
             onFilterChanged={refreshAmountHeaders}
             quickFilterText={quickFilter}
             includeHiddenColumnsInQuickFilter={true}
+            onRowClicked={(e) => { if (!e.data || e.event?.target?.closest?.('button')) return; setDetailRow(e.data) }}
             pagination={true}
             paginationPageSize={100}
             suppressMovableColumns={false}
-            defaultColDef={{ resizable: true, sortable: true, filter: true, floatingFilter: true }}
-            rowHeight={28}
-            headerHeight={36}
-            floatingFiltersHeight={32}
-            suppressCellFocus={false}
+            defaultColDef={{ resizable: true, sortable: true, filter: true, floatingFilter: false }}
+            rowHeight={34}
+            headerHeight={40}
+            rowClass="tb-row"
+            suppressCellFocus={true}
             tooltipShowDelay={300}
           />
         )}
       </div>
+      </div>
+      </div>
+      {detailRow && activeTB && (
+        <LedgerDrawer
+          row={detailRow} activeTB={activeTB}
+          remark={getRemark('tb', detailRow.ledger_code || detailRow.name)}
+          onRemarkSaved={onRemarkSaved}
+          onClose={() => setDetailRow(null)}
+          onDelete={() => setRowToDelete(detailRow)}
+        />
+      )}
 
       {/* Add Row modal */}
       {showAddRow && (

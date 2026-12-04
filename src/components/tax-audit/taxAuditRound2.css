@@ -1,0 +1,220 @@
+/*
+ * Tax Audit round 2 (presentation only): one scroll per tab, compact chrome, one font scale per screen.
+ * Tokens: --ta-fs (base), small = base-1, large = base+1, KPI numeral = 1.6x, screen title 19 (18 compact).
+ * Loaded after taxAuditTheme.css; every rule is scoped to `.tax-audit-ui` or to portals while it is open.
+ */
+
+/* The root chain never scrolls; the shell's <main> hands all of its height to the page while Tax Audit is open. */
+html:has(.tax-audit-ui),
+body:has(.tax-audit-ui),
+body:has(.tax-audit-ui) #root {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+main:has(.tax-audit-ui) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+body:has(.tax-audit-ui),
+.tax-audit-ui.tax-audit-ui {
+  --ta-fs: 13px;
+  --ta-fs-sm: calc(var(--ta-fs) - 1px);
+  --ta-fs-lg: calc(var(--ta-fs) + 1px);
+  --ta-fs-kpi: calc(var(--ta-fs) * 1.6);
+  --ta-fs-title: 19px;
+}
+.tax-audit-ui.tax-audit-ui[data-screen='3ca3cb'] { --ta-fs: 12.5px; }
+.tax-audit-ui.tax-audit-ui[data-screen='clauses'],
+.tax-audit-ui.tax-audit-ui[data-screen='summary'] { --ta-fs: 12px; }
+@media (max-width: 1365px), (max-height: 799px) {
+  body:has(.tax-audit-ui),
+  .tax-audit-ui.tax-audit-ui,
+  .tax-audit-ui.tax-audit-ui[data-screen] { --ta-fs: 12px; --ta-fs-title: 18px; }
+}
+
+.tax-audit-ui.tax-audit-ui {
+  margin: 0;
+  height: auto;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--ta-fs);
+  line-height: 1.4;
+}
+
+/* ---------- chrome: title row 44, tab strip 38 (pill 30), 8px between ---------- */
+.tax-audit-ui.tax-audit-ui .ta-top { padding: 0 16px 4px; gap: 6px; }
+.tax-audit-ui.tax-audit-ui .ta-top > header { min-height: 42px; flex-wrap: nowrap; gap: 8px 12px; }
+.tax-audit-ui.tax-audit-ui .ta-top h1 { font-size: var(--ta-fs-title) !important; line-height: 28px; white-space: nowrap; }
+.tax-audit-ui.tax-audit-ui .ta-top > header .ml-auto { flex-wrap: nowrap; }
+.tax-audit-ui.tax-audit-ui .ta-top > header button { height: 34px; }
+.tax-audit-ui.tax-audit-ui [role='tablist'].ta-tablist { height: 36px; padding: 3px; border-radius: 12px; }
+.tax-audit-ui.tax-audit-ui [role='tablist'].ta-tablist [role='tab'] { height: 30px; padding: 0 11px; line-height: 30px; font-size: var(--ta-fs) !important; border-radius: 9px; }
+
+/* ---------- workspace: one scroll, 12/16 padding, 12 gap ---------- */
+.tax-audit-ui.tax-audit-ui .ta-pane { padding: 0 16px 12px; gap: 12px; }
+.tax-audit-ui.tax-audit-ui .ta-pane > :first-child { padding-top: 8px; }
+.tax-audit-ui.tax-audit-ui .ta-pane-scroll { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.tax-audit-ui.tax-audit-ui .ta-pane-fill { overflow: hidden; }
+.tax-audit-ui.tax-audit-ui .ta-pane-scroll > div { flex: none !important; min-height: auto !important; overflow: visible !important; }
+.tax-audit-ui .ta-sticky { position: sticky; top: 52px; }
+
+.tax-audit-ui .ta-actionrow {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  min-height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--ta-bg);
+}
+.tax-audit-ui .ta-actionrow-text {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ta-text-3);
+  font-size: var(--ta-fs-sm);
+}
+.tax-audit-ui .ta-actionrow-text strong { color: var(--ta-text); font-weight: 600; }
+.tax-audit-ui .ta-actionrow > div:last-child { flex-wrap: nowrap; flex-shrink: 0; }
+.tax-audit-ui .ta-strip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--ta-amber-ring);
+  background: var(--ta-amber-banner);
+  color: var(--ta-amber-ink);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: var(--ta-fs-sm);
+}
+
+/* ---------- cards: header 44, body 12/16 ---------- */
+.tax-audit-ui.tax-audit-ui section > header { min-height: 44px; padding: 0 16px; gap: 10px; }
+.tax-audit-ui.tax-audit-ui section > header > span[aria-hidden='true'] { width: 28px; height: 28px; }
+.tax-audit-ui.tax-audit-ui section > div[class*='px-5'] { padding: 12px 16px; }
+.tax-audit-ui.tax-audit-ui section > footer { padding: 8px 16px; }
+
+/* ---------- forms: 34px inputs, 12px/600 labels, 4px label gap, 10px row gap ---------- */
+.tax-audit-ui.vera-page input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.tax-audit-ui.vera-page button[role='combobox'] { height: 34px; }
+.tax-audit-ui.tax-audit-ui label { font-size: var(--ta-fs-sm); font-weight: 600; }
+.tax-audit-ui.tax-audit-ui .space-y-1 > * + * { margin-top: 4px; }
+.tax-audit-ui.tax-audit-ui .grid.gap-3 { column-gap: 12px; row-gap: 10px; }
+.tax-audit-ui.tax-audit-ui label:has(button[role='checkbox']):not(.items-start) { white-space: nowrap; font-weight: 500; font-size: var(--ta-fs); }
+.tax-audit-ui .ta-sticky .gap-2 > div { padding-block: 6px; }
+.tax-audit-ui .ta-sticky .gap-2 > div p { line-height: 1.3; }
+
+/* ---------- Overview ---------- */
+.tax-audit-ui .ta-banner { align-items: flex-start; padding: 8px 12px; font-size: var(--ta-fs-sm); }
+.tax-audit-ui .ta-banner > div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tax-audit-ui .ta-metric { min-height: 0; max-height: 64px; padding-block: 6px; }
+.tax-audit-ui .ta-kpi-num { font-size: var(--ta-fs-kpi); line-height: 24px; }
+.tax-audit-ui .ta-kpi-text { font-size: var(--ta-fs); line-height: 24px; }
+.tax-audit-ui .ta-collapsed { min-height: 44px; padding-block: 4px; }
+.tax-audit-ui .ta-collapsed > span[aria-hidden='true'] { width: 28px; height: 28px; }
+.tax-audit-ui .ta-kpi { padding: 6px 12px; }
+
+/* ---------- font scale: every size comes from the tokens ---------- */
+.tax-audit-ui.tax-audit-ui :is(.text-xs, [class*='text-[9px]'], [class*='text-[10px]'], [class*='text-[10.5px]'], [class*='text-[11px]'], [class*='text-[11.5px]'], [class*='text-[12px]'], [class*='text-[12.5px]']),
+body:has(.tax-audit-ui) [role='dialog'] :is(.text-xs, [class*='text-[11px]'], [class*='text-[11.5px]'], [class*='text-[12px]']),
+body:has(.tax-audit-ui) [data-radix-popper-content-wrapper] :is(.text-xs, [class*='text-[11px]']) {
+  font-size: var(--ta-fs-sm) !important;
+  line-height: 1.4;
+}
+.tax-audit-ui.tax-audit-ui :is(.text-sm, [class*='text-[13px]'], [class*='text-[14px]'], [class*='text-[15px]']),
+body:has(.tax-audit-ui) [role='dialog'] :is(.text-sm, [class*='text-[13px]']),
+body:has(.tax-audit-ui) [data-radix-popper-content-wrapper] :is(.text-sm, [class*='text-[13px]']) {
+  font-size: var(--ta-fs) !important;
+}
+.tax-audit-ui.tax-audit-ui :is(.text-base, .text-lg, [class*='text-[16px]'], [class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]']),
+body:has(.tax-audit-ui) [role='dialog'] :is(.text-base, .text-lg) {
+  font-size: var(--ta-fs-lg) !important;
+}
+.tax-audit-ui.tax-audit-ui :is(.text-xl, .text-2xl, .text-3xl, [class*='text-[20px]'], [class*='text-[22px]'], [class*='text-[24px]'], [class*='text-[26px]']) {
+  font-size: var(--ta-fs-kpi) !important;
+}
+.tax-audit-ui.tax-audit-ui .ta-top h1 { font-size: var(--ta-fs-title) !important; }
+.tax-audit-ui.tax-audit-ui input,
+.tax-audit-ui.tax-audit-ui textarea,
+.tax-audit-ui.tax-audit-ui button[role='combobox'],
+.tax-audit-ui.tax-audit-ui button,
+.tax-audit-ui.tax-audit-ui table th,
+.tax-audit-ui.tax-audit-ui table td { font-size: var(--ta-fs) !important; }
+.tax-audit-ui.tax-audit-ui table th,
+.tax-audit-ui.tax-audit-ui .ta-chip,
+.tax-audit-ui.tax-audit-ui button.text-xs,
+.tax-audit-ui.tax-audit-ui [role='radio'] { font-size: var(--ta-fs-sm) !important; }
+body:has(.tax-audit-ui) [role='dialog'],
+body:has(.tax-audit-ui) [data-radix-popper-content-wrapper] { font-size: var(--ta-fs); }
+
+/* ---------- 3CA/3CB: report text capped at 78ch, centred block, left-aligned text, sticky card headers ---------- */
+.tax-audit-ui[data-screen='3ca3cb'] [contenteditable='true'],
+.tax-audit-ui[data-screen='3ca3cb'] .ProseMirror {
+  max-width: 78ch;
+  margin-inline: auto;
+  text-align: left;
+  line-height: 1.6;
+  font-size: var(--ta-fs);
+}
+.tax-audit-ui[data-screen='3ca3cb'] .ta-pane-scroll section > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #fff;
+}
+
+/* ---------- Review Summary workbench ---------- */
+.tax-audit-ui .ta-summary-bench > nav,
+.tax-audit-ui .ta-summary-bench > section { min-height: 0; }
+
+/* ---------- Setup (round 3): tighter rows inside the 34px input / 12px label rules ---------- */
+.tax-audit-ui[data-screen='setup'] .gap-3 { gap: 8px; }
+.tax-audit-ui[data-screen='setup'] .grid.gap-3 { column-gap: 12px; row-gap: 8px; }
+.tax-audit-ui.tax-audit-ui[data-screen='setup'] section > header { min-height: 36px; }
+.tax-audit-ui[data-screen='setup'] section > div[class*='py-3'] { padding-block: 8px; }
+.tax-audit-ui[data-screen='setup'] .space-y-3 > * + * { margin-top: 8px; }
+.tax-audit-ui[data-screen='setup'] .space-y-2 > * + * { margin-top: 4px; }
+.tax-audit-ui.tax-audit-ui[data-screen='setup'] .ta-pane > :first-child { padding-top: 4px; }
+
+/* ---------- Form No. 26 workspace (round 3): shared chrome and tokens only ---------- */
+.tax-audit-ui.tax-audit-ui[data-f26-workspace] { --ta-fs: 12px; gap: 0; background: var(--ta-bg); }
+.tax-audit-ui[data-f26-workspace] > header {
+  flex-shrink: 0;
+  padding: 4px 16px;
+  min-height: 44px;
+  background: var(--ta-surface);
+  border-bottom: 1px solid var(--ta-hairline);
+}
+.tax-audit-ui[data-f26-workspace] > header > div { flex-wrap: nowrap; align-items: center; gap: 12px; }
+.tax-audit-ui[data-f26-workspace] > header h1 { font-size: var(--ta-fs-title) !important; line-height: 28px; white-space: nowrap; }
+.tax-audit-ui[data-f26-workspace] > header p {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tax-audit-ui[data-f26-workspace] > header p > span { overflow: hidden; text-overflow: ellipsis; }
+.tax-audit-ui[data-f26-workspace] > header > div > div:last-child { flex-direction: row; align-items: center; gap: 8px; flex-shrink: 0; }
+.tax-audit-ui[data-f26-workspace] > header > div > div:last-child > div { min-height: 0; flex-wrap: nowrap; }
+.tax-audit-ui[data-f26-workspace] > header button { height: 34px; }
+.tax-audit-ui[data-f26-workspace] > [role='tabpanel'] { padding: 12px 16px; min-width: 0; }
+.tax-audit-ui[data-f26-workspace] > [role='tabpanel']:not([data-state='active']) { padding: 0; }
+
+/* compact density */
+@media (max-width: 1365px), (max-height: 799px) {
+  .tax-audit-ui.tax-audit-ui .ta-top { padding-bottom: 6px; gap: 6px; }
+  .tax-audit-ui.tax-audit-ui .ta-top > header { min-height: 40px; }
+  .tax-audit-ui.tax-audit-ui .ta-pane { padding-bottom: 8px; gap: 8px; }
+  .tax-audit-ui.tax-audit-ui .ta-pane > :first-child { padding-top: 8px; }
+}

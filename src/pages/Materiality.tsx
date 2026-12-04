@@ -19,6 +19,9 @@ import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { RiskRegisterContent } from '@/pages/RiskRegister';
 import { useAuth } from '@/contexts/AuthContext';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
+import { FsgFigurePicker, FsgSourceNote } from '@/components/shared/FsgFigurePicker';
+import { useFsgFigures } from '@/hooks/useFsgFigures';
+import { amountFromText, fsgSourceOf, type FsgFigureKey, type FsgSources, type FsgYear, type FsgYearFigures } from '@/lib/fsgFigures';
 import { toast } from 'sonner';
 import { getUserFriendlyError } from '@/utils/errorMessages';
 
@@ -86,24 +89,28 @@ interface RiskItem {
 
 const sanitizeNumericInput = (value: string, options?: { allowTrailingDot?: boolean }) => {
   const cleaned = value.replace(/,/g, '');
+  // T-132: a loss keeps its minus sign.
+  const sign = cleaned.trim().startsWith('-') ? '-' : '';
   const hasTrailingDot = options?.allowTrailingDot && cleaned.endsWith('.');
   const parts = cleaned.split('.');
   const intPart = parts[0].replace(/\D/g, '');
   const fracPart = parts.length > 1 ? parts.slice(1).join('').replace(/\D/g, '') : '';
-  if (fracPart) return `${intPart}.${fracPart}`;
-  if (hasTrailingDot) return `${intPart}.`;
-  return intPart;
+  if (fracPart) return `${sign}${intPart}.${fracPart}`;
+  if (hasTrailingDot) return `${sign}${intPart}.`;
+  if (!intPart) return sign && options?.allowTrailingDot ? sign : '';
+  return `${sign}${intPart}`;
 };
 
 const formatIndianNumber = (value: string) => {
   const cleaned = sanitizeNumericInput(value);
   if (!cleaned) return '';
-  const [intPart, fracPart] = cleaned.split('.');
+  const sign = cleaned.startsWith('-') ? '-' : '';
+  const [intPart, fracPart] = cleaned.slice(sign.length).split('.');
   const last3 = intPart.slice(-3);
   const rest = intPart.slice(0, -3);
   const grouped = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',');
   const formatted = rest ? `${grouped},${last3}` : last3;
-  return fracPart ? `${formatted}.${fracPart}` : formatted;
+  return sign + (fracPart ? `${formatted}.${fracPart}` : formatted);
 };
 
 const parseNumber = (value: string) => {
@@ -149,6 +156,31 @@ export default function Materiality() {
   const [netWorth, setNetWorth] = useState('');
   const [othersName, setOthersName] = useState('');
   const [othersAmount, setOthersAmount] = useState('');
+
+  // T-132: figures from Financial Statement Review, used only when the user clicks.
+  const fsg = useFsgFigures(currentEngagement?.id);
+  const [fsgSources, setFsgSources] = useState<FsgSources>({});
+  const applyFsg = (field: 'profitBeforeTax' | 'revenue' | 'totalAssets' | 'netWorth', key: FsgFigureKey, year: FsgYear, data: FsgYearFigures) => {
+    const amount = data.figures[key];
+    if (amount === null) return;
+    const set = { profitBeforeTax: setProfitBeforeTax, revenue: setRevenue, totalAssets: setTotalAssets, netWorth: setNetWorth }[field];
+    set(formatIndianNumber(String(amount)));
+    setFsgSources((prev) => ({ ...prev, [field]: fsgSourceOf(key, year, data) }));
+  };
+  const applyAllFsg = (year: FsgYear, data: FsgYearFigures) => {
+    const boxes = [
+      ['profitBeforeTax', 'profitBeforeTax', profitBeforeTax, 'Profit Before Tax'], ['revenue', 'turnover', revenue, 'Revenue'],
+      ['totalAssets', 'totalAssets', totalAssets, 'Total Assets'], ['netWorth', 'netWorth', netWorth, 'Net Worth'],
+    ] as const;
+    const replaced = boxes.filter(([, key, value]) => parseNumber(value) !== 0 && data.figures[key] !== null && Math.abs(parseNumber(value) - (data.figures[key] ?? 0)) >= 1);
+    if (replaced.length && !window.confirm(`These boxes already have figures: ${replaced.map((b) => b[3]).join(', ')}. Replace them with the FSG figures?`)) return;
+    boxes.forEach(([field, key]) => applyFsg(field, key, year, data));
+  };
+  const hasFsgSources = Object.keys(fsgSources).length > 0;
+  const loadFsg = fsg.load;
+  useEffect(() => {
+    if (hasFsgSources) void loadFsg();
+  }, [hasFsgSources, loadFsg]);
 
   // Materiality
   const [benchmark, setBenchmark] = useState('Profit Before Tax');
@@ -209,6 +241,7 @@ export default function Materiality() {
     netWorth: parseNumber(netWorth),
     othersName,
     othersAmount: parseNumber(othersAmount),
+    fsgSources,
     benchmark,
     percentage: parseNumber(percentage),
     omAmount,
@@ -246,17 +279,15 @@ export default function Materiality() {
         const multiplier = UNIT_MAP[denomination] || 1;
 
         // Convert values to base currency (Ones) if they exist and current fields are empty
-        if (inputs.pyNetprofit && !profitBeforeTax) {
-          const value = parseFloat(inputs.pyNetprofit) * multiplier;
-          setProfitBeforeTax(formatIndianNumber(String(value)));
-        }
+        // T-132: amounts are saved with commas, and a saved or typed figure is never replaced. Net Profit is after tax,
+        // so it is not copied into Profit Before Tax.
         if (inputs.pyTurnover && !revenue) {
-          const value = parseFloat(inputs.pyTurnover) * multiplier;
-          setRevenue(formatIndianNumber(String(value)));
+          const value = amountFromText(inputs.pyTurnover) * multiplier;
+          setRevenue((prev) => prev || formatIndianNumber(String(value)));
         }
         if (inputs.pyNetworth && !netWorth) {
-          const value = parseFloat(inputs.pyNetworth) * multiplier;
-          setNetWorth(formatIndianNumber(String(value)));
+          const value = amountFromText(inputs.pyNetworth) * multiplier;
+          setNetWorth((prev) => prev || formatIndianNumber(String(value)));
         }
         // Note: Compliance doesn't have totalAssets, so we don't auto-populate it
       } catch (e) {
@@ -310,6 +341,7 @@ export default function Materiality() {
         if (typeof materialityState.revenue === 'number') setRevenue(formatIndianNumber(String(materialityState.revenue)));
         if (typeof materialityState.totalAssets === 'number') setTotalAssets(formatIndianNumber(String(materialityState.totalAssets)));
         if (typeof materialityState.netWorth === 'number') setNetWorth(formatIndianNumber(String(materialityState.netWorth)));
+        setFsgSources(materialityState.fsgSources && typeof materialityState.fsgSources === 'object' ? materialityState.fsgSources : {});
         if (typeof materialityState.othersName === 'string') setOthersName(materialityState.othersName);
         if (typeof materialityState.othersAmount === 'number') setOthersAmount(formatIndianNumber(String(materialityState.othersAmount)));
         if (typeof materialityState.benchmark === 'string') setBenchmark(materialityState.benchmark);
@@ -332,7 +364,7 @@ export default function Materiality() {
   }, [currentEngagement?.id]);
 
   useEffect(() => {
-    if (!currentEngagement?.id) return;
+    if (!currentEngagement?.id || !user?.id) return;
     if (isHydratingRef.current) return;
 
     const timeout = setTimeout(async () => {
@@ -353,10 +385,11 @@ export default function Materiality() {
           .single();
 
         if (existing) {
-          // Update existing record
+          // Update existing record. T-132: its first author stays; sending created_by again was refused for a colleague.
+          const { created_by: _author, ...changes } = payload;
           const { error } = await db
             .from('materiality_risk_assessment')
-            .update(payload)
+            .update(changes)
             .eq('engagement_id', currentEngagement.id)
             .execute();
           
@@ -400,6 +433,7 @@ export default function Materiality() {
     netWorth,
     othersName,
     othersAmount,
+    fsgSources,
     benchmark,
     percentage,
     omAmount,
@@ -480,6 +514,10 @@ export default function Materiality() {
     }
     
     const base = getBenchmarkAmount();
+    if (base < 0) {
+      alert(`${benchmark} is negative. Choose another benchmark to calculate materiality.`);
+      return;
+    }
     const percentageValue = parseNumber(percentage);
     const om = base * (percentageValue / 100);
     setOmAmount(Number(om.toFixed(2)));
@@ -598,9 +636,10 @@ export default function Materiality() {
 
       if (existing) {
         // Update existing record
+        const { created_by: _author, ...changes } = payload;
         const { error } = await db
           .from('materiality_risk_assessment')
-          .update(payload)
+          .update(changes)
           .eq('engagement_id', currentEngagement.id)
           .execute();
         
@@ -768,7 +807,7 @@ export default function Materiality() {
   // T-088 presentation refresh (owner request, 27 Nov 2026): the Risk Assessment view fits one screen at 1100px and wider;
   // only the questionnaire list scrolls. Handlers, values, labels and placeholders are unchanged.
   const viewBtn = (active: boolean) =>
-    `inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition ${active ? 'bg-white text-[#9f1239] shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+    `inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition ${active ? 'bg-white text-brand shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
   const riskPill = (risk: string) =>
     risk === 'High Risk' ? 'bg-red-50 text-red-700 border-red-200'
       : risk === 'Medium Risk' ? 'bg-orange-50 text-orange-700 border-orange-200'
@@ -806,7 +845,7 @@ export default function Materiality() {
             Export to Excel
           </Button>
           <Button
-            className="h-9 gap-2 bg-[#9f1239] text-white hover:bg-[#881337]"
+            className="h-9 gap-2 bg-brand text-white hover:bg-brand-pressed"
             onClick={handleSaveDraft}
             disabled={saving}
           >
@@ -918,7 +957,7 @@ export default function Materiality() {
           <div className="flex min-w-0 flex-col gap-4 min-[1100px]:min-h-0 min-[1100px]:overflow-y-auto">
             <section aria-label="Risk Conclusion" className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
               <header className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-[#9f1239]" aria-hidden="true">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-tint text-brand" aria-hidden="true">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <h3 className="text-[15px] font-semibold text-foreground">Risk Conclusion</h3>
@@ -964,7 +1003,7 @@ export default function Materiality() {
                 </div>
 
                 <Button
-                  className="h-10 w-full gap-2 bg-[#9f1239] text-white hover:bg-[#881337]"
+                  className="h-10 w-full gap-2 bg-brand text-white hover:bg-brand-pressed"
                   onClick={finalizeRisk}
                   disabled={isRiskFinalized}
                 >
@@ -1094,13 +1133,17 @@ export default function Materiality() {
                   <h2 className="font-semibold text-foreground">Financial Base</h2>
                   <p className="text-xs text-muted-foreground mt-1">
                     <AlertCircle className="h-3 w-3 inline mr-1" />
-                    Financial data is auto-populated from Compliance Applicability (if available)
+                    Type the figures, or take them from Financial Statement Review (FSG). Empty Revenue and Net Worth boxes start with last year's figures from Compliance Applicability.
                   </p>
                 </div>
+                <FsgFigurePicker fsg={fsg} figure={null} label="Fill all from FSG" ariaLabel="Fill all boxes from FSG" onPick={applyAllFsg} />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Profit Before Tax</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Profit Before Tax</Label>
+                    <FsgFigurePicker fsg={fsg} figure="profitBeforeTax" ariaLabel="Use FSG figure for Profit Before Tax" onPick={(year, data) => applyFsg('profitBeforeTax', 'profitBeforeTax', year, data)} />
+                  </div>
                   <Input
                     inputMode="decimal"
                     value={profitBeforeTax}
@@ -1108,9 +1151,13 @@ export default function Materiality() {
                     onBlur={(e) => setProfitBeforeTax(formatIndianNumber(e.target.value))}
                   />
                   <p className="text-xs text-muted-foreground">{formatCurrency(parseNumber(profitBeforeTax))}</p>
+                  <FsgSourceNote source={fsgSources.profitBeforeTax} typed={parseNumber(profitBeforeTax)} fsg={fsg} onUpdate={(year, data) => applyFsg('profitBeforeTax', 'profitBeforeTax', year, data)} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Revenue / Gross Receipts</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Revenue / Gross Receipts</Label>
+                    <FsgFigurePicker fsg={fsg} figure="turnover" ariaLabel="Use FSG figure for Revenue / Gross Receipts" onPick={(year, data) => applyFsg('revenue', 'turnover', year, data)} />
+                  </div>
                   <Input
                     value={revenue}
                     inputMode="decimal"
@@ -1118,9 +1165,13 @@ export default function Materiality() {
                     onBlur={(e) => setRevenue(formatIndianNumber(e.target.value))}
                   />
                   <p className="text-xs text-muted-foreground">{formatCurrency(parseNumber(revenue))}</p>
+                  <FsgSourceNote source={fsgSources.revenue} typed={parseNumber(revenue)} fsg={fsg} onUpdate={(year, data) => applyFsg('revenue', 'turnover', year, data)} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Total Assets</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Total Assets</Label>
+                    <FsgFigurePicker fsg={fsg} figure="totalAssets" ariaLabel="Use FSG figure for Total Assets" onPick={(year, data) => applyFsg('totalAssets', 'totalAssets', year, data)} />
+                  </div>
                   <Input
                     value={totalAssets}
                     inputMode="decimal"
@@ -1128,9 +1179,13 @@ export default function Materiality() {
                     onBlur={(e) => setTotalAssets(formatIndianNumber(e.target.value))}
                   />
                   <p className="text-xs text-muted-foreground">{formatCurrency(parseNumber(totalAssets))}</p>
+                  <FsgSourceNote source={fsgSources.totalAssets} typed={parseNumber(totalAssets)} fsg={fsg} onUpdate={(year, data) => applyFsg('totalAssets', 'totalAssets', year, data)} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Net Worth</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Net Worth</Label>
+                    <FsgFigurePicker fsg={fsg} figure="netWorth" ariaLabel="Use FSG figure for Net Worth" onPick={(year, data) => applyFsg('netWorth', 'netWorth', year, data)} />
+                  </div>
                   <Input
                     value={netWorth}
                     inputMode="decimal"
@@ -1138,6 +1193,7 @@ export default function Materiality() {
                     onBlur={(e) => setNetWorth(formatIndianNumber(e.target.value))}
                   />
                   <p className="text-xs text-muted-foreground">{formatCurrency(parseNumber(netWorth))}</p>
+                  <FsgSourceNote source={fsgSources.netWorth} typed={parseNumber(netWorth)} fsg={fsg} onUpdate={(year, data) => applyFsg('netWorth', 'netWorth', year, data)} />
                 </div>
                 <div className="space-y-2">
                   <Label>Others Name</Label>

@@ -171,13 +171,16 @@ function startFakeTally() {
         if (id === 'VERA LA Companies') {
           xml = `<ENVELOPE><BODY><DATA><COLLECTION><COMPANY NAME="${TALLY_COMPANY}"><BOOKSFROM>20250401</BOOKSFROM></COMPANY></COLLECTION></DATA></BODY></ENVELOPE>`;
         } else if (id === 'VERA Client Profile Extra') {
-          xml = `<ENVELOPE><BODY><DATA><COLLECTION><COMPANY NAME="${TALLY_COMPANY}"><GSTREGISTRATIONNUMBER>29AAKCS1234M1Z2</GSTREGISTRATIONNUMBER><CINNUMBER>U51909KA2019PTC123456</CINNUMBER><MOBILENO>9800000000</MOBILENO></COMPANY></COLLECTION></DATA></BODY></ENVELOPE>`;
+          xml = `<ENVELOPE><BODY><DATA><COLLECTION><COMPANY NAME="${TALLY_COMPANY}"><CINNUMBER>U51909KA2019PTC123456</CINNUMBER><MOBILENO>9800000000</MOBILENO></COMPANY></COLLECTION></DATA></BODY></ENVELOPE>`;
+        } else if (id === 'VERA Client Profile GST') {
+          // TallyPrime 3.0+: the GSTIN sits on the company's GST registration (Tax Unit), not the company.
+          xml = `<ENVELOPE><BODY><DATA><COLLECTION><TAXUNIT NAME="Synthetic Registration"><GSTREGISTRATIONDETAILS.LIST><GSTIN>29AAKCS1234M1Z2</GSTIN></GSTREGISTRATIONDETAILS.LIST></TAXUNIT></COLLECTION></DATA></BODY></ENVELOPE>`;
         } else if (id === 'VERA Client Profile') {
           xml = `<ENVELOPE><BODY><DATA><COLLECTION><COMPANY NAME="${TALLY_COMPANY}">
             <BASICCOMPANYFORMALNAME>Synthetic Exports Private Limited</BASICCOMPANYFORMALNAME>
             <ADDRESS.LIST TYPE="String"><ADDRESS>4 Example Layout</ADDRESS><ADDRESS>Bengaluru</ADDRESS></ADDRESS.LIST>
             <STATENAME>Karnataka</STATENAME><PINCODE>560001</PINCODE><EMAIL>accounts@synthetic.example.invalid</EMAIL>
-            <PHONENUMBER></PHONENUMBER><INCOMETAXNUMBER>AAKCS1234M</INCOMETAXNUMBER>
+            <PHONENUMBER></PHONENUMBER><INCOMETAXNUMBER></INCOMETAXNUMBER>
           </COMPANY></COLLECTION></DATA></BODY></ENVELOPE>`;
         }
         res.writeHead(200, { 'Content-Type': 'text/xml' });
@@ -189,7 +192,7 @@ function startFakeTally() {
 }
 
 // Dialog helpers. React-controlled inputs need the native value setter.
-const CLIENT_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes('Add New Client'))`;
+const CLIENT_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes('Add Client'))`;
 const SET = `const set = (el, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); };`;
 const setTallyConn = (host, port) => evaluate(`(() => { const d = ${CLIENT_DIALOG}; ${SET}
   set(d.querySelector('input[placeholder="localhost"]'), ${JSON.stringify(host)});
@@ -221,7 +224,7 @@ const fillNameAndCategory = (name) => evaluate(`(() => { const d = ${CLIENT_DIAL
   if (cb && cb.getAttribute('data-state') !== 'checked') cb.click();
   return true; })()`);
 const formValues = () => evaluate(`(() => { const d = ${CLIENT_DIALOG};
-  const v = (ph) => (d.querySelector('input[placeholder="' + ph + '"]') || {}).value;
+  const v = (ph) => (d.querySelector('input[placeholder="' + ph + '"], textarea[placeholder="' + ph + '"]') || {}).value;
   return { name: v('ABC Corporation Ltd'), email: v('john@abc.com'), phone: v('+91 98765 43210'), address: v('123 Business Park, Mumbai'),
     pan: v('ABCDE1234F'), cin: v('U12345MH2020PLC123456'), pin: v('400001'), marks: (d.textContent.match(/from Tally/g) || []).length };
 })()`);
@@ -273,7 +276,10 @@ async function main() {
     && v.pan === 'AAKCS1234M' && v.cin === 'U51909KA2019PTC123456' && v.email === 'accounts@synthetic.example.invalid' && v.phone === '9800000000', v);
   check('filled fields marked "from Tally"', v.marks >= 9, v.marks);
   const text = await clientDialogText();
-  check('state and constitution set', /Karnataka/.test(text) && /Private Limited Company/.test(text), text.slice(0, 600));
+  check('PAN taken from the GST registration GSTIN; nothing reported missing', v.pan === 'AAKCS1234M' && !(await evaluate(`Boolean(document.querySelector('[data-testid="tally-not-in-tally"]'))`)));
+  // T-115: the State is a combobox whose value is in the box, not in the dialog text.
+  const stateValue = await evaluate(`(${CLIENT_DIALOG}.querySelector('input[role="combobox"]') || {}).value`);
+  check('state and constitution set', stateValue === 'Karnataka' && /Private Limited Company/.test(text), { stateValue, text: text.slice(0, 600) });
   await screenshot('02-filled');
 
   // 3. Save
@@ -289,12 +295,15 @@ async function main() {
   // 4. Without Tally
   check('Create Client dialog opens again', await openClientDialog());
   await fillNameAndCategory('Manual Entry Traders');
+  // T-116: a client cannot be created without a PAN.
+  await evaluate(`(() => { const i = ${CLIENT_DIALOG}.querySelector('input[placeholder="ABCDE1234F"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'AAAPM1234M'); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`);
+  await sleep(300);
   await clickInClientDialog('Add Client');
   await sleep(2000);
   rows = inspectClients();
   const manual = rows.find((r) => r.name === 'Manual Entry Traders');
   check('client added without Tally keeps tally_access = 0', manual && manual.tally_access === 0 && manual.tally_company === null, manual || rows);
-  check('only read-only Export requests reached Tally', tallyRequests.length > 0 && tallyRequests.every((r) => r.export && /^VERA (LA Companies|Client Profile( Extra)?)$/.test(r.id)), tallyRequests);
+  check('only read-only Export requests reached Tally', tallyRequests.length > 0 && tallyRequests.every((r) => r.export && /^VERA (LA Companies|Client Profile( Extra| GST)?)$/.test(r.id)), tallyRequests);
 
   await closeApp();
   tally.close();

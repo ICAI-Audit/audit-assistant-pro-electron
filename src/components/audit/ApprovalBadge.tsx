@@ -43,7 +43,7 @@ export function ApprovalBadge({ stage, locked, className }: ApprovalBadgeProps) 
         <Icon className="h-3 w-3 mr-1" />
         {config.label}
       </StatusBadge>
-      {locked && (
+      {Boolean(locked) && (
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
           <Lock className="h-3 w-3" />
         </span>

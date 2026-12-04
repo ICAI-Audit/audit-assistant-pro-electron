@@ -5,6 +5,8 @@ import { Chip, EmptyUploads, HeaderActions, Panel, PanelBody, PanelHeader } from
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FIRM_CONSTITUTIONS, firmVoice, normalizeFirmConstitution } from '@/lib/firmConstitution';
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { toast } from 'sonner';
@@ -26,6 +28,8 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
+import { SavedDraftNotice } from '@/components/appointment/SavedDraftNotice';
+import { SignatoryCombobox } from '@/components/appointment/SignatoryCombobox';
 import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { useEligibilityCertificate } from '@/hooks/useEligibilityCertificate';
 import {
@@ -445,6 +449,9 @@ export function EligibilityCertificate() {
   const [firmRegNo, setFirmRegNo] = useState('');
   const [partnerName, setPartnerName] = useState('');
   const [partnerMemNo, setPartnerMemNo] = useState('');
+  const [constitutionOverride, setConstitutionOverride] = useState('');
+  const constitution = constitutionOverride || normalizeFirmConstitution(firmSettings?.constitution);
+  const voice = useMemo(() => firmVoice(constitution), [constitution]);
   const [exporting, setExporting] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -494,8 +501,13 @@ export function EligibilityCertificate() {
       firm_reg_no: formatFieldForTemplate(firmRegNo, FIELD_PLACEHOLDERS.firm_reg_no),
       partner_name: formatFieldForTemplate(partnerName, FIELD_PLACEHOLDERS.partner_name),
       partner_mem_no: formatFieldForTemplate(partnerMemNo, FIELD_PLACEHOLDERS.partner_mem_no),
+      i_we: voice.i_we,
+      i_we_lc: voice.i_we_lc,
+      me_us: voice.me_us,
+      am_are: voice.am_are,
+      designation: voice.designation,
     };
-  }, [date, entityName, entityAddress, firmName, firmRegNo, partnerName, partnerMemNo]);
+  }, [date, entityName, entityAddress, firmName, firmRegNo, partnerName, partnerMemNo, voice]);
 
   const templateHtml = useMemo(() => populateTemplate(templateValues), [templateValues]);
   const certificateFiles = useMemo(
@@ -544,6 +556,7 @@ export function EligibilityCertificate() {
     setFirmRegNo('');
     setPartnerName('');
     setPartnerMemNo('');
+    setConstitutionOverride('');
   }, [currentEngagement?.id]);
 
   useEffect(() => {
@@ -752,6 +765,7 @@ export function EligibilityCertificate() {
           <p className="text-sm leading-6 text-muted-foreground">
             Generate the eligibility certificate and store a signed copy for this engagement.
           </p>
+          <SavedDraftNotice document={savedDocument} onOpen={() => setShowEditor(true)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setShowEditor(true)}>Generate Eligibility Certificate</Button>
             <Button variant="outline" size="sm" onClick={() => certificateInputRef.current?.click()}>
@@ -780,15 +794,15 @@ export function EligibilityCertificate() {
       }`}
     >
       <HeaderActions>
-        <Button variant="outline" size="sm" onClick={() => setShowEditor(false)}>
+        <Button variant="outline" size="sm" data-tip="Return to the Eligibility Certificate summary without leaving this page's saved data" onClick={() => setShowEditor(false)}>
           <ChevronLeft className="h-4 w-4" />
           Back to Eligibility
         </Button>
-        <Button variant="outline" size="sm" onClick={handleSaveDraft} disabled={saving}>
+        <Button variant="outline" size="sm" data-tip="Save the current wording and details as a draft for this engagement" onClick={handleSaveDraft} disabled={saving}>
           <Save className="h-4 w-4" />
           Save draft
         </Button>
-        <Button size="sm" onClick={handleExportWord} disabled={exporting}>
+        <Button size="sm" data-tip="Download this letter as a Word (.docx) file" onClick={handleExportWord} disabled={exporting}>
           <Download className="h-4 w-4" />
           Export Word
         </Button>
@@ -802,7 +816,7 @@ export function EligibilityCertificate() {
             subtitle="Prefilled from engagement and client masters"
             actions={
               <CollapsibleTrigger asChild>
-                <Button variant="ghost" size="sm">
+                <Button variant="ghost" size="sm" data-tip="Show or hide the prefill form to give the preview more room">
                   {prefillOpen ? 'Collapse' : 'Expand'}
                 </Button>
               </CollapsibleTrigger>
@@ -828,6 +842,7 @@ export function EligibilityCertificate() {
                   <Textarea
                     rows={2}
                     placeholder="Registered address"
+                    data-tip="Registered office address of the entity being audited."
                     value={entityAddress}
                     onChange={(event) => setEntityAddress(event.target.value)}
                   />
@@ -836,6 +851,7 @@ export function EligibilityCertificate() {
                   <Label>Firm name</Label>
                   <Input
                     placeholder="Firm Name"
+                    data-tip="Name of your audit firm as it appears on the letterhead."
                     value={firmName}
                     onChange={(event) => setFirmName(event.target.value)}
                   />
@@ -844,22 +860,37 @@ export function EligibilityCertificate() {
                   <Label>Firm registration number</Label>
                   <Input
                     placeholder="Firm Regn No"
+                    data-tip="ICAI firm registration number (FRN)."
                     value={firmRegNo}
                     onChange={(event) => setFirmRegNo(event.target.value)}
                   />
                 </div>
                 <div>
-                  <Label>Partner / signatory</Label>
-                  <Input
-                    placeholder="Partner Name"
+                  <Label>Firm constitution</Label>
+                  <Select value={constitution} onValueChange={setConstitutionOverride}>
+                    <SelectTrigger data-tip="Sets I/We, am/are, me/us and Partner/Proprietor in the letter. Defaults to Settings > Firm details.">
+                      <SelectValue placeholder="Select constitution" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FIRM_CONSTITUTIONS.map((c) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>{voice.designation} / signatory</Label>
+                  <SignatoryCombobox
                     value={partnerName}
-                    onChange={(event) => setPartnerName(event.target.value)}
+                    onChange={setPartnerName}
+                    onSelectMember={(m) => { if (m.membershipNumber) setPartnerMemNo(m.membershipNumber); }}
                   />
                 </div>
                 <div>
-                  <Label>Partner membership number</Label>
+                  <Label>{voice.designation} membership number</Label>
                   <Input
                     placeholder="M. No."
+                    data-tip="Signing partner's ICAI membership number. Filled automatically when you pick a partner from the team list."
                     value={partnerMemNo}
                     onChange={(event) => setPartnerMemNo(event.target.value)}
                   />

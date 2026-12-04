@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { User, Session } from '@supabase/supabase-js';
+import type { AuthUser as User, AuthSession as Session } from '@/integrations/sqlite/authTypes';
 import { getSQLiteClient, auth as sqliteAuth } from '@/integrations/sqlite/client';
+import { loadPrimaryRole, type RoleLookupClient } from './primaryRole';
 
 const db = getSQLiteClient();
 
@@ -20,6 +21,8 @@ interface AuthContextType {
   role: string | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  /** Hidden super-admin ("support") login; proceeds exactly like signIn. */
+  signInSupport: (password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null; awaitingRole?: boolean }>;
   signOut: () => Promise<void>;
 }
@@ -57,19 +60,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(profileData);
       }
 
-      // Fetch role
-      const { data: roleData, error: roleError } = await db
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', userId)
-        .single()
-        .execute();
+      // Fetch role: every row of the user, then the highest-ranking one (a user can hold more than one row).
+      const { role: primaryRole, error: roleError } = await loadPrimaryRole(db as unknown as RoleLookupClient, userId);
 
       if (roleError) {
         console.error('❌ Error fetching role:', roleError);
-      } else if (roleData) {
-        console.log('✅ Role loaded:', roleData.role);
-        setRole(roleData.role);
+      } else if (primaryRole) {
+        console.log('✅ Role loaded:', primaryRole);
+        setRole(primaryRole);
+      } else {
+        console.error('❌ Error fetching role:', { message: 'No rows returned' });
       }
     } catch (error) {
       console.error('❌ Error fetching user data:', error);
@@ -134,11 +134,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = async (email: string, password: string) => {
-    const { data, error } = await sqliteAuth.signInWithPassword({
+    const result = await sqliteAuth.signInWithPassword({
       email,
       password,
     });
+    return completeSignIn(result);
+  };
 
+  const signInSupport = async (password: string) => {
+    const result = await sqliteAuth.signInSupport(password);
+    const outcome = await completeSignIn(result as any);
+    if (!outcome.error && result.data.user) {
+      // The support profile is hidden from listings; the main process grants the session admin rights.
+      setRole((current) => current || 'admin');
+      setProfile((current) => current || {
+        id: result.data.user.id,
+        user_id: result.data.user.user_id || result.data.user.id,
+        full_name: result.data.user.full_name || 'Support',
+        email: result.data.user.email || '',
+        avatar_url: null,
+        is_active: true,
+      });
+    }
+    return outcome;
+  };
+
+  const completeSignIn = async ({ data, error }: { data: { user: any; session: any }; error: any }) => {
     // Update state immediately on successful login
     if (!error && data.user && data.session) {
       console.log('✅ Login successful, updating auth state...');
@@ -216,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         loading,
         signIn,
+        signInSupport,
         signUp,
         signOut,
       }}

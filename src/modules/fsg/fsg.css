@@ -152,9 +152,9 @@
 /* ── Nav tab active ──────────────────────────────────────────────────────── */
 /* T-088 (owner, 27 Nov 2026): the open screen's tab is filled and underlined so the eye goes to it. */
 .fsg-root .tab-active {
-  border-bottom: 3px solid #9f1239;
-  background: #fff1f2;
-  color: #881337;
+  border-bottom: 3px solid var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand-pressed);
   font-weight: 700;
 }
 .fsg-root .fsr-tab { border-top: 3px solid transparent; outline: none; }
@@ -168,6 +168,12 @@
   background: #f8fafc;
   border-bottom: 3px solid #cbd5e1;
 }
+
+/* The Balance Sheet tab: green when it balances, light red when it does not (the open tab keeps its underline). */
+.fsg-root .fsr-tab.tab-ok, .fsg-root .fsr-tab.tab-ok:hover { background: #dcfce7; color: #166534; }
+.fsg-root .fsr-tab.tab-bad, .fsg-root .fsr-tab.tab-bad:hover { background: #fee2e2; color: #991b1b; }
+.fsg-root .fsr-tab.tab-ok.tab-active { border-bottom-color: #16a34a; }
+.fsg-root .fsr-tab.tab-bad.tab-active { border-bottom-color: #dc2626; }
 
 /* ── Summary card ────────────────────────────────────────────────────────── */
 .fsg-root .summary-card {
@@ -377,3 +383,49 @@
 
 /* A/c Policy index: the point chosen in the left index is outlined for a moment in the editor. */
 .fsg-root .fsg-policy-flash { box-shadow: 0 0 0 2px #3b82f6; }
+
+/* Trial Balance table: lighter lines, a soft hover and a clear selected row (T-088). */
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-row { border-bottom-color: #eef2f7; transition: background-color 120ms ease; }
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-row-hover { background-color: #f1f5f9; }
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-row-selected { background-color: #e0ecff; box-shadow: inset 3px 0 0 #1d4ed8; }
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-header { border-bottom: 1px solid #cbd5e1; }
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-header-cell-text { font-weight: 600; }
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-row:not(.ag-row-hover):not(.ag-row-selected):nth-child(even) { background-color: #fafbfd; }
+.fsg-root .ag-theme-alpine.fsg-tb-table .ag-paging-panel { background: #f8fafc; }
+
+/* Polish (T-088): menus ease in, drop-down buttons lift a little on hover, the open tab glows softly. Motion is off for people who ask for less. */
+@keyframes fsr-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+.fsg-root [role="menu"] { animation: fsr-pop 140ms cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: top center; }
+.fsg-root .fsr-lift { transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background-color 120ms ease; }
+.fsg-root .fsr-lift:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(15, 23, 42, 0.10); }
+.fsg-root .fsr-lift:not(:disabled):active { transform: translateY(0); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+.fsg-root .fsr-lift[aria-expanded="true"] { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
+.fsg-root .fsr-tab-glow { background-image: linear-gradient(to top, rgba(37, 99, 235, 0.10), rgba(37, 99, 235, 0)); border-top-left-radius: 0.5rem; border-top-right-radius: 0.5rem; }
+@media (prefers-reduced-motion: reduce) { .fsg-root [role="menu"], .fsg-root .fsr-lift { animation: none; transition: none; } .fsg-root .fsr-lift:hover { transform: none; } }
+
+@keyframes fsr-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fsg-root .fsr-rise { animation: fsr-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .fsg-root .fsr-rise { animation: none; } }
+
+/* Opening & Closing Stock: one text size across the whole screen. The module's table rule forces cells to the extra-small size
+   (see fsr-tokens.css), which left the table looking smaller than the notices and the panel; here every part uses the medium size. */
+.fsg-root .fsr-stock { font-size: var(--fsr-text-md); }
+.fsg-root .fsr-stock table,
+.fsg-root .fsr-stock table th,
+.fsg-root .fsr-stock table td,
+.fsg-root .fsr-stock table td *,
+.fsg-root .fsr-stock input,
+.fsg-root .fsr-stock button,
+.fsg-root .fsr-stock select,
+.fsg-root .fsr-stock [class*="text-xs"],
+.fsg-root .fsr-stock [class*="text-sm"] { font-size: var(--fsr-text-md) !important; }
+.fsg-root .fsr-stock table th,
+.fsg-root .fsr-stock table td { padding-top: calc(0.25rem * var(--fsr-scale)) !important; padding-bottom: calc(0.25rem * var(--fsr-scale)) !important; }
+/* The last column (Adjusted in) wraps its text and holds its input inside the cell, so nothing is cut off at the right edge;
+   tighter side padding keeps the four amount boxes whole. */
+.fsg-root .fsr-stock table { table-layout: fixed; }
+.fsg-root .fsr-stock table td:last-child,
+.fsg-root .fsr-stock table th:last-child { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.fsg-root .fsr-stock table td,
+.fsg-root .fsr-stock table th { padding-left: calc(0.375rem * var(--fsr-scale)) !important; padding-right: calc(0.375rem * var(--fsr-scale)) !important; }
+.fsg-root .fsr-stock table td input { min-width: 0; width: 100%; }

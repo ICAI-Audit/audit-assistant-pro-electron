@@ -26,7 +26,7 @@ async function call(channel, ...args) {
   return response.result
 }
 
-const WRITE_CHANNEL = /:(save|set|add|upsert|update|override|approve|delete|remove|run|upload|import|clear|lock|unlock|finali[sz]e|attach|revert|resolve|bulk|markReview|publish|insert|apply)/i
+const WRITE_CHANNEL = /:(save|set|add|upsert|update|override|approve|delete|remove|run|upload|import|clear|lock|unlock|finali[sz]e|attach|revert|resolve|bulk|markReview|publish|insert|apply|post|reverse|carry)/i
 
 export function openEngagementContext(engagementId) {
   return call('context:open', engagementId)
@@ -129,6 +129,13 @@ export const fsgApi = {
   setAdjustment:     (id, data)      => call('mappedTB:setAdjustment', id, data),
   getAdjustmentSummary: (arg)        => call('mappedTB:adjustmentSummary', arg),
   clearAdjustments:  (tbId)          => call('mappedTB:clearAdjustments', tbId),
+  // Year-End Adjustment Entries (T-088 phase 3)
+  ajeList:           (tbId)          => call('aje:list', tbId),
+  ajeSaveDraft:      (payload)       => call('aje:saveDraft', payload),
+  ajePost:           (payload)       => call('aje:post', payload),
+  ajeReverse:        (id, opts)      => call('aje:reverse', id, opts),
+  ajeDelete:         (id)            => call('aje:delete', id),
+  ajeCarry:          (fromTbId, toTbId) => call('aje:carry', fromTbId, toTbId),
   addManualLedger:   (tbId, data)    => call('mappedTB:addManualLedger', tbId, data),
   deleteManualLedger: (id)           => call('mappedTB:deleteManualLedger', id),
   getAdjustmentLog:  (tbId)          => call('mappedTB:adjustmentLog', tbId),
@@ -150,6 +157,7 @@ export const fsgApi = {
 
   // Financial Statements
   getFinancialData:          (tbId)       => call('financials:getData', tbId),
+  getDataVersion: () => call('financials:dataVersion'),
   getMissingAlie:            (tbId)       => call('financials:getMissingAlie', tbId),
   getConsolidatedMissingAlie:(entityId, tbIds) => call('financials:getConsolidatedMissingAlie', entityId, tbIds),
   getConsolidatedData:       (entityId, tbIds) => call('financials:getConsolidatedData', entityId, tbIds),

@@ -1,4 +1,4 @@
-export const PREVIOUS_AUDITOR_TEMPLATE_VERSION = '3';
+export const PREVIOUS_AUDITOR_TEMPLATE_VERSION = '4';
 
 export const previousAuditorCommunicationTemplate = `
 <div class="preview-letter" data-template-version="${PREVIOUS_AUDITOR_TEMPLATE_VERSION}">
@@ -11,8 +11,8 @@ export const previousAuditorCommunicationTemplate = `
         M/s {{previous_auditor_name}}<br />
         Chartered Accountants<br />
         Firm Regn No {{previous_auditor_firm_reg_no}}<br />
-        Address:<br />
-        Email:
+        Address: {{previous_auditor_address}}<br />
+        Email: {{previous_auditor_email}}
       </td>
       <td class="date-block">
         Date : {{date}}
@@ -21,7 +21,7 @@ export const previousAuditorCommunicationTemplate = `
   </table>
 
   <p class="subject">
-    Re: Our appointment as auditors of M/s {{entity_name}} (CIN {{cin}}, PAN {{pan}}) for the financial years {{financial_year}}.
+    Re: Our appointment as auditors of M/s {{entity_name}} (CIN {{cin}}, PAN {{pan}}) for the financial year {{financial_year}}.
   </p>
 
   <p>
@@ -29,11 +29,11 @@ export const previousAuditorCommunicationTemplate = `
   </p>
 
   <p>
-    Clause 8 of Part I of Schedule I to The Chartered Accountants Act, 1949 requires communication to the previous auditors before accepting the appointment.
+    Clause 8 of Part I of Schedule I to The Chartered Accountants Act, 1949 requires communication to the previous auditor before accepting the appointment.
   </p>
 
   <p>
-    We understand that you were the previous auditors of the aforesaid Auditee. Please let us know if you have any objection, professional or otherwise, in our accepting the said appointment.
+    We understand that you were the previous auditor of the aforesaid Auditee. Please let us know if you have any objection, professional or otherwise, in our accepting the said appointment.
   </p>
 
   <p>
@@ -50,7 +50,7 @@ export const previousAuditorCommunicationTemplate = `
     <p class="signature-space"></p>
     <p>
       {{partner_name}}<br />
-      Partner / Proprietor<br />
+      {{designation}}<br />
       M. No. {{partner_mem_no}}
     </p>
   </div>

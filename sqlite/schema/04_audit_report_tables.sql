@@ -54,8 +54,8 @@ CREATE TABLE IF NOT EXISTS audit_report_setup (
     unlocked_at TEXT,
     unlocked_by TEXT,
     created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
     FOREIGN KEY (signing_partner_id) REFERENCES partners(id) ON DELETE SET NULL
 );
@@ -90,17 +90,6 @@ CREATE TABLE IF NOT EXISTS audit_report_main_content (
     membership_no TEXT,
     
     -- Companies Act 2013 Section 143(3) clauses
-    clause_143_3_a TEXT,
-    clause_143_3_b TEXT,
-    clause_143_3_c TEXT,
-    clause_143_3_ca TEXT,
-    clause_143_3_d TEXT,
-    clause_143_3_e TEXT,
-    clause_143_3_f TEXT,
-    clause_143_3_g TEXT,
-    clause_143_3_h TEXT,
-    clause_143_3_i TEXT,
-    clause_143_3_j TEXT,
     clause_143_3_a_status TEXT,
     clause_143_3_a_details TEXT,
     clause_143_3_b_audit_trail_status TEXT,
@@ -116,13 +105,6 @@ CREATE TABLE IF NOT EXISTS audit_report_main_content (
     clause_143_3_i_ifc_qualification TEXT,
     
     -- Rule 11 clauses
-    rule_11_a TEXT,
-    rule_11_b TEXT,
-    rule_11_c TEXT,
-    rule_11_d TEXT,
-    rule_11_e TEXT,
-    rule_11_f TEXT,
-    rule_11_g TEXT,
     rule_11_a_pending_litigations TEXT,
     rule_11_a_note_ref TEXT,
     rule_11_b_long_term_contracts TEXT,
@@ -130,10 +112,6 @@ CREATE TABLE IF NOT EXISTS audit_report_main_content (
     rule_11_c_iepf_status TEXT,
     rule_11_c_delay_amount REAL,
     rule_11_c_delay_details TEXT,
-    rule_11_d_audit_procedures_status TEXT,
-    rule_11_d_loan_fund_representations INTEGER,
-    rule_11_d_modification_details TEXT,
-    rule_11_d_receiving_fund_representations INTEGER,
     rule_11_e_dividend_status TEXT,
     rule_11_e_dividend_note_ref TEXT,
     rule_11_e_dividend_details TEXT,
@@ -141,16 +119,14 @@ CREATE TABLE IF NOT EXISTS audit_report_main_content (
     rule_11_e_interim_dividend_declared_not_paid INTEGER,
     rule_11_e_final_dividend_previous_year INTEGER,
     rule_11_e_final_dividend_proposed INTEGER,
-    rule_11_e_final_dividend_amount REAL,
-    rule_11_e_interim_dividend_amount REAL,
     rule_11_f_audit_trail_status TEXT,
     rule_11_f_audit_trail_details TEXT,
     rule_11_g_funds_advanced_status TEXT,
     rule_11_g_funds_advanced_details TEXT,
     
     created_by TEXT NOT NULL,
-    created_at TEXT DEFAULT (datetime('now')),
-    updated_at TEXT DEFAULT (datetime('now')),
+    created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE
 );
 
@@ -165,90 +141,15 @@ CREATE TABLE IF NOT EXISTS audit_report_documents (
     content_json TEXT DEFAULT '{}', -- JSON object
     content_html TEXT,
     version_number INTEGER DEFAULT 1,
-    is_locked INTEGER DEFAULT 0,
     changed_by TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
     FOREIGN KEY (changed_by) REFERENCES profiles(user_id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_report_documents_engagement_id ON audit_report_documents(engagement_id);
 CREATE INDEX IF NOT EXISTS idx_audit_report_documents_section_name ON audit_report_documents(section_name);
-
--- Audit Report Document Versions
-CREATE TABLE IF NOT EXISTS audit_report_document_versions (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    document_id TEXT NOT NULL,
-    version_number INTEGER NOT NULL,
-    content_json TEXT,
-    content_html TEXT,
-    change_reason TEXT,
-    changed_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (document_id) REFERENCES audit_report_documents(id) ON DELETE CASCADE,
-    FOREIGN KEY (changed_by) REFERENCES profiles(user_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_audit_report_document_versions_document_id ON audit_report_document_versions(document_id);
-
--- Audit Report Comments
-CREATE TABLE IF NOT EXISTS audit_report_comments (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    engagement_id TEXT NOT NULL,
-    document_id TEXT,
-    clause_id TEXT,
-    comment_text TEXT NOT NULL,
-    comment_type TEXT,
-    status TEXT DEFAULT 'open',
-    assigned_to TEXT,
-    response_text TEXT,
-    resolved_by TEXT,
-    resolved_at TEXT,
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
-    FOREIGN KEY (document_id) REFERENCES audit_report_documents(id) ON DELETE CASCADE,
-    FOREIGN KEY (assigned_to) REFERENCES profiles(user_id) ON DELETE SET NULL,
-    FOREIGN KEY (resolved_by) REFERENCES profiles(user_id) ON DELETE SET NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_audit_report_comments_engagement_id ON audit_report_comments(engagement_id);
-CREATE INDEX IF NOT EXISTS idx_audit_report_comments_document_id ON audit_report_comments(document_id);
-
--- Audit Report Evidence
-CREATE TABLE IF NOT EXISTS audit_report_evidence (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    engagement_id TEXT NOT NULL,
-    clause_id TEXT,
-    evidence_file_id TEXT,
-    working_paper_ref TEXT,
-    description TEXT,
-    notes TEXT,
-    uploaded_by TEXT NOT NULL,
-    uploaded_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
-    FOREIGN KEY (evidence_file_id) REFERENCES evidence_files(id) ON DELETE SET NULL,
-    FOREIGN KEY (uploaded_by) REFERENCES profiles(user_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_audit_report_evidence_engagement_id ON audit_report_evidence(engagement_id);
-
--- Audit Report Exports
-CREATE TABLE IF NOT EXISTS audit_report_exports (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    engagement_id TEXT NOT NULL,
-    export_type TEXT NOT NULL,
-    export_version INTEGER NOT NULL,
-    file_name TEXT,
-    file_path TEXT,
-    is_final INTEGER DEFAULT 0,
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_audit_report_exports_engagement_id ON audit_report_exports(engagement_id);
 
 -- Key Audit Matters
 CREATE TABLE IF NOT EXISTS key_audit_matters (
@@ -259,8 +160,8 @@ CREATE TABLE IF NOT EXISTS key_audit_matters (
     audit_response TEXT NOT NULL,
     sort_order INTEGER DEFAULT 0,
     created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE
 );
 
@@ -278,8 +179,8 @@ CREATE TABLE IF NOT EXISTS caro_clause_library (
     applicability_conditions TEXT, -- JSON object
     evidence_checklist TEXT, -- JSON array
     reviewer_prompts TEXT, -- JSON array
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_caro_clause_library_clause_id ON caro_clause_library(clause_id);
@@ -300,9 +201,10 @@ CREATE TABLE IF NOT EXISTS caro_clause_responses (
     reviewed_at TEXT,
     approved_by TEXT,
     approved_at TEXT,
+    version_number INTEGER NOT NULL DEFAULT 1,
     created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
     UNIQUE(engagement_id, clause_id)
 );
@@ -318,38 +220,27 @@ CREATE TABLE IF NOT EXISTS caro_standard_answers (
     negative_wording TEXT,
     na_wording TEXT,
     created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_caro_standard_answers_clause_id ON caro_standard_answers(clause_id);
 
--- IFC Report Content (Internal Financial Controls Report)
-CREATE TABLE IF NOT EXISTS audit_report_ifc_content (
+-- T-132: a CA's own CARO answers, kept for one user or for one auditee (client). VERA supplies no wording.
+CREATE TABLE IF NOT EXISTS caro_default_answers (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    engagement_id TEXT NOT NULL UNIQUE,
-    opinion_type TEXT DEFAULT 'unmodified' CHECK (opinion_type IN ('unmodified', 'qualified', 'adverse', 'disclaimer')),
-    opinion_paragraph TEXT,
-    basis_for_opinion TEXT,
-    management_responsibility_section TEXT,
-    auditor_responsibility_section TEXT,
-    ifc_meaning_section TEXT,
-    inherent_limitations_section TEXT,
-    has_material_weaknesses INTEGER DEFAULT 0,
-    material_weaknesses TEXT DEFAULT '[]', -- JSON array
-    has_significant_deficiencies INTEGER DEFAULT 0,
-    significant_deficiencies TEXT DEFAULT '[]', -- JSON array
-    additional_sections TEXT DEFAULT '[]', -- JSON array
-    report_status TEXT DEFAULT 'draft',
-    version_number INTEGER DEFAULT 1,
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
-    FOREIGN KEY (created_by) REFERENCES profiles(user_id) ON DELETE CASCADE
+    scope TEXT NOT NULL CHECK (scope IN ('user', 'client')),
+    owner_id TEXT NOT NULL, -- profiles.user_id for 'user', clients.id for 'client'
+    row_id TEXT NOT NULL,   -- e.g. 3(i)(a)(A)
+    usual_answer TEXT CHECK (usual_answer IS NULL OR usual_answer IN ('yes', 'no', 'na')),
+    yes_text TEXT,
+    no_text TEXT,
+    na_text TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(scope, owner_id, row_id)
 );
-
-CREATE INDEX IF NOT EXISTS idx_audit_report_ifc_content_engagement_id ON audit_report_ifc_content(engagement_id);
 
 -- ============================================================================
 -- TRIGGERS
@@ -358,47 +249,41 @@ CREATE INDEX IF NOT EXISTS idx_audit_report_ifc_content_engagement_id ON audit_r
 CREATE TRIGGER IF NOT EXISTS update_audit_report_setup_timestamp
 AFTER UPDATE ON audit_report_setup
 BEGIN
-    UPDATE audit_report_setup SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE audit_report_setup SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_audit_report_main_content_timestamp
 AFTER UPDATE ON audit_report_main_content
 BEGIN
-    UPDATE audit_report_main_content SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE audit_report_main_content SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_audit_report_documents_timestamp
 AFTER UPDATE ON audit_report_documents
 BEGIN
-    UPDATE audit_report_documents SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE audit_report_documents SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_key_audit_matters_timestamp
 AFTER UPDATE ON key_audit_matters
 BEGIN
-    UPDATE key_audit_matters SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE key_audit_matters SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_caro_clause_library_timestamp
 AFTER UPDATE ON caro_clause_library
 BEGIN
-    UPDATE caro_clause_library SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE caro_clause_library SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_caro_clause_responses_timestamp
 AFTER UPDATE ON caro_clause_responses
 BEGIN
-    UPDATE caro_clause_responses SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE caro_clause_responses SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_caro_standard_answers_timestamp
 AFTER UPDATE ON caro_standard_answers
 BEGIN
-    UPDATE caro_standard_answers SET updated_at = datetime('now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS update_audit_report_ifc_content_timestamp
-AFTER UPDATE ON audit_report_ifc_content
-BEGIN
-    UPDATE audit_report_ifc_content SET updated_at = datetime('now') WHERE id = NEW.id;
+    UPDATE caro_standard_answers SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
