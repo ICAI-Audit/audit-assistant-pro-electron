@@ -2,7 +2,8 @@
 
 ## T-136 Permanent File steps 2.1 to 4 built and checked (4 December 2026)
 
-- Branch `claude/paf-implementation-635a9b`, on top of `61f8bf1`; uncommitted together with the database upgrade fix.
+- Branch `claude/paf-implementation-635a9b`, commit `fb71591` on top of `61f8bf1`, pushed with the database upgrade fix; [PR 163](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/163) with line comments, awaiting review.
+- A local copy of one existing database upgraded to PAF version 4 (integrity and foreign keys clean). The owner's main folder runs a local, unpushed branch `local/vera-with-paf` combining this with [PR 162](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/162).
 - New: `electron/permanent-file/{actions,registers,review,retention,dashboard,session}.cjs`, `migrations/004-review-registers-retention.cjs`, `src/modules/permanent-file/{paf.ts,FormDialog,Registers,Overview,Ownership,ReviewSecurity,PdfPreview}`. Changed: `ipc.cjs`, `migrations/index.cjs`, `main.cjs`, `PermanentFile.tsx`.
 - Checks, run after the owner asked: type check, ESLint on changed files, build, `test:permanent-file` 82/82 (new `scripts/test-permanent-file-registers.cjs`), db-migrations 5/5, engagement-access 10/10, t003 28/28, client-save 10/10, Vitest 5052/5054 (the two failures pass alone), `test:fsg` 458/463 as on `main`, a synthetic upgrade, and Partner screens. One break found and fixed: the window stub in `electron/taskbar-branding.test.cjs` had no `webContents.on`. Not run: other roles, dark theme, real database, packaged build, UI suites. The remaining list is in `PRE_PUSH_CHECKS.md` beside the repository folder.
 
