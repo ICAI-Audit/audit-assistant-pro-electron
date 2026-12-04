@@ -922,7 +922,8 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
             children: [
               new ImageRun({
                 data: logoBuffer,
-                transformation: { width: 132, height: 132 },
+                // ca-india-logo.jpg is 1920 x 1357 px: the height follows the width so the mark is not stretched.
+                transformation: { width: 132, height: Math.round((132 * 1357) / 1920) },
                 type: 'jpg',
                 floating: {
                   horizontalPosition: {
