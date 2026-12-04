@@ -455,7 +455,7 @@ describe('nothing but the form', () => {
       for (const words of ['Draft review note', 'Draft prepared in ICAI VERA', 'draft-notice', 'draftNotice', 'AuditPro']) expect(text).not.toContain(words);
       expect(Object.keys(model).sort()).toEqual(['fileStem', 'generatedAt', 'landscape', 'portrait']);
     }
-    expect(TAX_AUDIT_FORM_3CD_DRAFT_NOTICE).toContain('AuditPro'); // the 3CD constant is left as it is
+    expect(TAX_AUDIT_FORM_3CD_DRAFT_NOTICE).toContain('ICAI VERA'); // the 3CD notice names the product
   });
 
   it('file stem and time as given', () => {

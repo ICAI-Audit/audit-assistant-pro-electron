@@ -10,6 +10,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, AlertCircle, CheckCircle2, ArrowLeft, ArrowRight, UserPlus, Trash2, Mail, KeyRound, User, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { AuthPreview } from '@/components/auth/AuthPreview';
+import { VeraLogo } from '@/components/brand/VeraLogo';
 import iCAILogo from '@/assets/icai-logo.png';
 import './auth.css';
 import { z } from 'zod';
@@ -362,7 +363,7 @@ export default function Auth() {
     }
 
     setIsSubmitting(true);
-    const { error: signUpError } = await signUp(signupEmail, signupPassword, signupFullName);
+    const { error: signUpError, awaitingRole } = await signUp(signupEmail, signupPassword, signupFullName);
     setIsSubmitting(false);
 
     if (signUpError) {
@@ -371,6 +372,12 @@ export default function Auth() {
       } else {
         setError(signUpError.message);
       }
+    } else if (awaitingRole) {
+      setActiveTab('login');
+      setLoginEmail(signupEmail);
+      setSignupPassword('');
+      setSignupConfirmPassword('');
+      setSuccessMessage('Account created. Ask your Admin to assign a role, then sign in.');
     }
   };
 
@@ -457,7 +464,7 @@ export default function Auth() {
         <img src={iCAILogo} alt="The Institute of Chartered Accountants of India" className="auth-emblem" />
         <span className="auth-top-rule" aria-hidden="true" />
         <div className="auth-brand">
-          <h1>AuditPro</h1>
+          <h1><VeraLogo className="auth-brand-logo" /></h1>
           <p>Professional audit management for chartered accountants</p>
         </div>
       </header>
@@ -475,7 +482,7 @@ export default function Auth() {
             <div className="auth-heading">
               <h2 className="auth-title">{activeTab === 'login' ? 'Sign In to VERA' : 'Create your account'}</h2>
               <p className="auth-subtitle">
-                {activeTab === 'login' ? 'Welcome back. Sign in to continue to your engagements' : 'Set up AuditPro for your practice'}
+                {activeTab === 'login' ? 'Welcome back. Sign in to continue to your engagements' : 'Set up ICAI VERA for your practice'}
               </p>
             </div>
           )}

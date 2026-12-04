@@ -38,6 +38,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EngagementLetterTemplateManager } from '@/components/admin/EngagementLetterTemplateManager';
+import { BackupPanel } from '@/components/admin/BackupPanel';
 import {
   Settings,
   Building2,
@@ -442,7 +443,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
         ...p,
         phone: p.phone || null,
         designation: p.designation || null,
-        role: roles?.find(r => r.user_id === p.user_id)?.role || 'staff'
+        role: roles?.find(r => r.user_id === p.user_id)?.role || 'pending'
       }));
 
       setMembers(membersWithRoles);
@@ -520,11 +521,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
 
   const handleRoleChange = async (userId: string, newRole: string) => {
     try {
-      const { error } = await db
-        .from('user_roles')
-        .update({ role: newRole as typeof ROLES[number] })
-        .eq('user_id', userId)
-        .execute();
+      const { error } = await db.adminSetRole(userId, newRole);
 
       if (error) throw error;
       toast.success('Role updated');
@@ -1006,7 +1003,7 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                             )}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="capitalize">{member.role}</Badge>
+                            <Badge variant="outline" className="capitalize">{member.role === 'pending' ? 'Awaiting role' : member.role}</Badge>
                           </TableCell>
                         </TableRow>
                       );
@@ -1051,12 +1048,12 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
                         <TableCell className="font-medium">{member.full_name}</TableCell>
                         <TableCell className="text-muted-foreground">{member.email}</TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="capitalize">{member.role}</Badge>
+                          <Badge variant="outline" className="capitalize">{member.role === 'pending' ? 'Awaiting role' : member.role}</Badge>
                         </TableCell>
                         <TableCell>
-                          <Select value={member.role} onValueChange={v => handleRoleChange(member.user_id, v)}>
+                          <Select value={member.role === 'pending' ? '' : member.role} onValueChange={v => handleRoleChange(member.user_id, v)}>
                             <SelectTrigger className="w-28 h-8">
-                              <SelectValue />
+                              <SelectValue placeholder="Assign" />
                             </SelectTrigger>
                             <SelectContent>
                               {ROLES.map(role => (
@@ -1075,7 +1072,8 @@ export default function AdminSettings({ embedded = false }: { embedded?: boolean
         </TabsContent>
 
         {/* SECURITY TAB */}
-        <TabsContent value="security">
+        <TabsContent value="security" className="space-y-6">
+          <BackupPanel />
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

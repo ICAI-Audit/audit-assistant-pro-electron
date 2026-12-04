@@ -1,5 +1,26 @@
 # Current status
 
+## "AuditPro" renamed to ICAI VERA (4 December 2026)
+
+- Owner asked to replace "AuditPro" with the supplied ICAI VERA logo. Branch `ui-redesign`, commit `f44029a`, pushed; [PR 162](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/162) open, awaiting review. Not owner-accepted.
+- The logo (`src/components/brand/VeraLogo.tsx`) is on the sign-in header, sidebar (tick alone when collapsed) and engagement selection page. "ICAI VERA" replaces the name in the sign-up sentence, the Tax Audit export footers and workbook creator, and the Form 3CD draft notice.
+- Not renamed: internal `auditpro_*` storage keys and the `auditpro:session-reset` event (renaming would drop saved state), and historical documents. Checks and limits: [handoff](SESSION_HANDOFF.md).
+
+## T-136 Permanent File steps 2.1 to 4 built and checked (4 December 2026)
+
+- Owner asked to build everything on the walkthrough page, approved the 12-section layout and the OD-05 review rules, and asked that checks be run in one go before push.
+- **Written, automated checks run, committed and pushed ([PR 163](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/163), awaiting review), not owner-accepted:** migration 004; review, queries and verification; retention overview, extensions and legal holds; restricted documents, idle limit and PDF preview on canvases; the registers; overview, checklist and assigned-client view; the 12-section screen.
+- **Draft, awaiting a named domain reviewer:** requirement checklist and 7-year retention period. Disposal is switched off and no code removes a file.
+- **Not built:** encryption at rest (step 2.4, deferred), content security policy, disposal, editing of the checklist and review classes on screen, a due date for assembly.
+- **Differs from the approved design:** the columns it adds to existing tables are held in `paf_document_flags` and `paf_version_flags`; open observations are carried forward when the observation list is opened, not when an engagement is created.
+
+## T-135 `main` merged into the PAF branch (4 December 2026)
+
+- Owner asked: "Yes, merge main". `origin/main` at `2f2e0bc` is merged into `claude/paf-implementation-635a9b` (pushed on 4 December 2026 in [PR 163](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/163)). Not owner-accepted.
+- **Where `main` and the branch differed, the result is:** public sign-up is closed after the first account (`main`, S-05); only Managers and above open engagements and Partners reach every client, including its Permanent File (`main`, S-04, 2 December); moving an engagement to another client stays **Admin only** (branch rule, stricter than S-04's Partner or Admin); an account without a usable role cannot sign in (branch); `admin_set_role` does not touch the hidden support account.
+- **Open:** (1) Owner to confirm Admin-only or Partner-or-Admin for moving an engagement. (2) Add / Edit Client (`clients:save`, from `main`) does not write Permanent File audit events or revisions; only the Permanent File screen does. (3) The "awaiting role" sign-up path in the renderer can no longer be reached. (4) Branch task IDs T-113 and T-114 collide with different tasks on `main`; they are told apart by title.
+- **Upgrade defect found after the merge, fixed (4 December 2026):** a database used by the branch *before* this merge (schema version 2 with Permanent File documents) could not be upgraded: `main`'s `iso-timestamps` step was stopped by the immutability trigger `paf_version_content_fixed` ("version content is immutable"). That step now removes only that trigger and puts it back unchanged inside the same transaction, so `uploaded_at` changes format, not value. A later `main` migration that rewrites protected Permanent File rows would still meet these triggers. Seen, not changed: such a database keeps its old column default, so it may store later upload times in the old format.
+- **Checks:** see the [handoff](SESSION_HANDOFF.md).
 ## T-137 Form No. 26 could not be saved on a new database (5 December 2026)
 
 - **Found (5 December 2026) while reviewing `main` at `2f2e0bc`:** the statutory-version reference guard of the fix register (T-118, `electron/db-migrations.cjs`, DB-15/16) accepts a tax-audit row only when its `statutory_version` is listed in `tax_audit_statutory_versions`. The schema seeded only the Forms 3CA/3CB/3CD key; the Form No. 26 key `ITA_2025_FORM_26_RULE_47_NOTIF_22_2026` (F-032, T-067) was never listed. On a new database, or one whose existing rows all comply, the guard is installed and every Form No. 26 row is rejected with "tax_audit_engagements.statutory_version must exist in tax_audit_statutory_versions." A database that already held Form No. 26 rows showed the start-up warning "existing row(s) do not comply; guard not installed yet" instead, and kept working.
@@ -204,6 +225,16 @@
 - Defect in T-105 (PR #135): a client saved as **Private Limited Company** or **Unlisted Public Company** could not open Financial Statement Review ("constitution not mapped") and its Permanent File client master could not be saved ("Select a valid constitution").
 - Fixed on branch `VP` after merging `origin/main` at `73bb665`: `electron/fsg/index.js` maps both to Company (Schedule III, code 3); `electron/permanent-file/entities.cjs` accepts both and applies the Company PAN (4th letter C) and 21-character CIN rules.
 - Tests: `scripts/test-fsg-integration.mjs` opens an Unlisted Public Company engagement as a Company; `scripts/test-permanent-file-ipc.cjs` saves both constitutions and rejects a malformed CIN. `npm run test:fsg` 439/439, Permanent File IPC 7/7. Tax Audit clause 5 left unchanged on the owner's instruction. Owner UAT pending.
+
+## T-113 Engagement and client access fix (1 December 2026, provisional)
+
+- Requested: "Yes, fix them", the two critical access defects found during Permanent File discovery. Features F-003 and F-031. Written on `fix/engagement-client-access` (uncommitted there) and committed in the PAF branch as step 1.1; **not owner-accepted, no UAT**.
+- Defects: a self-registered account could create an engagement for any client and so open, download and mark verified its Permanent File; an assigned user could move an engagement to another client. The same checks could be avoided by writing a column name in another case.
+- Rules now enforced in the main process: an engagement for a client can be created by an Admin or Partner, by a user already assigned to that client, or by a Manager when the client has no engagement yet (an engagement without a client is unchanged); only an Admin can change an engagement's client, and not when Permanent File documents are linked to it; column names in writes must match exactly.
+- Behaviour changes: Staff and Senior users can no longer create the first engagement of a client or one for an unassigned client; Managers and Partners can no longer reassign an engagement's client (Admin Settings data integrity tool).
+- Self-registration (owner: "Yes, close it"): only the first account becomes Admin. Later registrations create an account with no role, are not signed in, and cannot sign in until an Admin assigns a role (Admin Settings > Roles, Admin Dashboard or Settings, through the new admin-only `admin_set_role` action, one role per account). The screens show "Awaiting role" instead of assuming Staff.
+- Unchanged: anyone can still create a pending account; existing accounts keep their roles; a Partner or Manager can still assign people within their access. No schema or data change; assignments already created through the defect are not removed and should be reviewed.
+- Checks: see the [handoff](SESSION_HANDOFF.md).
 
 ## T-112 Create Client: allow access to Tally and fill the client from it (1 December 2026)
 

@@ -13,7 +13,8 @@
 .auth-split .auth-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 18px; padding: 22px 56px 0; }
 .auth-split .auth-emblem { height: 64px; width: auto; flex: none; border-radius: 10px; background: #fff; padding: 2px 6px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10); }
 .auth-split .auth-top-rule { height: 44px; width: 1px; background: rgba(15, 23, 42, 0.18); }
-.auth-split .auth-brand h1 { font-size: 24px; font-weight: 700; line-height: 1.15; color: #0b1f4b; }
+.auth-split .auth-brand h1 { line-height: 1; }
+.auth-split .auth-brand-logo { font-size: 32px; }
 .auth-split .auth-brand p { font-size: 13px; color: #334155; }
 
 /* ── Stage: hero on the left, the form card on the right ───────────────── */
