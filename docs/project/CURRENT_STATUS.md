@@ -2,7 +2,7 @@
 
 ## "AuditPro" renamed to ICAI VERA (4 December 2026)
 
-- Owner asked to replace "AuditPro" with the supplied ICAI VERA logo. Branch `ui-redesign`, uncommitted, not owner-accepted.
+- Owner asked to replace "AuditPro" with the supplied ICAI VERA logo. Branch `ui-redesign`, commit `f44029a`, pushed; [PR 162](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/162) open, awaiting review. Not owner-accepted.
 - The logo (`src/components/brand/VeraLogo.tsx`) is on the sign-in header, sidebar (tick alone when collapsed) and engagement selection page. "ICAI VERA" replaces the name in the sign-up sentence, the Tax Audit export footers and workbook creator, and the Form 3CD draft notice.
 - Not renamed: internal `auditpro_*` storage keys and the `auditpro:session-reset` event (renaming would drop saved state), and historical documents. Checks and limits: [handoff](SESSION_HANDOFF.md).
 
