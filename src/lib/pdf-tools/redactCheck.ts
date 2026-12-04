@@ -1432,7 +1432,7 @@ interface Found {
  * Returns the first strict hit, else the first loose one, with the key it sits under, and whether
  * any hit is drawn.
  */
-async function scanObject(context: PDFContext, object: PDFObject, sink: Sink, skipData: (stream: PDFRawStream) => boolean, pace?: Pace): Promise<Found | null> {
+async function scanObject(context: PDFContext, object: PDFObject, sink: Sink, skipData: (stream: PDFRawStream) => boolean, pace?: Pace, layer = false): Promise<Found | null> {
   const result: { found: Found | null } = { found: null };
   const note = (pass: CheckPass | null, key: string, drawn: boolean) => {
     if (!pass) return;
@@ -1462,7 +1462,12 @@ async function scanObject(context: PDFContext, object: PDFObject, sink: Sink, sk
         }
         const syntax = readsAsSyntax(context, item.dict);
         for (const data of (await streamDataPaced(context, item, pace, false)).layers) {
-          const taken = await takeDataPaced(sink, data, syntax, pace);
+          // A rebuilt page's own text layer (`layer`), written with nothing but the layer's operators: its text is
+          // its strings. The numbers that place and scale its words are not text ("555 440 Tm", "9 0 0 9"): read as
+          // text they gave a typed number of a few digits that no reader finds there. Anything else is read whole.
+          // The token reading is given no "before" text, so it does not read literal strings "(...)": that is safe
+          // only because layerSyntaxOnly refuses a stream holding "(". Keep the two together.
+          const taken = layer && syntax && layerSyntaxOnly(latin1(data)) ? await takeTokensPaced(sink, data, null, pace) : await takeDataPaced(sink, data, syntax, pace);
           note(taken.pass, 'stream', taken.drawn);
         }
       } else if (item instanceof PDFStream) {
@@ -1778,6 +1783,26 @@ function pageContent(context: PDFContext, page: PDFDict): string | null {
     }
   }
   return text;
+}
+
+/** Names a rebuilt page's content uses: its picture and its text font (redactBuild.ts). */
+const LAYER_NAMES = new Set(['Im0', 'Fh']);
+
+/**
+ * Whether a content stream is written with nothing but what a rebuilt page's content is made of: the
+ * operators of OPERATORS, numbers, the names of LAYER_NAMES and strings in hexadecimal. No comment, no
+ * literal string, no array, dictionary or inline image, no other name or word, no byte that is not one of
+ * these: such a stream holds no text but its strings, which are read one by one and together.
+ */
+function layerSyntaxOnly(text: string): boolean {
+  if (!/^[\sA-Za-z0-9.+\-/]*$/.test(text.replace(/<[0-9A-Fa-f]*>/g, ' '))) return false;
+  for (const { op, operands } of operations(text)) {
+    if (!OPERATORS.has(op)) return false;
+    for (const operand of operands) {
+      if (operand.kind === 'other' || (operand.kind === 'name' && !LAYER_NAMES.has(operand.value))) return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -2172,6 +2197,7 @@ export async function checkHits(file: Uint8Array, targets: readonly CheckTarget[
   const found = new Map<PDFRef, Found & { boxes?: { page: number; rect: Rect }[] }>();
   const objects = context.enumerateIndirectObjects();
   const roles = contentRoles(doc, picturePages);
+  const layerRefs = new Set(roles.layer.values());
   // Progress: one step per object, one per rebuilt page's text layer, one for the rest. A first call
   // once the file is read: reading it is one long step.
   const total = objects.length + roles.layer.size + 1;
@@ -2180,7 +2206,7 @@ export async function checkHits(file: Uint8Array, targets: readonly CheckTarget[
   for (const [i, [ref, object]] of objects.entries()) {
     wait = pacer.step(i, total);
     if (wait) await wait;
-    const hit = await scanObject(context, object, sink, skip, () => pacer.step(i, total));
+    const hit = await scanObject(context, object, sink, skip, () => pacer.step(i, total), layerRefs.has(ref));
     if (hit) found.set(ref, hit);
   }
   // A rebuilt page's text layer: which words hold a target, alone or read together, and where they are.
