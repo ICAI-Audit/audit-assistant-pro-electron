@@ -32,7 +32,7 @@ Publication update, 1 December 2026: T-100 through T-104 below are merged and pu
 
 | ID | Priority | Status | Outcome | Dependencies |
 | --- | --- | --- | --- | --- |
-| T-135 | P1 | Fixed on `fix/form26-statutory-version` from `main` at `2f2e0bc` (5 December 2026); checks in the [handoff](SESSION_HANDOFF.md#t-135-form-no-26-statutory-version-seed-5-december-2026); owner check pending | Form No. 26 key listed in `tax_audit_statutory_versions`, so a Form No. 26 audit can be saved on a new database | Found against T-118 (DB-15/16) and T-067 |
+| T-137 | P1 | Fixed on `fix/form26-statutory-version` from `main` at `2f2e0bc` (5 December 2026); checks in the [handoff](SESSION_HANDOFF.md#t-137-form-no-26-statutory-version-seed-5-december-2026); owner check pending | Form No. 26 key listed in `tax_audit_statutory_versions`, so a Form No. 26 audit can be saved on a new database | Found against T-118 (DB-15/16) and T-067 |
 | T-134 | P1 | Built on `Aditya`, committed for a pull request (4 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | Faster statements, CARO preview, Tax Audit clause window | None |
 | T-133 | P1 | Built on `Aditya` from `main` at `be2774c`, committed for a pull request (4 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | CARO 2020 report: the Order's own text, rich remarks, defaults per user or auditee by Excel | None |
 | T-132 | P1 | Built on `Aditya` from `main` at `be2774c`, committed for a pull request (4 December 2026); checks in [CURRENT_STATUS](CURRENT_STATUS.md); owner check pending | FSG figures on a click in Materiality, Compliance Applicability and Audit Report Setup | Tax Audit to follow |
