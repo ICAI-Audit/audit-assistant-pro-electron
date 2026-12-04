@@ -74,7 +74,7 @@ export function GlobalTooltips() {
     <div
       role="tooltip"
       style={{ position: 'fixed', left: tip.x, top: tip.y, transform: tip.above ? 'translate(-50%, -100%)' : 'translateX(-50%)', zIndex: 100000, maxWidth: 260, pointerEvents: 'none' }}
-      className="rounded-md bg-slate-900 px-3 py-1.5 text-xs leading-snug text-white shadow-lg"
+      className="rounded-md bg-slate-900 px-3 py-1.5 text-xs leading-snug text-white shadow-lg dark:bg-slate-700"
     >
       {tip.text}
     </div>,

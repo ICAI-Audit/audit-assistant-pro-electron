@@ -18,6 +18,10 @@ export interface DatabaseManager {
     data: { id: string; user_id: string; email: string; full_name: string; role: string } | null;
     error: { message: string } | null;
   }>;
+  /** Admin only: activate or deactivate another account. */
+  adminSetUserActive: (userId: string, active: boolean) => Promise<{ error: { message: string } | null }>;
+  /** Admin only: delete an account that no record names; otherwise the main process asks for deactivation. */
+  adminDeleteUser: (userId: string) => Promise<{ error: { message: string } | null }>;
   logout: () => void;
   getCurrentUser: () => any;
   /** True only while no user exists yet; public signup is otherwise refused by the main process. */
@@ -310,6 +314,14 @@ function createIPCClient(electronAPI: any): DatabaseManager {
     adminCreateUser: async (email: string, password: string, fullName: string, role: string, phone?: string, designation?: string) => {
       const result = await electronAPI.sqliteAuth?.({ action: 'admin_create_user', email, password, fullName, role, phone, designation });
       return { data: result?.data || null, error: result?.error || null };
+    },
+    adminSetUserActive: async (userId: string, active: boolean) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_set_user_active', userId, active });
+      return { error: result?.error || null };
+    },
+    adminDeleteUser: async (userId: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_delete_user', userId });
+      return { error: result?.error || null };
     },
     logout: () => {
       electronAPI.sqliteAuth?.({ action: 'logout' });

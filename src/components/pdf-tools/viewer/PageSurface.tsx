@@ -141,7 +141,7 @@ export default function PageSurface({ model, label, overlay, textLayer, children
             data-testid="pdf-tools-viewer-page"
             data-css-scale={cssScale ?? undefined}
             data-transform={surface ? surface.transform.join(',') : undefined}
-            className={cn('relative isolate m-auto shrink-0 overflow-hidden bg-white shadow-lg ring-1 ring-black/10', !box && 'invisible')}
+            className={cn('theme-paper relative isolate m-auto shrink-0 overflow-hidden bg-white shadow-lg ring-1 ring-black/10', !box && 'invisible')}
             style={{ width: box?.width ?? 0, height: box?.height ?? 0 }}
           >
             {!showsCurrent && underlay}

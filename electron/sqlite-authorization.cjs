@@ -9,6 +9,9 @@ const CORE_TABLES = new Set([
   'client_gstins',
 ]);
 
+// Firm setup: everyone reads it, only an Admin writes it (Settings > Firm profile and Partners).
+const ADMIN_WRITE_TABLES = new Set(['firm_settings', 'partners']);
+
 const ENGAGEMENT_TABLES = new Set([
   'evidence_files',
   'risks',
@@ -126,6 +129,7 @@ function canAccessTable(context, table, action) {
   if (table === 'profiles') {
     return action === 'select' || action === 'update';
   }
+  if (ADMIN_WRITE_TABLES.has(table)) return action === 'select' || context.isAdmin;
   if (CORE_TABLES.has(table)) {
     if (action === 'select') return true;
     if (action === 'insert' || action === 'update') return context.isManagerOrAbove;
@@ -306,6 +310,11 @@ function buildEngagementScope(db, context, table, sourceAlias = table, visited =
     };
   }
 
+  // Entries without an engagement are admin actions: Partners see every engagement's activity, but not those.
+  if (table === 'activity_logs' && context.hasGlobalEngagementAccess && !context.isAdmin) {
+    return { sql: `"${sourceAlias}"."engagement_id" IS NOT NULL`, params: [] };
+  }
+
   const columns = getTableColumns(db, table);
   if (columns.includes('engagement_id')) {
     return context.hasGlobalEngagementAccess
@@ -386,13 +395,16 @@ function isProtectedUpdate(table, context, data, row) {
     const allowed = new Set(['full_name', 'avatar_url', 'phone', 'membership_number']);
     // A team member's designation is set by Managers and above (also for other people).
     if (keys.length > 0 && keys.every((key) => key === 'designation')) return !context.isManagerOrAbove;
+    // An Admin may correct another person's name (partner details); nothing else of theirs.
+    if (context.isAdmin && keys.every((key) => key === 'full_name')) return false;
     return row.user_id !== context.userId
       || keys.some((key) => !allowed.has(key));
   }
   if (table === 'user_roles') {
     return !context.isAdmin
       || row.user_id === context.userId
-      || keys.some((key) => !['role'].includes(key));
+      || keys.some((key) => !['role'].includes(key))
+      || (keys.includes('role') && !VALID_ROLES.has(data.role));
   }
   if (table === 'engagements' && keys.some((key) => ['created_by', 'id'].includes(key))) return true;
   // S-04: moving an engagement to another client is a Partner/Admin decision.
@@ -411,6 +423,7 @@ function isProtectedUpdate(table, context, data, row) {
 }
 
 module.exports = {
+  VALID_ROLES,
   buildEngagementScope,
   canAccessTable,
   evidencePathError,

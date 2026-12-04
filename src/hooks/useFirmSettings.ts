@@ -69,15 +69,8 @@ export function useFirmSettings() {
         // Update existing
         const { data: updated, error } = await db
           .from('firm_settings')
-          .update({
-            firm_name: data.firm_name || firmSettings.firm_name,
-            firm_registration_no: data.firm_registration_no ?? firmSettings.firm_registration_no,
-            constitution: data.constitution ?? firmSettings.constitution,
-            no_of_partners: data.no_of_partners ?? firmSettings.no_of_partners,
-            icai_unique_sl_no: data.icai_unique_sl_no ?? firmSettings.icai_unique_sl_no,
-            address: data.address ?? firmSettings.address,
-            place: (data.place ?? firmSettings.place)?.trim() || null,
-          })
+          // Exactly what the form gave: a cleared box is saved as empty, not replaced by the old value.
+          .update(data)
           .eq('id', firmSettings.id)
           .execute();
 

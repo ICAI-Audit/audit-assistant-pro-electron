@@ -218,3 +218,78 @@ body:has(.tax-audit-ui) [data-radix-popper-content-wrapper] { font-size: var(--t
   .tax-audit-ui.tax-audit-ui .ta-pane { padding-bottom: 8px; gap: 8px; }
   .tax-audit-ui.tax-audit-ui .ta-pane > :first-child { padding-top: 8px; }
 }
+
+/* ---------- dark theme (screen only; light and print keep the colours above) ---------- */
+@media screen {
+  .dark .tax-audit-ui.tax-audit-ui {
+    --ta-tint: #152746;
+    --ta-tint-2: #1b3259;
+    --ta-tint-border: #2d4a7a;
+    --ta-focus: rgba(120, 170, 240, 0.45);
+    --ta-bg: hsl(222 47% 8%);
+    --ta-surface: hsl(var(--card));
+    --ta-text: hsl(var(--foreground));
+    --ta-text-2: #b6c2d4;
+    --ta-text-3: #9aa8bd;
+    --ta-placeholder: #8c9bb0;
+    --ta-ring: hsl(220 26% 30%);
+    --ta-hairline: hsl(var(--border));
+    --ta-tile: hsl(222 24% 20%);
+    --ta-shadow: var(--shadow-md);
+    --ta-amber-bg: hsl(var(--warning-soft));
+    --ta-amber-ink: hsl(var(--warning-ink));
+    --ta-amber-banner: hsl(var(--warning-soft));
+    --ta-amber-ring: #6b4e16;
+    --background: 222 47% 8%;
+    --muted: 222 32% 16%;
+    --border: 220 26% 24%;
+    --input: 220 26% 28%;
+  }
+  .dark .tax-audit-ui [role='tablist'].ta-tablist [role='tab']:hover:not([data-state='active']) { background: rgba(255, 255, 255, 0.07); }
+  .dark .tax-audit-ui section > header > span[aria-hidden='true'],
+  .dark .tax-audit-ui button > span[aria-hidden='true'].rounded-lg { color: #9dbdeb; }
+  .dark .tax-audit-ui input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  .dark .tax-audit-ui textarea,
+  .dark .tax-audit-ui button[role='combobox'],
+  .dark .tax-audit-ui button.border.bg-background { background-color: hsl(var(--card)); }
+  .dark .tax-audit-ui button.border.bg-background:hover:not(:disabled) { background: var(--ta-tint); }
+
+  .dark .tax-audit-ui .ta-chip { background: hsl(var(--neutral-soft)); color: hsl(var(--neutral-ink)); }
+  .dark .tax-audit-ui .ta-chip[data-tone='progress'] { background: var(--ta-tint-2); color: #bcd4f5; }
+  .dark .tax-audit-ui .ta-chip[data-tone='done'] { background: hsl(var(--success-soft)); color: hsl(var(--success-ink)); }
+  .dark .tax-audit-ui .ta-chip[data-tone='reviewed'] { background: hsl(var(--violet-soft)); color: hsl(var(--violet-ink)); }
+  .dark .tax-audit-ui .ta-chip[data-tone='na'] { background: hsl(var(--neutral-soft)); color: hsl(var(--subtle)); }
+  .dark .tax-audit-ui .ta-chip[data-tone='warn'] { background: var(--ta-amber-bg); color: var(--ta-amber-ink); }
+
+  .dark .tax-audit-ui .ta-row,
+  .dark .tax-audit-ui .ta-kpi,
+  .dark .tax-audit-ui .ta-resize-grip { background: hsl(var(--card)); }
+  .dark .tax-audit-ui .ta-row:hover { background: hsl(var(--muted)); }
+  .dark .tax-audit-ui .ta-row[aria-current='true'] { background: var(--ta-tint); }
+  .dark .tax-audit-ui table thead th { background: hsl(var(--muted)); }
+  .dark .tax-audit-ui[data-screen='3ca3cb'] .ta-pane-scroll section > header { background: hsl(var(--card)); }
+
+  /* --primary, --destructive and --success are fill colours; as text on dark cards they need to be lighter. */
+  .dark body:has(.tax-audit-ui) .text-primary { color: #7fb0f0; }
+  .dark body:has(.tax-audit-ui) .text-destructive { color: #f87171; }
+  .dark body:has(.tax-audit-ui) .text-success { color: #4ade80; }
+
+  /* Fixed-colour utility classes written in the Tax Audit screens (page, portals). */
+  .dark body:has(.tax-audit-ui) .bg-\[\#F7F9FC\],
+  .dark body:has(.tax-audit-ui) .hover\:bg-\[\#F7F9FC\]:hover,
+  .dark body:has(.tax-audit-ui) .bg-\[\#EEF2F8\] { background-color: hsl(var(--muted)); }
+  .dark body:has(.tax-audit-ui) .border-\[\#EEF2F8\] { border-color: hsl(var(--border)); }
+  .dark body:has(.tax-audit-ui) .bg-\[\#E9EEF6\] { background-color: hsl(222 24% 20%); }
+  .dark body:has(.tax-audit-ui) .text-\[\#475569\] { color: hsl(var(--neutral-ink)); }
+  .dark body:has(.tax-audit-ui) .bg-\[\#EAF1FB\] { background-color: #152746; }
+  .dark body:has(.tax-audit-ui) .hover\:bg-\[\#DCE8F8\]:hover { background-color: #1b3259; }
+  .dark body:has(.tax-audit-ui) .border-\[\#BFD4F2\] { border-color: #2d4a7a; }
+  .dark body:has(.tax-audit-ui) .text-\[\#164585\] { color: #9dbdeb; }
+  .dark body:has(.tax-audit-ui) .from-\[\#F3F7FD\] { --tw-gradient-from: #152746 var(--tw-gradient-from-position); }
+  .dark body:has(.tax-audit-ui) .bg-\[\#FFF8E6\],
+  .dark body:has(.tax-audit-ui) .bg-\[\#FEF3C7\] { background-color: hsl(var(--warning-soft)); }
+  .dark body:has(.tax-audit-ui) .border-\[\#FDE68A\] { border-color: #6b4e16; }
+  .dark body:has(.tax-audit-ui) .text-\[\#92400E\],
+  .dark body:has(.tax-audit-ui) .text-\[\#B45309\] { color: hsl(var(--warning-ink)); }
+  .dark body:has(.tax-audit-ui) .text-\[\#166534\] { color: hsl(var(--success-ink)); }
+}

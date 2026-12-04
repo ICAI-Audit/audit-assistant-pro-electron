@@ -41,7 +41,6 @@ import {
   ChevronRight,
   Mail,
   MessageCircle,
-  Send
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDisplayDate } from '@/utils/displayDate.js';
@@ -81,7 +80,7 @@ interface ComplianceForm {
 }
 
 export function PartnersTabContent() {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
 
   // Data states
   const [partnerUsers, setPartnerUsers] = useState<PartnerUser[]>([]);
@@ -117,7 +116,6 @@ export function PartnersTabContent() {
 
   // Unlinked records section
   const [unlinkedOpen, setUnlinkedOpen] = useState(false);
-  const [inviting, setInviting] = useState<string | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -236,7 +234,7 @@ export function PartnersTabContent() {
   const handleSaveCompliance = async () => {
     if (!selectedPartner) return;
 
-    const newName = complianceForm.full_name.trim().replace(/s+/g, ' ');
+    const newName = complianceForm.full_name.trim().replace(/\s+/g, ' ');
     if (!newName) {
       toast.error('Partner name is required');
       return;
@@ -349,37 +347,6 @@ export function PartnersTabContent() {
     }
   };
 
-  const handleInvitePartner = async (record: PartnerRecord) => {
-    if (!record.email) {
-      toast.error('No email address for this partner');
-      return;
-    }
-
-    setInviting(record.id);
-    try {
-      // Edge functions not available in SQLite
-      toast.warning('Email invitation feature not yet implemented in SQLite.');
-      const error = new Error('Email invitations require edge functions');
-      // const { error } = await db.functions.invoke('send-invite', {
-      //   body: {
-      //     email: record.email,
-      //     role: 'partner',
-      //     full_name: record.name,
-      //     phone: record.phone || undefined,
-      //     inviterName: profile?.full_name || 'Admin',
-      //     appUrl: window.location.origin,
-      //   },
-      // });
-
-      if (error) throw error;
-      toast.success(`Invitation sent to ${record.email}`);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to send invitation');
-    } finally {
-      setInviting(null);
-    }
-  };
-
   const handleAddPartner = async () => {
     if (!partnerForm.full_name.trim() || !partnerForm.email.trim()) {
       toast.error('Name and email are required');
@@ -475,7 +442,7 @@ export function PartnersTabContent() {
 
       if (tempPassword) {
         toast.success(
-          `Partner added successfully!\nEmail: ${partnerForm.email.toLowerCase().trim()}\nPassword: ${tempPassword}\n\nShare these credentials with the partner.`,
+          `Partner added successfully!\nEmail: ${partnerForm.email.toLowerCase().trim()}\nPassword: ${tempPassword}\n\nHand these over to the partner; nothing is emailed.`,
           { duration: 15000 }
         );
       } else {
@@ -531,7 +498,7 @@ export function PartnersTabContent() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Add New Partner</DialogTitle>
-              <DialogDescription>Create a new partner user account with compliance details</DialogDescription>
+              <DialogDescription>Creates a partner account with compliance details. Hand the temporary password shown afterwards to the partner; nothing is emailed.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
@@ -637,7 +604,7 @@ export function PartnersTabContent() {
                     <UserCheck className="h-10 w-10 text-muted-foreground/50" />
                     <p className="text-muted-foreground">No users with partner role found</p>
                     <p className="text-sm text-muted-foreground">
-                      Assign the "partner" role to team members in the Roles tab
+                      Assign the "partner" role in Settings &gt; Team and access
                     </p>
                   </div>
                 </TableCell>
@@ -760,7 +727,7 @@ export function PartnersTabContent() {
               <Card className="border-dashed">
                 <CardContent className="pt-4">
                   <p className="text-sm text-muted-foreground mb-4">
-                    These partner records don't have a matching user account. You can invite them or link to an existing partner user.
+                    These partner records don't have a matching user account. To link one, give the account with the same email the partner role.
                   </p>
                   <Table className="text-sm [&_td]:!text-sm [&_td_*]:!text-sm [&_th]:!text-xs">
                     <TableHeader>
@@ -769,7 +736,6 @@ export function PartnersTabContent() {
                         <TableHead>Email</TableHead>
                         <TableHead>Membership No</TableHead>
                         <TableHead>Date of Joining</TableHead>
-                        <TableHead className="w-24">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -783,26 +749,6 @@ export function PartnersTabContent() {
                               ? formatDisplayDate(record.date_of_joining)
                               : '—'
                             }
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1">
-                              {record.email && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-blue-600"
-                                  onClick={() => handleInvitePartner(record)}
-                                  disabled={inviting === record.id}
-                                  title="Send invitation email"
-                                >
-                                  {inviting === record.id ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <Send className="h-4 w-4" />
-                                  )}
-                                </Button>
-                              )}
-                            </div>
                           </TableCell>
                         </TableRow>
                       ))}

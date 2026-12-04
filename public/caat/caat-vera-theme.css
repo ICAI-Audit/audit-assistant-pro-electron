@@ -113,3 +113,48 @@ small,th,.mut,.kpi .l,.brand small{font-size:12px!important}
 /* VERA Tools redesign: the tool's own header (name, version, collapse button) and the data-summary card above its
  * navigation are hidden (the tab already names the tool). They stay in the page so its script keeps working. */
 .brand,#dcard{display:none!important}
+
+/* ---- Dark theme. The bridge sets class "dark" on this document's <html> when VERA is dark. Screen only, so printing
+ * stays light; exported workbooks are built by the script and are not affected. --blue/--green/--red/--amber are text
+ * inks here; solid fills carrying white text use --fill. ---- */
+@media screen{
+  html.dark{
+    color-scheme:dark;
+    --blue:#86b6f7;--blue-l:#172b4d;--green:#5ed08c;--green-l:#10301f;--amber:#f0c064;--amber-l:#33260c;--red:#ff9a9a;--red-l:#3a171a;
+    --ink:#e8edf5;--mut:#a7b4c9;--line:#2b3750;--bg:#0a0f1a;--card:#111a2c;--fill:#2563c9;
+    --input:#3a4866;--muted:#1b2539;--accent:#1c3560;--accent-ink:#bcd7fb;--ring:rgba(134,182,247,.35);
+    --sh:0 1px 2px 0 rgba(0,0,0,.35);--sh-lg:0 10px 15px -3px rgba(0,0,0,.45),0 4px 6px -4px rgba(0,0,0,.3);
+  }
+  /* white surfaces written as fixed colours */
+  html.dark aside#side,html.dark .collapse,html.dark .cp,html.dark .kpi,html.dark #wpDlg .box,html.dark input,html.dark select,html.dark textarea,
+  html.dark .btn,html.dark .res .empty,html.dark .tw,html.dark table,html.dark .opt,html.dark .seg button,html.dark .toast{background:var(--card);color:var(--ink)}
+  html.dark aside#side{border-right-color:var(--line)}
+  html.dark .collapse{color:var(--mut)}
+  html.dark .res .empty{color:var(--mut)}
+  html.dark .btn:hover,html.dark .collapse:hover{background:var(--muted)}
+  html.dark nav a{color:var(--ink)}
+  html.dark nav a.on{color:var(--accent-ink);background:var(--accent)}
+  /* solid fills keep white text */
+  html.dark .btn.p,html.dark .btn.g,html.dark nav a.on .n,html.dark body .seg button.on,html.dark .stepn{background:var(--fill);border-color:var(--fill);color:#fff}
+  html.dark .btn.p:hover,html.dark .btn.g:hover{background:#1d56b3;border-color:#1d56b3}
+  /* tables, panels, notes and badges */
+  html.dark th{background:var(--muted)}
+  html.dark td{border-bottom-color:var(--line)}
+  html.dark tr.ck:hover td,html.dark .finds li:hover,html.dark .tlist a:hover{background:var(--muted)}
+  html.dark tr.sel td{background:var(--accent)}
+  html.dark tr[style*="#e7f1fb"] td,html.dark td[style*="#e7f1fb"]{background:var(--accent)}
+  html.dark .finds li,html.dark .tlist a,html.dark .cp .card{border-color:var(--line)}
+  html.dark .help,html.dark .cols,html.dark .drop{background:var(--muted)}
+  html.dark .drop.hv,html.dark .opt.on,html.dark .pv{background:var(--blue-l)}
+  html.dark .pv{border-color:var(--input)}
+  html.dark .opt:hover{border-color:var(--blue)}
+  html.dark .opt.on{border-color:var(--blue)}
+  html.dark .note,html.dark .why{background:var(--amber-l);color:var(--amber);border-color:#6b4e16}
+  html.dark .err{color:var(--red);border-color:#7f2a2a}
+  html.dark .chip.ok{color:var(--green)}
+  html.dark .chip.bad{color:var(--red)}
+  /* charts drawn as SVG with fixed ink */
+  html.dark .chart svg text{fill:var(--ink)}
+  html.dark .chart svg line[stroke="#e4e7eb"]{stroke:var(--line)}
+  html.dark *{scrollbar-color:var(--input) transparent}
+}

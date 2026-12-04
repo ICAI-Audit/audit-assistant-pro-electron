@@ -107,7 +107,7 @@ export default function Format({ kind }) {
         {built?.empty && <p className="p-4 text-sm text-amber-700">No mapping rules were found for this constitution, so there is nothing to lay out.</p>}
         {built?.failed && <p className="p-4 text-sm text-red-600">The format could not be built: {built.failed}</p>}
         {built?.html && (
-          <iframe title={`Format — ${k.label}`} srcDoc={built.html} className="w-full h-full border-0 bg-white" />
+          <iframe title={`Format — ${k.label}`} srcDoc={built.html} className="theme-paper w-full h-full border-0 bg-white" />
         )}
       </div>
     </div>

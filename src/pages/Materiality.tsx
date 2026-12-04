@@ -845,7 +845,7 @@ export default function Materiality() {
             Export to Excel
           </Button>
           <Button
-            className="h-9 gap-2 bg-brand text-white hover:bg-brand-pressed"
+            className="h-9 gap-2 bg-primary text-white hover:bg-brand-pressed"
             onClick={handleSaveDraft}
             disabled={saving}
           >
@@ -1003,7 +1003,7 @@ export default function Materiality() {
                 </div>
 
                 <Button
-                  className="h-10 w-full gap-2 bg-brand text-white hover:bg-brand-pressed"
+                  className="h-10 w-full gap-2 bg-primary text-white hover:bg-brand-pressed"
                   onClick={finalizeRisk}
                   disabled={isRiskFinalized}
                 >

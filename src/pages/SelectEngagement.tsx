@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Shield, Search, Calendar, Briefcase, ArrowRight, LogOut, Plus } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { VeraLogo } from '@/components/brand/VeraLogo';
+import { ThemeToggle } from '@/theme/ThemeToggle';
 
 export default function SelectEngagement() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export default function SelectEngagement() {
       case 'review':
         return 'bg-purple-500/20 text-purple-600';
       case 'completed':
-        return 'bg-green-500/20 text-green-600';
+        return 'bg-green-500/20 text-green-800';
       default:
         return 'bg-muted text-muted-foreground';
     }
@@ -115,6 +116,7 @@ export default function SelectEngagement() {
               <p className="text-sm font-medium text-foreground">{profile?.full_name}</p>
               <p className="text-xs text-muted-foreground">{profile?.email}</p>
             </div>
+            <ThemeToggle />
             <Button variant="ghost" size="icon" onClick={handleSignOut}>
               <LogOut className="h-4 w-4" />
             </Button>

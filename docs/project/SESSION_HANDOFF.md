@@ -1,5 +1,25 @@
 # Latest session handoff
 
+## One Settings area (5 December 2026)
+
+- **Requested (owner-approved design):** one Settings area with a grouped menu; remove controls and claims that did nothing; fix the account faults; Admin-only writes for firm settings and partners. Workflow: authorization / UI. No backlog task ID.
+- **Branch/base:** `ui-redesign` at `476b83b`. Nothing committed; the light/dark theme work is in the same uncommitted tree.
+- **Changed paths:** new `electron/admin-accounts.cjs`, `scripts/test-admin-accounts.cjs`, `src/components/settings/`; changed `electron/{main,sqlite-authorization}.cjs`, `src/pages/{Settings,AdminDashboard,Dashboard,Engagements}.tsx`, `admin-compact.css`, `src/App.tsx`, `src/integrations/sqlite/client.ts`, `src/contexts/{AuthContext,primaryRole}`, `src/hooks/useFirmSettings.ts`, `PartnersTabContent`, `CAROTemplatesTab`, `ChangePasswordCard`, `Letters`, `AuditReportSetup`, `AuditTools`, `ClientFormDialog`, `GenerateFinancials`, `FirmPartnerPicker`, `src/lib/moduleTours.ts` (+test), `package.json`, `scripts/test-{t003-authorization,fsg-ui,client-fields-ui}.cjs`, project docs. Deleted `src/pages/AdminSettings.tsx`, `EmailVerificationStatus.tsx`, `BulkTeamImportDialog.tsx`.
+- **Behaviour:** Admin sees all sections; Partner and Manager see My account, Firm profile (read-only) and Clients (delete: Partner and Admin); Senior and Staff see My account and read-only Firm profile. Old `/admin/settings` and `?view=admin&section=settings` open the Firm profile.
+- **Checks:** new main-process tests failed first; T-003 suite 35/35 (existing build, no rebuild by the script); `test:admin-accounts` 7/7; permanent-file authorization 4/4; `test:client-save` passed; `test:db-migrations` 4/4; `lint:fsr-ui` passed; type check has only the 2 earlier Form 26 test-file errors; build to a temporary folder; Vitest 5064/5066, the 2 PDF Tools timeouts passing 36/36 with a longer limit; walk of every section on made-up data 35/35; `test-fsg-ui` 237/238 ("PI the order is saved", recorded before).
+- **Unresolved:** `test:fsg` 458/463 (five failures, the count recorded before this work). `test-client-fields-ui.cjs` stops after 1 check: its harness seeds retired schema files (skipped in a temporary copy to run it) and it expects State on the first panel of the client dialog.
+- **Not verified:** packaged build, ESLint, dark dialogs, read-only firm/partner dialog in Financial Statements on screen as a non-Admin, owner UAT. Module tour GIFs still show the old screens; manual-capture scripts still use `/admin/settings`.
+- **Not changed:** main-process rules for account creation, designations, financial years, letter templates and CARO standard answers remain wider than the menu.
+- **First next step:** owner decides whether an unused account may be deleted despite the DB-11 guard, then reviews the Settings screens before commit.
+
+## Light and dark theme (5 December 2026)
+
+- Owner asked to use ECC agents to make the sidebar light, add app-wide light and dark theming, and remove the sidebar search bar and profile card. Branch `ui-redesign` (base `476b83b`), **uncommitted**, not owner-accepted. No backlog task ID.
+- New: `src/theme/` (tokens, palette mapping, toggle), `public/theme-init.js`. Remembered under `vera-color-mode`. Exports and printed documents are not meant to change.
+- Checks: build; type check (2 errors in two Form 26 test-related files not touched); Vitest 5053/5054 with the one PDF Tools timeout passing under a longer limit; three `node:test` files not collected by Vitest and not re-run; screen walk on made-up data in both themes with an automated contrast scan.
+- Not checked: dark sign-in page, dialogs and menus opened one by one, FSR colour schemes with data, exported files, packaged build, UI suites, lint.
+- Next: the approved merge of the two Settings screens (firm setup Admin only; client setup also Manager and Partner).
+
 ## "AuditPro" renamed to ICAI VERA (4 December 2026)
 
 - **Requested (owner):** "Search for AuditPro in the complete codes and update it as" the attached logo; chose branch `ui-redesign`. No backlog task ID.

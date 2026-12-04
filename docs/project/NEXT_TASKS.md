@@ -2,6 +2,8 @@
 
 These are recommended tasks derived from the review. They do not grant approval to expand product scope or change professional rules. A new user instruction may select a different task. Record active work here and retain completed task IDs with evidence.
 
+One Settings area, 5 December 2026 (uncommitted, no backlog task ID): owner to decide whether unused accounts may be deleted, then review. See [handoff](SESSION_HANDOFF.md#one-settings-area-5-december-2026).
+
 Local synchronization, 3 December 2026: PR #159 merged locally with the recovery commit; investigate the recorded FSG test failures and obtain owner review before treating the incoming FSG changes as accepted. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-159-3-december-2026).
 
 Git commit workflow, 3 December 2026: documentation updated and included in the owner-authorized publication; no backlog task ID. See [handoff](SESSION_HANDOFF.md#git-commit-workflow-3-december-2026).

@@ -53,6 +53,12 @@ const REPORT_CSS = `
 .fsg-rp-report .ProseMirror table { border-collapse: collapse; width: 100%; margin: 0.5rem 0; }
 .fsg-rp-report .ProseMirror table td, .fsg-rp-report .ProseMirror table th { border: 1px solid #d1d5db; padding: 0.25rem 0.5rem; vertical-align: top; }
 .fsg-rp-report .ProseMirror table th { background: #f3f4f6; font-weight: 600; text-align: left; }
+@media screen {
+  .dark .fsg-rp-report .ProseMirror { color: #e2e8f0; }
+  .dark .fsg-rp-report .ProseMirror table td, .dark .fsg-rp-report .ProseMirror table th { border-color: #475569; }
+  .dark .fsg-rp-report .ProseMirror table th { background: #1e293b; }
+  .dark .fsg-rp-report .ProseMirror td[style*="background"] { color: #111827; }
+}
 `
 
 const btn = 'px-2.5 py-1 border border-gray-300 text-gray-700 rounded bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition text-xs font-medium disabled:opacity-40 disabled:hover:bg-white'

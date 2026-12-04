@@ -995,6 +995,129 @@ async function testHarness(t) {
     await evaluate('globalThis.electronAPI.sqliteAuth({ action: "logout" })');
   });
 
+  // Settings area: the main-process rules behind firm setup and account administration (synthetic data only).
+  const authCall = (payload) => evaluate(`globalThis.electronAPI.sqliteAuth(${JSON.stringify(payload)})`);
+  const byId = (column, value) => [{ column, value }];
+  const rowsOf = async (table, column, value) => (await query({ table, action: 'select', filters: byId(column, value) })).data;
+  const newUser = async (email, role) => {
+    await login(adminEmail, password);
+    const made = await createUser(email, `Synthetic ${email.split('@')[0]}`, role);
+    assert.equal(made.error, null, made.error?.message);
+    return made.data;
+  };
+
+  await t.test('settings: firm details and partners are written by an Admin only', async () => {
+    const partnerEmail = 't003-partner@example.invalid';
+    await newUser(partnerEmail, 'partner');
+    await login(adminEmail, password);
+    const firm = await insert('firm_settings', { id: 't003-firm', firm_name: 'Synthetic Firm' });
+    const record = await insert('partners', { id: 't003-partner-record', name: 'Synthetic Partner', membership_number: '000001' });
+    for (const email of [partnerEmail, managerEmail, staffEmail]) {
+      await login(email, password);
+      assert.equal((await query({ table: 'firm_settings', action: 'select' })).error, null, 'every role reads the firm');
+      assert.equal((await query({ table: 'partners', action: 'select' })).error, null, 'every role reads partners');
+      for (const attempt of [
+        { table: 'firm_settings', action: 'insert', data: { firm_name: 'Forged' } },
+        { table: 'firm_settings', action: 'update', filters: byId('id', firm.id), data: { firm_name: 'Forged' } },
+        { table: 'firm_settings', action: 'upsert', onConflict: 'id', data: { id: firm.id, firm_name: 'Forged' } },
+        { table: 'firm_settings', action: 'delete', filters: byId('id', firm.id) },
+        { table: 'partners', action: 'insert', data: { name: 'Forged' } },
+        { table: 'partners', action: 'update', filters: byId('id', record.id), data: { name: 'Forged' } },
+        { table: 'partners', action: 'delete', filters: byId('id', record.id) },
+      ]) {
+        assert.ok((await query(attempt)).error, `${email} must not ${attempt.action} ${attempt.table}`);
+      }
+    }
+    await login(adminEmail, password);
+    assert.equal((await query({ table: 'partners', action: 'update', filters: byId('id', record.id), data: { name: 'Synthetic Partner Renamed' } })).error, null);
+  });
+
+  await t.test('settings: the firm registration number and its older copy stay the same', async () => {
+    await login(adminEmail, password);
+    const change = async (value) => {
+      const result = await query({ table: 'firm_settings', action: 'update', filters: byId('id', 't003-firm'), data: { firm_registration_no: value } });
+      assert.equal(result.error, null, result.error?.message);
+      return result.data[0];
+    };
+    const set = await change('123456W');
+    assert.deepEqual([set.firm_registration_no, set.icai_unique_sl_no], ['123456W', '123456W']);
+    const cleared = await change('');
+    assert.deepEqual([cleared.firm_registration_no, cleared.icai_unique_sl_no], [null, null]);
+  });
+
+  await t.test('settings: an Admin may correct another person\'s name, and nothing else of theirs', async () => {
+    await login(adminEmail, password);
+    const rename = await query({ table: 'profiles', action: 'update', filters: byId('user_id', staff.user_id), data: { full_name: 'Synthetic Staff Renamed' } });
+    assert.equal(rename.error, null, rename.error?.message);
+    const email = await query({ table: 'profiles', action: 'update', filters: byId('user_id', staff.user_id), data: { email: 'forged@example.invalid' } });
+    assert.ok(email.error, 'email of another account stays protected');
+    await login(managerEmail, password);
+    assert.ok((await query({ table: 'profiles', action: 'update', filters: byId('user_id', staff.user_id), data: { full_name: 'Forged' } })).error);
+  });
+
+  await t.test('settings: only supported roles can be given to an account', async () => {
+    await login(adminEmail, password);
+    for (const role of ['viewer', 'user']) {
+      const result = await query({ table: 'user_roles', action: 'update', filters: byId('user_id', staff.user_id), data: { role } });
+      assert.ok(result.error, `${role} locks the account out and must be refused`);
+    }
+    assert.equal((await rowsOf('user_roles', 'user_id', staff.user_id))[0].role, 'staff');
+  });
+
+  await t.test('settings: activation is Admin only, protects the acting and last Admin, and blocks sign-in', async () => {
+    const email = 't003-toggle@example.invalid';
+    const target = await newUser(email, 'staff');
+    const setActive = (userId, active) => authCall({ action: 'admin_set_user_active', userId, active });
+    await login(managerEmail, password);
+    assert.ok((await setActive(target.user_id, false)).error, 'a manager must not deactivate');
+    await login(adminEmail, password);
+    assert.match((await setActive(admin.user_id, false)).error?.message || '', /your own/i);
+    const off = await setActive(target.user_id, false);
+    assert.equal(off.error, null, off.error?.message);
+    assert.ok((await auth('login', email, password)).error, 'a deactivated account must not sign in');
+    await login(adminEmail, password);
+    const on = await setActive(target.user_id, true);
+    assert.equal(on.error, null, on.error?.message);
+    await login(email, password);
+  });
+
+  await t.test('settings: account deletion is Admin only and changes nothing when it is refused', async () => {
+    const used = await newUser('t003-used@example.invalid', 'staff');
+    const unused = await newUser('t003-unused@example.invalid', 'staff');
+    const remove = (userId) => authCall({ action: 'admin_delete_user', userId });
+    await login(managerEmail, password);
+    assert.match((await remove(unused.user_id)).error?.message || '', /Only an Admin/);
+    await login(adminEmail, password);
+    assert.match((await remove(admin.user_id)).error?.message || '', /your own/i);
+    await insert('engagement_assignments', { id: 't003-assignment-used', engagement_id: 't003-engagement-a', user_id: used.user_id, role: 'staff' });
+    for (const target of [used, unused]) {
+      const result = await remove(target.user_id);
+      assert.match(result.error?.message || '', /deactivate/i);
+      assert.equal((await rowsOf('profiles', 'user_id', target.user_id)).length, 1, 'the profile is kept');
+      assert.equal((await rowsOf('user_roles', 'user_id', target.user_id)).length, 1, 'the role is kept');
+    }
+  });
+
+  await t.test('settings: admin actions are logged without an engagement, readable by Admins only', async () => {
+    await login(adminEmail, password);
+    const change = await query({ table: 'user_roles', action: 'update', filters: byId('user_id', staff.user_id), data: { role: 'senior' } });
+    assert.equal(change.error, null, change.error?.message);
+    await query({ table: 'user_roles', action: 'update', filters: byId('user_id', staff.user_id), data: { role: 'staff' } });
+    const adminRows = async () => (await query({ table: 'activity_logs', action: 'select' })).data.filter((row) => row.engagement_id === null);
+    const actions = (await adminRows()).map((row) => row.action);
+    for (const action of ['user_created', 'role_changed', 'user_deactivated', 'user_activated']) {
+      assert.ok(actions.includes(action), `${action} must be recorded`);
+    }
+    assert.ok((await adminRows()).every((row) => row.user_id === admin.user_id));
+    const forged = { user_name: 'Forged', action: 'role_changed', entity: 'user', details: 'forged', user_id: admin.user_id };
+    for (const email of ['t003-partner@example.invalid', managerEmail, staffEmail]) {
+      await login(email, password);
+      assert.equal((await adminRows()).length, 0, `${email} must not read admin actions`);
+      assert.ok((await query({ table: 'activity_logs', action: 'insert', data: { ...forged, engagement_id: null } })).error);
+      assert.ok((await query({ table: 'activity_logs', action: 'insert', data: { ...forged, engagement_id: 't003-engagement-a' } })).error, 'account entries come from the main process only');
+    }
+  });
+
   await t.test('test profile remains isolated', async () => {
     assert.ok(stdout.includes('T003_PROFILE_ISOLATED'));
     assert.ok(path.resolve(databasePath).startsWith(path.resolve(profilePath) + path.sep));

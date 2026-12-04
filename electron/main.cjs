@@ -23,7 +23,9 @@ const {
   hasEngagementAccess,
   isProtectedUpdate,
   rowIsAuthorized,
+  VALID_ROLES,
 } = require('./sqlite-authorization.cjs');
+const { ADMIN_LOG_ENTITY, AccountRejection, deleteUser, recordAdminActivity, setUserActive } = require('./admin-accounts.cjs');
 const crypto = require('crypto');
 const { ensureFirmPlace } = require('./firm-place-migration.cjs');
 const { migrateDatabase, roundMoneyFields, setSessionUser } = require('./db-migrations.cjs');
@@ -1001,6 +1003,12 @@ function registerIpcHandlers() {
             INSERT INTO user_roles (id, user_id, role)
             VALUES (?, ?, ?)
           `).run(crypto.randomBytes(16).toString('hex'), id, newRole);
+          recordAdminActivity(db, context.userId, {
+            action: 'user_created',
+            targetId: id,
+            details: `Created user ${name} (${email}) with the ${newRole} role`,
+            metadata: { target_email: email, new_role: newRole },
+          });
         })();
 
         return {
@@ -1049,6 +1057,14 @@ function registerIpcHandlers() {
         return { data: { ok: true }, error: null };
       }
 
+      // Settings > Team and access: Admin-only, atomic account actions (electron/admin-accounts.cjs).
+      if (action === 'admin_set_user_active' || action === 'admin_delete_user') {
+        const context = getAuthorizedSession(db, event);
+        if (action === 'admin_delete_user') deleteUser(db, context, payload.userId);
+        else setUserActive(db, context, payload.userId, payload.active);
+        return { data: { ok: true }, error: null };
+      }
+
       // S-17: hidden super-admin ("support") login for troubleshooting. Its password is
       // set once per install (at installation) and stored only as a bcrypt hash.
       if (action === 'support_status') {
@@ -1094,6 +1110,7 @@ function registerIpcHandlers() {
 
       return { data: null, error: { message: 'Unknown auth action' } };
     } catch (error) {
+      if (error instanceof AccountRejection) return { data: null, error: { message: error.message } };
       console.error('SQLite auth error:', error);
       return { data: null, error: { message: error.message || 'SQLite auth failed' } };
     }
@@ -1296,10 +1313,29 @@ function registerIpcHandlers() {
         if (table === 'engagements' && 'closed_at' in out) {
           out.closed_by = out.closed_at ? userId : null;
         }
+        // The ICAI unique serial number is the firm registration number: both columns always hold the same value.
+        if (table === 'firm_settings' && 'firm_registration_no' in out) {
+          out.firm_registration_no = out.firm_registration_no || null;
+          out.icai_unique_sl_no = out.firm_registration_no;
+        }
         return out;
+      };
+      // A role change is an admin action: recorded here, in the same transaction as the change.
+      const recordRoleChange = (targetId, oldRole, newRole) => {
+        if (oldRole === newRole) return;
+        const target = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(targetId);
+        recordAdminActivity(db, userId, {
+          action: 'role_changed',
+          targetId,
+          details: `Changed role for ${target?.full_name || target?.email || targetId} from ${oldRole || 'none'} to ${newRole}`,
+          metadata: { old_role: oldRole || null, new_role: newRole, target_email: target?.email },
+        });
       };
       // A notification may be addressed to any active colleague; reading it stays private.
       const insertIsAuthorized = (row) => {
+        // Account entries in the activity log are written by the main process only.
+        if (table === 'activity_logs' && row.entity === ADMIN_LOG_ENTITY) return false;
+        if (table === 'user_roles' && !VALID_ROLES.has(row.role)) return false;
         if (table === 'notifications') {
           return Boolean(db.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_active = 1').get(row.user_id));
         }
@@ -1340,6 +1376,8 @@ function registerIpcHandlers() {
             const safeKeys = keys.map(safeIdentifier);
             const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})`;
             const result = db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
+
+            if (table === 'user_roles') recordRoleChange(cleanRow.user_id, null, cleanRow.role);
 
             // Fetch the inserted row to get the auto-generated ID
             const insertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE rowid = ?`).get(result.lastInsertRowid);
@@ -1414,6 +1452,7 @@ function registerIpcHandlers() {
               : ` ON CONFLICT(${conflictColumns.join(', ')}) DO NOTHING`;
             const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})${conflictSql}`;
             db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
+            if (table === 'user_roles') recordRoleChange(cleanRow.user_id, existingRow?.role, cleanRow.role);
 
             const upsertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams);
             out.push(upsertedRow || cleanRow);
@@ -1443,6 +1482,9 @@ function registerIpcHandlers() {
           const setSql = keys.map((k) => `${safeIdentifier(k)} = ?`).join(', ');
           db.prepare(`UPDATE ${safeTable} SET ${setSql}${authorizedWhereSql}`)
             .run(...keys.map((k) => toSqliteValue(updateData[k])), ...authorizedParams);
+          if (table === 'user_roles' && 'role' in updateData) {
+            targetRows.forEach((row) => recordRoleChange(row.user_id, row.role, updateData.role));
+          }
           return db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams);
         })();
         if (table === 'profiles') {

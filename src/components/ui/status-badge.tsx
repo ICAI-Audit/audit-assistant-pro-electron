@@ -7,10 +7,10 @@ const statusBadgeVariants = cva(
     variants: {
       variant: {
         default: 'bg-muted text-muted-foreground',
-        success: 'bg-success/15 text-success border border-success/20',
-        warning: 'bg-warning/15 text-warning border border-warning/20',
-        danger: 'bg-destructive/15 text-destructive border border-destructive/20',
-        info: 'bg-info/15 text-info border border-info/20',
+        success: 'bg-success/15 text-success border border-success/20 dark:text-success-ink',
+        warning: 'bg-warning/15 text-warning border border-warning/20 dark:text-warning-ink',
+        danger: 'bg-destructive/15 text-destructive border border-destructive/20 dark:text-danger-ink',
+        info: 'bg-info/15 text-info border border-info/20 dark:text-info-ink',
         purple: 'bg-purple-500/15 text-purple-400 border border-purple-500/20',
       },
     },

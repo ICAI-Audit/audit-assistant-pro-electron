@@ -3,7 +3,7 @@
  *
  * The renderer used to read the role with `.single()`, which fails when a user has two rows (for example an
  * admin who was later added as a partner), leaving the role empty: the header showed "Team Member" and the
- * Admin Settings entry was hidden. The lookup now reads every row and takes the highest-ranking role, so the
+ * admin settings entry was hidden. The lookup now reads every row and takes the highest-ranking role, so the
  * result does not depend on row order.
  */
 

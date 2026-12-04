@@ -417,7 +417,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
       const dbTemplate = getTemplateByType(templateType);
 
       if (!dbTemplate?.file_content) {
-        toast.error('Template not uploaded. Please upload the template in Admin Settings > Letter Templates.', {
+        toast.error('Template not uploaded. Please upload the template in Settings > Letter templates (Admin).', {
           duration: 5000,
         });
         setGenerating(false);
@@ -458,7 +458,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     const dbTemplate = getTemplateByType(templateType);
 
     if (!dbTemplate) {
-      throw new Error('Template not uploaded. Please upload the template in Admin Settings → Letter Templates.');
+      throw new Error('Template not uploaded. Please upload the template in Settings → Letter templates (Admin).');
     }
 
     const payload = parseEngagementLetterTemplatePayload(dbTemplate.file_content);
@@ -924,18 +924,18 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
         {/* Step 4: Auditor Details */}
         <TabsContent value="auditor" className={stepContent}>
-            <PanelHeader title="Auditor Details" subtitle="Firm details are prefilled from Admin Settings. Update partner information as needed." />
+            <PanelHeader title="Auditor Details" subtitle="Firm details are prefilled from Settings > Firm profile. Update partner information as needed." />
             <PanelBody className="space-y-4">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Firm Name * <span className="text-xs text-amber-600">(from Admin Settings)</span></Label>
+                  <Label>Firm Name * <span className="text-xs text-amber-600">(from Settings)</span></Label>
                   <Input
                     value={firmName}
                     onChange={(e) => setFirmName(e.target.value)}
                     placeholder="e.g., XYZ Chartered Accountants"
                     disabled={!firmName ? false : true}
                   />
-                  <p className="text-xs text-muted-foreground">Edit from Admin Settings → Firm</p>
+                  <p className="text-xs text-muted-foreground">An Admin edits this in Settings → Firm profile</p>
                 </div>
 
                 <div className="space-y-2">
@@ -964,7 +964,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Partner Place / Location <span className="text-xs text-amber-600">(from Admin Settings)</span></Label>
+                  <Label>Partner Place / Location <span className="text-xs text-amber-600">(from Settings)</span></Label>
                   <Input
                     value={partnerPlace}
                     onChange={(e) => setPartnerPlace(e.target.value)}
@@ -986,8 +986,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
               <div className="flex gap-2 rounded-[10px] bg-info-soft p-3 text-info-ink">
                 <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <div className="text-xs">
-                  <p><strong>Firm information is prefilled from Admin Settings.</strong></p>
-                  <p className="mt-1">To change firm name or address, go to Admin Settings → Firm tab.</p>
+                  <p><strong>Firm information is prefilled from Settings.</strong></p>
+                  <p className="mt-1">To change the firm name or address, an Admin uses Settings → Firm profile.</p>
                 </div>
               </div>
 
@@ -1287,7 +1287,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
               <CardTitle>Letter Preview</CardTitle>
               <CardDescription>Review the generated letter before downloading</CardDescription>
             </CardHeader>
-            <div className="flex-1 overflow-auto p-6 bg-white">
+            <div className="theme-paper text-foreground flex-1 overflow-auto p-6 bg-white">
               <div className="prose prose-sm max-w-none whitespace-pre-wrap text-xs leading-relaxed font-mono">
                 {previewContent}
               </div>

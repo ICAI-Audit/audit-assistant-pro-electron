@@ -205,6 +205,9 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
     container.style.left = '-10000px';
     container.style.top = '0';
     container.style.width = '595pt';
+    // The PDF is drawn from this element: keep it light and dark-inked whatever theme is on screen.
+    container.className = 'theme-paper';
+    container.style.color = 'hsl(var(--foreground))';
     container.innerHTML = `<style>${REPORT_PREVIEW_STYLES}</style>${html}`;
     document.body.appendChild(container);
     try {

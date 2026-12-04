@@ -455,12 +455,12 @@ function FileUpload() {
 
   const COLS = [
     { key: 'name',          label: 'Ledger Name',   width: 240 },
-    { key: 'opening_dr',    label: 'Opening Dr',    width: 130, num: true, color: '#1e40af' },
-    { key: 'opening_cr',    label: 'Opening Cr',    width: 130, num: true, color: '#065f46' },
+    { key: 'opening_dr',    label: 'Opening Dr',    width: 130, num: true, color: 'var(--fsr-debit)' },
+    { key: 'opening_cr',    label: 'Opening Cr',    width: 130, num: true, color: 'var(--fsr-credit)' },
     { key: 'debit',         label: 'Debit',         width: 120, num: true },
     { key: 'credit',        label: 'Credit',        width: 120, num: true },
-    { key: 'closing_dr',    label: 'Closing Dr',    width: 130, num: true, color: '#1e40af', bold: true },
-    { key: 'closing_cr',    label: 'Closing Cr',    width: 130, num: true, color: '#065f46', bold: true },
+    { key: 'closing_dr',    label: 'Closing Dr',    width: 130, num: true, color: 'var(--fsr-debit)', bold: true },
+    { key: 'closing_cr',    label: 'Closing Cr',    width: 130, num: true, color: 'var(--fsr-credit)', bold: true },
     { key: 'parent',        label: 'Parent Group',  width: 200 },
     { key: 'group_parent_1',label: 'Level 2 (Up)',  width: 180 },
     { key: 'group_parent_2',label: 'Level 3 (Up)',  width: 180 },

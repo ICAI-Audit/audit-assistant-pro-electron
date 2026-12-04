@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, AlertCircle, CheckCircle2, ArrowLeft, ArrowRight, UserPlus, Trash2, Mail, KeyRound, User, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { AuthPreview } from '@/components/auth/AuthPreview';
 import { VeraLogo } from '@/components/brand/VeraLogo';
+import { ThemeToggle } from '@/theme/ThemeToggle';
 import iCAILogo from '@/assets/icai-logo.png';
 import './auth.css';
 import { z } from 'zod';
@@ -189,7 +190,7 @@ function SupportLoginDialog({ open, onOpenChange, onSignIn }: {
               </div>
             )}
             {dialogError && (
-              <p role="alert" className="text-sm text-destructive">{dialogError}</p>
+              <p role="alert" className="text-sm text-destructive dark:text-danger-ink">{dialogError}</p>
             )}
             <Button type="submit" className="w-full" disabled={busy || configured === null}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
@@ -461,6 +462,7 @@ export default function Auth() {
           <h1><VeraLogo className="auth-brand-logo" /></h1>
           <p>Professional audit management for chartered accountants</p>
         </div>
+        <div className="ml-auto"><ThemeToggle /></div>
       </header>
 
       <div className="auth-stage">
@@ -493,7 +495,7 @@ export default function Auth() {
               {error && (
                 <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 flex items-start gap-2">
                   <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-                  <p className="text-sm text-destructive">{error}</p>
+                  <p className="text-sm text-destructive dark:text-danger-ink">{error}</p>
                 </div>
               )}
 
@@ -565,7 +567,7 @@ export default function Auth() {
               {error && (
                 <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 flex items-start gap-2">
                   <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-                  <p className="text-sm text-destructive">{error}</p>
+                  <p className="text-sm text-destructive dark:text-danger-ink">{error}</p>
                 </div>
               )}
 
@@ -608,7 +610,7 @@ export default function Auth() {
               {error && (
                 <div className="mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 flex items-start gap-2">
                   <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-                  <p className="text-sm text-destructive">{error}</p>
+                  <p className="text-sm text-destructive dark:text-danger-ink">{error}</p>
                 </div>
               )}
 

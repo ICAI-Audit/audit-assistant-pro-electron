@@ -1,5 +1,19 @@
 # Current status
 
+## One Settings area (5 December 2026)
+
+- Owner-approved merge of Settings, Admin Settings and the user management of the Admin dashboard into `/settings`. Branch `ui-redesign` (base `476b83b`), **uncommitted** with the theme work, not owner-accepted. No backlog task ID.
+- Firm settings and partners are now written by Admin only (enforced in the main process). Account delete and activate/deactivate are atomic Admin actions; account actions reach the Activity log.
+- **Owner decision needed:** the existing database guard (DB-11) never allows a user account to be removed, so Delete always answers "deactivate it instead".
+- Checks and limits: [handoff](SESSION_HANDOFF.md#one-settings-area-5-december-2026).
+
+## Light and dark theme (5 December 2026)
+
+- Owner asked to use ECC agents to make the sidebar light, add app-wide light and dark theming, and remove the sidebar search bar and profile card. Branch `ui-redesign` (base `476b83b`), **uncommitted**, not owner-accepted. No backlog task ID.
+- New: `src/theme/` (tokens, palette mapping, toggle), `public/theme-init.js`. Remembered under `vera-color-mode`. Exports and printed documents are not meant to change.
+- Checks: build; type check (2 errors in two Form 26 test-related files not touched); Vitest 5053/5054 with the one PDF Tools timeout passing under a longer limit; three `node:test` files not collected by Vitest and not re-run; screen walk on made-up data in both themes with an automated contrast scan.
+- Not checked: dark sign-in page, dialogs and menus opened one by one, FSR colour schemes with data, exported files, packaged build, UI suites, lint.
+
 ## "AuditPro" renamed to ICAI VERA (4 December 2026)
 
 - Owner asked to replace "AuditPro" with the supplied ICAI VERA logo. Branch `ui-redesign`, commit `f44029a`, pushed; [PR 162](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/162) open, awaiting review. Not owner-accepted.

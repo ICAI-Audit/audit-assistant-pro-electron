@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import { palettePlugin, paletteTheme } from "./src/theme/palette";
 
 export default {
   darkMode: ["class"],
@@ -14,11 +15,24 @@ export default {
       },
     },
     extend: {
+      backgroundColor: paletteTheme.backgroundColor,
+      gradientColorStops: paletteTheme.gradientColorStops,
+      textColor: {
+        ...paletteTheme.textColor,
+        primary: { DEFAULT: "hsl(var(--primary-text))" },
+        destructive: { DEFAULT: "hsl(var(--destructive-text))" },
+        success: { DEFAULT: "hsl(var(--success-text))" },
+        brand: { DEFAULT: "var(--brand-text)" },
+        danger: { DEFAULT: "var(--danger-text)" },
+        info: { DEFAULT: "hsl(var(--info-text))" },
+      },
+      borderColor: paletteTheme.borderColor,
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
       },
       colors: {
+        ...paletteTheme.colors,
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -88,10 +102,12 @@ export default {
           ink: "hsl(var(--danger-ink))",
         },
         neutral: {
+          ...paletteTheme.colors.neutral,
           soft: "hsl(var(--neutral-soft))",
           ink: "hsl(var(--neutral-ink))",
         },
         violet: {
+          ...paletteTheme.colors.violet,
           soft: "hsl(var(--violet-soft))",
           ink: "hsl(var(--violet-ink))",
         },
@@ -149,5 +165,5 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [require("tailwindcss-animate"), palettePlugin],
 } satisfies Config;

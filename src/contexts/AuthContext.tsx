@@ -25,6 +25,8 @@ interface AuthContextType {
   signInSupport: (password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
+  /** Read the signed-in user's profile and role again, after they changed their details. */
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -240,6 +242,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInSupport,
         signUp,
         signOut,
+        refreshProfile: async () => {
+          if (user) await fetchUserData(user.id);
+        },
       }}
     >
       {children}
