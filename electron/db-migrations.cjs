@@ -101,6 +101,9 @@ const USER_REFERENCE_COLUMNS = {
 /** Placeholder values legacy code writes instead of a user id. */
 const USER_REFERENCE_ALLOWED = ['', 'system'];
 
+/** Immutability triggers that would also stop the DB-22 format-only rewrite of a stored timestamp. */
+const TIMESTAMP_REWRITE_BLOCKERS = ['paf_version_content_fixed'];
+
 /** DB-16: other single-target references enforced with triggers. */
 const VALUE_REFERENCES = [
   { table: 'tax_audit_engagements', column: 'statutory_version', parent: 'tax_audit_statutory_versions', parentColumn: 'version_key' },
@@ -420,6 +423,10 @@ const MIGRATIONS = [
       // DB-22: one timestamp format (ISO-8601 UTC) for stored values and triggers.
       const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name);
       let converted = 0;
+      // A database that already ran the Permanent File upgrade protects stored versions from any
+      // update. Lift only that trigger and put it back unchanged; the step is one transaction.
+      const lifted = db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name IN (${TIMESTAMP_REWRITE_BLOCKERS.map(lit).join(', ')})`).all();
+      for (const trg of lifted) db.exec(`DROP TRIGGER ${q(trg.name)}`);
       for (const t of tables) {
         for (const c of columnInfo(db, t)) {
           if (!/_at$/.test(c.name)) continue;
@@ -430,6 +437,7 @@ const MIGRATIONS = [
           `).run().changes;
         }
       }
+      for (const trg of lifted) db.exec(trg.sql);
       const triggers = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%datetime(''now'')%'").all();
       for (const trg of triggers) {
         db.exec(`DROP TRIGGER ${q(trg.name)}`);

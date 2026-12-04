@@ -254,7 +254,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
       const usersWithRoles = profiles.map(profile => ({
         ...profile,
         is_active: profile.is_active ?? true,
-        role: roles.find(r => r.user_id === profile.user_id)?.role || 'staff'
+        role: roles.find(r => r.user_id === profile.user_id)?.role || 'pending'
       }));
 
       setUsers(usersWithRoles);
@@ -298,10 +298,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
 
     setUpdatingRole(userId);
     try {
-      const { error } = await db
-        .from('user_roles')
-        .update({ role: newRole as 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' })
-        .eq('user_id', userId);
+      const { error } = await db.adminSetRole(userId, newRole);
 
       if (error) throw error;
 
@@ -626,7 +623,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
                         <TableRow key={user.user_id}>
                           <TableCell className="font-medium">{user.full_name}</TableCell>
                           <TableCell>{user.email}</TableCell>
-                          <TableCell><Badge variant="outline">{user.role}</Badge></TableCell>
+                          <TableCell><Badge variant="outline">{user.role === 'pending' ? 'Awaiting role' : user.role}</Badge></TableCell>
                           <TableCell>
                             <Badge variant={user.is_active ? 'default' : 'destructive'}>
                               {user.is_active ? 'Active' : 'Deactivated'}
@@ -875,7 +872,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
                       <TableCell className="text-muted-foreground">{user.email}</TableCell>
                       <TableCell>
                         <Badge variant={getRoleBadgeVariant(user.role)}>
-                          {user.role}
+                          {user.role === 'pending' ? 'Awaiting role' : user.role}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -895,7 +892,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
                         ) : (
                           <div className="flex items-center gap-2">
                             <Select
-                              value={user.role}
+                              value={user.role === 'pending' ? '' : user.role}
                               onValueChange={(value: string) => handleRoleChange(user.user_id, value)}
                               disabled={updatingRole === user.user_id || !user.is_active}
                             >
@@ -903,7 +900,7 @@ export default function AdminDashboard({ embedded = false }: { embedded?: boolea
                                 {updatingRole === user.user_id ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
                                 ) : (
-                                  <SelectValue />
+                                  <SelectValue placeholder="Assign" />
                                 )}
                               </SelectTrigger>
                               <SelectContent>

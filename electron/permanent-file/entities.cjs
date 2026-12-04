@@ -110,12 +110,13 @@ function registrationsFollowPan(db, clientId, pan) {
   }
 }
 
-function saveClientMaster(db, context, clientId, master) {
+function saveClientMaster(db, context, clientId, master, audit = null) {
   assertAccess(db, context, clientId);
   if (!context.isManagerOrAbove) throw new Error('Manager or above is required to edit client master details.');
   const v = normaliseMaster(master);
   db.exec('BEGIN IMMEDIATE');
   try {
+    const existing = db.prepare('SELECT name, industry, constitution, cin, pan, address, state, pin, address_type FROM clients WHERE id = ?').get(clientId);
     registrationsFollowPan(db, clientId, v.pan);
     db.prepare(`UPDATE clients SET name = ?, industry = ?, constitution = ?, cin = ?, pan = ?,
       address = ?, state = ?, pin = ?, address_type = CASE WHEN ? THEN ? ELSE address_type END, updated_at = datetime('now') WHERE id = ?`)
@@ -123,6 +124,14 @@ function saveClientMaster(db, context, clientId, master) {
         master.address.trim() || null, master.state.trim() || null, master.pin.trim() || null,
         v.hasAddressType ? 1 : 0, v.addressType || null, clientId);
     renameOpenEngagements(db, clientId, v.name);
+    if (audit) {
+      const revised = { name: v.name, industry: master.industry.trim() || null, constitution: v.constitution, cin: v.cin || null,
+        pan: v.pan || null, address: master.address.trim() || null, state: master.state.trim() || null, pin: master.pin.trim() || null,
+        address_type: v.hasAddressType ? v.addressType || null : existing.address_type };
+      const previous = { ...existing };
+      audit.event({ clientId, recordType: 'client_master', recordId: clientId, action: 'client.master_amended', previous, revised });
+      audit.revise({ clientId, recordType: 'client_master', recordId: clientId, previous, snapshot: revised });
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -175,7 +184,7 @@ function saveClient(db, context, clientId, master) {
   }
 }
 
-function saveEntity(db, context, clientId, details) {
+function saveEntity(db, context, clientId, details, audit = null) {
   assertAccess(db, context, clientId);
   if (!details || Object.getPrototypeOf(details) !== Object.prototype) throw new TypeError('Invalid entity details.');
   const fields = ['tradeName', 'incorporationDate', 'incorporationPlace', 'tan', 'groupDetails', 'auditPartner', 'keyPersonnel'];
@@ -187,6 +196,12 @@ function saveEntity(db, context, clientId, details) {
     throw new TypeError('Invalid branch addresses.');
   }
   if (details.incorporationDate) requirePastOrToday(details.incorporationDate, 'Date of incorporation');
+  const previousRow = db.prepare(`SELECT trade_name AS tradeName, incorporation_date AS incorporationDate,
+    incorporation_place AS incorporationPlace, tan, branches_json AS branchesJson, group_details AS groupDetails,
+    audit_partner AS auditPartner, key_personnel AS keyPersonnel FROM permanent_file_entities WHERE client_id = ?`).get(clientId);
+  const previous = previousRow ? { ...previousRow, branches: JSON.parse(previousRow.branchesJson), branchesJson: undefined } : null;
+  db.exec('BEGIN IMMEDIATE');
+  try {
   db.prepare(`INSERT INTO permanent_file_entities
     (client_id, trade_name, incorporation_date, incorporation_place, tan, branches_json, group_details, audit_partner, key_personnel, updated_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -197,6 +212,18 @@ function saveEntity(db, context, clientId, details) {
     .run(clientId, details.tradeName.trim(), details.incorporationDate || null, details.incorporationPlace.trim(),
       details.tan.trim(), JSON.stringify(details.branches.map((value) => value.trim())), details.groupDetails.trim(),
       details.auditPartner.trim(), details.keyPersonnel.trim(), context.userId);
+  if (audit) {
+    const revised = { tradeName: details.tradeName.trim(), incorporationDate: details.incorporationDate || null,
+      incorporationPlace: details.incorporationPlace.trim(), tan: details.tan.trim(), branches: details.branches.map((value) => value.trim()),
+      groupDetails: details.groupDetails.trim(), auditPartner: details.auditPartner.trim(), keyPersonnel: details.keyPersonnel.trim() };
+    audit.event({ clientId, recordType: 'entity_details', recordId: clientId, action: previous ? 'entity.amended' : 'entity.created', previous, revised });
+    audit.revise({ clientId, recordType: 'entity_details', recordId: clientId, previous, snapshot: revised });
+  }
+  db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 module.exports = { readEntity, saveEntity, saveClientMaster, saveClient };

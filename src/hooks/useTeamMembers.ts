@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 const db = getSQLiteClient();
 
-type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' | 'user';
+type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' | 'user' | 'pending';
 
 /**
  * S-05: roles a signed-in user may give a new account (the main process enforces the same rule on
@@ -96,7 +96,7 @@ export function useTeamMembers(engagementId?: string) {
         const userRole = roles?.find((r) => r.user_id === profile.user_id);
         return {
           ...profile,
-          role: userRole?.role || 'staff',
+          role: userRole?.role || 'pending',
         };
       });
 
@@ -109,6 +109,7 @@ export function useTeamMembers(engagementId?: string) {
         staff: 5,
         viewer: 6,
         user: 7,
+        pending: 8,
       };
 
       membersData.sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
@@ -135,11 +136,7 @@ export function useTeamMembers(engagementId?: string) {
     }
 
     try {
-      const { error } = await db
-        .from('user_roles')
-        .update({ role: newRole })
-        .eq('user_id', userId)
-        .execute();
+      const { error } = await db.adminSetRole(userId, newRole);
 
       if (error) throw error;
 
@@ -152,7 +149,7 @@ export function useTeamMembers(engagementId?: string) {
       return true;
     } catch (error) {
       console.error('Error updating role:', error);
-      toast.error('Failed to update role');
+      toast.error((error as Error)?.message || 'Failed to update role');
       return false;
     }
   };
