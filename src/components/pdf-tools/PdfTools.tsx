@@ -72,6 +72,7 @@ import { useDestinationServices } from './useDestinationServices';
 import { useFileIntake, type IntakeStage } from './useFileIntake';
 import { useWorkingList } from './useWorkingList';
 import { selectionAfterAdding, startBatch, type AddBatch } from './addedSelection';
+import { pagesNoteText } from './pagesNote';
 import { WHY_LINE_MS, whyLineText, WhyContext } from './whyLine';
 import { focusQuietly } from './quietFocus';
 import { vaultChoices, vaultFileLike } from './vaultBytes';
@@ -626,6 +627,7 @@ export default function PdfTools() {
 
   const empty = state.files.length === 0;
   const single = selected.length === 1 && selected[0].kind === 'pdf' ? selected[0] : null;
+  const pagesNote = pagesNoteText(selected.length);
 
   // When the last rows go, the list (and the button that removed them) goes too: focus "Add from
   // computer" instead of leaving it on the page body. A confirmation's own close does the same.
@@ -872,6 +874,14 @@ export default function PdfTools() {
             </Suspense>
           )}
         </div>
+      )}
+
+      {pagesNote && (
+        // In the page panel's place when two or more files are ticked (pagesNote.ts).
+        <p className="flex items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm sm:px-4" data-testid="pdf-tools-pages-note">
+          <Info className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          {pagesNote}
+        </p>
       )}
 
       {viewing && viewed && (

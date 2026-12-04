@@ -3,7 +3,7 @@ import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import type { CompressLevel } from '@/lib/pdf-tools/compress';
-import { alreadyUnder, compressResultName, defaultFitTarget, fitBlockedReason, fitRunLabel, QUICK_SIZES_MB, readTargetSize } from '../compressFit';
+import { alreadyUnder, compressResultName, defaultFitTarget, fitBlockedReason, fitRunLabel, fitUnit, quickSizes, readTargetSize } from '../compressFit';
 import { formatBytes, plural } from '../format';
 import { resolveResultName } from '../toolOptions';
 import { INVALID_INPUT } from './fieldProps';
@@ -36,14 +36,18 @@ export default function CompressDialog(props: ToolDialogProps) {
   const [typedNames, setTypedNames] = useState<(string | null)[]>(() => files.map(() => null));
   const total = files.reduce((sum, f) => sum + f.size, 0);
   // The size (owner, 15 November 2026: four quick picks and one box, nothing else): the box holds the size in MB;
-  // a quick pick fills it, and "500 KB" typed in it is read as KB.
-  const [sizeText, setSizeText] = useState(() => String(defaultFitTarget(files.map((f) => f.size)).value));
+  // a quick pick fills it, and "500 KB" typed in it is read as KB. When every file is under 1 MB the box and
+  // its picks are in KB, below the file (owner, 5 December 2026), and "0.1 MB" typed in it is read as MB.
+  const fileSizes = files.map((f) => f.size);
+  const unit = fitUnit(fileSizes);
+  const picks = quickSizes(fileSizes);
+  const [sizeText, setSizeText] = useState(() => String(defaultFitTarget(fileSizes).value));
   const sizeLabelId = useId();
 
   const fitting = mode === 'fit';
-  const reading = readTargetSize(sizeText, 'MB');
+  const reading = readTargetSize(sizeText, unit);
   const target = reading.target;
-  const picked = target && target.unit === 'MB' && QUICK_SIZES_MB.some((mb) => mb === target.value) ? String(target.value) : '';
+  const picked = target && target.unit === unit && picks.some((pick) => pick === target.value) ? String(target.value) : '';
   // Said under the box once something unreadable has been typed; an empty box only holds Run back (its reason).
   const sizeError = fitting && sizeText.trim() !== '' ? reading.error : null;
   const blockedReason = fitting ? fitBlockedReason(files, reading) : null;
@@ -127,14 +131,14 @@ export default function CompressDialog(props: ToolDialogProps) {
               onValueChange={(next) => next && changed(setSizeText)(next)}
               className="flex-wrap justify-start gap-1.5"
             >
-              {QUICK_SIZES_MB.map(String).map((mb) => (
+              {picks.map(String).map((pick) => (
                 <ToggleGroupItem
-                  key={mb}
-                  value={mb}
-                  data-testid={`pdf-tools-fit-size-${mb}`}
+                  key={pick}
+                  value={pick}
+                  data-testid={`pdf-tools-fit-size-${pick}`}
                   className="h-8 rounded-md border px-3 text-xs font-medium data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-foreground"
                 >
-                  {mb} MB
+                  {pick} {unit}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -142,7 +146,7 @@ export default function CompressDialog(props: ToolDialogProps) {
               <Input
                 id="pdf-tools-fit-size-value"
                 data-testid="pdf-tools-fit-size-value"
-                aria-label="Size limit in MB"
+                aria-label={`Size limit in ${unit}`}
                 aria-invalid={sizeError ? true : undefined}
                 aria-describedby="pdf-tools-fit-size-value-message"
                 className={cn('h-8 pr-10 tabular-nums', INVALID_INPUT)}
@@ -154,7 +158,7 @@ export default function CompressDialog(props: ToolDialogProps) {
               />
               {!/[a-z]/i.test(sizeText) && (
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground" aria-hidden="true">
-                  MB
+                  {unit}
                 </span>
               )}
             </div>

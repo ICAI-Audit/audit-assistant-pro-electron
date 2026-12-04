@@ -1,5 +1,15 @@
 # Current status
 
+## T-138 PDF Tools: a reviewer's three reports (5 December 2026)
+
+- **Reported (reviewer, on `main` at `2f2e0bc`, with two screenshots):** (1) with two files ticked "nothing is coming"; (2) in Redact "manual choosing I could not find", and after a run "The redacted file could not be verified … (page 1)"; (3) Compress "Fit to a size" is not working correctly. Feature F-030.
+- **Causes and fixes (branch `fix/pdf-tools-review-fixes`, built on the T-137 branch; committed for a pull request on the owner's word; the owner said on 5 December 2026 that he had checked in the application (no item-by-item result recorded); no UAT):**
+  - (1) The page panel shows one file's pages, by design, and said nothing for two or more. It now says "2 files are selected. Tick one PDF on its own to see its pages here." A part-ticked group box drew a full tick; it now draws a dash (shared `src/components/ui/checkbox.tsx`, changed on the owner's word; its "some, not all" state is used only in PDF Tools).
+  - (2) Redact's after-check read the positions and sizes of the text layer Redact itself writes as text, so a masked number such as `555XXXXXXXX777` was "found" in `555 777 Tm`. The check now reads that one stream's strings and leaves its numbers out, only when the stream is proved to be nothing but the layer; everything else is read whole as before. Marking by hand was always there ("Add a box"); a line under the options and the button's tip now say so.
+  - (3) The size box was in MB only, so "100" typed for a 146 KB file meant 100 MB and Run waited with "already under". For files under 1 MB the box, unit and picks are now in KB. Two messages made true: a one-page file is no longer told to use Split; "just over" is judged in the unit shown.
+- **Known limit, recorded and left (owner's word):** a typed value of a few digits that also stands among the file's structure numbers can still be refused by Redact; nothing is left behind. See [PDF_TOOLS.md](PDF_TOOLS.md), 11a, Redact.
+- Checks and limits: [handoff](SESSION_HANDOFF.md#t-138-pdf-tools-reviewer-fixes-5-december-2026).
+
 ## "AuditPro" renamed to ICAI VERA (4 December 2026)
 
 - Owner asked to replace "AuditPro" with the supplied ICAI VERA logo. Branch `ui-redesign`, commit `f44029a`, pushed; [PR 162](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/162) open, awaiting review. Not owner-accepted.

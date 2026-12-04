@@ -261,6 +261,10 @@ export function FindControls({
         <p id={`${id}-term-rule`} className="text-[11px] leading-snug text-muted-foreground" data-testid="pdf-tools-redact-term-rule">
           {TERM_RULE}
         </p>
+        {/* Marking by hand is offered above the page; said here too, where words are typed (reviewer report, December 2026). */}
+        <p className="text-[11px] leading-snug text-muted-foreground" data-testid="pdf-tools-redact-box-hint">
+          To mark an area by hand, press <span className="font-medium text-foreground">Add a box</span> above the page, then drag over it.
+        </p>
         {state.terms.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="Your words">
             {state.terms.map((t, i) => (
