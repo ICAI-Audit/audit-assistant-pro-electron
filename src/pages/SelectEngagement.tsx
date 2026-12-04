@@ -5,8 +5,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Shield, Building2, Search, Calendar, Briefcase, ArrowRight, LogOut, Plus } from 'lucide-react';
+import { Shield, Search, Calendar, Briefcase, ArrowRight, LogOut, Plus } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VeraLogo } from '@/components/brand/VeraLogo';
 
 export default function SelectEngagement() {
   const navigate = useNavigate();
@@ -92,11 +93,8 @@ export default function SelectEngagement() {
             onClick={() => navigate('/')}
             className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
           >
-            <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
-              <Building2 className="h-6 w-6 text-primary-foreground" />
-            </div>
             <div className="text-left">
-              <h1 className="text-xl font-bold text-foreground">AuditPro</h1>
+              <h1 className="leading-none"><VeraLogo className="text-[30px]" /></h1>
               <p className="text-xs text-muted-foreground">Select an engagement to continue</p>
             </div>
           </button>

@@ -37,15 +37,10 @@
 .vera-sidebar .sb-brand { flex: none; padding: 16px 16px 10px; }
 .vera-sidebar[data-collapsed='true'] .sb-brand { display: flex; justify-content: center; padding: 16px 0 10px; }
 .vera-sidebar .sb-brand-button { display: flex; align-items: center; gap: 12px; border-radius: 12px; text-align: left; }
-.vera-sidebar .sb-logo {
-  display: flex; height: 38px; width: 38px; flex: none; align-items: center; justify-content: center; border-radius: 12px; color: #fff;
-  background: linear-gradient(135deg, #4a8ee8, #2265c3);
-  box-shadow: 0 6px 16px rgba(34, 101, 195, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-}
-.vera-sidebar .sb-logo svg { height: 20px; width: 20px; }
+.vera-sidebar .sb-mark { height: 30px; width: 40px; flex: none; }
+.vera-sidebar .sb-brand-logo { font-size: 30px; }
 .vera-sidebar .sb-brand-text { display: flex; flex-direction: column; min-width: 0; }
-.vera-sidebar .sb-brand-name { font-size: 15.5px; font-weight: 700; line-height: 1.2; color: #fff; }
-.vera-sidebar .sb-brand-sub { font-size: 11.5px; line-height: 1.3; color: var(--sb-muted); }
+.vera-sidebar .sb-brand-sub { margin-top: 4px; font-size: 11.5px; line-height: 1.3; color: var(--sb-muted); }
 
 /* Search (visual) */
 .vera-sidebar .sb-search {

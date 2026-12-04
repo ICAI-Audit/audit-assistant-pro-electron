@@ -1,5 +1,11 @@
 # Latest session handoff
 
+## "AuditPro" renamed to ICAI VERA (4 December 2026)
+
+- **Requested (owner):** "Search for AuditPro in the complete codes and update it as" the attached logo; chose branch `ui-redesign`. No backlog task ID.
+- Checks: application type check; build; Vitest 5054/5054 outside `.claude/` (three `node:test` files cannot be collected by Vitest and were not rerun); sign-in, engagement selection and sidebar (open and collapsed) seen on a throwaway synthetic profile.
+- Not checked: the exported Excel/PDF/Word files themselves, dark theme, UI suites, packaged build. Uncommitted.
+
 ## Word report letterhead logo (4 December 2026)
 
 - **Requested (owner):** "Use caIndiaLogo in word export", then "Yes, fix the logo". The active export already used the image; only its proportions were wrong. Workflow: report-export. No backlog task ID.

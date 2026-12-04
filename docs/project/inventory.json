@@ -708,6 +708,8 @@
     "src/components/auth/ProtectedAdminRoute.tsx",
     "src/components/auth/ProtectedEngagementRoute.tsx",
     "src/components/auth/ProtectedRoute.tsx",
+    "src/components/brand/VeraLogo.tsx",
+    "src/components/brand/veraLogo.css",
     "src/components/clients/AddressTypeToggle.tsx",
     "src/components/clients/ClientCategoryPicker.tsx",
     "src/components/clients/ClientDetailsPrompt.test.ts",

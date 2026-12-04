@@ -27,6 +27,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { reservedShortcutKeys } from '@/hooks/useKeyboardShortcuts';
+import { VeraLogo, VeraMark } from '@/components/brand/VeraLogo';
 import './sidebar.css';
 
 type SidebarItem = {
@@ -225,10 +226,11 @@ export function AppSidebar() {
         {/* Brand */}
         <div className="sb-brand">
           <button type="button" onClick={handleLogoClick} aria-label={collapsed ? 'Go to dashboard' : undefined} className="sb-brand-button">
-            <span className="sb-logo" aria-hidden="true"><Building2 /></span>
-            {!collapsed && (
+            {collapsed ? (
+              <VeraMark className="sb-mark" />
+            ) : (
               <span className="sb-brand-text">
-                <span className="sb-brand-name">AuditPro</span>
+                <VeraLogo className="sb-brand-logo" onDark />
                 <span className="sb-brand-sub">Audit Management</span>
               </span>
             )}
