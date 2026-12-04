@@ -1,5 +1,10 @@
 # Current status
 
+## T-135 Form No. 26 could not be saved on a new database (5 December 2026)
+
+- **Found (5 December 2026) while reviewing `main` at `2f2e0bc`:** the statutory-version reference guard of the fix register (T-118, `electron/db-migrations.cjs`, DB-15/16) accepts a tax-audit row only when its `statutory_version` is listed in `tax_audit_statutory_versions`. The schema seeded only the Forms 3CA/3CB/3CD key; the Form No. 26 key `ITA_2025_FORM_26_RULE_47_NOTIF_22_2026` (F-032, T-067) was never listed. On a new database, or one whose existing rows all comply, the guard is installed and every Form No. 26 row is rejected with "tax_audit_engagements.statutory_version must exist in tax_audit_statutory_versions." A database that already held Form No. 26 rows showed the start-up warning "existing row(s) do not comply; guard not installed yet" instead, and kept working.
+- **Fix:** `sqlite/schema/09_tax_audit_tables.sql` seeds the Form No. 26 key (`INSERT OR IGNORE`). The schema files run at every start-up before the guards, so new and existing databases both get the row; no migration step and no change to `electron/`. Branch `fix/form26-statutory-version`, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#t-135-form-no-26-statutory-version-seed-5-december-2026).
+
 ## Word report letterhead: CA India logo proportions (4 December 2026)
 
 - Owner asked for the fix. The audit report Word export drew `ca-india-logo.jpg` (1920×1357) as a 132×132 square; it is now 132×93. Branch `ui-redesign`, not merged, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#word-report-letterhead-logo-4-december-2026).
