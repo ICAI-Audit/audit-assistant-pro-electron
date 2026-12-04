@@ -363,6 +363,7 @@
     }
   ],
   "testFiles": [
+    "src/components/audit-report/ReportExport.logo.test.tsx",
     "src/components/clients/ClientDetailsPrompt.test.ts",
     "src/components/engagements/TeamAssignmentDialog.test.tsx",
     "src/components/engagements/engagementOptions.test.ts",
@@ -689,6 +690,7 @@
     "src/components/audit-report/KeyAuditMattersEditor.tsx",
     "src/components/audit-report/MainReportEditor.tsx",
     "src/components/audit-report/REPORT_PARAMETERS.md",
+    "src/components/audit-report/ReportExport.logo.test.tsx",
     "src/components/audit-report/ReportExport.tsx",
     "src/components/audit-report/caro/CaroDefaultsDialog.tsx",
     "src/components/audit-report/caro/RemarkEditor.tsx",
