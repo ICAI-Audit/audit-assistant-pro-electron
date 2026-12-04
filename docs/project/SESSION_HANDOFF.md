@@ -1,5 +1,11 @@
 # Latest session handoff
 
+## Combined branch published (5 December 2026)
+
+- Owner asked: "pushed the combined branch with appropriate comments". `local/vera-with-paf` holds [PR 162](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/162) (ICAI VERA rename) and [PR 163](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/163) (Permanent File), with the two project-record conflicts resolved by keeping both sides. No code of its own.
+- Checks on the combined code: type check; `test:permanent-file` 82/82; db-migrations 5/5; engagement-access 10/10; client-save 10/10; t003 28/28; the three `node:test` files 13/13; Vitest 5053/5054 (the one PDF Tools failure passes alone). Build and a Partner screen walk were run on 4 December 2026 on the same code.
+- Merge either this branch, or PR 162 and PR 163, not both routes. Open items are those listed in the two pull requests.
+
 ## "AuditPro" renamed to ICAI VERA (4 December 2026)
 
 - **Requested (owner):** "Search for AuditPro in the complete codes and update it as" the attached logo; chose branch `ui-redesign`. No backlog task ID.
