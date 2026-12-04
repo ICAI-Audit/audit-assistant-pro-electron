@@ -1,5 +1,18 @@
 # Latest session handoff
 
+## T-137 Form No. 26 statutory version seed (5 December 2026)
+
+- **Requested (owner, 5 December 2026):** told that Form No. 26 rows are rejected on a new database, the owner chose "On its own branch and pull request". Agent: Claude Code. Workflow files used: `AGENTS.md`, `workflows/session-continuity.md`, `TESTING.md`, this file, `CURRENT_STATUS.md`, `NEXT_TASKS.md`. Task T-137; feature F-032; related fix register items DB-15/16 (T-118).
+- **Branch/base:** `fix/form26-statutory-version`, created from `origin/main` at `2f2e0bc` in a separate worktree.
+- **Changed paths:** `sqlite/schema/09_tax_audit_tables.sql` (one seed row and a comment), `src/data/taxAuditForm26Version.test.ts` (two tests added), `docs/project/{CURRENT_STATUS,NEXT_TASKS,SESSION_HANDOFF}.md`. Not changed: `electron/`, `package.json`, the lockfile, any screen.
+- **Cause and behaviour:** see [CURRENT_STATUS](CURRENT_STATUS.md#t-137-form-no-26-could-not-be-saved-on-a-new-database-5-december-2026). The seeded row: display name "Income-tax Act, 2025 - Rule 47 - Form No. 26", rule reference "Rule 47, Income-tax Rules, 2026; Notification No. 22/2026", form set "Form No. 26", effective from 2026-04-01 (sources S-011, S-020 and S-028 in [SOURCES_AND_RULES](SOURCES_AND_RULES.md)). No code reads these descriptive columns today. No legal rule changed.
+- **Checks (Windows 11, Node.js 24.22.3, npm 11.19.1, Electron 40.9.1):**
+  - `npx vitest run src/data/taxAuditForm26Version.test.ts`: before the fix 1 failed (the Form No. 26 key not seeded), 4 passed; after, 5 of 5 passed.
+  - A throw-away probe run with Electron's Node built a new database the way start-up does (schema files, `migrateDatabase`, retry) and inserted one `tax_audit_engagements` row per key. Before: the 3CD key passed the guard, the Form No. 26 key was rejected with the guard's message. After: both keys pass the guard and both guard triggers are still installed.
+  - `npm run test:db-migrations`: 4 of 4 passed. `npm run docs:check`: passed. `git diff --check`: clean.
+- **Not verified:** the Form No. 26 screen in the running application on a new database (the check was at database level); a packaged build; an existing database holding rows with the old key `ITA_1961_RULE_6G_3CA_3CB_3CD`, which is also not listed and so still keeps the guard uninstalled on such a database (not changed here; it belongs to the AY 2025-26 backfill of `electron/main.cjs`). Owner UAT.
+- **First executable next step:** owner or team leader reviews and merges the pull request; then on a new profile create a Form No. 26 audit and confirm it saves.
+
 ## Word report letterhead logo (4 December 2026)
 
 - **Requested (owner):** "Use caIndiaLogo in word export", then "Yes, fix the logo". The active export already used the image; only its proportions were wrong. Workflow: report-export. No backlog task ID.

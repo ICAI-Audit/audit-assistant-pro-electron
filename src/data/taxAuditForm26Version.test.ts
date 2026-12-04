@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TAX_AUDIT_STATUTORY_VERSION } from '@/data/taxAudit3CDClauses';
 import {
@@ -31,5 +32,30 @@ describe('Form No. 26 statutory-version key', () => {
     expect(TAX_AUDIT_FORM26_CLAUSE_PREFIX).toBe('f26_');
     expect(TAX_AUDIT_FORM26_WORKPAPER_PREFIX).toBe('TA-F26-');
     expect(TAX_AUDIT_FORM26_LABELS).toEqual({ form: 'Form No. 26', act: 'Income-tax Act, 2025', rule: 'Rule 47' });
+  });
+});
+
+// The database accepts a tax-audit row only when its statutory_version is listed in
+// tax_audit_statutory_versions (the reference guard in electron/db-migrations.cjs). The schema file
+// runs at every start-up, before the guards, so every version the screens write must be seeded there.
+describe('tax-audit statutory versions seeded by the schema file', () => {
+  const schema = readFileSync(new URL('../../sqlite/schema/09_tax_audit_tables.sql', import.meta.url), 'utf8');
+
+  /** The version_key of every row the schema file seeds into tax_audit_statutory_versions. */
+  const seededVersionKeys = (): string[] => {
+    const insert = /INSERT OR IGNORE INTO tax_audit_statutory_versions\s*\(([^)]*)\)\s*VALUES\s*\(([\s\S]*?)\)\s*;/g;
+    return [...schema.matchAll(insert)].map((match) => {
+      const columns = match[1].split(',').map((column) => column.trim());
+      const values = [...match[2].matchAll(/'((?:[^']|'')*)'|(\d+)/g)].map((value) => value[1] ?? value[2]);
+      return values[columns.indexOf('version_key')];
+    });
+  };
+
+  it('lists the Forms 3CA, 3CB and 3CD version', () => {
+    expect(seededVersionKeys()).toContain(TAX_AUDIT_STATUTORY_VERSION);
+  });
+
+  it('lists the Form No. 26 version, so that a Form No. 26 audit can be saved', () => {
+    expect(seededVersionKeys()).toContain(TAX_AUDIT_FORM26_STATUTORY_VERSION);
   });
 });
