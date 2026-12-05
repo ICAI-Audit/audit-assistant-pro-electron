@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Bold, ChevronDown, Italic, Underline } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { isHtmlValue } from '@/lib/editorTextValue';
 
 interface RichTextEditorProps {
   value: string;
@@ -10,6 +11,8 @@ interface RichTextEditorProps {
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  /** Inline style for the text area itself (its height); without it the 96 px minimum other screens use applies. */
+  editorStyle?: CSSProperties;
   normalizeDom?: (root: HTMLDivElement) => void;
 }
 
@@ -19,7 +22,6 @@ const TOOLBAR_ACTIONS = [
   { label: 'Underline', command: 'underline', Icon: Underline },
 ];
 
-const looksLikeHtml = (value: string) => /<[a-z][\s\S]*>/i.test(value);
 
 const hslToHex = (h: number, s: number, l: number) => {
   const sNorm = s / 100;
@@ -103,6 +105,7 @@ export function RichTextEditor({
   disabled,
   placeholder,
   className,
+  editorStyle,
   normalizeDom,
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
@@ -158,7 +161,12 @@ export function RichTextEditor({
   useEffect(() => {
     if (!editorRef.current) return;
     const html = value || '';
-    if (looksLikeHtml(html)) {
+    // The value came from the editor itself (emitChange sends innerHTML): nothing to set, so the caret stays.
+    if (editorRef.current.innerHTML === html) {
+      updateEmptyState();
+      return;
+    }
+    if (isHtmlValue(html)) {
       if (editorRef.current.innerHTML !== html) {
         editorRef.current.innerHTML = html;
       }
@@ -183,7 +191,8 @@ export function RichTextEditor({
               event.preventDefault();
               applyCommand(command);
             }}
-            title={label}
+            // The app's tooltips move a title into data-tip, which would leave the icon button without a name.
+            aria-label={label}
           >
             <Icon className="h-4 w-4" />
           </Button>
@@ -296,6 +305,7 @@ export function RichTextEditor({
         )}
         <div
           ref={editorRef}
+          style={editorStyle}
           contentEditable={!disabled}
           suppressContentEditableWarning
           role="textbox"

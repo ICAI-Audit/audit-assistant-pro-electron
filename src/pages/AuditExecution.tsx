@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 import ExcelJS from 'exceljs';
 import {
@@ -19,7 +20,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   Dialog,
   DialogContent,
@@ -41,6 +41,13 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -52,9 +59,11 @@ import {
   Edit2,
   Trash2,
   Save,
-  Eye,
-  Building2,
-  Calendar,
+  ExternalLink,
+  FileSpreadsheet,
+  Info,
+  Lock,
+  MoreHorizontal,
   User,
   Loader2,
   MessageSquare,
@@ -66,13 +75,10 @@ import {
   Check,
   X,
   ChevronDown,
-  ChevronUp,
-  LayoutGrid,
-  List,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
-import { getSQLiteClient } from '@/integrations/sqlite/client';
+import { getSQLiteClient, storage } from '@/integrations/sqlite/client';
 
 const db = getSQLiteClient();
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -91,16 +97,43 @@ import {
   useAuditExecutionAttachments 
 } from '@/hooks/useAuditExecution';
 import { WorkingSectionBoxComponent } from '@/components/audit/WorkingSectionBox';
+import { EvidenceChips } from '@/components/audit/EvidenceChips';
+import { engagementTypeLabel } from '@/components/engagements/engagementOptions';
+import { boxesDoneText, contextLine, fileCount, lineItemCount, progressSentence, sentenceCaseArea, yearLabel } from '@/lib/auditExecutionWording';
+import { boxDrafts, useDraftSectionKey } from '@/components/audit/boxDrafts';
+import { useAskQuestion, useUnsavedTextGuard } from '@/components/audit/useUnsavedTextGuard';
+import { ambiguousRowsMessage, importTargetFor, assignNewOrders, cellText, classifyImportWrite, exportText, htmlToPlainText, importResultMessage, isBlankHtml, isXlsxFileName, plainTextToHtml, replaceQuestion } from '@/lib/auditExecutionImport';
+import { updateOutcome } from '@/lib/auditExecutionDrafts';
+import { boxForColumn, boxNameProblem, exportLayout, importColumns } from '@/lib/auditExecutionColumns';
+import {
+  PERMISSION_MESSAGE,
+  attachProblemMessage,
+  attachedPathsAt,
+  canDeleteInAuditExecution,
+  canDeleteReviewNotes,
+  cleanName,
+  completionTotals,
+  deleteQuestion,
+  isLockedValue,
+  isPermissionError,
+  lockedSkipNote,
+  splitLockedSections,
+  sameMetrics,
+  sectionsSafeToRemove,
+  visibleNeighbour,
+  type SyncAttachment,
+  type SyncBox,
+} from '@/lib/auditExecutionRules';
 import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
-import { AuditExecutionBox, BoxStatus, DEFAULT_BOX_HEADERS, DEFAULT_SECTION_NAMES, LEGACY_BOX_HEADER_MAP, LEGACY_SECTION_NAME_MAP } from '@/types/auditExecution';
+import { AuditExecutionBox, AuditExecutionSection, BoxStatus, DEFAULT_BOX_HEADERS, DEFAULT_SECTION_NAMES, LEGACY_BOX_HEADER_MAP, LEGACY_SECTION_NAME_MAP } from '@/types/auditExecution';
 import { cn } from '@/lib/utils';
 
 const normalizeHeader = (value: string) =>
   LEGACY_BOX_HEADER_MAP[value.trim()] ?? value.trim();
 const normalizeSectionName = (value: string) =>
   LEGACY_SECTION_NAME_MAP[value.trim()] ?? value.trim();
-const stripHtml = (value: string) =>
-  value.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ');
+// T-140: lines kept and entities decoded, so exported text reads as typed and imports back unchanged.
+const stripHtml = (value: string) => htmlToPlainText(value);
 
 type SectionBoxMetrics = {
   total: number;
@@ -108,6 +141,8 @@ type SectionBoxMetrics = {
   statusCounts: Record<BoxStatus, number>;
   filteredCount: number;
 };
+
+const NO_SECTIONS: AuditExecutionSection[] = [];
 
 const EMPTY_STATUS_COUNTS: Record<BoxStatus, number> = {
   'not-commenced': 0,
@@ -117,7 +152,11 @@ const EMPTY_STATUS_COUNTS: Record<BoxStatus, number> = {
 };
 
 export default function AuditExecution() {
-  const { user } = useAuth();
+  const { user, role, profile } = useAuth();
+  // T-140 (finding 6): only partners and admins may delete here (electron/sqlite-authorization.cjs).
+  const canDelete = canDeleteInAuditExecution(role);
+  // Review comments are deleted by managers and above (review_notes, MANAGER_DELETE_TABLES).
+  const canDeleteComments = canDeleteReviewNotes(role);
   const { currentEngagement } = useEngagement();
   const { clients } = useClients();
   const { financialYears } = useFinancialYears();
@@ -131,15 +170,11 @@ export default function AuditExecution() {
   const [newProgramDescription, setNewProgramDescription] = useState('');
   const [newWorkpaperRef, setNewWorkpaperRef] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
-  const [addBoxDialogOpen, setAddBoxDialogOpen] = useState(false);
   const [evidenceDialogOpen, setEvidenceDialogOpen] = useState(false);
   const [evidenceAttachmentLevel, setEvidenceAttachmentLevel] = useState<'program' | 'section' | 'box' | null>(null);
   const [evidenceAttachmentId, setEvidenceAttachmentId] = useState<string | null>(null);
   const [evidenceAttachmentSectionId, setEvidenceAttachmentSectionId] = useState<string | null>(null);
   const [selectedEvidenceIds, setSelectedEvidenceIds] = useState<string[]>([]);
-  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
-  const [newBoxHeader, setNewBoxHeader] = useState('');
-  const [createBoxCallback, setCreateBoxCallback] = useState<((header: string) => Promise<void>) | null>(null);
   const [editProgramDialogOpen, setEditProgramDialogOpen] = useState(false);
   const [editingProgramId, setEditingProgramId] = useState<string | null>(null);
   const [editProgramName, setEditProgramName] = useState('');
@@ -159,9 +194,13 @@ export default function AuditExecution() {
   const [landingProgram, setLandingProgram] = useState<string | null>(null);
   const [metricsQuery, setMetricsQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [programView, setProgramView] = useState<'list' | 'cards'>('list');
-  const [showExecutionList, setShowExecutionList] = useState(true);
   const [showProgramDetails, setShowProgramDetails] = useState(false);
+  // T-140 step 3, fix round 1: the execution's "…" button, which its menu's dialogs give focus back to, and the place in
+  // the sticky toolbar where the line items' multi-select bar is shown.
+  const execMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const editFromMenuRef = useRef(false);
+  const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
+  const [selecting, setSelecting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [evidenceUploadType, setEvidenceUploadType] = useState('document');
   const [evidenceUploadRef, setEvidenceUploadRef] = useState('');
@@ -169,15 +208,25 @@ export default function AuditExecution() {
   const [pendingEvidenceFiles, setPendingEvidenceFiles] = useState<File[]>([]);
   const [addSectionDialogOpen, setAddSectionDialogOpen] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
+  const [evidenceFilter, setEvidenceFilter] = useState('');
+  // T-140 (findings 13, 14, 12): each button is disabled while its call runs, so nothing is created twice.
+  const [creatingProgram, setCreatingProgram] = useState(false);
+  const [savingProgram, setSavingProgram] = useState(false);
+  const [addingSection, setAddingSection] = useState(false);
+  const [savingComment, setSavingComment] = useState(false);
   const assignmentStorageKey = currentEngagement?.id
     ? `audit_execution_assignments_${currentEngagement.id}`
     : null;
   const syncInProgressRef = useRef(false);
+  const templateSyncRanRef = useRef(new Set<string>());
+  const openProgramRef = useRef<string | null>(null);
+  openProgramRef.current = selectedProgramId;
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
 
   const {
-    sections,
+    sections: loadedSections,
+    sectionsFor,
     loading: sectionsLoading,
     updateSectionName,
     toggleSectionApplicability,
@@ -186,12 +235,66 @@ export default function AuditExecution() {
     deleteSection,
     refetch: refetchSections,
   } = useAuditExecutionSections(selectedProgramId);
+  // T-140 (round 2, C and minor 6): only line items read for the open execution are used; while another
+  // execution's list is still held (loading, or a failed read), the screen and the sync see none.
+  const sectionsReady = Boolean(selectedProgramId) && sectionsFor === selectedProgramId;
+  const sections = sectionsReady ? loadedSections : NO_SECTIONS;
+
+  // T-140: unsaved box text is held in boxDrafts; it belongs to this engagement and the open execution.
+  useEffect(() => {
+    if (currentEngagement?.id) boxDrafts.setEngagement(currentEngagement.id);
+  }, [currentEngagement?.id]);
+  useEffect(() => {
+    boxDrafts.setActiveProgram(selectedProgramId);
+  }, [selectedProgramId]);
+  const unsavedText = useUnsavedTextGuard({
+    saveBox: async (boxId, payload) => {
+      // T-140 (finding 4): a locked box is never written; its draft is kept and the user is told.
+      const { data: current, error: readError } = await db.from('audit_program_boxes').select('id,locked,section_id').eq('id', boxId);
+      if (readError) {
+        console.error('Error reading box before saving:', readError);
+        return 'failed';
+      }
+      const row = Array.isArray(current) ? current[0] : current;
+      if (!row) return 'missing';
+      if (isLockedValue(row.locked)) return 'locked';
+      // T-140 (I1): a new header that another box of the line item already has is not saved; the draft is kept.
+      if (payload.header) {
+        const { data: siblings, error: siblingsError } = await db
+          .from('audit_program_boxes')
+          .select('id,header')
+          .eq('section_id', row.section_id);
+        if (siblingsError) return 'failed';
+        const others = (siblings || []).filter((sibling) => sibling.id !== boxId).map((sibling) => String(sibling.header || ''));
+        if (boxNameProblem(payload.header, others, normalizeHeader)) return 'failed';
+      }
+      const result = await db.from('audit_program_boxes').update(payload).eq('id', boxId);
+      if (result.error) console.error('Error saving box text:', result.error);
+      return updateOutcome(result);
+    },
+    describe: (draft) => {
+      const section = sections.find((item) => item.id === draft.sectionId);
+      const header = normalizeHeader(draft.label);
+      return section ? `${normalizeSectionName(section.name)}: ${header}` : header;
+    },
+    onSaved: () => {
+      window.dispatchEvent(new CustomEvent('refresh-audit-execution-boxes'));
+      window.dispatchEvent(new CustomEvent('refresh-audit-execution-metrics'));
+    },
+  });
+  const importQuestion = useAskQuestion();
+  // T-140 (finding 5): every delete on this screen asks in the application's own dialog first.
+  const deleteAsk = useAskQuestion();
+  const selectProgram = (programId: string) => {
+    if (programId === selectedProgramId) return;
+    unsavedText.requestLeave(() => setSelectedProgramId(programId));
+  };
+
   const { notes: reviewNotes, createNote, updateNote, deleteNote } = useReviewNotes(currentEngagement?.id || undefined);
   const {
     files: evidenceFiles,
     loading: evidenceLoading,
     uploadFile,
-    deleteFile,
     refetch: refetchEvidence,
   } = useEvidenceFiles(currentEngagement?.id);
   const { attachments, loading: attachmentsLoading, createAttachment, deleteAttachment } = useAuditExecutionAttachments(selectedProgramId);
@@ -277,7 +380,10 @@ export default function AuditExecution() {
       return;
     }
     if (!selectedProgramId || !programs.some((program) => program.id === selectedProgramId)) {
-      setSelectedProgramId((programs.find((program) => program.id === landingProgramId) ?? programs[0]).id);
+      // Coming back to the screen opens the execution that holds unsaved text, if any; a Global Search landing on
+      // another execution then asks first (the landing effect below). With nothing unsaved the landing is opened.
+      const withDrafts = boxDrafts.programWithDrafts();
+      setSelectedProgramId((programs.find((program) => program.id === withDrafts) ?? programs.find((program) => program.id === landingProgramId) ?? programs[0]).id);
     }
   }, [programs, selectedProgramId, landingProgramId]);
 
@@ -298,11 +404,19 @@ export default function AuditExecution() {
     if (!listIsCurrent) return;
     const found = landingProgramId && programs.some((program) => program.id === landingProgramId);
     landingApplied.current = location.key;
-    if (found) setSelectedProgramId(landingProgramId);
-    setLandingProgram(found ? landingProgramId : null);
-    const wanted = searchFromLocation(location.search);
-    if (wanted) setSearchQuery(wanted);
-    setLandingExpand(wanted.trim().toLowerCase() || null);
+    const land = () => {
+      if (found) setSelectedProgramId(landingProgramId);
+      setLandingProgram(found ? landingProgramId : null);
+      const wanted = searchFromLocation(location.search);
+      if (wanted) setSearchQuery(wanted);
+      setLandingExpand(wanted.trim().toLowerCase() || null);
+    };
+    // Landing on another execution is a switch of execution, so the unsaved-text question is asked first, as the
+    // switcher does; "Stay" leaves the screen exactly as it is.
+    const open = selectedProgramId && programs.some((program) => program.id === selectedProgramId) ? selectedProgramId : boxDrafts.programWithDrafts();
+    if (found && open && landingProgramId !== open) unsavedText.requestLeave(land, () => setLandingProgram(null));
+    else land();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per navigation (landingApplied); requestLeave is stable
   }, [programs, programsLoading, currentEngagement?.id, location.key, location.search, landingProgramId]);
 
   useEffect(() => {
@@ -315,6 +429,10 @@ export default function AuditExecution() {
     // Wait until this program's template-sync state has been read.
     if (!templateSync || templateSync.programId !== selectedProgramId) return;
     const programId = selectedProgramId;
+    // T-140 (round 2, C): only line items read successfully for this execution; never an old list, and never the
+    // empty list a failed read leaves (that would add all 24 template line items again).
+    if (sectionsFor !== programId) return;
+    if (!sections.every((section) => section.audit_program_id === programId)) return;
 
     const templateNames = DEFAULT_SECTION_NAMES.map((name) => name.trim());
     const templateLookup = new Map(
@@ -348,8 +466,13 @@ export default function AuditExecution() {
       duplicateGroups.length > 0 ||
       (!isCleaned && (missingTemplates.length > 0 || extraSections.length > 0));
 
+    // T-140 (finding 17): the sync runs at most once per execution while the screen is open, so a marker that
+    // could not be saved, or line items it had to keep, never make it run again and again.
+    if (templateSyncRanRef.current.has(programId)) return;
+
     if (!shouldRun) {
       if (!isCleaned) {
+        templateSyncRanRef.current.add(programId);
         void markTemplateSynced(programId);
       }
       return;
@@ -357,16 +480,86 @@ export default function AuditExecution() {
 
     const syncTemplateSections = async () => {
       syncInProgressRef.current = true;
+      templateSyncRanRef.current.add(programId);
       try {
         if (!user) {
-          toast.error('Please sign in to sync audit execution sections.');
+          toast.error('Please sign in to update the line items.');
           return;
         }
 
         const primaryByTemplate = new Map<string, (typeof sections)[number]>();
         const sectionsToDelete: string[] = [];
 
+        // T-140 (finding 17): a line item is removed (as an extra, or as a duplicate of a template line item) only
+        // when it holds nothing of the user's: no box with text, no attachment, no lock, no unsaved text, and only
+        // when the user may delete. When these facts cannot be read, nothing is removed.
+        const candidateIds = [
+          ...(isCleaned ? [] : extraSections.map((section) => section.id)),
+          ...duplicateGroups.flatMap(([, list]) => list.map((section) => section.id)),
+        ];
+        // Also kept (round 2): a line item marked not applicable or locked, a box whose status was changed, that has a
+        // review comment, or that the user added or renamed. The facts are read again just before each delete, so
+        // text saved meanwhile is not lost.
+        const readRemovable = async (ids: string[]): Promise<Set<string>> => {
+          if (ids.length === 0 || !canDelete) return new Set();
+          try {
+            const { data: factSections, error: factSectionsError } = await db
+              .from('audit_program_sections')
+              .select('id,locked,is_applicable')
+              .in('id', ids);
+            if (factSectionsError) throw factSectionsError;
+            const { data: factBoxes, error: factBoxesError } = await db
+              .from('audit_program_boxes')
+              .select('id,section_id,content,locked,status,header')
+              .in('section_id', ids);
+            if (factBoxesError) throw factBoxesError;
+            const { data: factAttachments, error: factAttachmentsError } = await db
+              .from('audit_program_attachments')
+              .select('section_id,box_id')
+              .eq('audit_program_id', programId);
+            if (factAttachmentsError) throw factAttachmentsError;
+            const boxIds = (factBoxes || []).map((box) => box.id as string);
+            const commentedBoxIds = new Set<string>();
+            if (boxIds.length > 0 && currentEngagement?.id) {
+              const { data: notes, error: notesError } = await db
+                .from('review_notes')
+                .select('title')
+                .eq('engagement_id', currentEngagement.id);
+              if (notesError) throw notesError;
+              const titles = (notes || []).map((note) => String(note.title || ''));
+              boxIds.forEach((id) => {
+                if (titles.some((title) => title.includes(id))) commentedBoxIds.add(id);
+              });
+            }
+            const drafts = boxDrafts.list();
+            return sectionsSafeToRemove({
+              candidateSectionIds: ids,
+              boxes: (factBoxes || []) as SyncBox[],
+              attachments: (factAttachments || []) as SyncAttachment[],
+              draftSectionIds: new Set(drafts.map((draft) => draft.sectionId).filter(Boolean) as string[]),
+              draftBoxIds: new Set(drafts.map((draft) => draft.boxId)),
+              lockedSectionIds: new Set((factSections || []).filter((section) => isLockedValue(section.locked)).map((section) => section.id as string)),
+              notApplicableSectionIds: new Set(
+                (factSections || [])
+                  .filter((section) => section.is_applicable === 0 || section.is_applicable === false || section.is_applicable === '0')
+                  .map((section) => section.id as string)
+              ),
+              commentedBoxIds,
+              standardHeaders: DEFAULT_BOX_HEADERS,
+              normalize: normalizeHeader,
+              canDelete,
+              hasContent: (content) => !isBlankHtml(content),
+            });
+          } catch (factsError) {
+            console.error('Error reading line items before the template sync; none is removed:', factsError);
+            return new Set();
+          }
+        };
+        const removable = await readRemovable(candidateIds);
+
         const deleteSectionDirect = async (sectionId: string) => {
+          // Checked again just before the delete (round 2, minor 3).
+          if (!(await readRemovable([sectionId])).has(sectionId)) return;
           const { data: boxes, error: boxFetchError } = await db
             .from('audit_program_boxes')
             .select('id')
@@ -444,7 +637,8 @@ export default function AuditExecution() {
               primaryByHeader.set(normalizeHeader(box.header), box);
             });
 
-            const duplicates = scored.slice(1).map((item) => item.section);
+            // Only a duplicate that holds nothing of the user's is merged away; any other stays as it is.
+            const duplicates = scored.slice(1).map((item) => item.section).filter((section) => removable.has(section.id));
             for (const duplicate of duplicates) {
               const duplicateBoxes = boxesBySection.get(duplicate.id) || [];
               for (const box of duplicateBoxes) {
@@ -473,7 +667,7 @@ export default function AuditExecution() {
 
         if (!isCleaned) {
           for (const section of extraSections) {
-            await deleteSectionDirect(section.id);
+            if (removable.has(section.id)) await deleteSectionDirect(section.id);
           }
         }
 
@@ -551,14 +745,14 @@ export default function AuditExecution() {
         await markTemplateSynced(programId);
       } catch (error) {
         console.error('Error syncing audit execution sections:', error);
-        toast.error('Failed to sync section list to ICAI template.');
+        toast.error('The line items could not be brought in line with the ICAI template.');
       } finally {
         syncInProgressRef.current = false;
       }
     };
 
     syncTemplateSections();
-  }, [selectedProgramId, sections, sectionsLoading, user, refetchSections, templateSync, markTemplateSynced]);
+  }, [selectedProgramId, sections, sectionsLoading, user, refetchSections, templateSync, markTemplateSynced, canDelete, sectionsFor, currentEngagement?.id]);
 
   const refreshSectionMetrics = useCallback(async () => {
     if (!selectedProgramId || sections.length === 0) {
@@ -568,6 +762,7 @@ export default function AuditExecution() {
 
     const sectionIds = sections.map((section) => section.id);
     const normalizedSearch = searchQuery.trim().toLowerCase();
+    const askedFor = selectedProgramId;
 
     try {
       const { data, error } = await db
@@ -575,6 +770,8 @@ export default function AuditExecution() {
         .select('section_id,status,header,content')
         .in('section_id', sectionIds);
 
+      // T-140 (finding 25): a late answer for an execution no longer open is dropped.
+      if (openProgramRef.current !== askedFor) return;
       if (error) throw error;
 
       const nextMap: Record<string, SectionBoxMetrics> = {};
@@ -644,16 +841,19 @@ export default function AuditExecution() {
   }, [refreshSectionMetrics]);
 
   const handleCreateProgram = async () => {
-    if (!newProgramName) {
-      toast.error('Please enter an execution name');
+    if (creatingProgram) return;
+    const name = cleanName(newProgramName);
+    if (!name) {
+      toast.error('Please enter a name for the execution.');
       return;
     }
 
+    setCreatingProgram(true);
     const programId = await createProgram(
-      newProgramName,
+      name,
       newProgramDescription,
       newWorkpaperRef
-    );
+    ).finally(() => setCreatingProgram(false));
 
     if (programId) {
       // Save member assignments for this program
@@ -669,18 +869,29 @@ export default function AuditExecution() {
       setNewProgramDescription('');
       setNewWorkpaperRef('');
       setSelectedMemberIds([]);
-      setSelectedProgramId(programId);
+      unsavedText.requestLeave(
+        () => setSelectedProgramId(programId),
+        () => toast.success('Execution created. Choose it from the list next to the title.', { id: 'execution-created' })
+      );
     }
   };
 
   const handleUpdateProgram = async () => {
-    if (!editingProgramId) return;
+    if (!editingProgramId || savingProgram) return;
+    const name = cleanName(editProgramName);
+    if (!name) {
+      toast.error('Please enter a name for the execution.');
+      return;
+    }
 
-    await updateProgram(editingProgramId, {
-      name: editProgramName,
+    setSavingProgram(true);
+    const saved = await updateProgram(editingProgramId, {
+      name,
       workpaper_reference: editWorkpaperRef,
       description: editProgramDescription,
-    });
+    }).finally(() => setSavingProgram(false));
+    // T-140 (finding 14): on failure the dialog stays open with what was typed; updateProgram has said why.
+    if (!saved) return;
 
     setProgramAssignments(prev => ({
       ...prev,
@@ -714,18 +925,19 @@ export default function AuditExecution() {
     setEvidenceUploadType('document');
     setEvidenceUploadRef(selectedProgram?.workpaper_reference || '');
     setPendingEvidenceFiles([]);
+    setEvidenceFilter('');
     setEvidenceDialogOpen(true);
   };
   const handleAttachEvidence = async () => {
     if (!user || !selectedProgramId) {
-      toast.error('Please sign in and select a program first.');
+      toast.error('Please sign in and choose an execution first.');
       return;
     }
     if (!evidenceAttachmentId || !evidenceAttachmentLevel) return;
     if (selectedEvidenceIds.length === 0 && pendingEvidenceFiles.length === 0) return;
 
     if (evidenceAttachmentLevel === 'box' && !evidenceAttachmentSectionId) {
-      toast.error('Unable to attach evidence: missing box context.');
+      toast.error('The file could not be attached because the box was not found. Please try again.');
       return;
     }
 
@@ -739,6 +951,7 @@ export default function AuditExecution() {
     setEvidenceUploading(true);
     try {
       const uploadedEvidence: typeof evidenceFiles = [];
+      const notUploaded: File[] = [];
       for (const file of pendingEvidenceFiles) {
         const uploaded = await uploadFile(file, {
           name: file.name,
@@ -747,6 +960,8 @@ export default function AuditExecution() {
         });
         if (uploaded?.id) {
           uploadedEvidence.push(uploaded);
+        } else {
+          notUploaded.push(file);
         }
       }
 
@@ -754,17 +969,24 @@ export default function AuditExecution() {
         await refetchEvidence();
       }
 
+      // T-140 (finding 20): a file already attached here is not attached again.
+      const alreadyHere = attachedPathsAt(attachments, evidenceAttachmentLevel, evidenceAttachmentId);
       const allEvidenceIds = Array.from(
         new Set([...selectedEvidenceIds, ...uploadedEvidence.map((item) => item.id)])
       );
       const evidenceLookup = new Map(
         [...evidenceFiles, ...uploadedEvidence].map((file) => [file.id, file])
       );
+      const failedIds: string[] = [];
       const created = await Promise.all(
-        allEvidenceIds.map((evidenceId) => {
+        allEvidenceIds.map(async (evidenceId) => {
           const evidence = evidenceLookup.get(evidenceId);
-          if (!evidence) return null;
-          return createAttachment({
+          if (!evidence) {
+            failedIds.push(evidenceId);
+            return null;
+          }
+          if (alreadyHere.has(evidence.file_path)) return null;
+          const made = await createAttachment({
             audit_program_id: selectedProgramId,
             file_name: evidence.name,
             file_type: evidence.file_type,
@@ -773,13 +995,24 @@ export default function AuditExecution() {
             uploaded_by: user.id,
             is_evidence: true,
             ...attachmentTarget,
-          });
+          }, { quiet: true });
+          if (!made) failedIds.push(evidenceId);
+          return made;
         })
       );
 
       const attachedCount = created.filter(Boolean).length;
+      const problem = attachProblemMessage({ attached: attachedCount, failed: failedIds.length + notUploaded.length });
+      if (problem) {
+        // The dialog stays open with what is left to try again.
+        toast.error(problem);
+        setSelectedEvidenceIds(failedIds);
+        setPendingEvidenceFiles(notUploaded);
+        return;
+      }
       if (attachedCount > 0) {
-        toast.success(`Attached ${attachedCount} evidence file(s) to ${evidenceAttachmentLevel}.`);
+        const target = evidenceAttachmentLevel === 'box' ? 'the box' : evidenceAttachmentLevel === 'section' ? 'the line item' : 'the execution';
+        toast.success(`Attached ${fileCount(attachedCount)} to ${target}.`);
       }
       setEvidenceDialogOpen(false);
       setSelectedEvidenceIds([]);
@@ -789,50 +1022,36 @@ export default function AuditExecution() {
     }
   };
 
+  // T-140 (audit finding 7): removing an attachment only removes this link. The file stays in the Evidence Vault,
+  // where other screens may use it; deleting files is done in the Vault.
   const handleDeleteEvidence = async (attachment: { id: string; file_path: string }) => {
-    if (!confirm('Delete this attachment? The file will be removed from the vault if it is not used elsewhere.')) {
+    if (!(await deleteAsk.ask(deleteQuestion('attachment')))) {
       return;
     }
 
     await deleteAttachment(attachment.id);
-
-    try {
-      const { data: remainingAttachments, error } = await db
-        .from('audit_program_attachments')
-        .select('id')
-        .eq('file_path', attachment.file_path)
-        .limit(1);
-
-      if (error) throw error;
-
-      if (!remainingAttachments || remainingAttachments.length === 0) {
-        const evidence = evidenceFiles.find((file) => file.file_path === attachment.file_path);
-        if (evidence) {
-          await deleteFile(evidence);
-        }
-      }
-    } catch (error) {
-      console.error('Error checking evidence usage:', error);
-    }
   };
 
+  // T-140 (finding 8): the eye button gets the file from the Evidence Vault's storage and downloads it, as the
+  // Vault's own Download does (useEvidenceFiles.downloadFile).
   const handleOpenAttachment = async (attachment: { file_path: string; file_name: string }) => {
     try {
-      // Storage signed URLs not available in SQLite
-      // Files are stored locally, use direct file path
-      toast.warning('File access needs to be implemented for SQLite storage');
-      // const { data, error } = await storage
-      //   .from('evidence')
-      //   .createSignedUrl(attachment.file_path, 3600);
-      const data = null;
-      const error = new Error('Storage signed URLs not available in SQLite');
-      if (error) throw error;
-      if (data?.signedUrl) {
-        window.open(data.signedUrl, '_blank');
+      const { data, error } = await storage.from('evidence').download(attachment.file_path);
+      if (error || !data) {
+        toast.error('This file is no longer in the Evidence Vault.');
+        return;
       }
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = attachment.file_name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error opening evidence file:', error);
-      toast.error('Failed to open evidence file.');
+      toast.error('This file is no longer in the Evidence Vault.');
     }
   };
 
@@ -847,12 +1066,12 @@ export default function AuditExecution() {
     files: FileList | null
   ) => {
     if (!user || !selectedProgramId) {
-      toast.error('Please sign in and select a program first.');
+      toast.error('Please sign in and choose an execution first.');
       return;
     }
     if (!files || files.length === 0) return;
     if (!sectionId) {
-      toast.error('Unable to attach evidence: missing box context.');
+      toast.error('The file could not be attached because the box was not found. Please try again.');
       return;
     }
 
@@ -871,11 +1090,6 @@ export default function AuditExecution() {
         }
       }
 
-      if (uploadedEvidence.length === 0) {
-        toast.error('No files were uploaded. Please try again.');
-        return;
-      }
-
       const created = await Promise.all(
         uploadedEvidence.map((evidence) =>
           createAttachment({
@@ -888,19 +1102,18 @@ export default function AuditExecution() {
             file_path: evidence.file_path,
             uploaded_by: user.id,
             is_evidence: true,
-          })
+          }, { quiet: true })
         )
       );
 
+      // T-140 (M6): one honest message for the whole upload, never a success next to a failure.
       const attachedCount = created.filter(Boolean).length;
-      if (attachedCount > 0) {
-        toast.success(`Attached ${attachedCount} file(s) to the box.`);
-      } else {
-        toast.error('Failed to attach uploaded files. Please try again.');
-      }
+      const problem = attachProblemMessage({ attached: attachedCount, failed: uploadFiles.length - attachedCount });
+      if (problem) toast.error(problem);
+      else toast.success(`Attached ${fileCount(attachedCount)} to the box.`);
     } catch (error) {
       console.error('Error uploading evidence from box:', error);
-      toast.error('Failed to upload evidence. Please try again.');
+      toast.error('The files could not be uploaded. Please try again.');
     } finally {
       setEvidenceUploading(false);
     }
@@ -924,7 +1137,9 @@ export default function AuditExecution() {
       return;
     }
 
-    const createdId = await createSection(name);
+    if (addingSection) return;
+    setAddingSection(true);
+    const createdId = await createSection(name).finally(() => setAddingSection(false));
     if (createdId) {
       setAddSectionDialogOpen(false);
       setNewSectionName('');
@@ -932,22 +1147,57 @@ export default function AuditExecution() {
   };
 
   const handleDeleteSection = async (sectionId: string) => {
+    // T-140 (round 2, minor 4): a locked line item, or one holding a locked box, is kept, as in bulk delete.
+    const { data: lockBoxes, error: lockError } = await db
+      .from('audit_program_boxes')
+      .select('section_id,locked')
+      .eq('section_id', sectionId);
+    if (lockError) {
+      toast.error(isPermissionError(lockError) ? PERMISSION_MESSAGE : 'The line item could not be deleted. Please try again.');
+      return;
+    }
+    if (splitLockedSections([sectionId], sections, (lockBoxes || []) as { section_id: string; locked?: unknown }[]).locked.length > 0) {
+      toast.error('This line item is locked or holds a locked box, so it was not deleted. Unlock it first.');
+      return;
+    }
     await deleteSection(sectionId);
   };
 
+  const handleDeleteProgram = async (programId: string) => {
+    const unsaved = boxDrafts.list().some((draft) => draft.programId === programId);
+    const question = { ...deleteQuestion('execution', { unsaved }), returnFocus: () => execMenuTriggerRef.current };
+    if (!(await deleteAsk.ask(question))) return;
+    await deleteProgram(programId);
+  };
+
   const bulkDeleteSections = useCallback(
-    async (sectionIds: string[]) => {
-      if (sectionIds.length === 0) return;
+    async (requestedIds: string[]) => {
+      if (requestedIds.length === 0) return;
 
       try {
-        const { data: boxes, error: boxFetchError } = await db
+        const { data: allBoxes, error: boxFetchError } = await db
           .from('audit_program_boxes')
-          .select('id')
-          .in('section_id', sectionIds);
+          .select('id,section_id,locked')
+          .in('section_id', requestedIds);
 
         if (boxFetchError) throw boxFetchError;
 
-        const boxIds = (boxes || []).map((box) => box.id);
+        // T-140 (finding 4): a locked line item, or one holding a locked box, is left as it is.
+        const lockedIds = new Set<string>([
+          ...sections.filter((section) => requestedIds.includes(section.id) && isLockedValue(section.locked)).map((section) => section.id),
+          ...(allBoxes || []).filter((box) => isLockedValue(box.locked)).map((box) => box.section_id as string),
+        ]);
+        const sectionIds = requestedIds.filter((id) => !lockedIds.has(id));
+        const skippedNote = lockedIds.size > 0
+          ? ` ${lineItemCount(lockedIds.size)} skipped because ${lockedIds.size === 1 ? 'it is locked or holds' : 'they are locked or hold'} a locked box.`
+          : '';
+        if (sectionIds.length === 0) {
+          toast.error(`Nothing was deleted.${skippedNote}`);
+          return;
+        }
+        const boxes = (allBoxes || []).filter((box) => sectionIds.includes(box.section_id as string));
+
+        const boxIds = boxes.map((box) => box.id);
 
         const attachmentDeletes = [];
         if (boxIds.length > 0) {
@@ -982,41 +1232,57 @@ export default function AuditExecution() {
           .in('id', sectionIds);
         if (sectionDeleteError) throw sectionDeleteError;
 
+        boxDrafts.clearWhere((draft) => draft.sectionId !== null && sectionIds.includes(draft.sectionId));
         await refetchSections();
-        toast.success(`Deleted ${sectionIds.length} line item(s).`);
+        toast.success(`Deleted ${lineItemCount(sectionIds.length)}.${skippedNote}`);
       } catch (error) {
         console.error('Error deleting selected line items:', error);
-        toast.error('Failed to delete selected line items.');
+        toast.error(isPermissionError(error) ? PERMISSION_MESSAGE : 'The selected line items could not be deleted. Please try again.');
+        await refetchSections();
       }
     },
-    [refetchSections]
+    [refetchSections, sections]
   );
 
   const statusFilterLabels: Record<string, string> = {
-    all: 'All Status',
-    'not-commenced': 'Not Commenced',
-    'in-progress': 'In Progress',
-    review: 'Under Review',
+    all: 'All statuses',
+    'not-commenced': 'Not commenced',
+    'in-progress': 'In progress',
+    review: 'Under review',
     complete: 'Complete',
   };
 
+  // T-140 (finding 18): an export that fails says so in plain words.
   const handleExportBox = async (
     box: AuditExecutionBox,
     sectionName: string,
     format: 'excel' | 'word'
   ) => {
+    try {
+      await exportBox(box, sectionName, format);
+    } catch (error) {
+      console.error('Error exporting box:', error);
+      toast.error('The box could not be exported. Please try again.');
+    }
+  };
+
+  const exportBox = async (
+    box: AuditExecutionBox,
+    sectionName: string,
+    format: 'excel' | 'word'
+  ) => {
     if (!selectedProgramId || !selectedProgram) {
-      toast.error('Select an audit execution to export.');
+      toast.error('Choose an execution to export.');
       return;
     }
 
     const clientName = selectedClient?.name || 'Client';
     const financialYear = selectedYear?.display_name || financialYearDisplay;
-    const engagementType = currentEngagement?.engagement_type || 'Audit';
+    const engagementType = sentenceCaseArea(engagementTypeLabel(currentEngagement?.engagement_type || '')) || 'Audit';
     const programName = selectedProgram.name;
     const workpaperRef = selectedProgram.workpaper_reference || '';
     const boxHeader = normalizeHeader(box.header);
-    const contentText = stripHtml(String(box.content || '')).trim();
+    const contentText = exportText(String(box.content || ''));
     const contentValue = contentText || 'No content provided.';
     const statusLabel = statusFilterLabels[box.status] || box.status;
     const fileSafeName = `${programName}_${sectionName}_${boxHeader}`
@@ -1025,7 +1291,7 @@ export default function AuditExecution() {
 
     if (format === 'excel') {
       const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('Box Export');
+      const worksheet = workbook.addWorksheet('Box export');
       const totalColumns = 4;
       const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '1F4E79' } } as const;
 
@@ -1047,11 +1313,11 @@ export default function AuditExecution() {
       addMergedRow(1, clientName, { bold: true, color: { argb: 'C00000' }, size: 12 });
       addMergedRow(2, `${engagementType} for FY ${financialYear}`, { bold: true, size: 11 });
       addMergedRow(3, `Execution: ${programName}`, { size: 10 });
-      addMergedRow(4, `Line Item: ${sectionName}`, { size: 10 });
+      addMergedRow(4, `Line item: ${sectionName}`, { size: 10 });
       if (workpaperRef) {
-        addMergedRow(5, `Workpaper Ref: ${workpaperRef}`, { size: 10 });
+        addMergedRow(5, `Workpaper reference: ${workpaperRef}`, { size: 10 });
       }
-      addMergedRow(6, `Box Status: ${statusLabel}`, { size: 10 });
+      addMergedRow(6, `Box status: ${statusLabel}`, { size: 10 });
 
       const startRow = workpaperRef ? 8 : 7;
       worksheet.mergeCells(startRow, 1, startRow, totalColumns);
@@ -1115,9 +1381,9 @@ export default function AuditExecution() {
             }),
             new Paragraph(`${engagementType} for FY ${financialYear}`),
             new Paragraph(`Execution: ${programName}`),
-            new Paragraph(`Line Item: ${sectionName}`),
-            ...(workpaperRef ? [new Paragraph(`Workpaper Ref: ${workpaperRef}`)] : []),
-            new Paragraph(`Box Status: ${statusLabel}`),
+            new Paragraph(`Line item: ${sectionName}`),
+            ...(workpaperRef ? [new Paragraph(`Workpaper reference: ${workpaperRef}`)] : []),
+            new Paragraph(`Box status: ${statusLabel}`),
             new Paragraph(''),
             new Table({
               width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1145,7 +1411,7 @@ export default function AuditExecution() {
                   children: [
                     new TableCell({
                       borders: tableBorders,
-                      children: [new Paragraph(contentValue)],
+                      children: contentValue.split('\n').map((line) => new Paragraph(line)),
                     }),
                   ],
                 }),
@@ -1167,11 +1433,11 @@ export default function AuditExecution() {
 
   const handleExport = async () => {
     if (!selectedProgramId) {
-      toast.error('Select an audit execution to export.');
+      toast.error('Choose an execution to export.');
       return;
     }
     if (orderedSections.length === 0) {
-      toast.error('No sections available to export.');
+      toast.error('No line items to export.');
       return;
     }
 
@@ -1200,9 +1466,11 @@ export default function AuditExecution() {
         });
       }
 
-      const boxLookup = new Map<string, Record<string, string>>();
+      const exportedBoxIds = new Set<string>();
+      const boxesBySection = new Map<string, AuditExecutionBox[]>();
       const filteredCountBySection = new Map<string, number>();
       (boxes || []).forEach((box) => {
+        boxesBySection.set(box.section_id, [...(boxesBySection.get(box.section_id) || []), box as AuditExecutionBox]);
         if (statusFilter !== 'all' && box.status !== statusFilter) return;
 
         if (normalizedSearch && !sectionsMatchingSearch.has(box.section_id)) {
@@ -1215,12 +1483,7 @@ export default function AuditExecution() {
           if (!matchesHeader && !matchesContent) return;
         }
 
-        const normalizedHeader = normalizeHeader(box.header);
-        if (!DEFAULT_BOX_HEADERS.includes(normalizedHeader)) return;
-
-        const sectionEntry = boxLookup.get(box.section_id) || {};
-        sectionEntry[normalizedHeader] = stripHtml(String(box.content || ''));
-        boxLookup.set(box.section_id, sectionEntry);
+        exportedBoxIds.add(box.id);
         filteredCountBySection.set(
           box.section_id,
           (filteredCountBySection.get(box.section_id) || 0) + 1
@@ -1238,25 +1501,36 @@ export default function AuditExecution() {
         return;
       }
 
+      // T-140 (findings 9, I1): every box has its own column (custom boxes after the standard ones; a second box
+      // with the same name is "<name> (2)"). Labels are given over all boxes of a line item, so a filter does not
+      // change them; a box the filter leaves out is exported blank (a blank cell never overwrites on import).
+      const layout = exportLayout(
+        DEFAULT_BOX_HEADERS,
+        sectionsToExport.map((section) => ({ id: section.id, boxes: boxesBySection.get(section.id) || [] })),
+        (box) => (exportedBoxIds.has(box.id) ? exportText(String(box.content || '')) : ''),
+        normalizeHeader
+      );
+      const exportHeaders = layout.headers;
+
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Audit Execution');
-      const columnCount = DEFAULT_BOX_HEADERS.length + 1;
+      const columnCount = exportHeaders.length + 1;
 
       worksheet.mergeCells(1, 1, 1, columnCount);
       const titleCell = worksheet.getCell(1, 1);
-      titleCell.value = 'Audit Execution Export';
+      titleCell.value = 'Audit Execution export';
       titleCell.font = { bold: true, size: 14 };
       titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
 
       const detailsRows: Array<[string, string]> = [
-        ['Execution Name', selectedProgram?.name || 'N/A'],
+        ['Execution name', selectedProgram?.name || 'N/A'],
         ['Client', selectedClient?.name || 'N/A'],
-        ['Financial Year', selectedYear?.display_name || financialYearDisplay],
+        ['Financial year', selectedYear?.display_name || financialYearDisplay],
         ['Engagement', currentEngagement?.name || 'N/A'],
-        ['Engagement Type', currentEngagement?.engagement_type || 'N/A'],
-        ['Workpaper Reference', selectedProgram?.workpaper_reference || 'N/A'],
-        ['Status Filter', statusFilterLabels[statusFilter] || statusFilter],
-        ['Search Query', searchQuery || ''],
+        ['Engagement type', sentenceCaseArea(engagementTypeLabel(currentEngagement?.engagement_type || '')) || 'N/A'],
+        ['Workpaper reference', selectedProgram?.workpaper_reference || 'N/A'],
+        ['Status filter', statusFilterLabels[statusFilter] || statusFilter],
+        ['Search', searchQuery || ''],
       ];
 
       detailsRows.forEach(([label, value]) => {
@@ -1266,7 +1540,7 @@ export default function AuditExecution() {
 
       worksheet.addRow([]);
 
-      const headerRow = worksheet.addRow(['Section', ...DEFAULT_BOX_HEADERS]);
+      const headerRow = worksheet.addRow(['Section', ...exportHeaders]);
       headerRow.font = { bold: true, color: { argb: 'FF1D4ED8' } };
       headerRow.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
       headerRow.fill = {
@@ -1276,7 +1550,6 @@ export default function AuditExecution() {
       };
 
       sectionsToExport.forEach((section) => {
-        const sectionBoxes = boxLookup.get(section.id) || {};
         const exportSectionName = DEFAULT_SECTION_NAMES.includes(
           normalizeSectionName(section.name)
         )
@@ -1284,7 +1557,7 @@ export default function AuditExecution() {
           : section.name;
         worksheet.addRow([
           exportSectionName,
-          ...DEFAULT_BOX_HEADERS.map((header) => sectionBoxes[header] || ''),
+          ...(layout.rows.get(section.id) || exportHeaders.map(() => '')),
         ]);
       });
 
@@ -1322,20 +1595,20 @@ export default function AuditExecution() {
         .replace(/[^a-z0-9]+/gi, '_')
         .replace(/^_+|_+$/g, '');
       link.href = url;
-      link.download = `${safeName || 'Audit_Execution'}_${format(new Date(), 'yyyy-MM-dd')}.xlsx`;
+      link.download = `${safeName || 'Audit_Execution'}_${format(new Date(), 'yyyy-MM-dd')}_export.xlsx`;
       link.click();
       window.URL.revokeObjectURL(url);
 
-      toast.success('Audit execution exported.');
+      toast.success('Execution exported.');
     } catch (error) {
       console.error('Error exporting audit execution:', error);
-      toast.error('Failed to export audit execution.');
+      toast.error('The execution could not be exported. Please try again.');
     }
   };
 
   const handleDownloadImportTemplate = async () => {
     if (!selectedProgramId) {
-      toast.error('Select an audit execution to download a template.');
+      toast.error('Choose an execution to download a template.');
       return;
     }
 
@@ -1346,17 +1619,17 @@ export default function AuditExecution() {
 
       worksheet.mergeCells(1, 1, 1, columnCount);
       const titleCell = worksheet.getCell(1, 1);
-      titleCell.value = 'Audit Execution Import Template';
+      titleCell.value = 'Audit Execution template';
       titleCell.font = { bold: true, size: 14 };
       titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
 
       const detailsRows: Array<[string, string]> = [
-        ['Execution Name', selectedProgram?.name || 'N/A'],
+        ['Execution name', selectedProgram?.name || 'N/A'],
         ['Client', selectedClient?.name || 'N/A'],
-        ['Financial Year', selectedYear?.display_name || financialYearDisplay],
+        ['Financial year', selectedYear?.display_name || financialYearDisplay],
         ['Engagement', currentEngagement?.name || 'N/A'],
-        ['Engagement Type', currentEngagement?.engagement_type || 'N/A'],
-        ['Workpaper Reference', selectedProgram?.workpaper_reference || 'N/A'],
+        ['Engagement type', sentenceCaseArea(engagementTypeLabel(currentEngagement?.engagement_type || '')) || 'N/A'],
+        ['Workpaper reference', selectedProgram?.workpaper_reference || 'N/A'],
       ];
 
       detailsRows.forEach(([label, value]) => {
@@ -1409,29 +1682,33 @@ export default function AuditExecution() {
       });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const safeName = (selectedProgram?.name || 'Audit_Execution_Template')
+      const safeName = (selectedProgram?.name || 'Audit_Execution')
         .replace(/[^a-z0-9]+/gi, '_')
         .replace(/^_+|_+$/g, '');
       link.href = url;
-      link.download = `${safeName || 'Audit_Execution_Template'}_${format(new Date(), 'yyyy-MM-dd')}.xlsx`;
+      link.download = `${safeName || 'Audit_Execution'}_${format(new Date(), 'yyyy-MM-dd')}_template.xlsx`;
       link.click();
       window.URL.revokeObjectURL(url);
 
-      toast.success('Import template downloaded.');
+      toast.success('Template downloaded.');
     } catch (error) {
       console.error('Error creating import template:', error);
-      toast.error('Failed to generate import template.');
+      toast.error('The template could not be created. Please try again.');
     }
   };
 
   const handleImportFile = async (file: File) => {
     if (!selectedProgramId) {
-      toast.error('Select an audit execution to import.');
+      toast.error('Choose an execution to import into.');
       return;
     }
     const userId = user?.id;
     if (!userId) {
-      toast.error('Please sign in to import audit execution data.');
+      toast.error('Please sign in to import.');
+      return;
+    }
+    if (!isXlsxFileName(file.name)) {
+      toast.error('Only Excel .xlsx files can be imported. Download the template and try again.');
       return;
     }
 
@@ -1448,7 +1725,7 @@ export default function AuditExecution() {
 
       let headerRowIndex = 0;
       worksheet.eachRow((row, rowNumber) => {
-        const firstCell = String(row.getCell(1).value || '').trim().toLowerCase();
+        const firstCell = cellText(row.getCell(1).value).trim().toLowerCase();
         if (firstCell === 'section') {
           headerRowIndex = rowNumber;
         }
@@ -1460,128 +1737,216 @@ export default function AuditExecution() {
       }
 
       const headerRow = worksheet.getRow(headerRowIndex);
-      const headerMap = new Map<string, number>();
+      // T-140 (findings 9, I1, M1): the first "Section" column names the line item; every other column is a box, read
+      // with the same labels the export writes ("<name> (2)" for a second box of that name). Columns differing only
+      // in case are one column.
+      const headerCells: { text: string; col: number }[] = [];
       headerRow.eachCell((cell, colNumber) => {
-        const label = String(cell.value || '').trim().toLowerCase();
-        if (label) headerMap.set(label, colNumber);
+        headerCells.push({ text: cellText(cell.value), col: colNumber });
       });
+      const { sectionCol, boxColumns } = importColumns(headerCells, DEFAULT_BOX_HEADERS, normalizeHeader);
 
+      const columnLabels = new Set(boxColumns.map((column) => column.label.toLowerCase()));
       const missingHeaders = DEFAULT_BOX_HEADERS.filter(
-        (header) => !headerMap.has(header.toLowerCase())
+        (header) => !columnLabels.has(header.toLowerCase())
       );
-      if (!headerMap.has('section') || missingHeaders.length > 0) {
+      if (sectionCol === null || missingHeaders.length > 0) {
         toast.error('The import file does not match the template format.');
         return;
       }
 
-      const sectionMap = new Map<string, string>();
-      orderedSections.forEach((section) => {
-        sectionMap.set(
-          normalizeSectionName(section.name).trim().toLowerCase(),
-          section.id
-        );
-      });
+      // T-140 (round 2, A): a name that two or more line items share is ambiguous; those rows are skipped.
+      const ambiguous = new Map<string, { name: string; rows: number; count: number }>();
 
-      const rowsToImport: Array<{
-        sectionId: string;
-        values: Record<string, string>;
-      }> = [];
-
+      // T-140 (audit finding 11): the whole sheet is read before anything is written. A blank cell never overwrites
+      // text, the user is asked once before text (or unsaved typed text) is replaced, and every write is checked.
+      // Imported text is plain text: it is escaped, never run as HTML. A later row for the same line item adds to
+      // an earlier one; it does not blank it.
+      const entries = new Map<string, { sectionId: string | null; rawName: string; values: Record<string, string> }>();
       for (let rowIndex = headerRowIndex + 1; rowIndex <= worksheet.rowCount; rowIndex += 1) {
         const row = worksheet.getRow(rowIndex);
-        const rawSectionName = String(
-          row.getCell(headerMap.get('section') || 1).value || ''
-        ).trim();
+        const rawSectionName = cellText(row.getCell(sectionCol).value).trim();
         if (!rawSectionName) continue;
 
         const normalizedName = normalizeSectionName(rawSectionName).trim().toLowerCase();
-        let sectionId = sectionMap.get(normalizedName);
-        if (!sectionId) {
-          const createdId = await createSection(rawSectionName);
-          if (!createdId) continue;
-          sectionId = createdId;
-          sectionMap.set(normalizedName, createdId);
+        const target = importTargetFor(rawSectionName, orderedSections, normalizeSectionName);
+        if (target.kind === 'ambiguous') {
+          const skipped = ambiguous.get(normalizedName) ?? { name: normalizeSectionName(rawSectionName).trim(), rows: 0, count: target.count };
+          skipped.rows += 1;
+          ambiguous.set(normalizedName, skipped);
+          continue;
         }
-
-        const values: Record<string, string> = {};
-        DEFAULT_BOX_HEADERS.forEach((header) => {
-          const colIndex = headerMap.get(header.toLowerCase());
-          const cellValue = colIndex ? row.getCell(colIndex).value : '';
-          values[header] = cellValue ? String(cellValue).trim() : '';
+        const entry = entries.get(normalizedName) ?? {
+          sectionId: target.kind === 'existing' ? target.sectionId : null,
+          rawName: rawSectionName,
+          values: {},
+        };
+        boxColumns.forEach(({ label, col }) => {
+          const text = cellText(row.getCell(col).value).trim();
+          if (text) entry.values[label] = text;
         });
-
-        rowsToImport.push({ sectionId, values });
+        entries.set(normalizedName, entry);
       }
 
-      if (rowsToImport.length === 0) {
-        toast.error('No line items found to import.');
+      const ambiguousNote = ambiguousRowsMessage([...ambiguous.values()]);
+      if (entries.size === 0) {
+        toast.error(ambiguousNote || 'No line items found to import.');
         return;
       }
 
-      const targetSectionIds = Array.from(new Set(rowsToImport.map((row) => row.sectionId)));
-      const { data: existingBoxes, error: boxError } = await db
-        .from('audit_program_boxes')
-        .select('*')
-        .in('section_id', targetSectionIds);
-
-      if (boxError) throw boxError;
-
-      const boxMap = new Map<string, { id: string; order: number }>();
+      type ExistingBox = { id: string; header: string; order: number; content: string | null; locked: boolean };
+      const boxesBySection = new Map<string, ExistingBox[]>();
+      const findBox = (sectionId: string, label: string) =>
+        boxForColumn(label, boxesBySection.get(sectionId) || [], DEFAULT_BOX_HEADERS, normalizeHeader);
       const sectionBoxCounts = new Map<string, number>();
-      (existingBoxes || []).forEach((box) => {
-        const key = `${box.section_id}:${normalizeHeader(box.header)}`;
-        boxMap.set(key, { id: box.id, order: box.order });
-        sectionBoxCounts.set(
-          box.section_id,
-          Math.max(sectionBoxCounts.get(box.section_id) || 0, box.order + 1)
-        );
+      // T-140 (finding 4): locked line items and locked boxes are left as they are, and counted.
+      const lockedSectionIds = new Set(sections.filter((section) => isLockedValue(section.locked)).map((section) => section.id));
+      const loadBoxes = async (sectionIds: string[]) => {
+        if (sectionIds.length === 0) return;
+        const { data: existingBoxes, error: boxError } = await db
+          .from('audit_program_boxes')
+          .select('*')
+          .in('section_id', sectionIds);
+        if (boxError) throw boxError;
+        (existingBoxes || []).forEach((box) => {
+          boxesBySection.set(box.section_id, [
+            ...(boxesBySection.get(box.section_id) || []),
+            { id: box.id, header: box.header, order: box.order, content: box.content, locked: isLockedValue(box.locked) },
+          ]);
+          sectionBoxCounts.set(
+            box.section_id,
+            Math.max(sectionBoxCounts.get(box.section_id) || 0, box.order + 1)
+          );
+        });
+      };
+      const planFor = (existing: ExistingBox, text: string) =>
+        classifyImportWrite({ savedContent: existing.content, importedText: text, hasDraft: Boolean(boxDrafts.get(existing.id)) });
+
+      const allEntries = Array.from(entries.values());
+      await loadBoxes(allEntries.flatMap((entry) => (entry.sectionId ? [entry.sectionId] : [])));
+
+      const replaced = new Set<string>();
+      allEntries.forEach((entry) => {
+        if (!entry.sectionId || lockedSectionIds.has(entry.sectionId)) return;
+        Object.entries(entry.values).forEach(([header, text]) => {
+          const existing = findBox(entry.sectionId as string, header);
+          if (existing && !existing.locked && planFor(existing, text) === 'replace') replaced.add(existing.id);
+        });
       });
+      if (replaced.size > 0) {
+        const agreed = await importQuestion.ask({
+          description: replaceQuestion(replaced.size),
+          confirm: 'Replace',
+          cancel: 'Cancel',
+        });
+        if (!agreed) {
+          toast.info('Import cancelled. Nothing was changed.');
+          return;
+        }
+      }
 
-      const updatePromises: Promise<any>[] = [];
-      const createPayload: any[] = [];
+      // New line items, each in its own place after the existing ones.
+      const newEntries = allEntries.filter((entry) => !entry.sectionId);
+      const newOrders = assignNewOrders(sections.map((section) => section.order), newEntries.length);
+      let sectionsFailed = 0;
+      let sectionsAdded = 0;
+      for (let index = 0; index < newEntries.length; index += 1) {
+        const createdId = await createSection(newEntries[index].rawName, newOrders[index]);
+        if (createdId) {
+          newEntries[index].sectionId = createdId;
+          sectionsAdded += 1;
+        } else sectionsFailed += 1;
+      }
+      await loadBoxes(newEntries.flatMap((entry) => (entry.sectionId ? [entry.sectionId] : [])));
 
-      rowsToImport.forEach((row) => {
-        DEFAULT_BOX_HEADERS.forEach((header) => {
-          const content = row.values[header] || '';
-          const key = `${row.sectionId}:${header}`;
-          const existing = boxMap.get(key);
-          if (existing) {
-            updatePromises.push(
-              db
-                .from('audit_program_boxes')
-                .update({ content })
-                .eq('id', existing.id)
-            );
-          } else {
-            const nextOrder = sectionBoxCounts.get(row.sectionId) || 0;
-            sectionBoxCounts.set(row.sectionId, nextOrder + 1);
-            createPayload.push({
-              section_id: row.sectionId,
-              header,
-              content,
-              order: nextOrder,
-              status: 'not-commenced',
-              locked: false,
-              created_by: userId,
-            });
+      const updates: Array<{ boxId: string; content: string }> = [];
+      const createPayload: Array<Record<string, unknown>> = [];
+      let lockedBoxesSkipped = 0;
+      let lockedSectionsSkipped = 0;
+      allEntries.forEach((entry) => {
+        const sectionId = entry.sectionId;
+        if (!sectionId) return;
+        if (lockedSectionIds.has(sectionId)) {
+          // Counted only when the file would have changed something in it (M4).
+          const differs = Object.entries(entry.values).some(([label, text]) => {
+            const existing = findBox(sectionId, label);
+            return !existing || planFor(existing, text) !== 'same';
+          });
+          if (differs) lockedSectionsSkipped += 1;
+          return;
+        }
+        Object.entries(entry.values).forEach(([header, text]) => {
+          const existing = findBox(sectionId, header);
+          if (existing?.locked) {
+            if (planFor(existing, text) !== 'same') lockedBoxesSkipped += 1;
+            return;
           }
+          if (existing) {
+            const plan = planFor(existing, text);
+            if (plan === 'write' || plan === 'replace') updates.push({ boxId: existing.id, content: plainTextToHtml(text) });
+            return;
+          }
+          const nextOrder = sectionBoxCounts.get(sectionId) || 0;
+          sectionBoxCounts.set(sectionId, nextOrder + 1);
+          createPayload.push({
+            section_id: sectionId,
+            header,
+            content: plainTextToHtml(text),
+            order: nextOrder,
+            status: 'not-commenced',
+            locked: false,
+            created_by: userId,
+          });
         });
       });
 
-      await Promise.all(updatePromises);
+      let written = 0;
+      let added = 0;
+      let failed = 0;
+      const results = await Promise.all(
+        updates.map(async ({ boxId, content }) => {
+          try {
+            const result = await db.from('audit_program_boxes').update({ content }).eq('id', boxId);
+            if (result.error) console.error('Error importing box text:', result.error);
+            return { boxId, ok: updateOutcome(result) === 'saved' };
+          } catch (error) {
+            console.error('Error importing box text:', error);
+            return { boxId, ok: false };
+          }
+        })
+      );
+      results.forEach(({ boxId, ok }) => {
+        if (ok) {
+          written += 1;
+          boxDrafts.clearBox(boxId); // the user agreed to replace its unsaved text
+        } else {
+          failed += 1;
+        }
+      });
       if (createPayload.length > 0) {
-        const { error: createError } = await db
-          .from('audit_program_boxes')
-          .insert(createPayload);
-        if (createError) throw createError;
+        try {
+          const { error: createError } = await db
+            .from('audit_program_boxes')
+            .insert(createPayload);
+          if (createError) throw createError;
+          added += createPayload.length;
+        } catch (error) {
+          console.error('Error importing new boxes:', error);
+          failed += createPayload.length;
+        }
       }
 
       await refetchSections();
       window.dispatchEvent(new CustomEvent('refresh-audit-execution-boxes'));
-      toast.success('Import completed successfully.');
+      window.dispatchEvent(new CustomEvent('refresh-audit-execution-metrics'));
+      const outcome = importResultMessage({ written, failed, sectionsFailed, boxesAdded: added, sectionsAdded });
+      const lockedNote = lockedSkipNote(lockedBoxesSkipped, lockedSectionsSkipped);
+      const text = [outcome.text, lockedNote, ambiguousNote].filter(Boolean).join(' ');
+      if (outcome.ok && !ambiguousNote) toast.success(text);
+      else toast.error(text);
     } catch (error) {
       console.error('Error importing audit execution:', error);
-      toast.error('Failed to import audit execution.');
+      toast.error('The import stopped because of an error. Check the line items, then try again.');
     } finally {
       setImporting(false);
     }
@@ -1595,18 +1960,29 @@ export default function AuditExecution() {
   };
 
   const handleAddComment = async () => {
-    if (!selectedCommentBoxId || !newCommentText.trim() || !currentEngagement?.id) return;
-    
-    // Create review note linked to this box via title reference
-    await createNote({
+    if (!selectedCommentBoxId || !currentEngagement?.id || savingComment) return;
+    const text = newCommentText.trim();
+    if (!text) {
+      toast.error('Please type a comment.');
+      return;
+    }
+
+    // Create review note linked to this box via title reference (Global Search reads "Box: " titles).
+    // T-140 (finding 12): useReviewNotes says whether it worked (one message); the dialog closes only on success.
+    setSavingComment(true);
+    const note = await createNote({
       engagement_id: currentEngagement.id,
       title: `Box: ${selectedCommentBoxId}`,
-      content: newCommentText,
+      content: text,
       priority: 'medium',
       assigned_to: null,
-    });
-    
-    toast.success('Review note added successfully!');
+    }).finally(() => setSavingComment(false));
+    if (!note) {
+      // useReviewNotes returns null without a message when the profile is not loaded yet (M5).
+      if (!user || !profile) toast.error('The comment could not be saved.');
+      return;
+    }
+
     setNewCommentText('');
     setCommentDialogOpen(false);
   };
@@ -1621,12 +1997,23 @@ export default function AuditExecution() {
       resolved_at: isCleared ? null : new Date().toISOString(),
       resolved_by: isCleared ? null : user?.id,
     });
-    
-    toast.success('Review note status updated!');
+    // useReviewNotes says whether it worked (T-140, finding 12: one message, not two).
   };
 
   const handleDeleteComment = async (noteId: string) => {
-    if (!confirm('Delete this review note?')) return;
+    // Never sent for a role the main process refuses, so its message (which names the table) cannot appear.
+    if (!canDeleteComments) {
+      toast.error(PERMISSION_MESSAGE);
+      return;
+    }
+    const ok = await deleteAsk.ask({
+      title: 'Delete this comment?',
+      description: 'The comment will be removed from this box and from Review Notes.',
+      confirm: 'Delete',
+      cancel: 'Cancel',
+      destructive: true,
+    });
+    if (!ok) return;
     await deleteNote(noteId);
   };
 
@@ -1652,27 +2039,22 @@ export default function AuditExecution() {
     bringIntoView(() => document.querySelector('[data-box-match]'));
   }, [landingExpand, landingProgram, selectedProgramId, sections, sectionsLoading, boxStatusMap, metricsQuery]);
 
-  // Update box status map when sections change
-  const updateBoxStatusForSection = (sectionId: string, metrics: SectionBoxMetrics) => {
-    setBoxStatusMap(prev => ({
+  // T-140 (finding 16): a stable callback that leaves the map alone when nothing changed, so a line item reporting
+  // the same counts does not redraw the whole screen (and report again).
+  const updateBoxStatusForSection = useCallback((sectionId: string, metrics: SectionBoxMetrics) => {
+    setBoxStatusMap(prev => (sameMetrics(prev[sectionId], metrics) ? prev : {
       ...prev,
       [sectionId]: metrics,
     }));
-  };
+  }, []);
 
-  // Calculate overall completion from all sections
-  const calculateOverallCompletion = () => {
-    const totals = Object.values(boxStatusMap);
-    if (totals.length === 0) return { total: 0, complete: 0, percentage: 0 };
-    
-    const total = totals.reduce((sum, s) => sum + s.total, 0);
-    const complete = totals.reduce((sum, s) => sum + s.complete, 0);
-    const percentage = total > 0 ? Math.round((complete / total) * 100) : 0;
-    
-    return { total, complete, percentage };
-  };
+  // T-140 (finding 25): counts belong to one execution; they are cleared when another is opened.
+  useEffect(() => {
+    setBoxStatusMap({});
+  }, [selectedProgramId]);
 
-  const overallCompletion = calculateOverallCompletion();
+  // Overall completion; line items marked not applicable are left out (T-140, finding 15).
+  const overallCompletion = completionTotals(boxStatusMap, sections);
 
   // Listen for comment dialog events
   useEffect(() => {
@@ -1717,30 +2099,9 @@ export default function AuditExecution() {
   }, [attachments, evidenceAttachmentId, evidenceAttachmentLevel]);
   const orderedSections = useMemo(() => {
     const sorted = [...sections].sort((a, b) => a.order - b.order);
-    const templateLookup = new Map(
-      DEFAULT_SECTION_NAMES.map((name) => [name.toLowerCase(), name])
-    );
-    const seenTemplate = new Set<string>();
-    const seenExtra = new Set<string>();
-    const result: typeof sections = [];
-
-    sorted.forEach((section) => {
-      const normalizedName = normalizeSectionName(section.name).trim();
-      const templateName = templateLookup.get(normalizedName.toLowerCase());
-      if (templateName) {
-        if (seenTemplate.has(templateName)) return;
-        seenTemplate.add(templateName);
-        result.push(section);
-        return;
-      }
-
-      const extraKey = normalizedName.toLowerCase();
-      if (seenExtra.has(extraKey)) return;
-      seenExtra.add(extraKey);
-      result.push(section);
-    });
-
-    return result;
+    // T-140 (finding 17): the template sync now keeps a duplicate line item that holds the user's work, so every
+    // line item is shown; hiding one by name would hide that work.
+    return sorted;
   }, [sections]);
 
   const summaryStats = useMemo(() => {
@@ -1763,323 +2124,154 @@ export default function AuditExecution() {
       <div className="flex items-center justify-center h-[400px]">
         <div className="text-center space-y-4">
           <FileText className="h-16 w-16 text-muted-foreground mx-auto" />
-          <h3 className="text-lg font-semibold">No Engagement Selected</h3>
+          <h3 className="text-lg font-semibold">No engagement selected</h3>
           <p className="text-sm text-muted-foreground">
-            Please select an engagement to view audit executions
+            Select an engagement to see its executions.
           </p>
         </div>
       </div>
     );
   }
 
+  // T-140 step 3: client, year and area once, as one muted line under the header.
+  const headerLine = contextLine([
+    selectedClient?.name,
+    yearLabel(selectedYear?.display_name || financialYearDisplay),
+    sentenceCaseArea(engagementTypeLabel(currentEngagement.engagement_type || '')),
+  ]);
+  const noExecutions = !programsLoading && programs.length === 0;
+
   return (
-    <div className="flex flex-col gap-4 h-full min-h-0">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Audit Execution</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Comprehensive working paper sections for financial statement areas
-          </p>
-        </div>
-        <Button onClick={() => setCreateDialogOpen(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          New Execution
-        </Button>
-      </div>
-
-      <div className="flex flex-col gap-4 flex-1 min-h-0">
-        <Card className="p-3 relative z-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-sm font-semibold">Executions</div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setShowExecutionList((prev) => !prev)}
-                aria-label={showExecutionList ? 'Collapse execution list' : 'Expand execution list'}
-              >
-                {showExecutionList ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </Button>
-              <ToggleGroup
-                type="single"
-                size="sm"
-                variant="outline"
-                value={programView}
-                onValueChange={(value) => {
-                  if (value) setProgramView(value as 'list' | 'cards');
-                }}
-              >
-                <ToggleGroupItem value="list" aria-label="List view">
-                  <List className="h-4 w-4" />
-                </ToggleGroupItem>
-                <ToggleGroupItem value="cards" aria-label="Card view">
-                  <LayoutGrid className="h-4 w-4" />
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-          </div>
-
-          {showExecutionList && (
-            <div className="mt-3 max-h-[220px] overflow-y-auto pr-1">
-            {programsLoading ? (
-              <div className="space-y-2">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-md border p-3">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-3 w-1/2 mt-2" />
-                  </div>
-                ))}
-              </div>
-            ) : programs.length === 0 ? (
-              <Card className="border-dashed">
-                <CardContent className="py-8 text-center">
-                  <FileText className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-                  <p className="text-sm text-muted-foreground">
-                    No audit executions yet. Create your first execution to get started.
-                  </p>
-                </CardContent>
-              </Card>
-              ) : programView === 'list' ? (
-                <div className="space-y-1">
-                  {programs.map((program) => {
-                    const client = selectedClient;
-                    const year = selectedYear;
-                  const isSelected = selectedProgramId === program.id;
-
-                  return (
-                    <div
-                      key={program.id}
-                      role="button"
-                      tabIndex={0}
-                      className={cn(
-                        'flex items-center justify-between gap-2 rounded-md border px-3 py-2 transition hover:bg-muted/40',
-                        isSelected && 'border-primary/60 bg-primary/5 shadow-sm'
-                      )}
-                      onClick={() => setSelectedProgramId(program.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          setSelectedProgramId(program.id);
-                        }
+    <div className="mx-auto w-full max-w-6xl space-y-4">
+      {unsavedText.dialog}
+      {importQuestion.dialog}
+      {deleteAsk.dialog}
+      {/* T-140 step 3: one header. The switcher replaces the Executions panel; the "…" menu holds the selected
+          execution's own actions. Switching goes through the unsaved-text question (selectProgram). */}
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold text-foreground">Audit Execution</h1>
+          {programs.length > 0 && (
+            <div className="flex items-center gap-1">
+              <Select value={selectedProgramId ?? ''} onValueChange={selectProgram}>
+                <SelectTrigger className="h-9 w-[18rem]" aria-label="Execution" title={selectedProgram?.name}>
+                  <SelectValue placeholder="Choose an execution" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72 w-[18rem]">
+                  {programs.map((program) => (
+                    <SelectItem key={program.id} value={program.id}>
+                      <span className="block max-w-[15rem] truncate" title={program.name}>
+                        {program.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedProgram && (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      ref={execMenuTriggerRef}
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9"
+                      aria-label="Execution actions"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem
+                      onClick={() => {
+                        editFromMenuRef.current = true;
+                        openEditDialog(selectedProgram.id);
                       }}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium truncate">{program.name}</span>
-                          <Badge variant="outline" className="text-[10px]">
-                            {program.status}
-                          </Badge>
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {client?.name || 'N/A'} - {year?.display_name || 'N/A'}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditDialog(program.id);
-                          }}
+                      <Edit2 className="h-4 w-4 mr-2" />
+                      Edit Execution
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setShowProgramDetails((prev) => !prev)}>
+                      <Info className="h-4 w-4 mr-2" />
+                      {showProgramDetails ? 'Hide details' : 'Details'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openEvidenceDialog('program', selectedProgram.id)}>
+                      <Paperclip className="h-4 w-4 mr-2" />
+                      Attach evidence
+                    </DropdownMenuItem>
+                    {canDelete && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          onClick={() => void handleDeleteProgram(selectedProgram.id)}
                         >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 text-destructive hover:text-destructive"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (confirm('Delete this program?')) {
-                              deleteProgram(program.id);
-                            }
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {programs.map((program) => {
-                  const client = selectedClient;
-                  const year = selectedYear;
-                  const isSelected = selectedProgramId === program.id;
-
-                  return (
-                    <div
-                      key={program.id}
-                      className={cn(
-                        'cursor-pointer rounded-lg border bg-card p-3 transition hover:shadow-sm',
-                        isSelected && 'border-2 border-primary/60 shadow-sm'
-                      )}
-                      onClick={() => setSelectedProgramId(program.id)}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-sm font-semibold truncate">{program.name}</p>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {client?.name || 'N/A'} - {year?.display_name || 'N/A'}
-                          </p>
-                        </div>
-                        <Badge variant="outline" className="text-[10px]">
-                          {program.status}
-                        </Badge>
-                      </div>
-                      <div className="mt-2 flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditDialog(program.id);
-                          }}
-                        >
-                          <Edit2 className="h-3 w-3 mr-1" />
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (confirm('Delete this program?')) {
-                              deleteProgram(program.id);
-                            }
-                          }}
-                        >
-                          <Trash2 className="h-3 w-3 mr-1" />
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete Execution
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           )}
+          {!noExecutions && (
+            <Button className="ml-auto" onClick={() => setCreateDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              New Execution
+            </Button>
+          )}
+        </div>
+        {headerLine && <p className="text-sm text-muted-foreground">{headerLine}</p>}
+      </div>
+
+      {programsLoading && programs.length === 0 ? (
+        <Skeleton className="h-24 w-full" />
+      ) : noExecutions ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+            <p className="text-sm text-muted-foreground">No executions yet for this assignment.</p>
+            <Button onClick={() => setCreateDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              New Execution
+            </Button>
+          </CardContent>
         </Card>
-
-        <div className="flex flex-col gap-4 flex-1 min-h-0">
-          {selectedProgramId && selectedProgram ? (
-            <div className="rounded-lg border bg-card relative z-10 flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="sticky top-0 z-50 border-b bg-card shadow-sm isolate">
-                  <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-lg font-semibold">{selectedProgram.name}</h2>
-                        <Badge variant="outline" className="text-xs">
-                          {selectedProgram.status}
-                        </Badge>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Building2 className="h-3 w-3" />
-                          {selectedClient?.name || 'N/A'}
+      ) : selectedProgramId && selectedProgram ? (
+        <>
+          {showProgramDetails && (
+            // T-140 step 3, fix round 1: compact label/value pairs.
+            <Card>
+              <CardContent className="p-3 text-sm">
+                <div className="flex items-start gap-3">
+                  <dl className="grid min-w-0 flex-1 grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5">
+                    <dt className="text-xs text-muted-foreground">Description</dt>
+                    <dd className="min-w-0">
+                      {selectedProgram.description ? (
+                        <span className="whitespace-pre-wrap">{selectedProgram.description}</span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          No description.{' '}
+                          <button
+                            type="button"
+                            className="font-medium text-primary underline-offset-4 hover:underline"
+                            onClick={() => openEditDialog(selectedProgram.id)}
+                          >
+                            Edit
+                          </button>
                         </span>
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3" />
-                          {selectedYear?.display_name || financialYearDisplay}
-                        </span>
-                        {currentEngagement?.engagement_type && (
-                          <span className="flex items-center gap-1">
-                            <FileText className="h-3 w-3" />
-                            {currentEngagement.engagement_type}
-                          </span>
-                        )}
-                        {selectedProgram.workpaper_reference && (
-                          <span className="flex items-center gap-1">
-                            <FileText className="h-3 w-3" />
-                            WP Ref: {selectedProgram.workpaper_reference}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openEvidenceDialog('program', selectedProgramId)}
-                        className="relative"
-                      >
-                        <Paperclip className="h-4 w-4 mr-2" />
-                        Attach Evidence
-                        {programAttachments.length > 0 && (
-                          <Badge className="ml-2 h-5 min-w-5 px-1" variant="secondary">
-                            {programAttachments.length}
-                          </Badge>
-                        )}
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={handleExport}>
-                        <Download className="h-4 w-4 mr-2" />
-                        Export
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={handleDownloadImportTemplate}>
-                        <FileText className="h-4 w-4 mr-2" />
-                        Template
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => importInputRef.current?.click()}
-                        disabled={importing}
-                      >
-                        {importing ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : (
-                          <Upload className="h-4 w-4 mr-2" />
-                        )}
-                        Import
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowProgramDetails((prev) => !prev)}
-                      >
-                        {showProgramDetails ? (
-                          <ChevronUp className="h-4 w-4 mr-2" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 mr-2" />
-                        )}
-                        {showProgramDetails ? 'Hide Details' : 'Details'}
-                      </Button>
-                      <input
-                        ref={importInputRef}
-                        type="file"
-                        accept=".xlsx,.xls"
-                        className="hidden"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) {
-                            handleImportFile(file);
-                          }
-                          event.target.value = '';
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {showProgramDetails && (
-                    <div className="border-t px-4 py-3 space-y-2">
-                      {selectedProgram.description && (
-                        <p className="text-xs text-muted-foreground">{selectedProgram.description}</p>
                       )}
-                      {programAssignments[selectedProgram.id]?.length > 0 && (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-medium">Team:</span>
+                    </dd>
+                    {selectedProgram.workpaper_reference && (
+                      <>
+                        <dt className="text-xs text-muted-foreground">Workpaper reference</dt>
+                        <dd className="min-w-0">{selectedProgram.workpaper_reference}</dd>
+                      </>
+                    )}
+                    {programAssignments[selectedProgram.id]?.length > 0 && (
+                      <>
+                        <dt className="text-xs text-muted-foreground">Team</dt>
+                        <dd className="flex min-w-0 flex-wrap gap-1">
                           {programAssignments[selectedProgram.id].map((memberId) => {
                             const member = teamMembers.find((m) => m.user_id === memberId);
                             return member ? (
@@ -2089,176 +2281,183 @@ export default function AuditExecution() {
                               </Badge>
                             ) : null;
                           })}
-                        </div>
-                      )}
-                      {programAttachments.length > 0 && (
-                        <div>
-                          <span className="text-xs font-medium mb-1 block">Attached Evidence:</span>
-                          <div className="flex flex-wrap gap-2">
-                            {programAttachments.map((attachment) => (
-                              <Badge key={attachment.id} variant="outline" className="text-xs flex items-center gap-1">
-                                <FileText className="h-3 w-3" />
-                                {attachment.file_name}
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleOpenAttachment(attachment);
-                                  }}
-                                  className="ml-1 hover:text-primary"
-                                  title="Open evidence"
-                                >
-                                  <Eye className="h-3 w-3" />
-                                </button>
-                                <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteEvidence(attachment);
-                                }}
-                                  className="ml-1 hover:text-destructive"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="border-t px-4 py-3 space-y-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="flex-1 min-w-[220px]">
-                        <div className="relative">
-                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            placeholder="Search sections and boxes..."
-                            value={searchQuery}
-                            onChange={(e) => { setSearchQuery(e.target.value); setLandingExpand(null); }}
-                            className="h-9 pl-9"
-                          />
-                        </div>
-                      </div>
-                      <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger className="h-9 w-[170px]">
-                          <Filter className="h-4 w-4 mr-2" />
-                          <SelectValue placeholder="All Status" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All Status</SelectItem>
-                          <SelectItem value="not-commenced">Not Commenced</SelectItem>
-                          <SelectItem value="in-progress">In Progress</SelectItem>
-                          <SelectItem value="review">Under Review</SelectItem>
-                          <SelectItem value="complete">Complete</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            const allSectionIds = orderedSections.map((section) => section.id);
-                            window.dispatchEvent(
-                              new CustomEvent('expand-all-sections', { detail: { sectionIds: allSectionIds } })
-                            );
-                          }}
-                        >
-                          Expand All
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            window.dispatchEvent(new CustomEvent('collapse-all-sections'));
-                          }}
-                        >
-                          Collapse All
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => setAddSectionDialogOpen(true)}>
-                          Add Line Item
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <Badge variant="secondary" className="text-xs">
-                        Sections: {summaryStats.totalSections}
-                      </Badge>
-                      <Badge variant="secondary" className="text-xs">
-                        Boxes: {summaryStats.totalBoxes}
-                      </Badge>
-                      <Badge variant="secondary" className="text-xs">
-                        Completed: {summaryStats.completeBoxes}
-                      </Badge>
-                      <Badge variant="secondary" className="text-xs">
-                        Remaining: {summaryStats.remainingBoxes}
-                      </Badge>
-                      <div className="flex items-center gap-2 ml-auto">
-                        <span>
-                          {overallCompletion.complete}/{overallCompletion.total} boxes
-                        </span>
-                        <div className="w-24 bg-gray-200 rounded-full h-1.5">
-                          <div
-                            className="bg-green-500 h-1.5 rounded-full transition-all duration-300"
-                            style={{ width: `${overallCompletion.percentage}%` }}
-                          />
-                        </div>
-                        <span>{summaryStats.completion}%</span>
-                      </div>
-                    </div>
-                  </div>
+                        </dd>
+                      </>
+                    )}
+                    <dt className="text-xs text-muted-foreground">Files</dt>
+                    <dd className="flex min-w-0 flex-wrap items-center gap-2">
+                      {programAttachments.length === 0 && <span className="text-muted-foreground">None.</span>}
+                      <EvidenceChips
+                        attachments={programAttachments}
+                        onOpen={handleOpenAttachment}
+                        onRemove={canDelete ? handleDeleteEvidence : undefined}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => openEvidenceDialog('program', selectedProgram.id)}
+                      >
+                        <Paperclip className="h-3 w-3 mr-1" />
+                        Attach evidence
+                      </Button>
+                    </dd>
+                  </dl>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => setShowProgramDetails(false)}
+                    aria-label="Close details"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
-                <div className="p-4">
-                  <ProgramSections
-                    programId={selectedProgramId}
-                    sections={orderedSections}
-                    loading={sectionsLoading}
-                    searchQuery={searchQuery}
-                    statusFilter={statusFilter}
-                    boxStatusMap={boxStatusMap}
-                    onAddBox={(sectionId, createBoxFn) => {
-                      setSelectedSectionId(sectionId);
-                      setCreateBoxCallback(() => createBoxFn);
-                      setAddBoxDialogOpen(true);
-                    }}
-                    onAttachEvidence={openEvidenceDialog}
-                    onUploadBoxEvidence={handleQuickAttachBoxEvidence}
-                    attachments={attachments}
-                    onDeleteEvidence={handleDeleteEvidence}
-                    onOpenEvidence={handleOpenAttachment}
-                    onBoxStatusUpdate={updateBoxStatusForSection}
-                    onExportBox={handleExportBox}
-                    updateSectionName={updateSectionName}
-                    toggleSectionApplicability={toggleSectionApplicability}
-                    onSwapSectionOrder={swapSectionOrder}
-                    onDeleteSection={(sectionId) => handleDeleteSection(sectionId)}
-                    onBulkDeleteSections={bulkDeleteSections}
-                    reviewNotes={reviewNotes}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <Card className="flex-1">
-              <CardContent className="py-12 text-center">
-                <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-sm text-muted-foreground">
-                  Select an audit execution to view and manage its working papers.
-                </p>
               </CardContent>
             </Card>
           )}
-        </div>
-      </div>
+
+          {/* T-140 step 3: the page scrolls as one; only this slim toolbar stays in view. "-top-6" because the
+              screen's scroll area has 24 px padding, which a sticky element respects. */}
+          <div className="sticky -top-6 z-20 -mx-6 border-b border-border bg-background px-6 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] max-w-sm flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search line items and boxes"
+                  aria-label="Search line items and boxes"
+                  value={searchQuery}
+                  onChange={(e) => { setSearchQuery(e.target.value); setLandingExpand(null); }}
+                  className="h-9 pl-9"
+                />
+              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-9 w-[160px]" aria-label="Filter by status">
+                  <Filter className="h-4 w-4 mr-2" />
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="not-commenced">Not commenced</SelectItem>
+                  <SelectItem value="in-progress">In progress</SelectItem>
+                  <SelectItem value="review">Under review</SelectItem>
+                  <SelectItem value="complete">Complete</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const allSectionIds = orderedSections.map((section) => section.id);
+                  window.dispatchEvent(
+                    new CustomEvent('expand-all-sections', { detail: { sectionIds: allSectionIds } })
+                  );
+                }}
+              >
+                Expand all
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent('collapse-all-sections'));
+                }}
+              >
+                Collapse all
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setAddSectionDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add line item
+              </Button>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={importing}>
+                    {importing ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="h-4 w-4 mr-2" />
+                    )}
+                    Excel
+                    <ChevronDown className="h-4 w-4 ml-1 opacity-70" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => void handleDownloadImportTemplate()} disabled={sectionsLoading}>
+                    <FileText className="h-4 w-4 mr-2" />
+                    Download template
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void handleExport()} disabled={sectionsLoading}>
+                    <Download className="h-4 w-4 mr-2" />
+                    Export
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => importInputRef.current?.click()} disabled={importing}>
+                    <Upload className="h-4 w-4 mr-2" />
+                    Import
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".xlsx"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) {
+                    handleImportFile(file);
+                  }
+                  event.target.value = '';
+                }}
+              />
+            </div>
+            {/* While line items are ticked, their bar is shown here (ProgramSections portals it) in place of the counts. */}
+            <div ref={setSelectionSlot} className="mt-1.5 empty:hidden" />
+            {!selecting && (
+              <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" data-testid="execution-progress">
+                <span>{progressSentence(overallCompletion.complete, overallCompletion.total, summaryStats.completion)}</span>
+                <div className="h-1.5 w-24 shrink-0 rounded-full bg-muted" aria-hidden="true">
+                  <div
+                    className="h-1.5 rounded-full bg-success transition-all duration-300"
+                    style={{ width: `${overallCompletion.percentage}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <ProgramSections
+            programId={selectedProgramId}
+            sections={orderedSections}
+            loading={sectionsLoading}
+            searchQuery={searchQuery}
+            statusFilter={statusFilter}
+            boxStatusMap={boxStatusMap}
+            canDelete={canDelete}
+            onAttachEvidence={openEvidenceDialog}
+            onUploadBoxEvidence={handleQuickAttachBoxEvidence}
+            attachments={attachments}
+            onDeleteEvidence={handleDeleteEvidence}
+            onOpenEvidence={handleOpenAttachment}
+            onBoxStatusUpdate={updateBoxStatusForSection}
+            onExportBox={handleExportBox}
+            updateSectionName={updateSectionName}
+            toggleSectionApplicability={toggleSectionApplicability}
+            onSwapSectionOrder={swapSectionOrder}
+            onDeleteSection={(sectionId) => handleDeleteSection(sectionId)}
+            onBulkDeleteSections={bulkDeleteSections}
+            reviewNotes={reviewNotes}
+            selectionSlot={selectionSlot}
+            onSelectingChange={setSelecting}
+          />
+        </>
+      ) : null}
       {/* Create Program Dialog */}
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="vera-page flex max-h-[92vh] max-w-2xl flex-col gap-3">
           <DialogHeader>
-            <DialogTitle>Create New Audit Execution</DialogTitle>
+            <DialogTitle>New Execution</DialogTitle>
             <DialogDescription>
-              Create a comprehensive working paper execution for your engagement
+              The execution starts with the standard line items, each with its boxes.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 space-y-3 overflow-y-auto scrollbar-thin px-0.5">
@@ -2269,7 +2468,7 @@ export default function AuditExecution() {
                 <p className="break-words font-semibold">{selectedClient?.name || 'N/A'}</p>
               </div>
               <div className="min-w-0">
-                <span className="block text-[13px] text-muted-foreground">Financial Year</span>
+                <span className="block text-[13px] text-muted-foreground">Financial year</span>
                 <p className="break-words font-semibold">{financialYearDisplay}</p>
               </div>
               <div className="min-w-0">
@@ -2278,36 +2477,36 @@ export default function AuditExecution() {
               </div>
               <div className="min-w-0">
                 <span className="block text-[13px] text-muted-foreground">Area</span>
-                <p className="break-words font-semibold">{currentEngagement?.engagement_type || 'N/A'}</p>
+                <p className="break-words font-semibold">{sentenceCaseArea(engagementTypeLabel(currentEngagement?.engagement_type || '')) || 'N/A'}</p>
               </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Execution Name *</Label>
+              <Label>Execution name *</Label>
               <Input
                 value={newProgramName}
                 onChange={(e) => setNewProgramName(e.target.value)}
-                placeholder="e.g., FY 2024-25 Audit Program"
+                placeholder="e.g. Year-end audit"
               />
             </div>
             <div>
-              <Label>Workpaper Reference</Label>
+              <Label>Workpaper reference</Label>
               <Input
                 value={newWorkpaperRef}
                 onChange={(e) => setNewWorkpaperRef(e.target.value)}
-                placeholder="e.g., WP-001, AP-2024-01"
+                placeholder="e.g. WP-001"
               />
             </div>
             </div>
 
             {/* Assign Team Members */}
             <div>
-              <Label>Assign Team Members</Label>
-              <span className="text-[13px] text-muted-foreground"> · Select team members who will work on this audit program</span>
+              <Label>Assign team members</Label>
+              <span className="text-[13px] text-muted-foreground"> · Who will work on this execution</span>
               <div className="mt-1 max-h-[160px] divide-y overflow-y-auto scrollbar-thin rounded-[10px] border">
                 {teamMembersLoading ? (
-                  <div className="p-3 text-xs text-muted-foreground">Loading team members...</div>
+                  <div className="p-3 text-xs text-muted-foreground">Loading team members…</div>
                 ) : teamMembers.length === 0 ? (
                   <div className="p-3 text-xs text-muted-foreground">
                     No team members assigned to this engagement yet.
@@ -2363,8 +2562,8 @@ export default function AuditExecution() {
             <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(false)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleCreateProgram}>
-              Create Program
+            <Button size="sm" onClick={handleCreateProgram} disabled={creatingProgram}>
+              Create Execution
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2372,24 +2571,35 @@ export default function AuditExecution() {
 
       {/* Edit Program Dialog */}
       <Dialog open={editProgramDialogOpen} onOpenChange={setEditProgramDialogOpen}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            // Opened from the execution's "…" menu: focus goes back to that button.
+            const trigger = execMenuTriggerRef.current;
+            if (editFromMenuRef.current && trigger?.isConnected) {
+              event.preventDefault();
+              trigger.focus();
+            }
+            editFromMenuRef.current = false;
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>Edit Program</DialogTitle>
+            <DialogTitle>Edit Execution</DialogTitle>
+            <DialogDescription>Change the name, reference, description or team of this execution.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Execution Name</Label>
+              <Label>Execution name</Label>
               <Input
                 value={editProgramName}
                 onChange={(e) => setEditProgramName(e.target.value)}
               />
             </div>
             <div>
-              <Label>Workpaper Reference</Label>
+              <Label>Workpaper reference</Label>
               <Input
                 value={editWorkpaperRef}
                 onChange={(e) => setEditWorkpaperRef(e.target.value)}
-                placeholder="e.g., WP-001"
+                placeholder="e.g. WP-001"
               />
             </div>
             <div>
@@ -2402,13 +2612,13 @@ export default function AuditExecution() {
               />
             </div>
             <div>
-              <Label>Assign Team Members</Label>
+              <Label>Assign team members</Label>
               <p className="text-xs text-muted-foreground mb-2">
-                Select team members who will work on this audit program
+                Who will work on this execution
               </p>
               <div className="max-h-[200px] overflow-y-auto space-y-2 border rounded-lg p-3">
                 {teamMembersLoading ? (
-                  <div className="text-xs text-muted-foreground">Loading team members...</div>
+                  <div className="text-xs text-muted-foreground">Loading team members…</div>
                 ) : teamMembers.length === 0 ? (
                   <div className="text-xs text-muted-foreground">
                     No team members assigned to this engagement yet.
@@ -2455,8 +2665,8 @@ export default function AuditExecution() {
             <Button variant="outline" onClick={() => setEditProgramDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleUpdateProgram}>
-              Save Changes
+            <Button onClick={handleUpdateProgram} disabled={savingProgram}>
+              Save changes
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2466,63 +2676,30 @@ export default function AuditExecution() {
       <Dialog open={addSectionDialogOpen} onOpenChange={setAddSectionDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Line Item</DialogTitle>
+            <DialogTitle>Add line item</DialogTitle>
             <DialogDescription>
-              Add an additional line item after the standard 24 sections.
+              The new line item is added after the others.
             </DialogDescription>
           </DialogHeader>
           <div>
-            <Label>Line Item Name</Label>
+            <Label>Line item name</Label>
             <Input
               value={newSectionName}
               onChange={(e) => setNewSectionName(e.target.value)}
-              placeholder="e.g., Grants or Other Items"
+              placeholder="e.g. Government grants"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleAddSection();
+                }
+              }}
             />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddSectionDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleAddSection}>Add Line Item</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add Box Dialog */}
-      <Dialog open={addBoxDialogOpen} onOpenChange={setAddBoxDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Box</DialogTitle>
-          </DialogHeader>
-          <div>
-            <Label>Box Header</Label>
-            <Input
-              value={newBoxHeader}
-              onChange={(e) => setNewBoxHeader(e.target.value)}
-              placeholder="e.g., Additional Procedures"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddBoxDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={async () => {
-                if (!selectedSectionId || !newBoxHeader.trim()) {
-                  toast.error('Please enter a box header');
-                  return;
-                }
-                if (createBoxCallback) {
-                  await createBoxCallback(newBoxHeader);
-                  toast.success('Box added successfully.');
-                }
-                setAddBoxDialogOpen(false);
-                setNewBoxHeader('');
-                setCreateBoxCallback(null);
-              }}
-            >
-              Add Box
-            </Button>
+            <Button onClick={handleAddSection} disabled={addingSection}>Add line item</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -2541,16 +2718,17 @@ export default function AuditExecution() {
       >
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Attach Evidence from Vault</DialogTitle>
-          <DialogDescription>
-              Select evidence files to attach to this {evidenceAttachmentLevel} or queue new files to upload on attach
+            <DialogTitle>Attach evidence</DialogTitle>
+            <DialogDescription>
+              Choose files from the Evidence Vault, or add new files, to attach to this{' '}
+              {evidenceAttachmentLevel === 'box' ? 'box' : evidenceAttachmentLevel === 'section' ? 'line item' : 'execution'}.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {/* Upload New Evidence */}
             <div className="border rounded-lg p-4 bg-muted/30">
               <div className="flex items-center justify-between mb-2">
-                <Label className="font-medium">Add New Evidence Files</Label>
+                <Label className="font-medium">Add new files</Label>
               </div>
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -2570,13 +2748,13 @@ export default function AuditExecution() {
                     onClick={() => navigate('/evidence')}
                     disabled={evidenceUploading}
                   >
-                    <Upload className="h-4 w-4 mr-2" />
-                    Go to Vault
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Open Evidence Vault
                   </Button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Evidence Type</Label>
+                    <Label className="text-xs text-muted-foreground">Evidence type</Label>
                     <Select value={evidenceUploadType} onValueChange={setEvidenceUploadType}>
                       <SelectTrigger className="h-8">
                         <SelectValue placeholder="Select type" />
@@ -2591,7 +2769,7 @@ export default function AuditExecution() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Workpaper Reference</Label>
+                    <Label className="text-xs text-muted-foreground">Workpaper reference</Label>
                     <Input
                       value={evidenceUploadRef}
                       onChange={(e) => setEvidenceUploadRef(e.target.value)}
@@ -2603,7 +2781,7 @@ export default function AuditExecution() {
                 {pendingEvidenceFiles.length > 0 && (
                   <div className="rounded-md border bg-background/70 p-2 text-xs">
                     <div className="mb-1 text-muted-foreground">
-                      {pendingEvidenceFiles.length} file(s) queued for upload on attach
+                      {fileCount(pendingEvidenceFiles.length)} to upload when you attach
                     </div>
                     <div className="space-y-1 max-h-24 overflow-y-auto">
                       {pendingEvidenceFiles.map((file, index) => (
@@ -2614,6 +2792,7 @@ export default function AuditExecution() {
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6"
+                            aria-label={`Remove ${file.name} from the list`}
                             onClick={() => {
                               setPendingEvidenceFiles((prev) =>
                                 prev.filter((_, idx) => idx !== index)
@@ -2630,7 +2809,7 @@ export default function AuditExecution() {
                 {evidenceUploading && (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Uploading and attaching evidence...
+                    Uploading and attaching files…
                   </div>
                 )}
               </div>
@@ -2642,19 +2821,36 @@ export default function AuditExecution() {
             ) : evidenceFiles.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <FileText className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                <p>No evidence files in vault</p>
-                <p className="text-sm mt-1">Upload files in Evidence Vault first</p>
+                <p>No files in the Evidence Vault yet.</p>
+                <p className="text-sm mt-1">Add new files above, or upload them in the Evidence Vault.</p>
               </div>
             ) : (
+              <div className="space-y-2">
+              {/* T-140 step 3: a small filter for a long Vault list. */}
+              <Input
+                value={evidenceFilter}
+                onChange={(e) => setEvidenceFilter(e.target.value)}
+                placeholder="Filter files by name"
+                aria-label="Filter files by name"
+                className="h-8"
+              />
               <div className="border rounded-lg divide-y max-h-[400px] overflow-y-auto">
-                {evidenceFiles.map((file) => {
+                {evidenceFiles
+                  .filter((file) => !evidenceFilter.trim() || file.name.toLowerCase().includes(evidenceFilter.trim().toLowerCase()))
+                  .map((file) => {
                   const isSelected = selectedEvidenceIds.includes(file.id);
                   const alreadyAttached = attachmentPathsForTarget.has(file.file_path);
                   return (
                     <div
                       key={file.id}
-                      className="flex items-center justify-between p-3 hover:bg-muted/50 cursor-pointer"
+                      className={cn(
+                        'flex items-center justify-between p-3',
+                        alreadyAttached ? 'opacity-60 cursor-not-allowed' : 'hover:bg-muted/50 cursor-pointer'
+                      )}
+                      aria-disabled={alreadyAttached}
                       onClick={() => {
+                        // T-140 (finding 20): a file already attached here cannot be attached again.
+                        if (alreadyAttached) return;
                         setSelectedEvidenceIds(prev =>
                           isSelected
                             ? prev.filter(id => id !== file.id)
@@ -2681,7 +2877,8 @@ export default function AuditExecution() {
                         )}
                         <input
                           type="checkbox"
-                          checked={isSelected}
+                          checked={isSelected || alreadyAttached}
+                          disabled={alreadyAttached}
                           readOnly
                           className="h-4 w-4"
                         />
@@ -2690,12 +2887,13 @@ export default function AuditExecution() {
                   );
                 })}
               </div>
+              </div>
             )}
           </div>
           <DialogFooter>
             <div className="flex items-center justify-between w-full">
               <p className="text-sm text-muted-foreground">
-                {selectedEvidenceIds.length + pendingEvidenceFiles.length} file(s) ready to attach
+                {fileCount(selectedEvidenceIds.length + pendingEvidenceFiles.length)} ready to attach
               </p>
               <div className="flex gap-2">
                 <Button variant="outline" onClick={() => setEvidenceDialogOpen(false)}>
@@ -2718,7 +2916,8 @@ export default function AuditExecution() {
       <Dialog open={commentDialogOpen} onOpenChange={setCommentDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Review Notes & Comments</DialogTitle>
+            <DialogTitle>Comments</DialogTitle>
+            <DialogDescription>Comments on this box. They also appear in Review Notes.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {/* Existing Comments */}
@@ -2754,8 +2953,9 @@ export default function AuditExecution() {
                               variant="ghost"
                               onClick={() => handleToggleResolveComment(note.id)}
                             >
-                              {isReviewNoteCleared(note.status) ? 'Reopen' : 'Clear'}
+                              {isReviewNoteCleared(note.status) ? 'Reopen' : 'Mark as cleared'}
                             </Button>
+                            {canDeleteComments && (
                             <Button
                               size="sm"
                               variant="ghost"
@@ -2764,6 +2964,7 @@ export default function AuditExecution() {
                             >
                               Delete
                             </Button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -2774,11 +2975,12 @@ export default function AuditExecution() {
             
             {/* New Comment Input */}
             <div className="space-y-2">
-              <Label>Add Comment</Label>
+              <Label htmlFor="box-comment">Add a comment</Label>
               <Textarea
+                id="box-comment"
                 value={newCommentText}
                 onChange={(e) => setNewCommentText(e.target.value)}
-                placeholder="Type your review comment here..."
+                placeholder="Type your comment"
                 className="min-h-[100px]"
               />
             </div>
@@ -2787,9 +2989,9 @@ export default function AuditExecution() {
             <Button variant="outline" onClick={() => setCommentDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleAddComment} disabled={!newCommentText.trim()}>
+            <Button onClick={handleAddComment} disabled={!newCommentText.trim() || savingComment}>
               <MessageSquare className="h-4 w-4 mr-2" />
-              Add Comment
+              Add comment
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2806,7 +3008,8 @@ interface ProgramSectionsProps {
   searchQuery: string;
   statusFilter: string;
   boxStatusMap: Record<string, SectionBoxMetrics>;
-  onAddBox: (sectionId: string, createBoxFn: (header: string) => Promise<void>) => void;
+  /** Whether the user may delete here (partners and admins); otherwise no delete control is shown. */
+  canDelete: boolean;
   onAttachEvidence: (level: 'program' | 'section' | 'box', id: string, sectionId?: string) => void;
   onUploadBoxEvidence?: (boxId: string, sectionId: string, files: FileList | null) => void;
   attachments: any[];
@@ -2820,6 +3023,10 @@ interface ProgramSectionsProps {
   onDeleteSection: (sectionId: string) => void;
   onBulkDeleteSections?: (sectionIds: string[]) => Promise<void>;
   reviewNotes: any[];
+  /** Where the multi-select bar is shown (the page's sticky toolbar); without it the bar sits above the list. */
+  selectionSlot?: HTMLElement | null;
+  /** Told when line items are ticked or no longer ticked, so the page can hide its counts line meanwhile. */
+  onSelectingChange?: (selecting: boolean) => void;
 }
 
 function ProgramSections({ 
@@ -2829,7 +3036,7 @@ function ProgramSections({
   searchQuery,
   statusFilter,
   boxStatusMap,
-  onAddBox,
+  canDelete,
   onAttachEvidence,
   onUploadBoxEvidence,
   attachments,
@@ -2843,12 +3050,21 @@ function ProgramSections({
   onDeleteSection,
   onBulkDeleteSections,
   reviewNotes,
+  selectionSlot,
+  onSelectingChange,
 }: ProgramSectionsProps) {
+  const deleteAsk = useAskQuestion();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [editedSectionName, setEditedSectionName] = useState('');
   const [selectedSectionIds, setSelectedSectionIds] = useState<string[]>([]);
   const [pendingDeletionIds, setPendingDeletionIds] = useState<string[]>([]);
+  const renamingRef = useRef(false);
+  // Each row's "…" button, which the delete question gives focus back to (T-140 step 3, fix round 1).
+  const rowMenuRefs = useRef(new Map<string, HTMLButtonElement>());
+  // T-140: line items holding unsaved box text are marked, so they can be found when collapsed.
+  const draftSectionKey = useDraftSectionKey();
+  const draftSectionIds = useMemo(() => new Set(draftSectionKey ? draftSectionKey.split('|') : []), [draftSectionKey]);
 
   useEffect(() => {
     setSelectedSectionIds([]);
@@ -2949,6 +3165,12 @@ function ProgramSections({
     return metrics.filteredCount > 0;
   });
 
+  const selecting = canDelete && selectedSectionIds.length > 0 && filteredSections.length > 0;
+  useEffect(() => {
+    onSelectingChange?.(selecting);
+  }, [selecting, onSelectingChange]);
+  useEffect(() => () => onSelectingChange?.(false), [onSelectingChange]);
+
   if (loading) {
     return <Skeleton className="h-40 w-full" />;
   }
@@ -2981,11 +3203,31 @@ function ProgramSections({
 
   const handleBulkDelete = async () => {
     if (selectedSectionIds.length === 0) return;
-    if (!confirm(`Delete ${selectedSectionIds.length} selected line item(s)? This will remove their boxes and evidence.`)) {
+    // T-140 (round 2, minor 5): the question counts only what will be deleted; locked line items are kept.
+    const { data: lockBoxes, error: lockError } = await db
+      .from('audit_program_boxes')
+      .select('section_id,locked')
+      .in('section_id', selectedSectionIds);
+    if (lockError) {
+      toast.error(isPermissionError(lockError) ? PERMISSION_MESSAGE : 'The line items could not be deleted. Please try again.');
+      return;
+    }
+    const { toDelete, locked } = splitLockedSections(
+      selectedSectionIds,
+      sections,
+      (lockBoxes || []) as { section_id: string; locked?: unknown }[]
+    );
+    if (toDelete.length === 0) {
+      toast.error('Nothing was deleted: the selected line items are locked or hold a locked box.');
+      return;
+    }
+    const unsaved = toDelete.some((id) => draftSectionIds.has(id));
+    const question = deleteQuestion('sections', { count: toDelete.length, unsaved, kept: locked.length });
+    if (!(await deleteAsk.ask(question))) {
       return;
     }
 
-    const idsToDelete = [...selectedSectionIds];
+    const idsToDelete = [...toDelete];
     setSelectedSectionIds([]);
     setExpandedSections((prev) => prev.filter((id) => !idsToDelete.includes(id)));
     setPendingDeletionIds((prev) => Array.from(new Set([...prev, ...idsToDelete])));
@@ -3003,43 +3245,43 @@ function ProgramSections({
     }
   };
 
+  const askDeleteSection = async (sectionId: string) => {
+    const ok = await deleteAsk.ask({
+      ...deleteQuestion('section', { unsaved: draftSectionIds.has(sectionId) }),
+      returnFocus: () => rowMenuRefs.current.get(sectionId),
+    });
+    if (ok) {
+      setSelectedSectionIds((prev) => prev.filter((id) => id !== sectionId));
+      onDeleteSection(sectionId);
+    }
+  };
+
+  // T-140 step 3, fix round 1: the multi-select bar sits in the sticky toolbar (selectionSlot), in place of the counts.
+  const selectionBar = selecting ? (
+    <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="line-item-selection">
+      <Checkbox
+        checked={allVisibleSelected}
+        onCheckedChange={handleToggleSelectAll}
+        aria-label="Select all line items shown"
+      />
+      <span className="text-muted-foreground">{selectedSectionIds.length} selected</span>
+      <Button size="sm" variant="outline" className="h-7" onClick={() => setSelectedSectionIds([])}>
+        Clear
+      </Button>
+      <Button size="sm" variant="destructive" className="h-7" onClick={handleBulkDelete}>
+        Delete selected ({selectedSectionIds.length})
+      </Button>
+    </div>
+  ) : null;
+
   return (
     <div className="space-y-2">
-      {filteredSections.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              checked={allVisibleSelected}
-              onCheckedChange={handleToggleSelectAll}
-              aria-label="Select all visible line items"
-            />
-            <span className="text-muted-foreground">
-              {selectedSectionIds.length > 0
-                ? `${selectedSectionIds.length} selected`
-                : 'Select multiple line items to delete'}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            {selectedSectionIds.length > 0 && (
-              <Button size="sm" variant="outline" onClick={() => setSelectedSectionIds([])}>
-                Clear
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={handleBulkDelete}
-              disabled={selectedSectionIds.length === 0}
-            >
-              Delete Selected{selectedSectionIds.length > 0 ? ` (${selectedSectionIds.length})` : ''}
-            </Button>
-          </div>
-        </div>
-      )}
+      {deleteAsk.dialog}
+      {selectionSlot ? selectionBar && createPortal(selectionBar, selectionSlot) : selectionBar}
       <Accordion type="multiple" value={expandedSections} onValueChange={setExpandedSections}>
         {filteredSections.length === 0 ? (
           <div className="text-center py-6 text-sm text-muted-foreground">
-            No line items match your current filters
+            No line items match your filters.
           </div>
         ) : (
           filteredSections.map((section, index) => {
@@ -3055,233 +3297,209 @@ function ProgramSections({
           const sectionAttachments = attachments.filter(
             (attachment) => attachment.section_id === section.id && !attachment.box_id
           );
-          
+          const metrics = boxStatusMap[section.id];
+          const sectionLocked = isLockedValue(section.locked);
+
           return (
-            <AccordionItem 
-              key={section.id} 
-              value={section.id} 
+            <AccordionItem
+              key={section.id}
+              value={section.id}
               className="border-b"
             >
-              <AccordionTrigger 
-                className={cn(
-                  "text-sm font-semibold hover:no-underline py-1.5",
-                  !section.is_applicable && "opacity-50 cursor-not-allowed"
+              {/* T-140 step 3: the tick box and the "…" menu sit beside the row's open/close button, not inside it,
+                  so no button is nested in another and a menu choice never opens or closes the line item. Fix round 1: the
+                  tick box shows on hover or focus of the row, and on every row once any line item is ticked. */}
+              <div className="group/row flex items-center gap-2">
+                {canDelete && (
+                  <Checkbox
+                    className={cn(
+                      'transition-opacity',
+                      selectedSectionIds.length > 0
+                        ? 'opacity-100'
+                        : 'opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
+                    )}
+                    checked={selectedSectionIds.includes(section.id)}
+                    onCheckedChange={(checked) => toggleSectionSelection(section.id, checked)}
+                    aria-label={`Select ${displayName}`}
+                  />
                 )}
-                onClick={(e) => {
-                  if (!section.is_applicable) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }
-                }}
-              >
-                <div className="flex flex-col gap-1 w-full pr-4">
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}
-                      >
-                        <Checkbox
-                          checked={selectedSectionIds.includes(section.id)}
-                          onCheckedChange={(checked) => toggleSectionSelection(section.id, checked)}
-                          aria-label={`Select ${displayName}`}
-                        />
-                      </div>
-                      {/* Reorder Controls */}
-                      <div className="flex flex-col items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-5 w-5 p-0"
-                          onClick={(e) => {
+                <div className="min-w-0 flex-1">
+                  {editingSectionId === section.id ? (
+                    <div className="flex items-center gap-1 py-1.5">
+                      <Input
+                        value={editedSectionName}
+                        onChange={(e) => setEditedSectionName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
                             e.preventDefault();
-                            e.stopPropagation();
-                            const above = filteredSections[index - 1];
-                            if (above) {
-                              onSwapSectionOrder(section.id, above.id);
-                            }
-                          }}
-                          disabled={isFirst}
-                          title="Move up"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-5 w-5 p-0"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            const below = filteredSections[index + 1];
-                            if (below) {
-                              onSwapSectionOrder(section.id, below.id);
-                            }
-                          }}
-                          disabled={isLast}
-                          title="Move down"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                      {/* Numbering */}
-                      <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-[10px] font-semibold flex-shrink-0">
-                        {index + 1}
-                      </span>
-                      
-                      {/* Applicability Toggle - More prominent */}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className={cn(
-                          "h-7 w-24 p-0 flex-shrink-0 text-[11px] font-semibold transition-all",
-                          section.is_applicable 
-                            ? "border-green-600 bg-green-500 text-white hover:bg-green-600 shadow-sm" 
-                            : "border-red-600 bg-red-500 text-white hover:bg-red-600 shadow-sm"
-                        )}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          toggleSectionApplicability(section.id);
+                            handleSaveEdit(section.id);
+                          } else if (e.key === 'Escape') {
+                            handleCancelEdit();
+                          }
                         }}
-                        title={section.is_applicable ? "Applicable - Click to mark N/A" : "Not Applicable - Click to mark Applicable"}
-                      >
-                        {section.is_applicable ? (
-                          <><Check className="h-4 w-4 mr-1.5 stroke-[3]" /> Applicable</>
-                        ) : (
-                          <><X className="h-4 w-4 mr-1.5 stroke-[3]" /> N/A</>
-                        )}
-                      </Button>
-                      
-                      {/* Section Name - Editable and left-aligned */}
-                      {editingSectionId === section.id ? (
-                        <Input
-                          value={editedSectionName}
-                          onChange={(e) => setEditedSectionName(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              handleSaveEdit(section.id);
-                            } else if (e.key === 'Escape') {
-                              handleCancelEdit();
-                            }
-                          }}
-                          className="h-7 text-sm flex-1"
-                          autoFocus
-                        />
-                      ) : (
-                        <span className={cn(
-                          "flex-1 text-left truncate",
-                          !section.is_applicable && "opacity-50 line-through"
-                        )}>
-                          {displayName}
-                          {!section.is_applicable && (
-                            <span className="ml-2 text-xs text-muted-foreground italic">(Not accessible - marked N/A)</span>
-                          )}
-                        </span>
-                      )}
-                      {/* Edit/Save Buttons */}
-                      {editingSectionId === section.id ? (
-                        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 w-6 p-0"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleSaveEdit(section.id);
-                            }}
-                          >
-                            <Save className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 w-6 p-0"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleCancelEdit();
-                            }}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 w-6 p-0"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleStartEdit(section);
-                          }}
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-
+                        className="h-7 text-sm flex-1"
+                        aria-label="Line item name"
+                        autoFocus
+                      />
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
-                        className="h-6 w-6 p-0 text-destructive hover:text-destructive"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (confirm('Delete this line item? This will remove all its boxes and evidence.')) {
-                            setSelectedSectionIds((prev) => prev.filter((id) => id !== section.id));
-                            onDeleteSection(section.id);
-                          }
-                        }}
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => handleSaveEdit(section.id)}
+                        aria-label="Save line item name"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Save className="h-3.5 w-3.5" />
                       </Button>
-                      
-                      {Boolean(section.locked) && (
-                        <Badge variant="outline" className="text-xs text-gray-600">
-                          Locked
-                        </Badge>
-                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={handleCancelEdit}
+                        aria-label="Cancel renaming"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {sectionAttachments.length > 0 && (
-                        <Badge variant="secondary" className="text-xs">
-                          <Paperclip className="h-3 w-3 mr-1" />
-                          {sectionAttachments.length}
-                        </Badge>
+                  ) : (
+                    <AccordionTrigger
+                      className={cn(
+                        "text-sm font-semibold hover:no-underline py-1.5",
+                        !section.is_applicable && "cursor-not-allowed"
                       )}
-                    </div>
-                  </div>
-              </div>
-            </AccordionTrigger>
-            <AccordionContent>
-              {/* Section Progress Bar - Only show when expanded */}
-              {boxStatusMap[section.id] && expandedSections.includes(section.id) && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2 px-4">
-                  <span>{boxStatusMap[section.id].complete}/{boxStatusMap[section.id].total} boxes</span>
-                  <div className="flex-1 bg-gray-200 rounded-full h-1.5 max-w-[200px]">
-                    <div 
-                      className="bg-blue-500 h-1.5 rounded-full transition-all duration-300"
-                      style={{ 
-                        width: `${boxStatusMap[section.id].total > 0 ? (boxStatusMap[section.id].complete / boxStatusMap[section.id].total * 100) : 0}%` 
+                      onClick={(e) => {
+                        // A line item marked not applicable does not open.
+                        if (!section.is_applicable) {
+                          e.preventDefault();
+                        }
                       }}
-                    />
-                  </div>
+                    >
+                      <div className="flex w-full min-w-0 items-center gap-2 pr-2">
+                        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-[10px] font-semibold flex-shrink-0">
+                          {index + 1}
+                        </span>
+                        <span
+                          className={cn(
+                            "min-w-0 truncate text-left",
+                            !section.is_applicable && "text-muted-foreground"
+                          )}
+                        >
+                          {displayName}
+                        </span>
+                        {!section.is_applicable && (
+                          <Badge variant="neutral" className="flex-shrink-0 text-xs font-medium">
+                            Not applicable
+                          </Badge>
+                        )}
+                        {sectionLocked && (
+                          <Badge variant="neutral" className="flex-shrink-0 text-xs font-medium">
+                            <Lock className="mr-1 h-3 w-3" />
+                            Locked
+                          </Badge>
+                        )}
+                        {draftSectionIds.has(section.id) && (
+                          <Badge variant="warning" className="flex-shrink-0 text-xs font-medium" data-testid="line-item-unsaved">
+                            Unsaved
+                          </Badge>
+                        )}
+                        <span className="ml-auto flex flex-shrink-0 items-center gap-3 pl-2 text-xs font-normal text-muted-foreground">
+                          {sectionAttachments.length > 0 && <span>{fileCount(sectionAttachments.length)} attached</span>}
+                          {metrics && section.is_applicable && <span>{boxesDoneText(metrics.complete, metrics.total)}</span>}
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                  )}
                 </div>
-              )}
-              <SectionContent 
-                sectionId={section.id} 
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      ref={(node) => {
+                        if (node) rowMenuRefs.current.set(section.id, node);
+                        else rowMenuRefs.current.delete(section.id);
+                      }}
+                      className="h-7 w-7 flex-shrink-0"
+                      aria-label={`Actions for ${displayName}`}
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    onCloseAutoFocus={(event) => {
+                      // Rename puts the cursor in the name field; the menu must not take it back.
+                      if (renamingRef.current) {
+                        event.preventDefault();
+                        renamingRef.current = false;
+                      }
+                    }}
+                  >
+                    <DropdownMenuItem
+                      onClick={() => {
+                        renamingRef.current = true;
+                        handleStartEdit(section);
+                      }}
+                    >
+                      <Edit2 className="h-4 w-4 mr-2" />
+                      Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => toggleSectionApplicability(section.id)}>
+                      {section.is_applicable ? (
+                        <><X className="h-4 w-4 mr-2" />Mark as not applicable</>
+                      ) : (
+                        <><Check className="h-4 w-4 mr-2" />Mark as applicable</>
+                      )}
+                    </DropdownMenuItem>
+                    {section.is_applicable && (
+                      <DropdownMenuItem onClick={() => onAttachEvidence('section', section.id)}>
+                        <Paperclip className="h-4 w-4 mr-2" />
+                        Attach evidence
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={isFirst}
+                      onClick={() => {
+                        const above = filteredSections[index - 1];
+                        if (above) onSwapSectionOrder(section.id, above.id);
+                      }}
+                    >
+                      <ArrowUp className="h-4 w-4 mr-2" />
+                      Move up
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={isLast}
+                      onClick={() => {
+                        const below = filteredSections[index + 1];
+                        if (below) onSwapSectionOrder(section.id, below.id);
+                      }}
+                    >
+                      <ArrowDown className="h-4 w-4 mr-2" />
+                      Move down
+                    </DropdownMenuItem>
+                    {canDelete && !sectionLocked && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          onClick={() => void askDeleteSection(section.id)}
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete line item
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            <AccordionContent>
+              <SectionContent
+                sectionId={section.id}
                 sectionName={displayName}
-                onAddBox={onAddBox} 
+                canDelete={canDelete}
                 onAttachEvidence={onAttachEvidence}
                 onUploadBoxEvidence={onUploadBoxEvidence}
                 attachments={attachments}
@@ -3307,7 +3525,7 @@ function ProgramSections({
 interface SectionContentProps {
   sectionId: string;
   sectionName: string;
-  onAddBox: (sectionId: string, createBoxFn: (header: string) => Promise<void>) => void;
+  canDelete: boolean;
   onAttachEvidence: (level: 'program' | 'section' | 'box', id: string, sectionId?: string) => void;
   onUploadBoxEvidence?: (boxId: string, sectionId: string, files: FileList | null) => void;
   attachments: any[];
@@ -3321,10 +3539,11 @@ interface SectionContentProps {
   reviewNotes: any[];
 }
 
-function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, onUploadBoxEvidence, attachments, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox, searchQuery, statusFilter, sectionMatchesSearch, reviewNotes }: SectionContentProps) {
-  const { boxes, loading, updateBox, deleteBox, createBox, updateBoxStatus, toggleBoxLock, reorderBoxes, moveBoxUp, moveBoxDown, refetch } = useWorkingSectionBoxes(sectionId);
+function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, onUploadBoxEvidence, attachments, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox, searchQuery, statusFilter, sectionMatchesSearch, reviewNotes }: SectionContentProps) {
+  const { boxes, loading, updateBox, deleteBox, createBox, updateBoxStatus, toggleBoxLock, reorderBoxes, swapBoxes, refetch } = useWorkingSectionBoxes(sectionId);
   const [addingBox, setAddingBox] = useState(false);
   const [newHeader, setNewHeader] = useState('');
+  const [savingBox, setSavingBox] = useState(false);
   const [draggingBoxId, setDraggingBoxId] = useState<string | null>(null);
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
@@ -3393,23 +3612,38 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
     window.dispatchEvent(new CustomEvent('open-comment-dialog', { detail: { boxId } }));
   };
 
+  // T-140 (findings 13, 21): Enter adds the box; a blank name is refused; on failure the form stays open (the hook
+  // has said why).
   const handleAddBox = async () => {
-    if (!newHeader.trim()) {
-      toast.error('Please enter a header name');
+    if (savingBox) return;
+    const header = cleanName(newHeader);
+    if (!header) {
+      toast.error('Please enter a name for the box.');
       return;
     }
-    await createBox(newHeader);
+    // T-140 (I1): two boxes of one line item never share a name, so export and import cannot mix them up.
+    const nameProblem = boxNameProblem(header, boxes.map((box) => box.header), normalizeHeader);
+    if (nameProblem) {
+      toast.error(nameProblem);
+      return;
+    }
+    setSavingBox(true);
+    const added = await createBox(header).finally(() => setSavingBox(false));
+    if (!added) return;
     setNewHeader('');
     setAddingBox(false);
+  };
+
+  // T-140 (finding 19): Move up / Move down swap with the neighbour the user sees when a filter is on.
+  const visibleBoxIds = filteredBoxes.map((box) => box.id);
+  const moveVisible = (boxId: string, direction: 'up' | 'down') => {
+    const neighbour = visibleNeighbour(visibleBoxIds, boxId, direction);
+    if (neighbour) void swapBoxes(boxId, neighbour);
   };
 
   if (loading) {
     return <Skeleton className="h-32 w-full" />;
   }
-
-  const getBoxAttachmentCount = (boxId: string) => {
-    return attachments.filter((attachment) => attachment.box_id === boxId).length;
-  };
 
   const sectionAttachments = attachments.filter(
     (attachment) => attachment.section_id === sectionId && !attachment.box_id
@@ -3417,48 +3651,30 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
 
   return (
     <div className="space-y-1.5 pt-1">
-      {/* Section Evidence */}
+      {/* Line-item files, inside the line item (T-140 step 3): the name downloads the file. */}
       {sectionAttachments.length > 0 && (
-        <div className="mb-4 p-3 border rounded-lg bg-muted/30">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-medium">Section Evidence:</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onAttachEvidence('section', sectionId)}
-              className="h-7 text-xs"
-            >
-              <Paperclip className="h-3 w-3 mr-1" />
-              Add More
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {sectionAttachments.map((attachment) => (
-              <Badge key={attachment.id} variant="outline" className="text-xs flex items-center gap-1">
-                <FileText className="h-3 w-3" />
-                {attachment.file_name}
-                <button
-                  onClick={() => onOpenEvidence(attachment)}
-                  className="ml-1 hover:text-primary"
-                  title="Open evidence"
-                >
-                  <Eye className="h-3 w-3" />
-                </button>
-                <button
-                  onClick={() => onDeleteEvidence(attachment)}
-                  className="ml-1 hover:text-destructive"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <span className="text-xs font-medium text-muted-foreground">Line item files:</span>
+          <EvidenceChips
+            attachments={sectionAttachments}
+            onOpen={onOpenEvidence}
+            onRemove={canDelete ? onDeleteEvidence : undefined}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onAttachEvidence('section', sectionId)}
+            className="ml-auto h-7 text-xs"
+          >
+            <Paperclip className="h-3 w-3 mr-1" />
+            Attach more
+          </Button>
         </div>
       )}
 
       {filteredBoxes.length === 0 && (statusFilter !== 'all' || normalizedSearch) && (
         <div className="text-center py-4 text-sm text-muted-foreground">
-          No boxes match the current filters in this line item
+          No boxes in this line item match your filters.
         </div>
       )}
 
@@ -3468,6 +3684,8 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
           <div
             key={box.id}
             data-box-match={normalizedSearch && stripHtml(String(box.content || '')).toLowerCase().includes(normalizedSearch) ? 'true' : undefined}
+            // A Global Search landing scrolls the matching box to the top: leave room for the sticky toolbar above it.
+            style={{ scrollMarginTop: '5rem' }}
             onDragOver={(e) => {
               if (draggingBoxId && draggingBoxId !== box.id) {
                 e.preventDefault();
@@ -3484,7 +3702,7 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
             }}
             className="group relative"
           >
-            {!box.locked && (
+            {!isLockedValue(box.locked) && (
               <div
                 className="absolute -left-6 top-4 opacity-0 group-hover:opacity-100 transition-opacity cursor-grab"
                 draggable
@@ -3501,50 +3719,28 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
             <WorkingSectionBoxComponent
               box={getMemoizedBox(box.id)}
               onUpdate={updateBox}
-              onDelete={deleteBox}
+              nameProblem={(name) =>
+                boxNameProblem(name, boxes.filter((other) => other.id !== box.id).map((other) => other.header), normalizeHeader)
+              }
+              onDelete={canDelete ? deleteBox : undefined}
               onAttach={() => onAttachEvidence('box', box.id, sectionId)}
               onUploadFiles={(files) => onUploadBoxEvidence?.(box.id, sectionId, files)}
               onStatusChange={updateBoxStatus}
               onToggleLock={toggleBoxLock}
               onCommentClick={handleCommentClick}
-              attachmentCount={getBoxAttachmentCount(box.id)}
+              attachments={boxAttachments}
+              onOpenAttachment={onOpenEvidence}
+              onRemoveAttachment={canDelete ? onDeleteEvidence : undefined}
               onExport={
                 onExportBox
                   ? (format) => onExportBox(box, sectionName, format)
                   : undefined
               }
-              onMoveUp={moveBoxUp}
-              onMoveDown={moveBoxDown}
+              onMoveUp={(id) => moveVisible(id, 'up')}
+              onMoveDown={(id) => moveVisible(id, 'down')}
               isFirst={index === 0}
               isLast={index === filteredBoxes.length - 1}
             />
-            {/* Show attached evidence for this box */}
-            {boxAttachments.length > 0 && (
-              <div className="ml-4 mb-4 p-2 border-l-2 border-primary/30 bg-muted/20">
-                <span className="text-xs font-medium">Box Evidence:</span>
-                <div className="flex flex-wrap gap-2 mt-1">
-                {boxAttachments.map((attachment) => (
-                  <Badge key={attachment.id} variant="outline" className="text-xs flex items-center gap-1">
-                    <FileText className="h-3 w-3" />
-                    {attachment.file_name}
-                    <button
-                      onClick={() => onOpenEvidence(attachment)}
-                      className="ml-1 hover:text-primary"
-                      title="Open evidence"
-                    >
-                      <Eye className="h-3 w-3" />
-                    </button>
-                    <button
-                      onClick={() => onDeleteEvidence(attachment)}
-                      className="ml-1 hover:text-destructive"
-                    >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         );
       })}
@@ -3553,18 +3749,25 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
         <Card className="border-dashed">
           <CardContent className="pt-6 space-y-4">
             <div>
-              <Label>New Box Header</Label>
+              <Label htmlFor={`new-box-${sectionId}`}>Box name</Label>
               <Input
+                id={`new-box-${sectionId}`}
                 value={newHeader}
                 onChange={(e) => setNewHeader(e.target.value)}
-                placeholder="Enter header name"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddBox();
+                  }
+                }}
+                placeholder="e.g. Site visit notes"
                 autoFocus
               />
             </div>
             <div className="flex gap-2">
-              <Button onClick={handleAddBox} size="sm">
-                <Save className="h-4 w-4 mr-2" />
-                Add
+              <Button onClick={handleAddBox} size="sm" disabled={savingBox}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add box
               </Button>
               <Button onClick={() => setAddingBox(false)} size="sm" variant="outline">
                 Cancel
@@ -3579,7 +3782,7 @@ function SectionContent({ sectionId, sectionName, onAddBox, onAttachEvidence, on
           onClick={() => setAddingBox(true)}
         >
           <Plus className="h-4 w-4 mr-2" />
-          Add Box
+          Add box
         </Button>
       )}
     </div>
