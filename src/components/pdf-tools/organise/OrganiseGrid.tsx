@@ -439,7 +439,7 @@ const Tile = memo(function Tile({
         >
           {/* 'dialog': the grid's pages come before the page panel's behind it, and a page the panel has drawn at
               this size shows at once (QA-FIX C). */}
-          <Thumb file={file} pageIndex={source} width={THUMB_WIDTH} scrollRoot={scrollRoot} priority="dialog" alt="" className="h-[136px] bg-white shadow-sm" />
+          <Thumb file={file} pageIndex={source} width={THUMB_WIDTH} scrollRoot={scrollRoot} priority="dialog" alt="" className="theme-paper h-[136px] bg-white shadow-sm" />
         </div>
         {removed && (
           <>

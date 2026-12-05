@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { getSQLiteClient } from '@/integrations/sqlite/client'
+import { useAuth } from '@/contexts/AuthContext'
+import { isAllowed } from '@/lib/permissions'
 import { fsgApi } from '../../api.js'
 import { Pencil } from 'lucide-react'
 import { Label } from '@/components/ui/label'
@@ -17,6 +19,8 @@ import { auditorFromGlobal } from '../shared/GlobalAuditorPicker'
 // partner hands back the same details the Global picker did, so the form saves it the same way:
 //   onPick({ firm_name, frn, name, designation, membership_number, membership_category } | null)
 const OWN = 'own'
+// The main process lets only an Admin write the firm and its partners; others see them read-only.
+const READ_ONLY_NOTE = 'Read only. Only an Admin can change the firm details and partners (Settings > Firm profile and Partners).'
 
 const hasLeft = (p) => Boolean(p.date_of_exit) && String(p.date_of_exit).slice(0, 10) <= new Date().toISOString().slice(0, 10)
 
@@ -93,7 +97,7 @@ export default function FirmPartnerPicker({ onPick }) {
   }
 
   if (!loadErr && firms.length === 0) {
-    return <p className="text-sm text-muted-foreground">No audit firm is set up yet. Add yours in Settings &gt; Firm, or add firms through the Masters icon (top bar).</p>
+    return <p className="text-sm text-muted-foreground">No audit firm is set up yet. An Admin adds yours in Settings &gt; Firm profile; other firms are added through the Masters icon (top bar).</p>
   }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -163,10 +167,12 @@ export default function FirmPartnerPicker({ onPick }) {
   )
 }
 
-// Edit a partner's details in place. A partner of the firm in Settings is saved with the partners kept under Admin > Partners; a
+// Edit a partner's details in place. A partner of the firm in Settings is saved with the partners kept under Settings > Partners (Admin only); a
 // signatory of a Global Auditor list firm is saved to that list.
 function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
   const db = getSQLiteClient()
+  const { role, permissionOverrides } = useAuth()
+  const readOnly = firm.own && !isAllowed(role, permissionOverrides, 'firm_setup')
   const raw = person.raw || {}
   const [form, setForm] = useState(firm.own
     ? { name: raw.name || '', membership_number: raw.membership_number || '', phone: raw.phone || '', email: raw.email || '', pan: raw.pan || '' }
@@ -176,6 +182,7 @@ function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
   const set = (k) => (e) => setForm(v => ({ ...v, [k]: e.target.value }))
 
   const save = async () => {
+    if (readOnly) return
     if (!String(form.name || '').trim()) { setError('Name is required.'); return }
     if (!String(form.membership_number || '').trim()) { setError('Membership number is required.'); return }
     if (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan.trim().toUpperCase())) { setError('PAN must be 5 letters, 4 digits and 1 letter.'); return }
@@ -198,16 +205,17 @@ function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
   const field = (label, key, props = {}) => (
     <div className="space-y-1.5">
       <Label>{label}</Label>
-      <Input value={form[key] ?? ''} onChange={set(key)} {...props} />
+      <Input value={form[key] ?? ''} onChange={set(key)} disabled={readOnly} {...props} />
     </div>
   )
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edit partner</DialogTitle>
-          <DialogDescription>{firm.own ? `A partner of ${firm.firm_name}, as kept under Admin > Partners.` : `A signatory of ${firm.firm_name} in the Global Auditor list.`}</DialogDescription>
+          <DialogTitle>{readOnly ? 'Partner details' : 'Edit partner'}</DialogTitle>
+          <DialogDescription>{firm.own ? `A partner of ${firm.firm_name}, as kept under Settings > Partners.` : `A signatory of ${firm.firm_name} in the Global Auditor list.`}</DialogDescription>
         </DialogHeader>
+        {readOnly && <p role="note" className="text-sm text-muted-foreground">{READ_ONLY_NOTE}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">{field('Name *', 'name', { maxLength: 100, autoFocus: true })}</div>
           {field('Membership No *', 'membership_number', { maxLength: 12 })}
@@ -227,8 +235,8 @@ function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save partner'}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>{readOnly ? 'Close' : 'Cancel'}</Button>
+          {!readOnly && <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save partner'}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -239,6 +247,8 @@ function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
 // a firm from the Global Auditor list is saved to that list.
 function FirmEditDialog({ open, firm, onClose, onSaved }) {
   const db = getSQLiteClient()
+  const { role, permissionOverrides } = useAuth()
+  const readOnly = firm.own && !isAllowed(role, permissionOverrides, 'firm_setup')
   const raw = firm.raw || {}
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
@@ -254,6 +264,7 @@ function FirmEditDialog({ open, firm, onClose, onSaved }) {
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   const save = async () => {
+    if (readOnly) return
     if (!String(form.firm_name || '').trim()) { setError('Firm name is required.'); return }
     setSaving(true); setError('')
     try {
@@ -275,16 +286,17 @@ function FirmEditDialog({ open, firm, onClose, onSaved }) {
   const field = (label, key, props = {}) => (
     <div className="space-y-1.5">
       <Label>{label}</Label>
-      <Input value={form[key] ?? ''} onChange={set(key)} {...props} />
+      <Input value={form[key] ?? ''} onChange={set(key)} disabled={readOnly} {...props} />
     </div>
   )
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edit firm</DialogTitle>
-          <DialogDescription>{firm.own ? 'These are the firm details in Settings > Firm.' : 'This firm is in the Global Auditor list.'}</DialogDescription>
+          <DialogTitle>{readOnly ? 'Firm details' : 'Edit firm'}</DialogTitle>
+          <DialogDescription>{firm.own ? 'These are the firm details in Settings > Firm profile.' : 'This firm is in the Global Auditor list.'}</DialogDescription>
         </DialogHeader>
+        {readOnly && <p role="note" className="text-sm text-muted-foreground">{READ_ONLY_NOTE}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">{field('Name of Firm *', 'firm_name', { maxLength: 100, autoFocus: true })}</div>
           {field('Firm Registration No (FRN)', 'frn', { maxLength: 12 })}
@@ -292,7 +304,7 @@ function FirmEditDialog({ open, firm, onClose, onSaved }) {
             <>
               <div className="space-y-1.5">
                 <Label>Constitution</Label>
-                <select value={form.constitution || ''} onChange={set('constitution')} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <select value={form.constitution || ''} onChange={set('constitution')} disabled={readOnly} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
                   <option value="">Select</option>
                   {['Proprietorship', 'Partnership', 'LLP'].map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
@@ -308,13 +320,13 @@ function FirmEditDialog({ open, firm, onClose, onSaved }) {
           )}
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Address</Label>
-            <Textarea value={form.address ?? ''} onChange={set('address')} rows={2} maxLength={250} className="resize-none" />
+            <Textarea value={form.address ?? ''} onChange={set('address')} disabled={readOnly} rows={2} maxLength={250} className="resize-none" />
           </div>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save firm'}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>{readOnly ? 'Close' : 'Cancel'}</Button>
+          {!readOnly && <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save firm'}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

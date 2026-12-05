@@ -98,7 +98,7 @@ export default function BranchModeBar({ fsMode, onFsModeChange, branchTBList = [
             </button>
           ))}
           {fsMode === 'consolidated' && (
-            <span className="ml-3 text-[10px] text-blue-600 bg-blue-100 border border-blue-200 rounded px-2 py-0.5">
+            <span className="ml-3 text-[10px] text-blue-600 dark:text-blue-300 bg-blue-100 border border-blue-200 rounded px-2 py-0.5">
               All ticked branches summed
             </span>
           )}

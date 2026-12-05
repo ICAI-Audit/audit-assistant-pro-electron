@@ -700,7 +700,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
   // entries. Nothing is typed into them any more - to change an adjustment, pass an AJE, or reverse one.
   const adjCol = (key, headerName) => {
     const field = key === 'debit' ? 'adj_debit' : 'adj_credit'
-    const color = key === 'debit' ? '#1e40af' : '#065f46'
+    const color = key === 'debit' ? 'var(--fsr-debit)' : 'var(--fsr-credit)'
     return {
       colId: 'adj_' + key,
       headerName: '🔒 ' + headerName,
@@ -715,7 +715,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         return adjAmt(p.data[field], true)
       },
       valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-      cellStyle: (p) => p.node?.rowPinned ? { color } : { color, background: '#f1f5f9' },
+      cellStyle: (p) => p.node?.rowPinned ? { color } : { color, background: 'var(--fsr-total-cell)' },
     }
   }
   const revCol = (key, headerName) => ({
@@ -733,7 +733,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       return p.data.is_deemed_positive ? null : revisedOf(p.data)
     },
     valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-    cellStyle: { color: key === 'debit' ? '#1e40af' : '#065f46', fontWeight: 600 },
+    cellStyle: { color: key === 'debit' ? 'var(--fsr-debit)' : 'var(--fsr-credit)', fontWeight: 600 },
   })
 
   const handleClearAdjustments = async () => {
@@ -852,7 +852,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         return p.data.is_deemed_positive ? p.data.opening_balance * -1 : null
       },
       valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-      cellStyle: { color: '#1e40af' },
+      cellStyle: { color: 'var(--fsr-debit)' },
     },
     {
       colId: 'opn_bal_credit',
@@ -867,7 +867,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         return p.data.is_deemed_positive ? null : p.data.opening_balance
       },
       valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-      cellStyle: { color: '#065f46' },
+      cellStyle: { color: 'var(--fsr-credit)' },
     },
     {
       colId: 'clos_bal_debit',
@@ -882,7 +882,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         return p.data.is_deemed_positive ? importedOf(p.data) * -1 : null
       },
       valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-      cellStyle: { color: '#1e40af' },
+      cellStyle: { color: 'var(--fsr-debit)' },
     },
     {
       colId: 'clos_bal_credit',
@@ -897,7 +897,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
         return p.data.is_deemed_positive ? null : importedOf(p.data)
       },
       valueFormatter: (p) => p.value == null ? '' : numFmt(p),
-      cellStyle: { color: '#065f46' },
+      cellStyle: { color: 'var(--fsr-credit)' },
     },
     adjCol('debit',  'Adjustments (Debit)'),
     adjCol('credit', 'Adjustments (Credit)'),
@@ -910,8 +910,8 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
       tooltipValueGetter: (p) => ledgerStatusOf(p.data)?.why || '',
       filter: 'agTextColumnFilter', sortable: true,
       cellStyle: (p) => p.value === 'Updated'
-        ? { color: '#92400e', fontWeight: 600, fontSize: 'var(--fsr-text-xs)' }
-        : { color: '#475569', fontSize: 'var(--fsr-text-xs)' },
+        ? { color: 'var(--fsr-amber)', fontWeight: 600, fontSize: 'var(--fsr-text-xs)' }
+        : { color: 'var(--fsr-muted-cell)', fontSize: 'var(--fsr-text-xs)' },
     },
     { colId: 'group_parent', field: 'group_parent', headerName: 'Tally Group', width: 160 },
     // ALIE column before Mapping columns
@@ -1246,10 +1246,10 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
     { field: 'adj_debit', headerName: 'Adjustments (Debit)', width: 140, type: 'numericColumn', valueFormatter: amtFmt },
     { field: 'adj_credit', headerName: 'Adjustments (Credit)', width: 140, type: 'numericColumn', valueFormatter: amtFmt },
     { field: 'tb_remark', headerName: 'TB remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell() },
-    { field: 'bs_remark', headerName: 'BS remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#f0fdf4') },
-    { field: 'pl_remark', headerName: 'P&L remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#fff7ed') },
-    { field: 'notes_remark', headerName: 'Notes remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#eff6ff') },
-    { field: 'annexure_remark', headerName: 'Annexure remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('#fdf4ff') },
+    { field: 'bs_remark', headerName: 'BS remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('var(--fsr-tint-bs)') },
+    { field: 'pl_remark', headerName: 'P&L remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('var(--fsr-tint-pl)') },
+    { field: 'notes_remark', headerName: 'Notes remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('var(--fsr-tint-notes)') },
+    { field: 'annexure_remark', headerName: 'Annexure remark', width: 200, wrapText: true, autoHeight: true, cellStyle: remarkCell('var(--fsr-tint-annex)') },
   ].map(c => (c.type === 'numericColumn' ? { ...c, ...agAmountFilter() } : c))
 
   // ── Display menu: Columns and Amounts ────────────────────────────────────

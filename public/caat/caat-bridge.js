@@ -210,7 +210,10 @@
   window.addEventListener('message', function (ev) {
     if (ev.source !== host) return;
     var m = ev.data || {};
-    if (m.type === 'caat:init') {
+    if (m.type === 'caat:theme') {
+      // VERA's light / dark choice (caat-vera-theme.css). Appearance only.
+      document.documentElement.classList.toggle('dark', m.theme === 'dark');
+    } else if (m.type === 'caat:init') {
       restore(m.state || null, m.files || [], m.defaults || {});
     } else if (m.type === 'caat:addFiles') {
       // Data fetched from Tally by the VERA page: loaded exactly like a browsed file.

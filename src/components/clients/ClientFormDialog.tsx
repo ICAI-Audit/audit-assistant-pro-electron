@@ -193,7 +193,7 @@ const PENDING_EXTRAS: ClientExtras = {
 };
 
 /**
- * The one Add / Edit Client form, used from Admin Settings > Clients and from Create Engagement.
+ * The one Add / Edit Client form, used from Settings > Clients and from Create Engagement.
  * Can pre-fill the client's details from Tally (read-only) when the user allows it.
  */
 export function ClientFormDialog({

@@ -120,7 +120,7 @@ const yesNoOptions = [
   { label: "Yes", value: "Yes" },
 ];
 
-const ComplianceApplicability: React.FC = () => {
+const ComplianceForEngagement: React.FC = () => {
   const { currentEngagement } = useEngagement();
   const { user } = useAuth();
   // State for all input fields
@@ -189,6 +189,7 @@ const ComplianceApplicability: React.FC = () => {
   const [resultReasons, setResultReasons] = useState<Array<[string, string]>>([]);
   const [saving, setSaving] = useState(false);
   const isHydratingRef = useRef(false);
+  const loadFailedRef = useRef(false);
 
   const buildInputsPayload = () => ({
     denomination,
@@ -215,6 +216,10 @@ const ComplianceApplicability: React.FC = () => {
   const handleSaveDraft = async () => {
     if (!currentEngagement?.id) {
       toast.error('No engagement selected');
+      return;
+    }
+    if (isHydratingRef.current || loadFailedRef.current) {
+      toast.error('The saved record has not loaded, so it was not saved.');
       return;
     }
 
@@ -295,7 +300,8 @@ const ComplianceApplicability: React.FC = () => {
         setResultReasons(reasons);
       } catch (e) {
         console.error('Failed to load compliance applicability:', e);
-        toast.error('Failed to load saved data');
+        toast.error('Failed to load saved data. Nothing will be saved until it loads; open this page again.');
+        loadFailedRef.current = true;
       } finally {
         isHydratingRef.current = false;
       }
@@ -306,7 +312,7 @@ const ComplianceApplicability: React.FC = () => {
 
   useEffect(() => {
     if (!currentEngagement?.id) return;
-    if (isHydratingRef.current) return;
+    if (isHydratingRef.current || loadFailedRef.current) return;
 
     const timeout = setTimeout(async () => {
       try {
@@ -804,6 +810,12 @@ const ComplianceApplicability: React.FC = () => {
       </div>
     </div>
   );
+};
+
+/** Keyed by engagement, so one engagement's figures can never stay on screen for another. */
+const ComplianceApplicability: React.FC = () => {
+  const { currentEngagement } = useEngagement();
+  return <ComplianceForEngagement key={currentEngagement?.id ?? 'none'} />;
 };
 
 export default ComplianceApplicability;

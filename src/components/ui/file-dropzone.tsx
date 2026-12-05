@@ -124,7 +124,7 @@ function FileDropzone({ file, onFileChange, validate, uploading = false, hint, c
         {hint && <span className="text-xs text-subtle">{hint}</span>}
       </label>
       {error && (
-        <p role="alert" className="mt-1.5 text-xs text-destructive">
+        <p role="alert" className="mt-1.5 text-xs text-destructive dark:text-danger-ink">
           {error}
         </p>
       )}

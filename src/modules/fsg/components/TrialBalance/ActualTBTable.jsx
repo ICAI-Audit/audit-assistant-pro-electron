@@ -264,10 +264,10 @@ export default function ActualTBTable({ entity, activeTB, embedded = false }) {
       ...(NUM_FIELDS.includes(c.field) ? {
         cellStyle: (p) => {
           const n = Number(p.value)
-          if (!Number.isFinite(n) || Math.abs(n) < 0.005) return { color: '#94a3b8' }          // nil: recedes
-          return c.field === 'closing_balance' ? { color: '#0f172a', fontWeight: 600 } : { color: '#1e293b' }
+          if (!Number.isFinite(n) || Math.abs(n) < 0.005) return { color: 'var(--fsr-nil)' }          // nil: recedes
+          return c.field === 'closing_balance' ? { color: 'var(--fsr-ink)', fontWeight: 600 } : { color: 'var(--fsr-ink-strong)' }
         },
-      } : { cellStyle: { fontWeight: 500, color: '#0f172a' } }),
+      } : { cellStyle: { fontWeight: 500, color: 'var(--fsr-ink)' } }),
       floatingFilter: false,   // one header row
       resizable: true,
       sortable: true,

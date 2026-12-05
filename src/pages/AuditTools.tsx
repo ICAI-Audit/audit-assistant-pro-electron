@@ -166,7 +166,7 @@ const GSTTools = () => {
     if (!clientId) {
       toast({
         title: "Client not linked",
-        description: "This engagement is not linked to a client. Link a client in Admin Settings → Clients.",
+        description: "This engagement is not linked to a client. Link a client in Settings → Clients.",
         variant: "destructive",
       });
       return;

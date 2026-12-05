@@ -169,7 +169,7 @@ export default function MarkPreviewPane({
             data-testid={imageTestId ?? `${id}-image`}
             draggable={false}
             onClick={pick}
-            className={cn('block h-auto w-auto max-w-full border bg-white shadow-sm', picking && 'cursor-crosshair ring-2 ring-primary ring-offset-2 ring-offset-background')}
+            className={cn('theme-paper block h-auto w-auto max-w-full border bg-white shadow-sm', picking && 'cursor-crosshair ring-2 ring-primary ring-offset-2 ring-offset-background')}
             style={{ maxHeight }}
           />
         ) : (

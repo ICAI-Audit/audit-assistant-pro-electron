@@ -26,6 +26,7 @@
     "test:native": "electron scripts/smoke-native-modules.cjs",
     "test:db-migrations": "cross-env ELECTRON_RUN_AS_NODE=1 electron --test scripts/test-db-migrations.cjs",
     "test:client-save": "node --no-warnings scripts/test-client-save.cjs",
+    "test:admin-accounts": "node --no-warnings scripts/test-admin-accounts.cjs",
     "test:fsg": "electron scripts/test-fsg-integration.mjs",
     "test:fsg-ui": "npm run build && node scripts/test-fsg-ui.cjs",
     "test:caat-ui": "npm run build && node scripts/test-caat-ui.cjs",

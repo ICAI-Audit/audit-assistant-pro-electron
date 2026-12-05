@@ -1,4 +1,4 @@
-/* Admin tab of the Dashboard: one compact look for every Firm & Settings tab and the Users & Activity section.
+/* One compact look for the Settings sections and the Admin tab of the Dashboard.
    Scoped to .admin-compact so no other page changes. */
 .admin-compact > [role='tablist'], .admin-compact [role='tablist'] { height: 2.5rem; }
 
@@ -52,4 +52,11 @@
 
 /* Table cells: vertically centred, header text aligned with its column */
 .admin-compact table td, .admin-compact table th { vertical-align: middle; }
-.admin-compact table td button { height: 2rem; width: 2rem; padding: 0; }
+.admin-compact table td button:not([role='combobox']) { height: 2rem; width: 2rem; padding: 0; }
+
+/* Dark theme (screen only): --primary, --destructive and --success are fill colours; as text on dark cards they need to be lighter. */
+@media screen {
+  .dark .admin-compact .text-primary { color: hsl(var(--info-ink)); }
+  .dark .admin-compact .text-destructive { color: hsl(var(--danger-ink)); }
+  .dark .admin-compact .text-success { color: hsl(var(--success-ink)); }
+}

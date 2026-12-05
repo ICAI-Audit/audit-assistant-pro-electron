@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import AdminDashboard from '@/pages/AdminDashboard';
-import AdminSettings from '@/pages/AdminSettings';
 import './admin-compact.css';
 import { StatusBadge, getStatusVariant } from '@/components/ui/status-badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -20,10 +19,14 @@ export default function Dashboard() {
   type View = 'engagement' | 'overall' | 'admin';
   const [chosen, setView] = useState<View>(params.get('view') === 'admin' ? 'admin' : 'engagement');
   // The Admin tab exists for the admin role only; anyone else always lands on a normal view.
-  const [section, setSection] = useState<'overview' | 'settings'>(params.get('section') === 'settings' ? 'settings' : 'overview');
   const view: View = chosen === 'admin' && !isAdmin ? 'engagement' : chosen;
   const activeEngagement = view === 'engagement' ? currentEngagement : null;
   const showSkeleton = view === 'engagement' && !currentEngagement;
+
+  // The former "Firm & Settings" address; Settings shows each role only what it may see.
+  if (params.get('view') === 'admin' && params.get('section') === 'settings') {
+    return <Navigate to="/settings?section=firm-profile" replace />;
+  }
 
   return (
     <VeraPage>
@@ -49,14 +52,6 @@ export default function Dashboard() {
             <TabsTrigger value="overall" className={segmentedTrigger}>Overall</TabsTrigger>
             {isAdmin && <TabsTrigger value="admin" className={segmentedTrigger}>Admin</TabsTrigger>}
           </TabsList>
-          {view === 'admin' && (
-            <Tabs value={section} onValueChange={(v) => setSection(v as 'overview' | 'settings')}>
-              <TabsList className={segmentedList}>
-                <TabsTrigger value="overview" className={segmentedTrigger}>Users &amp; Activity</TabsTrigger>
-                <TabsTrigger value="settings" className={segmentedTrigger}>Firm &amp; Settings</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
         </PageHeader>
       </Tabs>
 
@@ -64,7 +59,7 @@ export default function Dashboard() {
         <EngagementDashboard engagementId={currentEngagement?.id} />
       ) : view === 'admin' ? (
         <div className="admin-compact min-h-0 flex-1 overflow-y-auto pr-1">
-          {section === 'settings' ? <AdminSettings embedded /> : <AdminDashboard embedded />}
+          <AdminDashboard embedded />
         </div>
       ) : (
         <OverallDashboard />

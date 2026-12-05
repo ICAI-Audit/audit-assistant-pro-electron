@@ -137,10 +137,10 @@ export default function Engagements() {
   // Helper to check engagement status
   const getEngagementIssue = (engagement: Engagement) => {
     if (!engagement.client_id) {
-      return { type: 'unlinked' as const, label: 'Unlinked', tooltip: 'Not linked to a client. Fix in Admin Settings → Clients → Data Integrity.' };
+      return { type: 'unlinked' as const, label: 'Unlinked', tooltip: 'Not linked to a client. An Admin fixes this in Settings → Clients → Data Integrity.' };
     }
     if (!clientIdsSet.has(engagement.client_id)) {
-      return { type: 'orphan' as const, label: 'Orphan', tooltip: 'Client record missing. Fix in Admin Settings → Clients → Data Integrity.' };
+      return { type: 'orphan' as const, label: 'Orphan', tooltip: 'Client record missing. An Admin fixes this in Settings → Clients → Data Integrity.' };
     }
     return null;
   };
@@ -641,8 +641,8 @@ export default function Engagements() {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem 
                             onClick={() => {
-                              navigate('/admin/settings');
-                              toast.info('Open Clients tab → Data Integrity to resolve this engagement.');
+                              navigate('/settings?section=clients');
+                              toast.info('An Admin resolves this under Settings → Clients → Data Integrity.');
                             }}
                           >
                             <Wrench className="h-4 w-4 mr-2" />

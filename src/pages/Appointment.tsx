@@ -219,8 +219,8 @@ export default function Appointment() {
     cn(
       segmentedTrigger,
       state === 'done' && 'bg-success-soft text-success-ink hover:bg-success-soft/80 hover:text-success-ink',
-      state === 'rejected' && 'bg-danger text-white hover:bg-danger/90 hover:text-white data-[state=active]:text-white',
-      state === 'pending' && 'bg-danger-soft text-danger hover:bg-danger-soft/80 hover:text-danger',
+      state === 'rejected' && 'bg-danger text-white hover:bg-danger/90 hover:text-white data-[state=active]:text-white dark:bg-destructive dark:hover:bg-destructive',
+      state === 'pending' && 'bg-danger-soft text-danger hover:bg-danger-soft/80 hover:text-danger dark:text-danger-ink dark:hover:text-danger-ink',
       state !== 'rejected' && 'data-[state=active]:ring-2 data-[state=active]:ring-current/30',
     );
 

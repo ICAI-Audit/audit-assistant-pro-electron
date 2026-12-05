@@ -86,7 +86,7 @@ describe('module tours (T-114, T-126)', () => {
     ['/admin', 'admin'],
     ['/admin/settings', 'admin-settings'],
     ['/select-engagement', 'getting-started'],
-    ['/settings', 'getting-started'],
+    ['/settings', 'admin-settings'],
     ['/help', 'getting-started'],
   ])('opens the right tour for %s', (pathname, id) => {
     expect(tourForPath(pathname).id).toBe(id);

@@ -30,7 +30,7 @@ export function Field({ label, required, optional, hint, error, className, child
       <label htmlFor={id} className="block text-body-sm font-medium text-foreground">
         {label}
         {required && (
-          <span aria-hidden="true" className="ml-0.5 text-destructive">
+          <span aria-hidden="true" className="ml-0.5 text-destructive dark:text-danger-ink">
             *
           </span>
         )}
@@ -43,7 +43,7 @@ export function Field({ label, required, optional, hint, error, className, child
         "aria-required": required ? true : undefined,
       })}
       {error ? (
-        <p id={messageId} role="alert" className="text-xs text-destructive">
+        <p id={messageId} role="alert" className="text-xs text-destructive dark:text-danger-ink">
           {error}
         </p>
       ) : (

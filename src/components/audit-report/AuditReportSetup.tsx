@@ -613,7 +613,7 @@ export function AuditReportSetup({
                       {partnersLoading ? (
                         <SelectItem value="__loading" disabled>Loading partners...</SelectItem>
                       ) : partners.length === 0 ? (
-                        <SelectItem value="__empty" disabled>No partners found - add in Admin Settings</SelectItem>
+                        <SelectItem value="__empty" disabled>No partners found - an Admin adds them in Settings &gt; Partners</SelectItem>
                       ) : (
                         partners.map((partner) => (
                           <SelectItem key={partner.id} value={partner.id}>

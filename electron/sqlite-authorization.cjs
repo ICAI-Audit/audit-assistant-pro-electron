@@ -9,6 +9,9 @@ const CORE_TABLES = new Set([
   'client_gstins',
 ]);
 
+// Firm setup: everyone reads it, only an Admin writes it (Settings > Firm profile and Partners).
+const ADMIN_WRITE_TABLES = new Set(['firm_settings', 'partners']);
+
 const ENGAGEMENT_TABLES = new Set([
   'evidence_files',
   'risks',
@@ -73,6 +76,8 @@ const PARENT_RELATIONS = {
   tax_audit_acceptance_checks: ['tax_audit_id', 'tax_audit_engagements'],
 };
 
+const { can, loadOverrides, tableOverride } = require('./permissions.cjs');
+
 const VALID_ROLES = new Set(['admin', 'partner', 'manager', 'senior', 'staff']);
 
 function getTableColumns(db, table) {
@@ -84,7 +89,7 @@ function getAuthorizationContext(db, userId) {
     'SELECT user_id, is_hidden FROM profiles WHERE user_id = ? AND is_active = 1'
   ).get(userId);
   if (!profile) {
-    throw new Error('Authenticated account is inactive or unavailable.');
+    throw new Error('Your account has been deactivated. Ask an Admin to reactivate it.');
   }
 
   const roles = db.prepare(
@@ -102,6 +107,7 @@ function getAuthorizationContext(db, userId) {
   return {
     userId,
     roles: roleSet,
+    overrides: loadOverrides(db, userId),
     isAdmin,
     isPartner,
     isManagerOrAbove: isPartner || roleSet.has('manager'),
@@ -120,12 +126,17 @@ function canAccessTable(context, table, action) {
       && canAccessTable(context, table, 'update');
   }
 
+  // An Admin's decision for this person comes before the role rule.
+  const decided = tableOverride(context, table, action);
+  if (decided !== undefined) return decided;
+
   if (table === 'user_roles') {
     return action === 'select' || context.isAdmin;
   }
   if (table === 'profiles') {
     return action === 'select' || action === 'update';
   }
+  if (ADMIN_WRITE_TABLES.has(table)) return action === 'select' || context.isAdmin;
   if (CORE_TABLES.has(table)) {
     if (action === 'select') return true;
     if (action === 'insert' || action === 'update') return context.isManagerOrAbove;
@@ -306,6 +317,11 @@ function buildEngagementScope(db, context, table, sourceAlias = table, visited =
     };
   }
 
+  // Entries without an engagement are admin actions: Partners see every engagement's activity, but not those.
+  if (table === 'activity_logs' && context.hasGlobalEngagementAccess && !context.isAdmin) {
+    return { sql: `"${sourceAlias}"."engagement_id" IS NOT NULL`, params: [] };
+  }
+
   const columns = getTableColumns(db, table);
   if (columns.includes('engagement_id')) {
     return context.hasGlobalEngagementAccess
@@ -376,6 +392,57 @@ function findCanonicalEvidenceFile(db, filePath) {
   return evidencePathError(db, rows[0], rows[0].id, { checkUnique: false }) ? null : rows[0];
 }
 
+// Approved or locked evidence is sealed: nothing about it, or its file, changes until it is unlocked.
+function isSealedEvidence(row) {
+  return Boolean(Number(row?.locked)) || row?.approval_stage === 'approved';
+}
+
+const SEALED_EVIDENCE_MESSAGE = 'This evidence is approved or locked. A Manager, Partner or Admin must unlock it, with a reason, before it can be changed.';
+
+// Who signed off and when is set here from the session, never taken from the screen.
+const EVIDENCE_STAMPS = [
+  'prepared_by', 'prepared_at', 'reviewed_by', 'reviewed_at', 'approved_by', 'approved_at',
+  'locked_by', 'locked_at', 'unlocked_by', 'unlocked_at',
+];
+
+/** The approval and lock rules of an evidence write. row is null for a new record. Returns { error } or { data }. */
+function evidenceWrite(context, data, row) {
+  const out = { ...data };
+  EVIDENCE_STAMPS.forEach((key) => delete out[key]);
+  if (!row) {
+    if ((out.approval_stage ?? 'draft') !== 'draft' || Number(out.locked || 0)) {
+      return { error: 'New evidence starts as an unlocked draft.' };
+    }
+    return { data: out };
+  }
+  const changed = Object.keys(out).filter((key) => String(row[key] ?? '') !== String(out[key] ?? ''));
+  if (changed.length === 0) return { data: out };
+  const now = new Date().toISOString();
+  const stage = changed.includes('approval_stage') ? out.approval_stage : null;
+  if (isSealedEvidence(row)) {
+    const unlocking = context.isManagerOrAbove
+      && typeof out.unlock_reason === 'string' && out.unlock_reason.trim()
+      && changed.every((key) => ['locked', 'approval_stage', 'unlock_reason'].includes(key))
+      && !Number(out.locked ?? row.locked)
+      && (out.approval_stage ?? row.approval_stage) !== 'approved';
+    if (!unlocking) return { error: SEALED_EVIDENCE_MESSAGE };
+    return { data: { ...out, locked: 0, unlocked_by: context.userId, unlocked_at: now, approved_by: null, approved_at: null } };
+  }
+  if (!context.isManagerOrAbove) {
+    if (row.approval_stage === 'reviewed') return { error: 'Only a Manager, Partner or Admin can change reviewed evidence.' };
+    if (stage === 'reviewed' || stage === 'approved' || changed.includes('locked')) {
+      return { error: 'Only a Manager, Partner or Admin can review, approve or lock evidence.' };
+    }
+  }
+  if (stage === 'prepared') Object.assign(out, { prepared_by: context.userId, prepared_at: now });
+  if (stage === 'reviewed') Object.assign(out, { reviewed_by: context.userId, reviewed_at: now });
+  if (stage === 'approved') Object.assign(out, { approved_by: context.userId, approved_at: now, locked: 1 });
+  if (Number(out.locked || 0) && changed.concat(stage === 'approved' ? ['locked'] : []).includes('locked')) {
+    Object.assign(out, { locked_by: context.userId, locked_at: now });
+  }
+  return { data: out };
+}
+
 function isProtectedUpdate(table, context, data, row) {
   const keys = Object.keys(data || {}).filter((key) => !(
     key in row && String(row[key] ?? '') === String(data[key] ?? '')
@@ -385,14 +452,18 @@ function isProtectedUpdate(table, context, data, row) {
   if (table === 'profiles') {
     const allowed = new Set(['full_name', 'avatar_url', 'phone', 'membership_number']);
     // A team member's designation is set by Managers and above (also for other people).
-    if (keys.length > 0 && keys.every((key) => key === 'designation')) return !context.isManagerOrAbove;
+    if (keys.length > 0 && keys.every((key) => key === 'designation')) return !can(context, 'designations');
+    // An Admin may correct another person's name (partner details); nothing else of theirs.
+    const sent = Object.keys(data || {});
+    if (context.isAdmin && sent.length > 0 && sent.every((key) => key === 'full_name')) return false;
     return row.user_id !== context.userId
       || keys.some((key) => !allowed.has(key));
   }
   if (table === 'user_roles') {
     return !context.isAdmin
       || row.user_id === context.userId
-      || keys.some((key) => !['role'].includes(key));
+      || keys.some((key) => !['role'].includes(key))
+      || (keys.includes('role') && !VALID_ROLES.has(data.role));
   }
   if (table === 'engagements' && keys.some((key) => ['created_by', 'id'].includes(key))) return true;
   // S-04: moving an engagement to another client is a Partner/Admin decision.
@@ -458,6 +529,10 @@ function engagementClientChangeError(db, context, data, rows) {
 }
 
 module.exports = {
+  SEALED_EVIDENCE_MESSAGE,
+  VALID_ROLES,
+  evidenceWrite,
+  isSealedEvidence,
   buildEngagementScope,
   canAccessTable,
   columnNameError,

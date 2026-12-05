@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppTheme } from "@/theme/AppTheme";
 import { GlobalTooltips } from "@/components/ui/GlobalTooltips";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
@@ -67,6 +68,7 @@ function AuthRedirector() {
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
+    <AppTheme>
       <TooltipProvider>
         <GlobalTooltips />
         <AppUpdaterManager />
@@ -353,7 +355,7 @@ const App = () => (
                   }
                 />
                 <Route path="/admin" element={<Navigate to="/?view=admin" replace />} />
-                <Route path="/admin/settings" element={<Navigate to="/?view=admin&section=settings" replace />} />
+                <Route path="/admin/settings" element={<Navigate to="/settings?section=firm-profile" replace />} />
                 <Route
                   path="/compliance-applicability"
                   element={
@@ -371,6 +373,7 @@ const App = () => (
         </AuthProvider>
       </HashRouter>
     </TooltipProvider>
+    </AppTheme>
 </QueryClientProvider>
 );
 

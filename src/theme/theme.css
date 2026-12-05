@@ -1,0 +1,242 @@
+/*
+ * Colour tokens of the application, light and dark, in one place. The Tailwind palette tokens are in ./palette.ts.
+ * Light is the default. Dark applies when <html> carries class "dark" (data-theme="dark"), on screen only.
+ */
+:root,
+.theme-paper {
+  color-scheme: light;
+  /* Professional light grey theme for chartered accountants */
+  --background: 210 20% 98%;
+  --foreground: 222 47% 11%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+
+  --primary: 215 70% 45%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 210 20% 94%;
+  --secondary-foreground: 222 47% 20%;
+
+  --muted: 210 20% 96%;
+  --muted-foreground: 215 17% 42%;
+
+  --accent: 215 50% 92%;
+  --accent-foreground: 215 70% 35%;
+
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 214 20% 88%;
+  --input: 214 20% 91%;
+  --ring: 215 70% 45%;
+
+  --radius: 0.5rem;
+
+  /* Custom audit-specific colors */
+  --success: 142 71% 35%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 45%;
+  --warning-foreground: 38 92% 10%;
+  --info: 215 70% 45%;
+  --info-foreground: 0 0% 100%;
+
+  /* Soft surfaces with AA-safe ink for badges, banners and chips */
+  --success-soft: 142 55% 93%;
+  --success-ink: 142 72% 20%;
+  --warning-soft: 38 95% 91%;
+  --warning-ink: 28 85% 25%;
+  --info-soft: 215 80% 95%;
+  --info-ink: 215 70% 32%;
+  --danger-soft: 0 86% 96%;
+  --danger-ink: 0 70% 35%;
+  --neutral-soft: 210 20% 94%;
+  --neutral-ink: 215 19% 28%;
+  --violet-soft: 262 80% 95%;
+  --violet-ink: 262 55% 35%;
+
+  /* Secondary text that stays AA on both the page and muted surfaces */
+  --subtle: 215 16% 38%;
+
+  /* Risk level colors */
+  --risk-high: 0 72% 51%;
+  --risk-medium: 38 92% 50%;
+  --risk-low: 142 71% 35%;
+
+  /* Status colors */
+  --status-pending: 38 92% 50%;
+  --status-active: 215 70% 45%;
+  --status-complete: 142 71% 35%;
+  --status-review: 280 68% 55%;
+
+  /* Brand (blue) and danger (red) tokens. --brand is the same colour as --primary (215 70% 45%). */
+  --brand: #2265c3;
+  --brand-hover: #1b54a3;
+  --brand-pressed: #164585;
+  --brand-tint: #eaf1fb;
+  --brand-tint-strong: #dce8f8;
+  --brand-border: #bfd4f2;
+  --brand-on-dark: #9dbdeb;
+  --brand-ring: rgba(34, 101, 195, 0.35);
+  --danger: #dc2626;
+  --danger-tint: #fef2f2;
+  --danger-border: #fecaca;
+
+  /* Sidebar - professional navy/slate */
+  --sidebar-background: 220 61% 15%; /* #0F1E3D */
+  --sidebar-foreground: 210 20% 90%;
+  --sidebar-primary: 215 70% 55%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 222 30% 20%;
+  --sidebar-accent-foreground: 215 70% 70%;
+  --sidebar-border: 222 30% 22%;
+  --sidebar-ring: 215 70% 55%;
+
+  /* Gradients */
+  --gradient-primary: linear-gradient(135deg, hsl(215 70% 45%) 0%, hsl(215 70% 35%) 100%);
+  --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 20% 98%) 100%);
+  --gradient-sidebar: linear-gradient(180deg, hsl(220 61% 15%) 0%, hsl(220 61% 15%) 100%);
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px 0 hsl(222 47% 11% / 0.05);
+  --shadow-md: 0 4px 6px -1px hsl(222 47% 11% / 0.08), 0 2px 4px -2px hsl(222 47% 11% / 0.05);
+  --shadow-lg: 0 10px 15px -3px hsl(222 47% 11% / 0.1), 0 4px 6px -4px hsl(222 47% 11% / 0.05);
+  --shadow-glow: 0 0 20px hsl(215 70% 45% / 0.1);
+
+  /* Blue, red and green used as text: darker than the fills in light, lighter in dark (4.5:1 on tinted surfaces) */
+  --primary-text: 215 72% 40%;
+  --destructive-text: 0 72% 45%;
+  --success-text: 142 72% 25%;
+  --brand-text: #1d58aa;
+  --danger-text: #c01c1c;
+  --info-text: var(--info);
+
+  /* Application sidebar */
+  --sb-bg-top: #f8fafc;
+  --sb-bg-bottom: #f5f8fb;
+  --sb-glow: rgba(34, 101, 195, 0.06);
+  --sb-edge: #e2e8f0;
+  --sb-text: #1e293b;
+  --sb-strong: #0f172a;
+  --sb-muted: #475569;
+  --sb-label: #475569;
+  --sb-hover: rgba(15, 23, 42, 0.06);
+  --sb-chip: rgba(71, 85, 105, 0.12);
+  --sb-line: #e2e8f0;
+  --sb-scrollbar: rgba(71, 85, 105, 0.45);
+  --sb-focus: rgba(34, 101, 195, 0.6);
+  --sb-accent: #1d4ed8;
+  --sb-active-text: #1e3a8a;
+  --sb-active-bg: #dbeafe;
+  --sb-active-ring: #bfdbfe;
+  --sb-tile-ink: #ffffff;
+  --sb-tooltip-bg: #ffffff;
+  --sb-tooltip-text: #1e293b;
+  --sb-tooltip-edge: #cbd5e1;
+  --sb-g-setup: #2563eb;
+  --sb-g-plan: #7c3aed;
+  --sb-g-execute: #b45309;
+  --sb-g-report: #047857;
+  --sb-g-support: #475569;
+  --sb-g-admin: #be185d;
+}
+
+@media screen {
+  .dark {
+    color-scheme: dark;
+  --background: 222 47% 7%;
+  --foreground: 210 20% 94%;
+  --card: 222 44% 12%;
+  --card-foreground: 210 20% 94%;
+  --popover: 222 42% 14%;
+  --popover-foreground: 210 20% 94%;
+  --primary: 215 70% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 222 30% 18%;
+  --secondary-foreground: 210 20% 88%;
+  --muted: 222 32% 16%;
+  --muted-foreground: 215 20% 70%;
+  --accent: 215 50% 24%;
+  --accent-foreground: 213 90% 82%;
+  --destructive: 0 70% 48%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 26% 24%;
+  --input: 220 26% 28%;
+  --ring: 215 80% 62%;
+
+  --success: 142 60% 32%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 52%;
+  --warning-foreground: 38 92% 10%;
+  --info: 215 70% 48%;
+  --info-foreground: 0 0% 100%;
+  --success-soft: 142 45% 15%;
+  --success-ink: 142 60% 76%;
+  --warning-soft: 35 55% 15%;
+  --warning-ink: 40 90% 74%;
+  --info-soft: 215 50% 18%;
+  --info-ink: 213 90% 80%;
+  --danger-soft: 0 45% 17%;
+  --danger-ink: 0 90% 82%;
+  --neutral-soft: 222 24% 20%;
+  --neutral-ink: 214 28% 82%;
+  --violet-soft: 262 35% 21%;
+  --violet-ink: 262 85% 84%;
+  --subtle: 215 20% 74%;
+
+  --brand: #2f6fc7;
+  --brand-hover: #3a7ad0;
+  --brand-pressed: #285fab;
+  --brand-text: #7fb0f0;
+  --danger-text: #f87171;
+  --primary-text: 213 80% 72%;
+  --destructive-text: 0 91% 71%;
+  --success-text: 142 60% 62%;
+  --info-text: 213 90% 72%;
+  --brand-tint: #152746;
+  --brand-tint-strong: #1b3259;
+  --brand-border: #2d4a7a;
+  --brand-on-dark: #9dbdeb;
+  --brand-ring: rgba(120, 170, 240, 0.45);
+  --danger: #ef4444;
+  --danger-tint: #3b1518;
+  --danger-border: #7f2a2a;
+
+  --gradient-card: linear-gradient(180deg, hsl(222 44% 12%) 0%, hsl(222 46% 10%) 100%);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+
+  /* Application sidebar: the navy look */
+  --sb-bg-top: #0f1e3d;
+  --sb-bg-bottom: #0b1730;
+  --sb-glow: rgba(34, 101, 195, 0.32);
+  --sb-edge: transparent;
+  --sb-text: #cbd5e1;
+  --sb-strong: #ffffff;
+  --sb-muted: #94a3b8;
+  --sb-label: #8c9bb0;
+  --sb-hover: rgba(255, 255, 255, 0.07);
+  --sb-chip: rgba(148, 163, 184, 0.18);
+  --sb-line: rgba(148, 163, 184, 0.18);
+  --sb-scrollbar: rgba(148, 163, 184, 0.35);
+  --sb-focus: rgba(91, 155, 240, 0.7);
+  --sb-accent: #5b9bf0;
+  --sb-active-text: #ffffff;
+  --sb-active-bg: linear-gradient(90deg, rgba(34, 101, 195, 0.4), rgba(34, 101, 195, 0.14));
+  --sb-active-ring: rgba(91, 155, 240, 0.3);
+  --sb-tile-ink: #0b1730;
+  --sb-tooltip-bg: #0f1e3d;
+  --sb-tooltip-text: #ffffff;
+  --sb-tooltip-edge: #24365c;
+  --sb-g-setup: #60a5fa;
+  --sb-g-plan: #a78bfa;
+  --sb-g-execute: #fbbf24;
+  --sb-g-report: #34d399;
+  --sb-g-support: #94a3b8;
+  --sb-g-admin: #f472b6;
+  }
+}

@@ -25,13 +25,13 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.error) {
       return (
-        <div style={{ padding: '24px', fontFamily: 'sans-serif', color: '#1f2937', maxWidth: '900px', margin: '0 auto' }}>
-          <h1 style={{ fontSize: '18px', fontWeight: 'bold', color: '#b91c1c' }}>Something went wrong</h1>
-          <p style={{ fontSize: '13px', color: '#4b5563', marginTop: '8px' }}>
+        <div style={{ padding: '24px', fontFamily: 'sans-serif', color: 'var(--fsg-error-ink, #1f2937)', maxWidth: '900px', margin: '0 auto' }}>
+          <h1 style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--fsg-error-title, #b91c1c)' }}>Something went wrong</h1>
+          <p style={{ fontSize: '13px', color: 'var(--fsg-error-muted, #4b5563)', marginTop: '8px' }}>
             The app hit an unexpected error and couldn't continue. Please share this text so it can be fixed.
           </p>
           <pre style={{
-            marginTop: '12px', padding: '12px', background: '#f3f4f6', border: '1px solid #e5e7eb',
+            marginTop: '12px', padding: '12px', background: 'var(--fsg-error-surface, #f3f4f6)', border: '1px solid var(--fsg-error-line, #e5e7eb)',
             borderRadius: '6px', fontSize: '12px', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
           }}>
             {String(this.state.error?.stack || this.state.error?.message || this.state.error)}

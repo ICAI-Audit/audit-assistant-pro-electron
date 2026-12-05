@@ -30,3 +30,9 @@ test('unsupported export extensions are rejected', () => {
     /Unsupported export file type/
   );
 });
+
+test('the audit file is saved as a ZIP', () => {
+  const options = resolveExportFileOptions({ defaultFilename: 'Audit file - Client - 2025-26.zip', fileExtension: 'zip' }, 'C:\Downloads');
+  assert.ok(options.defaultPath.endsWith('.zip'));
+  assert.deepEqual(options.filters, [{ name: 'ZIP Archive', extensions: ['zip'] }]);
+});

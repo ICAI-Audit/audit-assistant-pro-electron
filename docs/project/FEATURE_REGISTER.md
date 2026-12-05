@@ -1,5 +1,9 @@
 # Feature register
 
+## F-001 / F-002 / F-024 One Settings area (5 December 2026)
+
+`/settings` replaces the separate Settings and Admin Settings screens and the user management of the Admin dashboard. Firm settings and partners are Admin-write only; account delete and activate/deactivate are atomic Admin actions that keep audit history; account actions are logged. CARO standard answers are saved but not yet used by the report. Uncommitted, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#one-settings-area-5-december-2026).
+
 ## F-001 / F-002 Admin role recovery (3 December 2026)
 
 The Role Management dropdown now offers Admin when changing an existing account's role. Existing main-process authorization remains unchanged: an Admin can change another user's role, but cannot change their own. An affected account was restored through the in-app Support account; the owner confirmed Admin Settings is visible and the audit log records the change. See [handoff](SESSION_HANDOFF.md#admin-access-recovery-3-december-2026).

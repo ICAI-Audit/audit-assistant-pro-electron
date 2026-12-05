@@ -211,7 +211,7 @@ export const StateSelect = React.forwardRef<HTMLInputElement, StateSelectProps>(
                       role="option"
                       aria-selected={selected}
                       className={cn('flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm',
-                        index === active && 'bg-brand-tint text-brand-pressed', selected && 'font-semibold')}
+                        index === active && 'bg-brand-tint text-brand-pressed dark:text-brand-on-dark', selected && 'font-semibold')}
                       onMouseMove={() => { if (index !== active) setActive(index); }}
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => choose(option)}

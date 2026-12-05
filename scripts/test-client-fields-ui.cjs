@@ -93,10 +93,8 @@ async function openAs(engagement, hash) {
   await sleep(1500);
 }
 async function openAdminClients() {
-  await goto('#/__x'); await goto('#/admin/settings');
-  await waitFor(`Boolean([...document.querySelectorAll('[role=tab]')].find((t) => /Clients/.test(t.textContent)))`, 20000);
-  await clickReal(`[...document.querySelectorAll('[role=tab]')].find((t) => /Clients/.test(t.textContent))`);
-  await waitFor(`document.body.innerText.includes('Client Management')`, 10000);
+  await goto('#/__x'); await goto('#/settings?section=clients');
+  await waitFor(`document.body.innerText.includes('Client Management')`, 20000);
   await sleep(500);
 }
 

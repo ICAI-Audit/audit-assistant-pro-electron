@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { sampleMateriality } from '@/data/sampleData';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -122,7 +121,7 @@ const parseNumber = (value: string) => {
 const sanitizeNumericLoose = (value: string) => sanitizeNumericInput(value, { allowTrailingDot: true });
 const sanitizeNumericStrict = (value: string) => sanitizeNumericInput(value);
 
-export default function Materiality() {
+function MaterialityForEngagement() {
   // Engagement Context
   const { currentEngagement } = useEngagement();
   const { user } = useAuth();
@@ -190,7 +189,7 @@ export default function Materiality() {
   const [pmAmount, setPmAmount] = useState(0);
   const [ctPercentage, setCtPercentage] = useState('5');
   const [ctAmount, setCtAmount] = useState(0);
-  const [rationale, setRationale] = useState(sampleMateriality.rationale);
+  const [rationale, setRationale] = useState('');
 
   // Risk Assessment
   const [riskFactors, setRiskFactors] = useState<string[]>(DEFAULT_RISK_FACTORS);
@@ -206,6 +205,7 @@ export default function Materiality() {
   // CAQD Guidance
   const [caqdSuggestion, setCaqdSuggestion] = useState('\u2014');
   const isHydratingRef = useRef(false);
+  const loadFailedRef = useRef(false);
   const [saving, setSaving] = useState(false);
 
   const UNIT_MAP: Record<string, number> = {
@@ -355,6 +355,8 @@ export default function Materiality() {
         if (typeof materialityState.caqdSuggestion === 'string') setCaqdSuggestion(materialityState.caqdSuggestion);
       } catch (e) {
         console.error('Failed to load materiality risk assessment:', e);
+        loadFailedRef.current = true;
+        toast.error('The saved materiality record could not be loaded. Nothing will be saved until it loads; open this page again.');
       } finally {
         isHydratingRef.current = false;
       }
@@ -365,7 +367,7 @@ export default function Materiality() {
 
   useEffect(() => {
     if (!currentEngagement?.id || !user?.id) return;
-    if (isHydratingRef.current) return;
+    if (isHydratingRef.current || loadFailedRef.current) return;
 
     const timeout = setTimeout(async () => {
       try {
@@ -616,6 +618,10 @@ export default function Materiality() {
       toast.error('No engagement selected');
       return;
     }
+    if (isHydratingRef.current || loadFailedRef.current) {
+      toast.error('The saved record has not loaded, so it was not saved.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -845,7 +851,7 @@ export default function Materiality() {
             Export to Excel
           </Button>
           <Button
-            className="h-9 gap-2 bg-brand text-white hover:bg-brand-pressed"
+            className="h-9 gap-2 bg-primary text-white hover:bg-brand-pressed"
             onClick={handleSaveDraft}
             disabled={saving}
           >
@@ -1003,7 +1009,7 @@ export default function Materiality() {
                 </div>
 
                 <Button
-                  className="h-10 w-full gap-2 bg-brand text-white hover:bg-brand-pressed"
+                  className="h-10 w-full gap-2 bg-primary text-white hover:bg-brand-pressed"
                   onClick={finalizeRisk}
                   disabled={isRiskFinalized}
                 >
@@ -1358,4 +1364,10 @@ export default function Materiality() {
       )}
     </div>
   );
+}
+
+/** Keyed by engagement, so one engagement's figures can never stay on screen for another. */
+export default function Materiality() {
+  const { currentEngagement } = useEngagement();
+  return <MaterialityForEngagement key={currentEngagement?.id ?? 'none'} />;
 }

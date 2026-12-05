@@ -9,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, RefreshCw } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { fetchFromTally, tallyAvailable, type TallyFetchProgress } from '@/modules/ledger-analysis/tallyClient';
 import { buildDataset } from '@/modules/ledger-analysis/importers';
 import { buildCaatWorkbook, CAAT_TALLY_VIEWS, type CaatTallyView } from './caat/tallyToCaat';
@@ -131,6 +132,11 @@ export default function CaatTools() {
   const post = useCallback((message: unknown) => {
     frameRef.current?.contentWindow?.postMessage(message, '*');
   }, []);
+
+  // The iframe has its own document, so the app's theme is passed to it: on every change, and again when it loads.
+  const { theme } = useTheme();
+  const sendTheme = useCallback(() => post({ type: 'caat:theme', theme }), [post, theme]);
+  useEffect(() => { sendTheme(); }, [sendTheme]);
 
   useEffect(() => {
     if (!engagementId) return undefined;
@@ -390,6 +396,7 @@ export default function CaatTools() {
           ref={frameRef}
           src={TOOL_URL}
           title="CAAT Tools"
+          onLoad={sendTheme}
           className="min-h-0 w-full flex-1 border-0 bg-white"
         />
       ) : (

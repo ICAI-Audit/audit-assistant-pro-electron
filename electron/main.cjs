@@ -18,6 +18,9 @@ const {
   buildEngagementScope,
   canAccessTable,
   columnNameError,
+  SEALED_EVIDENCE_MESSAGE,
+  evidenceWrite,
+  isSealedEvidence,
   engagementClientChangeError,
   engagementCreateError,
   evidencePathError,
@@ -26,7 +29,11 @@ const {
   hasEngagementAccess,
   isProtectedUpdate,
   rowIsAuthorized,
+  VALID_ROLES,
 } = require('./sqlite-authorization.cjs');
+const { CLOSED_MESSAGE, isClosedEngagement, lockedWrite } = require('./engagement-locks.cjs');
+const { can, loadOverrides, setPermission, writePermission } = require('./permissions.cjs');
+const { ADMIN_LOG_ENTITY, AccountRejection, deleteUser, recordAdminActivity, setUserActive } = require('./admin-accounts.cjs');
 const crypto = require('crypto');
 const { ensureFirmPlace } = require('./firm-place-migration.cjs');
 const { migrateDatabase, roundMoneyFields, setSessionUser } = require('./db-migrations.cjs');
@@ -828,6 +835,10 @@ function isTrustedRendererEvent(event) {
 
 function getAuthenticatedUserId(event) {
   if (!isTrustedRendererEvent(event)) return null;
+  if (currentAuthenticatedUserId && sqliteDb
+    && !sqliteDb.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_active = 1').get(currentAuthenticatedUserId)) {
+    clearAuthenticatedUser();
+  }
   return currentAuthenticatedUserId;
 }
 
@@ -988,8 +999,8 @@ function registerIpcHandlers() {
       // their own: Managers create manager/senior/staff, Partners also partner, Admins all.
       if (action === 'admin_create_user') {
         const context = getAuthorizedSession(db, event);
-        if (!context.isManagerOrAbove) {
-          return { data: null, error: { message: 'Only an Admin, Partner or Manager can create user accounts.' } };
+        if (!can(context, 'team_accounts')) {
+          return { data: null, error: { message: 'You do not have permission to create user accounts.' } };
         }
         const newRole = payload.role;
         if (!['admin', 'partner', 'manager', 'senior', 'staff'].includes(newRole)) {
@@ -997,7 +1008,9 @@ function registerIpcHandlers() {
         }
         const grantable = context.isAdmin
           ? ['admin', 'partner', 'manager', 'senior', 'staff']
-          : context.isPartner ? ['partner', 'manager', 'senior', 'staff'] : ['manager', 'senior', 'staff'];
+          : context.isPartner ? ['partner', 'manager', 'senior', 'staff']
+            : context.isManagerOrAbove ? ['manager', 'senior', 'staff']
+              : context.roles.has('senior') ? ['senior', 'staff'] : ['staff'];
         if (!grantable.includes(newRole)) {
           return { data: null, error: { message: `You cannot create a user with the ${newRole} role.` } };
         }
@@ -1030,12 +1043,45 @@ function registerIpcHandlers() {
             INSERT INTO user_roles (id, user_id, role)
             VALUES (?, ?, ?)
           `).run(crypto.randomBytes(16).toString('hex'), id, newRole);
+          recordAdminActivity(db, context.userId, {
+            action: 'user_created',
+            targetId: id,
+            details: `Created user ${name} (${email}) with the ${newRole} role`,
+            metadata: { target_email: email, new_role: newRole },
+          });
         })();
 
         return {
           data: { id, user_id: id, email, full_name: name, role: newRole },
           error: null,
         };
+      }
+
+      // What the signed-in user has been allowed or refused, for the screens.
+      if (action === 'my_permissions') {
+        const context = getAuthorizedSession(db, event);
+        return { data: context.isAdmin ? {} : context.overrides, error: null };
+      }
+
+      // Settings > Team and access: an Admin reads and sets one person's permissions.
+      if (action === 'admin_get_permissions' || action === 'admin_set_permission') {
+        const context = getAuthorizedSession(db, event);
+        if (!context.isAdmin) return { data: null, error: { message: 'Only an Admin can change permissions.' } };
+        if (action === 'admin_get_permissions') return { data: loadOverrides(db, payload.userId), error: null };
+        const checked = setPermission(db, context, payload);
+        if (checked.error) return { data: null, error: { message: checked.error } };
+        const { permission, value } = payload;
+        db.transaction(() => {
+          writePermission(db, context, payload);
+          const choice = value === null ? 'role default' : value ? 'allowed' : 'not allowed';
+          recordAdminActivity(db, context.userId, {
+            action: 'permission_changed',
+            targetId: checked.target.user_id,
+            details: `Set permission "${permission}" for ${checked.target.full_name || checked.target.email} to ${choice}`,
+            metadata: { target_email: checked.target.email, permission, value },
+          });
+        })();
+        return { data: loadOverrides(db, payload.userId), error: null };
       }
 
       // An Admin gives another account exactly one role.
@@ -1056,9 +1102,19 @@ function registerIpcHandlers() {
           return { data: null, error: { message: 'User account not found.' } };
         }
         db.transaction(() => {
+          const oldRole = db.prepare('SELECT role FROM user_roles WHERE user_id = ?').get(targetId)?.role;
           db.prepare('DELETE FROM user_roles WHERE user_id = ?').run(targetId);
           db.prepare('INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)')
             .run(crypto.randomBytes(16).toString('hex'), targetId, payload.role);
+          if (oldRole !== payload.role) {
+            const target = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(targetId);
+            recordAdminActivity(db, context.userId, {
+              action: 'role_changed',
+              targetId,
+              details: `Changed role for ${target.full_name || target.email} from ${oldRole || 'none'} to ${payload.role}`,
+              metadata: { old_role: oldRole || null, new_role: payload.role, target_email: target.email },
+            });
+          }
         })();
         return { data: { user_id: targetId, role: payload.role }, error: null };
       }
@@ -1069,7 +1125,9 @@ function registerIpcHandlers() {
         }
 
         // The hidden support account signs in only through 'support_login'.
-        const row = db.prepare('SELECT * FROM profiles WHERE email = ? AND is_active = 1 AND is_hidden = 0').get(email);
+        const typed = String(email).trim();
+        const alike = db.prepare('SELECT * FROM profiles WHERE lower(email) = lower(?) AND is_hidden = 0').all(typed);
+        const row = alike.find((candidate) => candidate.email === typed) || (alike.length === 1 ? alike[0] : null);
         if (!row || !row.password_hash) {
           return { data: null, error: { message: 'Invalid login credentials' } };
         }
@@ -1077,6 +1135,9 @@ function registerIpcHandlers() {
         const ok = bcrypt.compareSync(password, row.password_hash);
         if (!ok) {
           return { data: null, error: { message: 'Invalid login credentials' } };
+        }
+        if (!row.is_active) {
+          return { data: null, error: { message: 'Your account has been deactivated. Ask an Admin to reactivate it.' } };
         }
 
         const hasRole = db.prepare(
@@ -1107,6 +1168,14 @@ function registerIpcHandlers() {
           return { data: null, error: { message: 'The new password must differ from the current one.' } };
         }
         db.prepare('UPDATE profiles SET password_hash = ? WHERE user_id = ?').run(bcrypt.hashSync(newPassword, 10), userId);
+        return { data: { ok: true }, error: null };
+      }
+
+      // Settings > Team and access: Admin-only, atomic account actions (electron/admin-accounts.cjs).
+      if (action === 'admin_set_user_active' || action === 'admin_delete_user') {
+        const context = getAuthorizedSession(db, event);
+        if (action === 'admin_delete_user') deleteUser(db, context, payload.userId);
+        else setUserActive(db, context, payload.userId, payload.active);
         return { data: { ok: true }, error: null };
       }
 
@@ -1155,6 +1224,7 @@ function registerIpcHandlers() {
 
       return { data: null, error: { message: 'Unknown auth action' } };
     } catch (error) {
+      if (error instanceof AccountRejection) return { data: null, error: { message: error.message } };
       console.error('SQLite auth error:', error);
       return { data: null, error: { message: error.message || 'SQLite auth failed' } };
     }
@@ -1238,9 +1308,17 @@ function registerIpcHandlers() {
       if (!canAccessTable(context, table, action)) {
         return { data: null, error: { message: `Access denied for ${action} on ${table}.` } };
       }
-      if (table === 'profiles' && colList.split(',').some((column) => column.trim() === 'password_hash')) {
+      const readNames = [
+        ...(colList === '*' ? [] : colList.split(',').map((column) => column.trim())),
+        ...(Array.isArray(filters) ? filters.map((filter) => filter?.column).filter(Boolean) : []),
+        ...(orderBy?.column ? [orderBy.column] : []),
+      ];
+      const writtenNames = [data].flat().flatMap((row) => (row && typeof row === 'object' ? Object.keys(row) : []));
+      if ([...readNames, ...writtenNames].some((name) => String(name).toLowerCase() === 'password_hash')) {
         return { data: null, error: { message: 'Password hashes are not available through the query interface.' } };
       }
+      const readNameError = columnNameError(db, table, readNames);
+      if (readNameError) return { data: null, error: { message: readNameError } };
 
       const whereClauses = [];
       const params = [];
@@ -1354,11 +1432,17 @@ function registerIpcHandlers() {
           if (tableColumns.has('created_at') && out.created_at == null) out.created_at = nowIso;
           if (tableColumns.has('updated_at') && out.updated_at == null) out.updated_at = nowIso;
           if (table === 'audit_trail') out.performed_by = userId;
-          if (table === 'activity_logs') out.user_id = userId;
+          if (table === 'activity_logs') {
+            out.user_id = userId;
+            const actor = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(userId);
+            out.user_name = actor?.full_name || actor?.email || 'Unknown';
+          }
         }
         if (table === 'engagement_records') {
           if (mode === 'insert') out.created_by = userId;
           out.updated_by = userId;
+          // "Marked by ... on ..." is read from these two, so neither comes from the screen.
+          out.updated_at = new Date().toISOString();
         }
         if (table === 'engagements' && 'deleted_at' in out) {
           out.deleted_by = out.deleted_at ? userId : null;
@@ -1366,10 +1450,35 @@ function registerIpcHandlers() {
         if (table === 'engagements' && 'closed_at' in out) {
           out.closed_by = out.closed_at ? userId : null;
         }
+        // The ICAI unique serial number is the firm registration number: both columns always hold the same value.
+        if (table === 'firm_settings' && 'firm_registration_no' in out) {
+          out.firm_registration_no = out.firm_registration_no || null;
+          out.icai_unique_sl_no = out.firm_registration_no;
+        }
         return out;
+      };
+      // Closed assignments and finalised audit reports are read only (electron/engagement-locks.cjs).
+      const unlocked = (row, change) => {
+        const ruled = lockedWrite(db, context, table, row, change);
+        if (ruled.error) throw new QueryRejection(ruled.error);
+        return ruled.data;
+      };
+      // A role change is an admin action: recorded here, in the same transaction as the change.
+      const recordRoleChange = (targetId, oldRole, newRole) => {
+        if (oldRole === newRole) return;
+        const target = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(targetId);
+        recordAdminActivity(db, userId, {
+          action: 'role_changed',
+          targetId,
+          details: `Changed role for ${target?.full_name || target?.email || targetId} from ${oldRole || 'none'} to ${newRole || 'none'}`,
+          metadata: { old_role: oldRole || null, new_role: newRole, target_email: target?.email },
+        });
       };
       // A notification may be addressed to any active colleague; reading it stays private.
       const insertIsAuthorized = (row) => {
+        // Account entries in the activity log are written by the main process only.
+        if (table === 'activity_logs' && row.entity === ADMIN_LOG_ENTITY) return false;
+        if (table === 'user_roles' && !VALID_ROLES.has(row.role)) return false;
         if (table === 'notifications') {
           return Boolean(db.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_active = 1').get(row.user_id));
         }
@@ -1398,20 +1507,26 @@ function registerIpcHandlers() {
               throw new QueryRejection('Cannot insert a row outside the authenticated user’s access.');
             }
 
-            const cleanRow = prepareRowForWrite(row, 'insert');
+            let cleanRow = prepareRowForWrite(row, 'insert');
             if ('created_by' in cleanRow) cleanRow.created_by = userId;
             if (table === 'evidence_files') {
+              const ruled = evidenceWrite(context, cleanRow, null);
+              if (ruled.error) throw new QueryRejection(ruled.error);
+              cleanRow = ruled.data;
               if (cleanRow.uploaded_by !== userId) {
                 throw new QueryRejection('Evidence must be uploaded by the authenticated user.');
               }
               const pathError = evidencePathError(db, cleanRow, cleanRow.id ?? null);
               if (pathError) throw new QueryRejection(pathError);
             }
+            if (table !== 'engagements') cleanRow = unlocked(null, cleanRow);
             const keys = Object.keys(cleanRow);
             const placeholders = keys.map(() => '?').join(', ');
             const safeKeys = keys.map(safeIdentifier);
             const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})`;
             const result = db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
+
+            if (table === 'user_roles') recordRoleChange(cleanRow.user_id, null, cleanRow.role);
 
             // Fetch the inserted row to get the auto-generated ID
             const insertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE rowid = ?`).get(result.lastInsertRowid);
@@ -1452,7 +1567,13 @@ function registerIpcHandlers() {
             const lookupParams = conflictColumnNames.map((column) => toSqliteValue(row[column]));
             const existingRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams) || null;
 
-            const cleanRow = prepareRowForWrite(row, existingRow ? 'update' : 'insert');
+            let cleanRow = prepareRowForWrite(row, existingRow ? 'update' : 'insert');
+            if (table === 'evidence_files') {
+              if (existingRow) throw new QueryRejection('Evidence records are changed by update, not upsert.');
+              const ruled = evidenceWrite(context, cleanRow, null);
+              if (ruled.error) throw new QueryRejection(ruled.error);
+              cleanRow = ruled.data;
+            }
             if ('created_by' in cleanRow) cleanRow.created_by = userId;
             if (existingRow) {
               delete cleanRow.created_by;
@@ -1485,6 +1606,7 @@ function registerIpcHandlers() {
               }
             }
 
+            if (existingRow || table !== 'engagements') cleanRow = unlocked(existingRow, cleanRow);
             const keys = Object.keys(cleanRow);
             const safeKeys = keys.map(safeIdentifier);
             const placeholders = keys.map(() => '?').join(', ');
@@ -1494,6 +1616,7 @@ function registerIpcHandlers() {
               : ` ON CONFLICT(${conflictColumns.join(', ')}) DO NOTHING`;
             const sql = `INSERT INTO ${safeTable} (${safeKeys.join(', ')}) VALUES (${placeholders})${conflictSql}`;
             db.prepare(sql).run(...keys.map((k) => toSqliteValue(cleanRow[k])));
+            if (table === 'user_roles') recordRoleChange(cleanRow.user_id, existingRow?.role, cleanRow.role);
 
             const upsertedRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams);
             out.push(upsertedRow || cleanRow);
@@ -1508,7 +1631,7 @@ function registerIpcHandlers() {
         if (!data) {
           return { data: null, error: { message: 'No data to update.' } };
         }
-        const updateData = prepareRowForWrite(data, 'update');
+        let updateData = prepareRowForWrite(data, 'update');
         const updatedRows = db.transaction(() => {
           const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
           if (table === 'engagements') {
@@ -1520,6 +1643,19 @@ function registerIpcHandlers() {
             || !rowIsAuthorized(db, context, table, { ...row, ...updateData }))) {
             throw new QueryRejection('Update includes a protected or inaccessible row or field.');
           }
+          if (table === 'evidence_files') {
+            if (targetRows.length > 1) throw new QueryRejection('Change one evidence record at a time.');
+            if (targetRows.length === 1) {
+              const ruled = evidenceWrite(context, updateData, targetRows[0]);
+              if (ruled.error) throw new QueryRejection(ruled.error);
+              updateData = ruled.data;
+            }
+          }
+          for (const row of targetRows) updateData = unlocked(row, updateData);
+          // Read before the write: only the rows the scoped update reaches are recorded as changed.
+          const changedRoles = table === 'user_roles' && 'role' in updateData
+            ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
+            : [];
           const keys = Object.keys(updateData);
           if (keys.length === 0) {
             throw new QueryRejection('No fields to update.');
@@ -1527,6 +1663,7 @@ function registerIpcHandlers() {
           const setSql = keys.map((k) => `${safeIdentifier(k)} = ?`).join(', ');
           db.prepare(`UPDATE ${safeTable} SET ${setSql}${authorizedWhereSql}`)
             .run(...keys.map((k) => toSqliteValue(updateData[k])), ...authorizedParams);
+          changedRoles.forEach((row) => recordRoleChange(row.user_id, row.role, updateData.role));
           return db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams);
         })();
         if (table === 'profiles') {
@@ -1540,9 +1677,21 @@ function registerIpcHandlers() {
         if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row))) {
           return { data: null, error: { message: 'Cannot delete an inaccessible row.' } };
         }
-        const sql = `DELETE FROM ${safeTable}${authorizedWhereSql}`;
-        const stmt = db.prepare(sql);
-        stmt.run(...authorizedParams);
+        if (table === 'evidence_files' && targetRows.some(isSealedEvidence)) {
+          return { data: null, error: { message: SEALED_EVIDENCE_MESSAGE } };
+        }
+        for (const row of targetRows) unlocked(row, null);
+        const removedRoles = table === 'user_roles'
+          ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
+          : [];
+        // The caller is an active Admin and keeps their own role, so an Admin always remains.
+        if (removedRoles.some((row) => row.user_id === userId)) {
+          return { data: null, error: { message: 'You cannot remove your own role.' } };
+        }
+        db.transaction(() => {
+          db.prepare(`DELETE FROM ${safeTable}${authorizedWhereSql}`).run(...authorizedParams);
+          removedRoles.forEach((row) => recordRoleChange(row.user_id, row.role, null));
+        })();
         return { data: null, error: null };
       }
 
@@ -1628,6 +1777,11 @@ function registerIpcHandlers() {
         throw new Error('Only the evidence uploader can replace this file.');
       }
       const { storageRoot, resolved } = resolveStoragePath(bucket, relativePath);
+      if (isSealedEvidence(evidence)) throw new Error(SEALED_EVIDENCE_MESSAGE);
+      if (isClosedEngagement(getSqliteDb(), evidence.engagement_id)) throw new Error(CLOSED_MESSAGE);
+      if (evidence.approval_stage !== 'draft' && fs.existsSync(resolved)) {
+        throw new Error('The file of prepared or reviewed evidence cannot be replaced. Upload it as new evidence.');
+      }
       fs.mkdirSync(path.dirname(resolved), { recursive: true });
       fs.mkdirSync(storageRoot, { recursive: true });
       fs.writeFileSync(resolved, Buffer.from(buffer));
@@ -1719,7 +1873,9 @@ function registerIpcHandlers() {
       }
       const db = getSqliteDb();
       const context = getAuthorizationContext(db, userId);
-      resolveEvidenceFile(db, bucket, relativePath, context);
+      const evidence = resolveEvidenceFile(db, bucket, relativePath, context);
+      if (isSealedEvidence(evidence)) throw new Error(SEALED_EVIDENCE_MESSAGE);
+      if (isClosedEngagement(db, evidence.engagement_id)) throw new Error(CLOSED_MESSAGE);
       if (!context.isManagerOrAbove) {
         throw new Error('Deleting evidence files requires manager-level access.');
       }
@@ -1757,6 +1913,7 @@ function registerIpcHandlers() {
         || !findCanonicalEvidenceFile(db, record.file_path)) {
         throw new Error('Only your own recent, unlocked draft upload can be rolled back.');
       }
+      if (isClosedEngagement(db, record.engagement_id)) throw new Error(CLOSED_MESSAGE);
       // evidence_links was an unused table; it is dropped when empty (orphan clean-up).
       const hasEvidenceLinks = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence_links'").get();
       const referenced = (hasEvidenceLinks && db.prepare('SELECT 1 FROM evidence_links WHERE evidence_id = ?').get(record.id))
