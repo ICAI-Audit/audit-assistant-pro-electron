@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatDisplayDate } from '@/utils/displayDate.js';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { EmptyUploads, HeaderActions, Panel, PanelFooter, PanelHeader } from '@/components/vera/layout';
+import { HeaderActions, Panel, PanelFooter, PanelHeader } from '@/components/vera/layout';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,7 +9,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useEngagement } from '@/contexts/EngagementContext';
-import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
+import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { AppointmentSlotField } from '@/components/appointment/SlotEvidenceField';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { useEngagementRecord } from '@/hooks/useEngagementRecord';
 import { announceAcceptanceDecisionSaved } from '@/hooks/useAcceptanceDecision';
@@ -108,9 +108,9 @@ const getDecisionLabel = (value: DecisionOutcome) => {
 
 export function EngagementAcceptanceChecklist() {
   const { currentEngagement } = useEngagement();
-  const { files, uploadFile, deleteFile, getFileUrl } = useEvidenceFiles(currentEngagement?.id);
+  // T-141: this assignment's Vault files, for the signed checklist slot's "not attached here" line.
+  const { files } = useEvidenceFiles(currentEngagement?.id);
   const { members: teamMembers } = useTeamMembers(currentEngagement?.id);
-  const signedChecklistInputRef = useRef<HTMLInputElement>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [newCriteria, setNewCriteria] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -231,53 +231,6 @@ export function EngagementAcceptanceChecklist() {
     return checklistRecord.save({ version: CHECKLIST_VERSION, ...value });
   };
 
-  const signedChecklistFiles = files.filter(
-    (file) => file.file_type === 'engagement_acceptance_checklist_signed'
-  );
-
-  const openFilePreview = async (file: EvidenceFile) => {
-    const url = await getFileUrl(file);
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-      toast.error('Unable to preview this file.');
-    }
-  };
-
-  const renderFileList = (items: EvidenceFile[]) => {
-    if (items.length === 0) {
-      return <EmptyUploads formats="Supported formats: PDF, JPG/JPEG, PNG" />;
-    }
-
-    return (
-      <div className="space-y-2">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-          >
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {formatDisplayDate(item.created_at)}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => openFilePreview(item)}>
-                <Eye className="h-4 w-4 mr-2" />
-                View
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => deleteFile(item)}>
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
   const updateResponse = (index: number, value: string) => {
     if (!isEditing) return;
     setFormState((prev) => {
@@ -392,34 +345,6 @@ export function EngagementAcceptanceChecklist() {
     }));
     setNewCriteria('');
     cancelEditCriteria();
-  };
-
-  const handleSignedChecklistUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(event.target.files || []);
-    if (selected.length === 0) return;
-
-    const validExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
-    const invalidFiles = selected.filter((file) => {
-      const extension = file.name.split('.').pop()?.toLowerCase();
-      return !extension || !validExtensions.includes(extension);
-    });
-
-    if (invalidFiles.length) {
-      toast.error('Invalid file format. Only PDF, JPG, JPEG, or PNG files are allowed.');
-    }
-
-    for (const file of selected) {
-      const extension = file.name.split('.').pop()?.toLowerCase();
-      if (!extension || !validExtensions.includes(extension)) {
-        continue;
-      }
-      await uploadFile(file, {
-        name: file.name,
-        file_type: 'engagement_acceptance_checklist_signed',
-      });
-    }
-
-    event.target.value = '';
   };
 
   const handleExportWord = async () => {
@@ -726,18 +651,6 @@ export function EngagementAcceptanceChecklist() {
   return (
     <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[minmax(0,1fr)_340px]">
       <HeaderActions>
-            <input
-              ref={signedChecklistInputRef}
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              multiple
-              onChange={handleSignedChecklistUpload}
-              className="hidden"
-            />
-        <Button variant="outline" size="sm" onClick={() => signedChecklistInputRef.current?.click()}>
-          <UploadCloud className="h-4 w-4 mr-2" />
-          Upload signed declaration
-        </Button>
             <Dialog open={showPreview} onOpenChange={setShowPreview}>
               <DialogTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -1092,8 +1005,11 @@ export function EngagementAcceptanceChecklist() {
         </Panel>
 
         <Panel className="shrink-0">
-          <PanelHeader icon={UploadCloud} tone="warning" title="Signed declaration uploads" className="py-2.5" />
-          <div className="px-5 py-3">{renderFileList(signedChecklistFiles)}</div>
+          <PanelHeader icon={UploadCloud} tone="warning" title="Signed checklist" className="py-2.5" />
+          <div className="px-5 py-3">
+            {/* The panel already says "Signed checklist" (user test J5: it was said twice). */}
+            <AppointmentSlotField slot="engagement_acceptance_checklist_signed" vaultFiles={files} label="Files" />
+          </div>
         </Panel>
       </div>
     </div>

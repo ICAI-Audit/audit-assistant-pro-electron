@@ -25,7 +25,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Upload,
   Building2,
   Calculator,
   CalendarDays,
@@ -79,9 +78,11 @@ import { SourceLinkChip } from '@/components/tax-audit/SourceLinkChip';
 import { Form3CA } from '@/components/appointment/Form3CA';
 import { Form3CB } from '@/components/appointment/Form3CB';
 import { useAuth } from '@/contexts/AuthContext';
+import { canApproveForm26, CLAUSE_SIGN_OFF_TEXT } from '@/lib/taxAuditForm26Review';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useTaxAudit } from '@/hooks/useTaxAudit';
-import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { isTaxClauseLocked, taxClausePlace } from '@/lib/taxAuditForm26Evidence';
 import { FORM_3CD_CLAUSES, FORM_3CD_GROUPS } from '@/data/taxAudit3CDClauses';
 import { TaxAuditProgrammeLinkedTab } from '@/data/taxAuditProgrammeChecklist';
 import { TAX_AUDIT_3CD_FIELD_SCHEMA_BY_CLAUSE, TaxAuditStructuredTable } from '@/data/taxAudit3CDFieldSchemas';
@@ -1529,6 +1530,9 @@ function ClauseEditor({
   onStatus: (status: TaxAuditReviewStatus, options?: { unlockReason?: string }) => Promise<void>;
 }) {
   const locked = toBool(clause.locked) || clause.review_status === 'approved' || clause.review_status === 'locked';
+  // T-141 fix round 6: approving and reopening a clause is for a Manager, Partner or Admin (the main process agrees).
+  const { role } = useAuth();
+  const canApprove = canApproveForm26(role);
   const { toast } = useToast();
   const sourceLinks = parseJson<TaxAuditSourceLink[]>(clause.source_links_json, []);
   const validationMessages = parseJson<string[]>(clause.validation_messages_json, []);
@@ -1614,7 +1618,9 @@ function ClauseEditor({
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1">
-            {locked ? (
+            {locked && !canApprove ? (
+              <span className="text-xs text-muted-foreground">{CLAUSE_SIGN_OFF_TEXT}</span>
+            ) : locked ? (
               <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setUnlockDialogOpen(true)}>
                 Edit
               </Button>
@@ -1626,9 +1632,13 @@ function ClauseEditor({
                 <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onStatus('reviewed')}>
                   Reviewed
                 </Button>
-                <Button size="sm" className="h-7 px-2 text-xs" onClick={() => onStatus('approved')}>
-                  Approve
-                </Button>
+                {canApprove ? (
+                  <Button size="sm" className="h-7 px-2 text-xs" onClick={() => onStatus('approved')}>
+                    Approve
+                  </Button>
+                ) : (
+                  <span className="ml-1 text-xs text-muted-foreground">{CLAUSE_SIGN_OFF_TEXT}</span>
+                )}
               </>
             )}
           </div>
@@ -2057,146 +2067,48 @@ function AcceptanceChecklistPanel({
   );
 }
 
+// T-141: the clause's evidence is the evidence kit's field on the clause response row, the same on Form 3CD and
+// Form No. 26 (passed into Form26RightPane): attach Vault files or upload new ones, open, remove. A locked or
+// approved clause shows its files read-only. The rail never reads or writes the link table itself.
 function EvidenceRail({
   clause,
-  evidenceLinks,
-  onLink,
-  onUnlink,
+  workpaperRef,
   onCollapse,
 }: {
   clause: TaxAuditClauseResponse;
-  evidenceLinks: ReturnType<typeof useTaxAudit>['evidenceLinks'];
-  onLink: (evidenceFileId: string) => Promise<void>;
-  onUnlink: (linkId: string) => Promise<void>;
+  /** Recorded on files uploaded here; Form 3CD's own reference when not given. */
+  workpaperRef?: string;
   onCollapse?: () => void;
 }) {
   const { currentEngagement } = useEngagement();
-  const { files, uploadFile, downloadFile } = useEvidenceFiles(currentEngagement?.id);
-  const { toast } = useToast();
-  const [selectedEvidenceId, setSelectedEvidenceId] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const linksForClause = evidenceLinks.filter((link) => link.clause_response_id === clause.id);
-  const linkedFiles = linksForClause
-    .map((link) => ({
-      link,
-      file: files.find((file) => file.id === link.evidence_file_id),
-    }))
-    .filter((item) => item.file);
-
-  const handleUpload = async (file: File | null) => {
-    if (!file) return;
-    setUploading(true);
-    try {
-      const uploaded = await uploadFile(file, {
-        name: file.name,
-        file_type: 'document',
-        workpaper_ref: clause.workpaper_ref || `TA-3CD-${clause.clause_no}`,
-      });
-      if (uploaded?.id) {
-        await onLink(uploaded.id);
-      }
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
+  const locked = isTaxClauseLocked(clause);
+  const place = useMemo(() => (clause.id ? taxClausePlace(clause.id) : null), [clause.id]);
 
   return (
     <div className="h-full overflow-y-auto rounded-md border bg-background">
       <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2">
-        <div>
-          <p className="text-sm font-semibold">Sources, Evidence and Review</p>
-          <p className="text-xs text-muted-foreground">{linkedFiles.length} linked evidence file(s)</p>
-        </div>
+        <p className="text-sm font-semibold">Sources, Evidence and Review</p>
         {onCollapse && (
-          <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={onCollapse} title="Collapse evidence pane">
-            <PanelRightClose className="h-4 w-4" />
+          <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={onCollapse} title="Collapse evidence pane" aria-label="Collapse evidence pane">
+            <PanelRightClose className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
       </div>
-      <div className="space-y-4 p-3">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label>Linked Evidence</Label>
-            <Badge variant={linkedFiles.length > 0 ? 'default' : 'outline'}>
-              {linkedFiles.length}
-            </Badge>
-          </div>
-          {linkedFiles.length === 0 ? (
-            <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-              No evidence linked to this clause.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {linkedFiles.map(({ link, file }) => (
-                <div key={link.id} className="rounded-md border p-2 text-sm">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{file?.name}</p>
-                      <p className="text-xs text-muted-foreground">{link.workpaper_ref}</p>
-                    </div>
-                    <Button size="sm" variant="ghost" onClick={() => file && downloadFile(file)}>
-                      View
-                    </Button>
-                  </div>
-                  <Button size="sm" variant="ghost" className="mt-1 h-7 px-2 text-xs" onClick={() => onUnlink(link.id)}>
-                    Remove link
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <Label>Attach Existing Evidence</Label>
-          <Select value={selectedEvidenceId} onValueChange={setSelectedEvidenceId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select evidence file" />
-            </SelectTrigger>
-            <SelectContent>
-              {files.map((file) => (
-                <SelectItem key={file.id} value={file.id}>
-                  {file.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-full"
-            disabled={!selectedEvidenceId}
-            onClick={async () => {
-              await onLink(selectedEvidenceId);
-              setSelectedEvidenceId('');
-              toast({ title: 'Evidence linked', description: `Linked to Clause ${clause.clause_no}` });
-            }}
-          >
-            <Paperclip className="mr-2 h-4 w-4" />
-            Attach
-          </Button>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Upload New Evidence</Label>
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            onChange={(event) => handleUpload(event.target.files?.[0] || null)}
-          />
-          <Button size="sm" variant="outline" className="w-full" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
-            <Upload className="mr-2 h-4 w-4" />
-            {uploading ? 'Uploading...' : 'Upload and Link'}
-          </Button>
-        </div>
-
-        <div className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
-          Evidence files stay in the central Evidence Vault. Tax Audit stores only clause-level links and workpaper references.
-        </div>
+      <div className="space-y-3 p-3">
+        {locked && (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            This clause is locked.
+          </p>
+        )}
+        <EvidenceLinksField
+          place={place}
+          engagementId={currentEngagement?.id}
+          readOnly={locked}
+          lockReasonShown={locked}
+          dialogTitle={`Attach files to clause ${clause.clause_no}`}
+          workpaperRef={workpaperRef || clause.workpaper_ref || `TA-3CD-${clause.clause_no}`}
+        />
       </div>
     </div>
   );
@@ -2482,8 +2394,6 @@ function ClauseWorkspacePanel({
   onOpenClause,
   onUpdateClause,
   onUpdateClauseStatus,
-  onLinkEvidence,
-  onUnlinkEvidence,
 }: {
   selectedClause: TaxAuditClauseResponse | undefined;
   selectedClauseKey: string;
@@ -2494,8 +2404,6 @@ function ClauseWorkspacePanel({
   onOpenClause: (clauseKey: string, tableKey?: string) => void;
   onUpdateClause: (clauseId: string, updates: Partial<TaxAuditClauseResponse>) => Promise<void>;
   onUpdateClauseStatus: (clauseId: string, status: TaxAuditReviewStatus, options?: { unlockReason?: string }) => Promise<void>;
-  onLinkEvidence: (clause: TaxAuditClauseResponse, evidenceFileId: string) => Promise<void>;
-  onUnlinkEvidence: (linkId: string) => Promise<void>;
 }) {
   const [evidencePaneOpen, setEvidencePaneOpen] = useState(true);
   const leftPanel = usePanelWidth('clauseList', defaultLeftWidth);
@@ -2574,9 +2482,6 @@ function ClauseWorkspacePanel({
               {evidenceShown ? (
                 <EvidenceRail
                   clause={selectedClause}
-                  evidenceLinks={evidenceLinks}
-                  onLink={(evidenceFileId) => onLinkEvidence(selectedClause, evidenceFileId)}
-                  onUnlink={onUnlinkEvidence}
                   onCollapse={() => setEvidencePaneOpen(false)}
                 />
               ) : (
@@ -2591,13 +2496,15 @@ function ClauseWorkspacePanel({
                       if (rightPanel.collapsed) rightPanel.reset();
                     }}
                     title="Expand evidence pane"
+                    aria-label="Expand evidence pane"
                   >
-                    <PanelRightOpen className="h-4 w-4" />
+                    <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
                   </Button>
                   <div className="flex flex-col items-center gap-1 text-muted-foreground">
-                    <Paperclip className="h-4 w-4" />
+                    <Paperclip className="h-4 w-4" aria-hidden="true" />
                     <Badge variant={linkedEvidenceCount > 0 ? 'default' : 'outline'} className="px-1.5 text-[10px]">
                       {linkedEvidenceCount}
+                      <span className="sr-only"> evidence {linkedEvidenceCount === 1 ? 'file' : 'files'} linked</span>
                     </Badge>
                   </div>
                 </div>
@@ -3503,6 +3410,8 @@ function TaxAudit3CD() {
     acceptanceCheck,
     clauses,
     evidenceLinks,
+    evidenceError,
+    retryEvidence,
     client,
     loading,
     saving,
@@ -3512,8 +3421,6 @@ function TaxAudit3CD() {
     refreshPrefill,
     updateClause,
     updateClauseStatus,
-    linkEvidence,
-    unlinkEvidence,
   } = useTaxAudit(currentEngagement);
 
   const governingActName = setup?.other_law_name || '';
@@ -3721,6 +3628,15 @@ function TaxAudit3CD() {
         </TabsContent>
 
         <TabsContent value="clauses" className={cn(fillContent, 'ta-pane ta-pane-fill')}>
+          {evidenceError && (
+            // T-141 fix round 6: the clauses stay; only the evidence part says it could not be read.
+            <div role="alert" className="mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-destructive/30 px-2.5 py-1 text-xs text-destructive" data-testid="tax-evidence-error">
+              <span>{evidenceError}</span>
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => { void retryEvidence(); }}>
+                Try again
+              </Button>
+            </div>
+          )}
           <ClauseWorkspacePanel
             selectedClause={selectedClause}
             selectedClauseKey={selectedClauseKey}
@@ -3731,8 +3647,6 @@ function TaxAudit3CD() {
             onOpenClause={openClause}
             onUpdateClause={updateClause}
             onUpdateClauseStatus={updateClauseStatus}
-            onLinkEvidence={linkEvidence}
-            onUnlinkEvidence={unlinkEvidence}
           />
         </TabsContent>
 

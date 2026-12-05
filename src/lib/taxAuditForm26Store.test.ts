@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { FORM26_ALL_ROW_KEYS, form26TableRowKey } from '@/data/taxAuditForm26Clauses';
 import { FORM26_DEFINITION as DEF } from '@/data/taxAuditForm26Definition';
+import { TAX_EVIDENCE_READ_FAILED } from '@/lib/taxAuditForm26Evidence';
 import { parseClausePayload, parseTablePayload, tablePayload, writeSetup } from '@/lib/taxAuditForm26Storage';
 import { createForm26RowWriter, createForm26Store, type Form26ClauseRow, type Form26Loaded } from '@/lib/taxAuditForm26Store';
 import { defaultValues, form26RowCellKeys, type Form26Row } from '@/lib/taxAuditForm26Values';
+import { fakeEvidenceLinks, type FakeEvidenceLinks } from './__fixtures__/taxAuditForm26/fakeEvidenceLinks';
 import { clientOn, FakeTaxAuditDb, FORM26_VERSION, THREE_CD_VERSION, type FakeQuery, type FakeRow } from './__fixtures__/taxAuditForm26/fakeTaxAuditDb';
 
 const INPUT = { engagementId: 'eng-1', clientId: 'client-1', financialYear: '2026-27', userId: 'user-1' };
@@ -13,6 +15,8 @@ const LINKS = 'tax_audit_clause_evidence';
 type Ready = Extract<Form26Loaded, { state: 'ready' }>;
 
 let db: FakeTaxAuditDb;
+// T-141: the evidence-links service's `usage`, over the fake's link rows (the store no longer reads that table).
+let evidenceService: FakeEvidenceLinks;
 
 async function open() {
   db = new FakeTaxAuditDb();
@@ -20,7 +24,8 @@ async function open() {
   db.seed('clients', { id: 'client-1', name: 'Invented Traders', pan: 'AAAAA0000A' });
   db.seed('engagements', { id: 'eng-1', client_id: 'client-1', financial_year: '2026-27' });
   db.seed('evidence_files', { id: 'file-1', engagement_id: 'eng-1', name: 'ledger.pdf', file_path: 'eng-1/ledger.pdf' });
-  return createForm26Store(await clientOn(db));
+  evidenceService = fakeEvidenceLinks(db);
+  return createForm26Store(await clientOn(db), { evidenceLinks: evidenceService });
 }
 
 function ready(loaded: Form26Loaded): Ready {
@@ -214,7 +219,7 @@ describe('load', () => {
 
   it('seeding twice (two windows opening at once) does not duplicate rows', async () => {
     const storeA = await open();
-    const storeB = createForm26Store(await clientOn(db));
+    const storeB = createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) });
     const [a, b] = await Promise.all([storeA.load(INPUT), storeB.load(INPUT)]);
     expect(db.rows(AUDITS)).toHaveLength(1);
     const keys = db.rows(CLAUSES).map((row) => row.clause_key);
@@ -563,18 +568,18 @@ describe('the store keeps to the audit it opened', () => {
     db.assigned.add('eng-2');
     db.seed('engagements', { id: 'eng-2', client_id: 'client-1', financial_year: '2026-27' });
     db.seed('evidence_files', { id: 'file-2', engagement_id: 'eng-2', name: 'other.pdf', file_path: 'eng-2/other.pdf' });
-    const other = ready(await createForm26Store(await clientOn(db)).load({ ...INPUT, engagementId: 'eng-2' }));
+    const other = ready(await createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }).load({ ...INPUT, engagementId: 'eng-2' }));
     const otherRow = rowOf(other, 'f26_c13');
     const before = db.rows(CLAUSES);
     const result = await store.saveRow(otherRow, { response_json: '{"v":1,"f":{"c13":"Wrong audit"}}', review_status: 'approved' });
     expect(result).toMatchObject({ ok: false, reason: 'failed' });
     expect(await store.reloadRow(otherRow.id)).toBeNull();
     expect(db.rows(CLAUSES)).toEqual(before);
-    // Evidence: a link of the other audit is not removed, and none is added to it.
-    const link = db.seed(LINKS, { id: 'link-2', tax_audit_id: String(other.audit.id), clause_response_id: otherRow.id, clause_key: 'f26_c13', evidence_file_id: 'file-2', workpaper_ref: 'TA-F26-13' });
-    await expect(store.unlinkEvidence('link-2')).rejects.toThrow();
-    await expect(store.linkEvidence({ id: String(other.audit.id) }, otherRow, 'file-2', 'user-1')).rejects.toThrow();
-    expect(db.rows(LINKS)).toEqual([link]);
+    // Evidence (T-141: links are written only by the evidence-links service): the other audit's links are not
+    // read back through this store, and its own list does not show them.
+    db.seed(LINKS, { id: 'link-2', tax_audit_id: String(other.audit.id), clause_response_id: otherRow.id, clause_key: 'f26_c13', evidence_file_id: 'file-2', workpaper_ref: 'TA-F26-13' });
+    await expect(store.listEvidence(String(other.audit.id))).rejects.toThrow();
+    expect(await store.listEvidence(String(loaded.audit.id))).toEqual([]);
     expect(await store.saveSetup(other.audit, { category: '1' })).toMatchObject({ ok: false, reason: 'failed' });
     // Its own audit still works.
     expect(await store.saveRow(rowOf(loaded, 'f26_c13'), { response_json: '{"v":1,"f":{"c13":"Right audit"}}' })).toMatchObject({ ok: true });
@@ -582,39 +587,44 @@ describe('the store keeps to the audit it opened', () => {
 });
 
 describe('evidence', () => {
-  it('linkEvidence writes workpaper_ref TA-F26-<no>', async () => {
+  // T-141: the links are added and removed by the evidence-links service (the kit on screen); the store only
+  // reads them, through the service's `usage`, and never sends a request for the link table.
+  it('the links of the audit\'s rows come from the service, with each row\'s own working-paper reference', async () => {
     const store = await open();
     const loaded = ready(await store.load(INPUT));
     const audit = { id: String(loaded.audit.id) };
-    await store.linkEvidence(audit, rowOf(loaded, 'f26_c14'), 'file-1', 'user-1');
-    await store.linkEvidence(audit, { ...rowOf(loaded, 'f26_part_a'), workpaper_ref: null }, 'file-1', 'user-1');
-    const links = db.rows(LINKS);
-    expect(links).toHaveLength(2);
-    expect(links[0]).toMatchObject({ tax_audit_id: audit.id, clause_response_id: rowOf(loaded, 'f26_c14').id, clause_key: 'f26_c14', evidence_file_id: 'file-1', workpaper_ref: 'TA-F26-14', linked_by: 'user-1' });
-    expect(links[1]).toMatchObject({ clause_key: 'f26_part_a', workpaper_ref: 'TA-F26-PartA' });
-    // Linking the same file again is not an error and adds nothing.
-    await store.linkEvidence(audit, rowOf(loaded, 'f26_c14'), 'file-1', 'user-1');
-    expect(db.rows(LINKS)).toHaveLength(2);
-    expect(await store.listEvidence(audit.id)).toHaveLength(2);
-    expect(ready(await store.load(INPUT)).evidence).toHaveLength(2);
-
-    await store.unlinkEvidence(String(links[0].id));
-    expect(db.rows(LINKS).map((link) => link.clause_key)).toEqual(['f26_part_a']);
-    await store.unlinkEvidence('no-such-link');
-    expect(db.rows(LINKS)).toHaveLength(1);
+    // As the service writes them on add.
+    db.seed(LINKS, { id: 'link-a', tax_audit_id: audit.id, clause_response_id: rowOf(loaded, 'f26_c14').id, clause_key: 'f26_c14', evidence_file_id: 'file-1', workpaper_ref: 'TA-F26-14' });
+    db.seed(LINKS, { id: 'link-b', tax_audit_id: audit.id, clause_response_id: rowOf(loaded, 'f26_part_a').id, clause_key: 'f26_part_a', evidence_file_id: 'file-1', workpaper_ref: 'TA-F26-PartA' });
+    const listed = await store.listEvidence(audit.id);
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toMatchObject({ tax_audit_id: audit.id, clause_response_id: rowOf(loaded, 'f26_part_a').id, clause_key: 'f26_part_a', evidence_file_id: 'file-1', workpaper_ref: 'TA-F26-PartA' });
+    expect(listed[1]).toMatchObject({ clause_response_id: rowOf(loaded, 'f26_c14').id, clause_key: 'f26_c14', workpaper_ref: 'TA-F26-14' });
+    expect(ready(await store.load(INPUT)).evidence).toEqual(listed);
+    expect(evidenceService.asked.every((engagementId) => engagementId === 'eng-1')).toBe(true);
+    expect(db.calls.filter((call) => call.table === LINKS)).toEqual([]);
   });
 
-  it('evidence of a Form 3CD clause is never linked or unlinked from here', async () => {
+  it('a link of the Form 3CD draft on the same engagement is not one of Form No. 26\'s', async () => {
     const store = await open();
     const loaded = ready(await store.load(INPUT));
-    const threeCd = seedThreeCd();
+    seedThreeCd();
     const link = db.seed(LINKS, { id: 'link-3cd', tax_audit_id: 'audit-3cd', clause_response_id: '3cd-9', clause_key: 'clause_9', evidence_file_id: 'file-1', workpaper_ref: 'TA-3CD-9' });
-    await expect(store.unlinkEvidence('link-3cd')).rejects.toThrow();
-    await expect(store.linkEvidence({ id: 'audit-3cd' }, threeCd.clauses[1] as unknown as Form26ClauseRow, 'file-1', 'user-1')).rejects.toThrow();
-    await expect(store.linkEvidence({ id: 'audit-3cd' }, rowOf(loaded, 'f26_c14'), 'file-1', 'user-1')).rejects.toThrow();
+    expect(await store.listEvidence(String(loaded.audit.id))).toEqual([]);
+    expect(ready(await store.load(INPUT)).evidence).toEqual([]);
     expect(db.rows(LINKS)).toEqual([link]);
     expect(db.writes().filter((call) => call.table === LINKS)).toEqual([]);
-    expect(ready(await store.load(INPUT)).evidence).toEqual([]);
+  });
+
+  it('when the service cannot answer, the form still loads and says its evidence could not be read (no silent "no evidence")', async () => {
+    const store = await open();
+    ready(await store.load(INPUT));
+    evidenceService.failWith = { ok: false, reason: 'failed', message: 'This could not be done. Try again.' };
+    // T-141 fix round 6 (user test J11): before, the whole form failed to load; now only its evidence part says so.
+    const loaded = ready(await store.load(INPUT));
+    expect(loaded.evidence).toEqual([]);
+    expect(loaded.evidenceError).toBe(TAX_EVIDENCE_READ_FAILED);
+    await expect(store.listEvidence(String(db.rows(AUDITS)[0].id))).rejects.toThrow('This could not be done. Try again.');
   });
 });
 
@@ -894,7 +904,7 @@ describe('last year (task 25): read only, the same client, the access rules of t
     db.seed('engagements', { id: 'eng-2027', client_id: 'client-1', financial_year: '2027-28' });
     db.assigned.add('eng-2027');
     ready(await store.load(INPUT));                       // the 2026-27 Form 26 audit of eng-1
-    const result = await createForm26Store(await clientOn(db)).loadLastYear({ engagementId: 'eng-2027', clientId: 'client-1', financialYear: '2027-28' });
+    const result = await createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }).loadLastYear({ engagementId: 'eng-2027', clientId: 'client-1', financialYear: '2027-28' });
     if (result.state !== 'found') throw new Error(`expected found, got ${JSON.stringify(result)}`);
     expect(result.form).toBe('form26');
     expect(result.year).toBe('2026-27');
@@ -1091,7 +1101,7 @@ describe('task 26: convert', () => {
 
     db.tick(10);
     const counts = countBroughtWrites();
-    const loaded = ready(await createForm26Store(await clientOn(db)).load(INPUT));
+    const loaded = ready(await createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }).load(INPUT));
     expect(form26Rows()).toHaveLength(122);
     expect(counts).toEqual({ c10: 1, c15a: 1, c15b: 1 });
     expect(loaded.values.f.c10).toBe('Yes');
@@ -1099,7 +1109,7 @@ describe('task 26: convert', () => {
     expect(threeCdState()).toBe(before);
     // And once more: nothing is written again.
     const writesBefore = db.writes().length;
-    ready(await createForm26Store(await clientOn(db)).load(INPUT));
+    ready(await createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }).load(INPUT));
     expect(db.writes().length).toBe(writesBefore);
     expect(counts).toEqual({ c10: 1, c15a: 1, c15b: 1 });
   });
@@ -1139,7 +1149,7 @@ describe('task 26: convert', () => {
     const before = threeCdState();
     const counts = countBroughtWrites();
     const client = await clientOn(db);
-    const [a, b] = await Promise.all([createForm26Store(client).convert(CONVERT), createForm26Store(client).convert(CONVERT)]);
+    const [a, b] = await Promise.all([createForm26Store(client, { evidenceLinks: fakeEvidenceLinks(db) }).convert(CONVERT), createForm26Store(client, { evidenceLinks: fakeEvidenceLinks(db) }).convert(CONVERT)]);
     expect(ready(a).audit.id).toBe(ready(b).audit.id);
     expect(form26Audit()).toHaveLength(1);
     expect(form26Rows()).toHaveLength(122);
@@ -1151,7 +1161,7 @@ describe('task 26: convert', () => {
   it('convert when the Form 26 audit was made a moment ago by another window: that audit is used', async () => {
     const store = await open();
     seedThreeCdDraft(ANSWERS);
-    ready(await createForm26Store(await clientOn(db)).convert(CONVERT));
+    ready(await createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }).convert(CONVERT));
     const loaded = ready(await store.convert(CONVERT));
     expect(form26Audit()).toHaveLength(1);
     expect(loaded.values.f.c10).toBe('Yes');
@@ -1199,7 +1209,7 @@ describe('task 26: a changed year', () => {
     const store = await open();
     seedThreeCdDraft(ANSWERS);
     ready(await store.convert(CONVERT));
-    const reader = createForm26Store(await clientOn(db));
+    const reader = createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) });
     const callsBefore = db.calls.length;
     const draft = await reader.readForm26Draft('eng-1');
     expect(db.calls.slice(callsBefore).every((call) => call.action === 'select')).toBe(true);

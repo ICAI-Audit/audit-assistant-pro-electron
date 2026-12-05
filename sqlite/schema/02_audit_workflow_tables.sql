@@ -33,6 +33,27 @@ CREATE TABLE IF NOT EXISTS evidence_files (
 CREATE INDEX IF NOT EXISTS idx_evidence_files_engagement_id ON evidence_files(engagement_id);
 CREATE INDEX IF NOT EXISTS idx_evidence_files_uploaded_by ON evidence_files(uploaded_by);
 
+-- Evidence Vault file links (T-141). One row per Vault file used at one place of a module. Written only by
+-- electron/evidence-links.cjs (read-only through the general query channel). Audit Execution keeps
+-- audit_program_attachments and Tax Audit keeps tax_audit_clause_evidence; every other module links here.
+-- RESTRICT: a Vault file in use cannot be deleted except by the service, which removes its links first.
+CREATE TABLE IF NOT EXISTS evidence_file_links (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    engagement_id TEXT NOT NULL,
+    evidence_file_id TEXT NOT NULL,
+    place_kind TEXT NOT NULL,
+    place_id TEXT NOT NULL,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE,
+    FOREIGN KEY (evidence_file_id) REFERENCES evidence_files(id) ON DELETE RESTRICT,
+    FOREIGN KEY (created_by) REFERENCES profiles(user_id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_evidence_file_links_file_place ON evidence_file_links(evidence_file_id, place_kind, place_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_file_links_place ON evidence_file_links(place_kind, place_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_file_links_engagement_id ON evidence_file_links(engagement_id);
+
 -- Risks
 CREATE TABLE IF NOT EXISTS risks (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),

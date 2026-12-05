@@ -66,6 +66,9 @@ function taxRowOpensOnScreen(row) {
   if (start !== null && start >= FORM26_FIRST_TAX_YEAR_START) return row.audit_version === FORM26_VERSION && isForm26Key;
   return row.audit_version === FORM3CD_VERSION && !isForm26Key;
 }
+// How a working paper box and a tax audit clause are named on screen; also used by electron/evidence-links.cjs.
+const boxPlaceName = (sectionName, header) => `${sectionName} · ${header}`;
+const clausePlaceName = (clauseNo) => `Clause ${clauseNo}`;
 const NOTE_PAGE = 200;
 const SNIPPET_MAX = 120;
 
@@ -349,7 +352,7 @@ function workingPaperHits(db, context, parsed, cap) {
     order: 'b.id',
     from: `audit_program_boxes b JOIN audit_program_sections s ON s.id = b.section_id
       JOIN audit_programs_new p ON p.id = s.audit_program_id ${CONTEXT_JOINS.replace('{link}', 'p.engagement_id')}`,
-    build: (row) => ({ name: `${row.section_name} \u00B7 ${row.header}`, parts: [row.content], programId: row.program_id, clauseKey: null }),
+    build: (row) => ({ name: boxPlaceName(row.section_name, row.header), parts: [row.content], programId: row.program_id, clauseKey: null }),
   });
 }
 
@@ -368,7 +371,7 @@ function taxRemarkHits(db, context, parsed, cap) {
     extraParams: [FORM26_VERSION, FORM3CD_VERSION],
     from: `tax_audit_clause_responses r JOIN tax_audit_engagements ta ON ta.id = r.tax_audit_id AND r.statutory_version = ta.statutory_version
       ${CONTEXT_JOINS.replace('{link}', 'ta.engagement_id')}`,
-    build: (row) => ({ name: `Clause ${row.clause_no}`, parts: [row.remarks, row.qualification], programId: null, clauseKey: row.clause_key }),
+    build: (row) => ({ name: clausePlaceName(row.clause_no), parts: [row.remarks, row.qualification], programId: null, clauseKey: row.clause_key }),
   });
 }
 
@@ -413,6 +416,28 @@ function cut(entries) {
   return { list: sorted.slice(0, LIMIT).map((entry) => entry.hit), more: sorted.length > LIMIT };
 }
 
+/**
+ * T-141 step 15: a Vault file found here carries every place it is used (`uses`: module, label and route), from the
+ * evidence-links service itself, so every kind it registers is covered and named as the "Used in" column names it.
+ * Loaded here, not at the top (that module uses this one's place names), and a failure leaves the files as they are.
+ * Only a file used somewhere gets `uses`.
+ */
+function withEvidenceUses(db, hits) {
+  let openableUsesOfFile;
+  try {
+    ({ openableUsesOfFile } = require('./evidence-links.cjs'));
+  } catch {
+    return;
+  }
+  for (const hit of hits) {
+    if (hit.source !== 'evidence') continue;
+    try {
+      const uses = openableUsesOfFile(db, hit.id);
+      if (uses.length) hit.uses = uses;
+    } catch { /* the file stays without its places */ }
+  }
+}
+
 function searchAll(db, context, text, options = {}) {
   const parsed = parseText(text);
   if (!parsed) return EMPTY();
@@ -431,6 +456,7 @@ function searchAll(db, context, text, options = {}) {
     if (needed.every((table) => tables.has(table))) files.push(...read());
   }
   const fileResult = cut(files);
+  withEvidenceUses(db, fileResult.list);
   const assignmentResult = cut(assignmentHits(db, context, parsed));
   const requestedCap = options && Number.isInteger(options.noteScanCap) && options.noteScanCap > 0 ? options.noteScanCap : NOTE_SCAN_CAP;
   const noteResult = cut(noteHits(db, context, parsed, tables, requestedCap));
@@ -461,6 +487,6 @@ function createGlobalSearchHandler({ getDb, getContext }) {
   };
 }
 
-module.exports = { createGlobalSearchHandler, searchAll, LIMIT, MIN_LENGTH, NOTE_SCAN_CAP, TEXT_CACHE_MAX, clearNoteTextCache: () => { textCaches = new WeakMap(); },
+module.exports = { createGlobalSearchHandler, searchAll, boxPlaceName, clausePlaceName, taxRowOpensOnScreen, LIMIT, MIN_LENGTH, NOTE_SCAN_CAP, TEXT_CACHE_MAX, clearNoteTextCache: () => { textCaches = new WeakMap(); },
   textCacheStats: (db) => { const state = textCaches.get(db); return state ? { entries: state.map.size, chars: state.chars } : { entries: 0, chars: 0 }; },
   setTextCacheCharLimit: (limit) => { textCacheChars = Number.isInteger(limit) && limit > 0 ? limit : TEXT_CACHE_MAX_CHARS; } };

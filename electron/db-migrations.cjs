@@ -183,6 +183,7 @@ const AUDITED_TABLES = {
   risks: { exclude: [] },
   review_notes: { exclude: [] },
   evidence_files: { exclude: [] },
+  evidence_file_links: { exclude: [] },
   trial_balance_lines: { exclude: [] },
   audit_report_setup: { exclude: [] },
   audit_report_main_content: { exclude: [] },
@@ -623,6 +624,22 @@ function ensureDeleteGuards(db) {
   `);
 }
 
+// T-141 final fix wave (whole-branch review I-3): an adjustment entry is shared by every assignment of its client and
+// year, so deleting it (a draft, or its Trial Balance by cascade) would take a closed assignment's Evidence Vault links
+// with it (trigger tb_aje_remove_evidence_links). Nothing of a closed assignment changes (engagement-locks.cjs), so such
+// an entry is not deleted. Installed here, after migration 5 has added engagements.closed_at.
+const CLOSED_ASSIGNMENT_AJE_GUARD = `
+  CREATE TRIGGER IF NOT EXISTS guard_tb_aje_closed_assignment_links BEFORE DELETE ON tb_aje
+  WHEN EXISTS (SELECT 1 FROM evidence_file_links l JOIN engagements e ON e.id = l.engagement_id
+    WHERE l.place_kind = 'fs-adjustment' AND l.place_id LIKE '%:' || OLD.id AND e.closed_at IS NOT NULL)
+  BEGIN SELECT RAISE(ABORT, 'A closed assignment holds files for this adjustment entry, so it cannot be deleted. Reopen the assignment first.'); END;
+`;
+
+function ensureClosedAssignmentGuards(db) {
+  if (!hasTable(db, 'tb_aje') || !hasTable(db, 'evidence_file_links') || !hasColumn(db, 'engagements', 'closed_at')) return;
+  db.exec(CLOSED_ASSIGNMENT_AJE_GUARD);
+}
+
 function installGuardIfClean(db, code, label, violationSql, triggerSqls) {
   const names = triggerSqls.map((s) => s.match(/CREATE TRIGGER IF NOT EXISTS (\w+)/)[1]);
   if (names.every((n) => triggerExists(db, n))) return;
@@ -763,6 +780,7 @@ function migrateDatabase(db, { backupDir, log = () => {} }) {
   db.transaction(() => {
     ensureSupportTables(db);
     ensureDeleteGuards(db);
+    ensureClosedAssignmentGuards(db);
     ensureIndexes(db);
     ensureUniqueIndexes(db);
     ensureReferenceGuards(db);
@@ -776,6 +794,7 @@ function migrateDatabase(db, { backupDir, log = () => {} }) {
 }
 
 module.exports = {
+  CLOSED_ASSIGNMENT_AJE_GUARD,
   DEAD_TABLES,
   DEAD_COLUMNS,
   ENUM_GUARDS,

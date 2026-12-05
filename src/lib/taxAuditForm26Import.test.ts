@@ -15,6 +15,7 @@ import { createForm26Session, type Form26Notice, type Form26Session } from '@/li
 import { parseClausePayload, readSetup, seedRows, valuesFromRows } from '@/lib/taxAuditForm26Storage';
 import { createForm26Store, type Form26ClauseRow } from '@/lib/taxAuditForm26Store';
 import { defaultValues, type Form26Values } from '@/lib/taxAuditForm26Values';
+import { fakeEvidenceLinks } from './__fixtures__/taxAuditForm26/fakeEvidenceLinks';
 import { clientOn, FakeTaxAuditDb } from './__fixtures__/taxAuditForm26/fakeTaxAuditDb';
 
 const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/taxAuditForm26/${name}`, import.meta.url), 'utf8');
@@ -217,7 +218,7 @@ describe('session.applyImport', () => {
     db.seed('engagements', { id: 'eng-1', client_id: 'client-1', financial_year: '2026-27' });
     notices = [];
     const session = createForm26Session({
-      store: createForm26Store(await clientOn(db)),
+      store: createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }),
       engagement: { id: 'eng-1', client_id: 'client-1', financial_year: '2026-27' },
       userId: 'user-1',
       nowIso: () => '2026-11-22T10:30:00.000Z',

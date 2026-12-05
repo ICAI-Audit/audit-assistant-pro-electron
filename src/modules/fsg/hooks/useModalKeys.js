@@ -35,6 +35,11 @@ export function useModalKeys({ onClose, onConfirm } = {}) {
   // Escape / Ctrl+Enter / focus trap
   useEffect(() => {
     const handler = (e) => {
+      // A key pressed inside another dialog or pop-up opened over this one (e.g. the Evidence Vault attach dialog,
+      // which sits outside this modal's container) belongs to that dialog: it closes itself on Escape.
+      const target = e.target instanceof Element ? e.target : null
+      if (target && !containerRef.current?.contains(target) && target.closest('[role="dialog"], [role="alertdialog"]')) return
+
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()

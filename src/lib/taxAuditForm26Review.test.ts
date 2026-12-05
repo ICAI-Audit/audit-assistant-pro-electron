@@ -184,11 +184,10 @@ describe('summarise', () => {
   });
 });
 
-describe('who may approve (decision A6)', () => {
-  it('canApproveForm26 returns true for every role, as Approve on a Form 3CD clause today', () => {
-    for (const role of ['admin', 'partner', 'manager', 'senior', 'staff', 'article', '', null, undefined, 'something else']) {
-      expect(canApproveForm26(role)).toBe(true);
-    }
+describe('who may approve (T-141 fix round 6: Manager and above, replacing decision A6)', () => {
+  it('canApproveForm26: a Manager, Partner or Admin only, whatever the capitals', () => {
+    for (const role of ['admin', 'partner', 'manager', 'Manager']) expect(canApproveForm26(role)).toBe(true);
+    for (const role of ['senior', 'staff', 'article', '', null, undefined, 'something else']) expect(canApproveForm26(role)).toBe(false);
   });
 });
 

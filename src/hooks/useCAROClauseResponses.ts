@@ -15,7 +15,6 @@ export interface CAROClauseResponse {
   answers: any;
   conclusion_text: string | null;
   exceptions_text: string | null;
-  working_paper_refs: any;
   table_data: any;
   impacts_main_report: boolean;
   impact_description: string | null;
@@ -40,7 +39,6 @@ export function prepareCAROResponse(row: any): CAROClauseResponse {
     is_applicable: row.is_applicable === null || row.is_applicable === undefined ? row.is_applicable : Boolean(row.is_applicable),
     answers: parseStoredJson(row.answers, {}),
     table_data: parseStoredJson(row.table_data, row.table_data),
-    working_paper_refs: parseStoredJson(row.working_paper_refs, row.working_paper_refs),
   };
 }
 

@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 export type EngagementEntryType = 'misstatement' | 'completion_item';
 
 interface StoredRow {
+  id: string;
   record_key: string;
   content_json: unknown;
   updated_by: string | null;
@@ -15,6 +16,8 @@ interface StoredRow {
 }
 
 export interface EngagementEntry<T> {
+  /** T-141: the row's id, the stable place Evidence Vault files are linked to (its upsert keeps it). */
+  id: string;
   key: string;
   value: T;
   /** Set by the main process from the signed-in session. */
@@ -56,6 +59,7 @@ export function useEngagementEntries<T>(engagementId: string, recordType: Engage
     if (error) toast.error(error.message || 'Could not load the saved records');
     else {
       setEntries(((data || []) as unknown as StoredRow[]).map((row) => ({
+        id: String(row.id),
         key: row.record_key,
         value: parseJsonValue<T>(row.content_json, {} as T),
         updatedBy: row.updated_by,

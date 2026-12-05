@@ -5,6 +5,7 @@ import { createForm26RowTurns, createForm26Session, type Form26Notice, type Form
 import { parseClausePayload, parseTablePayload } from '@/lib/taxAuditForm26Storage';
 import { createForm26Store } from '@/lib/taxAuditForm26Store';
 import { scanUnfilled } from '@/lib/taxAuditForm26Unfilled';
+import { fakeEvidenceLinks, type FakeEvidenceLinks } from './__fixtures__/taxAuditForm26/fakeEvidenceLinks';
 import { clientOn, FakeTaxAuditDb, FORM26_VERSION, THREE_CD_VERSION, type FakeRow } from './__fixtures__/taxAuditForm26/fakeTaxAuditDb';
 
 // The session is what the hook useTaxAuditForm26 holds: every rule of loading, saving, reviewing and linking
@@ -17,6 +18,7 @@ const LINKS = 'tax_audit_clause_evidence';
 let db: FakeTaxAuditDb;
 let sessions: Form26Session[] = [];
 let notices: Form26Notice[] = [];
+let evidenceService: FakeEvidenceLinks;
 
 async function start(options: { assigned?: boolean; threeCd?: boolean } = {}) {
   db = new FakeTaxAuditDb();
@@ -26,8 +28,9 @@ async function start(options: { assigned?: boolean; threeCd?: boolean } = {}) {
   db.seed('evidence_files', { id: 'file-1', engagement_id: 'eng-1', name: 'invented-ledger.pdf', file_path: 'eng-1/invented-ledger.pdf' });
   if (options.threeCd) db.seed(AUDITS, { id: 'audit-3cd', engagement_id: 'eng-1', statutory_version: THREE_CD_VERSION, form_type: '3CB' });
   notices = [];
+  evidenceService = fakeEvidenceLinks(db);
   const session = createForm26Session({
-    store: createForm26Store(await clientOn(db)),
+    store: createForm26Store(await clientOn(db), { evidenceLinks: evidenceService }),
     engagement: ENGAGEMENT,
     userId: 'user-1',
     nowIso: () => '2026-11-22T10:30:00.000Z',
@@ -467,22 +470,38 @@ describe('brought from the 3CD draft', () => {
 });
 
 describe('evidence (task 18)', () => {
-  it('a file linked to clause 14 is listed with clause_key f26_c14 and workpaper_ref TA-F26-14; unlinking removes it', async () => {
+  // T-141: the kit links and unlinks through the evidence-links service; the session reads the links again.
+  const linkAsTheServiceDoes = (clauseKey: string) =>
+    db.seed(LINKS, { id: `link-${clauseKey}`, tax_audit_id: String(stored(clauseKey).tax_audit_id), clause_response_id: stored(clauseKey).id, clause_key: clauseKey, evidence_file_id: 'file-1', workpaper_ref: stored(clauseKey).workpaper_ref, linked_by: 'user-1' });
+
+  it('a file linked to clause 14 elsewhere is listed with clause_key f26_c14 and workpaper_ref TA-F26-14 after refreshEvidence; removed, it goes', async () => {
     const session = await ready();
-    await session.linkEvidence('f26_c14', 'file-1');
-    const links = db.rows(LINKS);
-    expect(links).toHaveLength(1);
-    expect(links[0]).toMatchObject({ clause_key: 'f26_c14', workpaper_ref: 'TA-F26-14', evidence_file_id: 'file-1', linked_by: 'user-1', clause_response_id: stored('f26_c14').id });
-    expect(session.getState().evidence.map((link) => link.clause_key)).toEqual(['f26_c14']);
-    await session.unlinkEvidence(String(links[0].id));
-    expect(db.rows(LINKS)).toEqual([]);
     expect(session.getState().evidence).toEqual([]);
+    linkAsTheServiceDoes('f26_c14');
+    await session.refreshEvidence();
+    expect(session.getState().evidence).toHaveLength(1);
+    expect(session.getState().evidence[0]).toMatchObject({ clause_key: 'f26_c14', workpaper_ref: 'TA-F26-14', evidence_file_id: 'file-1', clause_response_id: stored('f26_c14').id });
+    evidenceService.removeLink(String(stored('f26_c14').id), 'file-1');
+    await session.refreshEvidence();
+    expect(session.getState().evidence).toEqual([]);
+    expect(db.writes().filter((call) => call.table === LINKS)).toEqual([]);
   });
 
-  it('evidence goes on clause units only: a table\'s own row cannot take a link', async () => {
+  it('refreshEvidence keeps the links shown when the service cannot answer, and says nothing', async () => {
     const session = await ready();
-    await expect(session.linkEvidence(form26TableRowKey('S28'), 'file-1')).rejects.toThrow();
-    expect(db.rows(LINKS)).toEqual([]);
+    linkAsTheServiceDoes('f26_c14');
+    await session.refreshEvidence();
+    const shown = session.getState().evidence;
+    evidenceService.failWith = { ok: false, reason: 'failed', message: 'This could not be done. Try again.' };
+    const errors = console.error;
+    console.error = () => undefined;
+    try {
+      await session.refreshEvidence();
+    } finally {
+      console.error = errors;
+    }
+    expect(session.getState().evidence).toEqual(shown);
+    expect(notices).toEqual([]);
   });
 });
 
@@ -594,7 +613,7 @@ describe('task 26: a Form 3CD draft with answers is converted when the workspace
     db.tick(30);
     db.changeElsewhere(CLAUSES, '3cd-8a', { response_json: JSON.stringify({ structured: { opted_for_section_115_taxation: 'no' } }) });
     db.tick(30);
-    const second = createForm26Session({ store: createForm26Store(await clientOn(db)), engagement: ENGAGEMENT, userId: 'user-1' });
+    const second = createForm26Session({ store: createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) }), engagement: ENGAGEMENT, userId: 'user-1' });
     sessions.push(second);
     await Promise.all([first.load(), second.load()]);
     expect(first.getState().status).toBe('ready');

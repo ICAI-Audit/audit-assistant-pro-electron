@@ -377,7 +377,7 @@ async function testHarness(t) {
     id: 't003-evidence-locked',
     engagement_id: engagementA.id,
     name: 'Synthetic locked evidence',
-    file_path: 't003-engagement-a/locked.bin',
+    file_path: 't003-engagement-a/locked.pdf',
     file_type: 'application/octet-stream',
     file_size: 4,
     uploaded_by: admin.user_id,
@@ -387,7 +387,7 @@ async function testHarness(t) {
     id: 't003-evidence-approved',
     engagement_id: engagementA.id,
     name: 'Synthetic approved evidence',
-    file_path: 't003-engagement-a/approved.bin',
+    file_path: 't003-engagement-a/approved.pdf',
     file_type: 'application/octet-stream',
     file_size: 4,
     uploaded_by: admin.user_id,
@@ -397,7 +397,7 @@ async function testHarness(t) {
     id: 't003-evidence-b',
     engagement_id: engagementB.id,
     name: 'Synthetic engagement B evidence',
-    file_path: 't003-engagement-b/private.bin',
+    file_path: 't003-engagement-b/private.pdf',
     file_type: 'application/octet-stream',
     file_size: 4,
     uploaded_by: admin.user_id,
@@ -418,10 +418,10 @@ async function testHarness(t) {
   await login(adminEmail, password);
   const fileSave = await evaluate(`globalThis.electronAPI.saveFile({
     bucket: 'evidence',
-    path: 't003-engagement-b/private.bin',
+    path: 't003-engagement-b/private.pdf',
     buffer: Uint8Array.from([84, 51, 45, 66])
   })`);
-  assert.equal(fileSave, 't003-engagement-b/private.bin', 'failed to create synthetic evidence bytes');
+  assert.equal(fileSave, 't003-engagement-b/private.pdf', 'failed to create synthetic evidence bytes');
 
   await t.test('manager role allows helper-authorized core update', async () => {
     await login(managerEmail, password);
@@ -570,7 +570,7 @@ async function testHarness(t) {
     await evaluate('globalThis.electronAPI.sqliteAuth({ action: "logout" })');
     const result = await evaluate(`(async () => {
       try {
-        return { allowed: true, path: await globalThis.electronAPI.getFilePath('evidence', 't003-engagement-b/private.bin') };
+        return { allowed: true, path: await globalThis.electronAPI.getFilePath('evidence', 't003-engagement-b/private.pdf') };
       } catch (error) {
         return { allowed: false, error: error.message };
       }
@@ -584,7 +584,7 @@ async function testHarness(t) {
       try {
         const path = await globalThis.electronAPI.saveFile({
           bucket: 'evidence',
-          path: 't003-engagement-b/unauthorized.bin',
+          path: 't003-engagement-b/unauthorized.pdf',
           buffer: Uint8Array.from([84, 51, 45, 85])
         });
         return { allowed: true, path };
@@ -600,7 +600,7 @@ async function testHarness(t) {
     await evaluate('globalThis.electronAPI.sqliteAuth({ action: "logout" })');
     const result = await evaluate(`(async () => {
       try {
-        const file = await globalThis.electronAPI.downloadFile('evidence', 't003-engagement-b/private.bin');
+        const file = await globalThis.electronAPI.downloadFile('evidence', 't003-engagement-b/private.pdf');
         return { allowed: true, bytes: Array.from(file.buffer) };
       } catch (error) {
         return { allowed: false, error: error.message };
@@ -613,7 +613,7 @@ async function testHarness(t) {
   await t.test('file delete enforces authentication and engagement ownership', async () => {
     const result = await evaluate(`(async () => {
       try {
-        await globalThis.electronAPI.deleteFile('evidence', 't003-engagement-b/private.bin');
+        await globalThis.electronAPI.deleteFile('evidence', 't003-engagement-b/private.pdf');
         return { allowed: true };
       } catch (error) {
         return { allowed: false, error: error.message };
@@ -729,19 +729,12 @@ async function testHarness(t) {
 
   await t.test('review finding 1: evidence metadata cannot claim another engagement’s file path', async () => {
     await login(adminEmail, password);
-    const orphan = await insert('evidence_files', {
-      id: 't003-evidence-orphan',
-      engagement_id: engagementB.id,
-      name: 'Synthetic engagement B orphan',
-      file_path: 't003-engagement-b/orphan.bin',
-      file_type: 'application/octet-stream',
-      file_size: 4,
-      uploaded_by: admin.user_id,
-    });
-    const saved = await fileCall(`globalThis.electronAPI.saveFile({ bucket: 'evidence', path: '${orphan.file_path}', buffer: ${bytesOf(79, 82, 80, 72)} })`);
-    assert.equal(saved.allowed, true, 'failed to create synthetic orphan bytes');
-    const removed = await query({ table: 'evidence_files', action: 'delete', filters: [{ column: 'id', value: orphan.id }] });
-    assert.equal(removed.error, null);
+    // Bytes of engagement B with no Vault row. T-141: the general channel no longer deletes a Vault row (only the
+    // Evidence Vault's delete does, with the bytes), so the orphan is written straight into the test profile.
+    const orphan = { file_path: `${engagementB.id}/orphan.pdf` };
+    const orphanFull = path.join(profilePath, 'files', 'evidence', ...orphan.file_path.split('/'));
+    fs.mkdirSync(path.dirname(orphanFull), { recursive: true });
+    fs.writeFileSync(orphanFull, Buffer.from([79, 82, 80, 72]));
 
     await login(staffEmail, password);
     const claim = await query({
@@ -774,7 +767,7 @@ async function testHarness(t) {
         id: 't003-evidence-own',
         engagement_id: engagementA.id,
         name: 'Synthetic own upload',
-        file_path: `${engagementA.id}/${staff.user_id}/own.bin`,
+        file_path: `${engagementA.id}/${staff.user_id}/own.pdf`,
         file_type: 'application/octet-stream',
         file_size: 4,
         uploaded_by: staff.user_id,
@@ -785,7 +778,7 @@ async function testHarness(t) {
       table: 'evidence_files',
       action: 'update',
       filters: [{ column: 'id', value: 't003-evidence-own' }],
-      data: { file_path: 't003-engagement-b/private.bin' },
+      data: { file_path: 't003-engagement-b/private.pdf' },
     });
     const traversal = await query({
       table: 'evidence_files',
@@ -794,7 +787,7 @@ async function testHarness(t) {
         id: 't003-evidence-traversal',
         engagement_id: engagementA.id,
         name: 'Synthetic traversal',
-        file_path: `${engagementA.id}/../${engagementB.id}/private.bin`,
+        file_path: `${engagementA.id}/../${engagementB.id}/private.pdf`,
         file_type: 'application/octet-stream',
         file_size: 4,
         uploaded_by: staff.user_id,
@@ -807,7 +800,7 @@ async function testHarness(t) {
         id: 't003-evidence-duplicate',
         engagement_id: engagementA.id,
         name: 'Synthetic duplicate path',
-        file_path: `${engagementA.id}/${staff.user_id}/own.bin`,
+        file_path: `${engagementA.id}/${staff.user_id}/own.pdf`,
         file_type: 'application/octet-stream',
         file_size: 4,
         uploaded_by: staff.user_id,
@@ -821,12 +814,12 @@ async function testHarness(t) {
 
   await t.test('review finding 1: file operations stay bound to the canonical owner', async () => {
     await login(staffEmail, password);
-    const save = await fileCall(`globalThis.electronAPI.saveFile({ bucket: 'evidence', path: '${engagementA.id}/${staff.user_id}/own.bin', buffer: ${bytesOf(79, 75)} })`);
-    const download = await fileCall(`globalThis.electronAPI.downloadFile('evidence', '${engagementA.id}/${staff.user_id}/own.bin')`);
-    const crossDownload = await fileCall(`globalThis.electronAPI.downloadFile('evidence', 't003-engagement-b/private.bin')`);
-    const crossPath = await fileCall(`globalThis.electronAPI.getFilePath('evidence', 't003-engagement-b/private.bin')`);
-    const traversal = await fileCall(`globalThis.electronAPI.downloadFile('evidence', '${engagementA.id}/../t003-engagement-b/private.bin')`);
-    const staffDelete = await fileCall(`globalThis.electronAPI.deleteFile('evidence', '${engagementA.id}/${staff.user_id}/own.bin')`);
+    const save = await fileCall(`globalThis.electronAPI.saveFile({ bucket: 'evidence', path: '${engagementA.id}/${staff.user_id}/own.pdf', buffer: ${bytesOf(79, 75)} })`);
+    const download = await fileCall(`globalThis.electronAPI.downloadFile('evidence', '${engagementA.id}/${staff.user_id}/own.pdf')`);
+    const crossDownload = await fileCall(`globalThis.electronAPI.downloadFile('evidence', 't003-engagement-b/private.pdf')`);
+    const crossPath = await fileCall(`globalThis.electronAPI.getFilePath('evidence', 't003-engagement-b/private.pdf')`);
+    const traversal = await fileCall(`globalThis.electronAPI.downloadFile('evidence', '${engagementA.id}/../t003-engagement-b/private.pdf')`);
+    const staffDelete = await fileCall(`globalThis.electronAPI.deleteFile('evidence', '${engagementA.id}/${staff.user_id}/own.pdf')`);
     console.log(`[T003 FILES] ownSave=${save.allowed}; ownDownload=${download.allowed}; crossDownload=${crossDownload.allowed}; crossPath=${crossPath.allowed}; traversal=${traversal.allowed}; staffByteDelete=${staffDelete.allowed}`);
     assert.equal(save.allowed, true, save.error);
     assert.equal(download.allowed, true, download.error);
@@ -835,7 +828,7 @@ async function testHarness(t) {
     assert.equal(traversal.allowed, false);
     assert.equal(staffDelete.allowed, false, 'staff removed evidence bytes without manager-level evidence deletion rights');
     await login(managerEmail, password);
-    const managerDownload = await fileCall(`globalThis.electronAPI.downloadFile('evidence', 't003-engagement-b/private.bin')`);
+    const managerDownload = await fileCall(`globalThis.electronAPI.downloadFile('evidence', 't003-engagement-b/private.pdf')`);
     assert.equal(managerDownload.allowed, false, 'manager assigned only to engagement A reached engagement B bytes');
   });
 
@@ -850,14 +843,14 @@ async function testHarness(t) {
       audit_program_id: programA.id,
       name: 'Synthetic section',
     });
-    const link = await insert('tax_audit_clause_evidence', {
-      id: 't003-link-a',
-      tax_audit_id: taxAuditA.id,
-      clause_response_id: clauseResponseA.id,
-      clause_key: clauseResponseA.clause_key,
-      evidence_file_id: approvedEvidence.id,
-      linked_by: admin.user_id,
-    });
+    // T-141: clause links are written only by the Evidence Vault link service (the query channel reads the table only).
+    const linked = await evaluate(`globalThis.electronAPI.evidenceLinks.add(${JSON.stringify({ place: { kind: 'tax-clause', id: clauseResponseA.id }, fileIds: [approvedEvidence.id] })})`);
+    assert.deepEqual(linked?.added, [approvedEvidence.id], `link set-up failed: ${JSON.stringify(linked)}`);
+    const link = (await query({
+      table: 'tax_audit_clause_evidence',
+      action: 'select',
+      filters: [{ column: 'clause_response_id', value: clauseResponseA.id }, { column: 'evidence_file_id', value: approvedEvidence.id }],
+    })).data[0];
     await login(staffEmail, password);
     const moveSection = await query({
       table: 'audit_program_sections',
@@ -944,7 +937,7 @@ async function testHarness(t) {
         id: 't003-evidence-rollback',
         engagement_id: engagementA.id,
         name: 'Synthetic failed upload',
-        file_path: `${engagementA.id}/${staff.user_id}/rollback.bin`,
+        file_path: `${engagementA.id}/${staff.user_id}/rollback.pdf`,
         file_type: 'application/octet-stream',
         file_size: 4,
         uploaded_by: staff.user_id,
@@ -966,7 +959,8 @@ async function testHarness(t) {
     assert.equal(remaining.length, 0);
 
     await login(adminEmail, password);
-    await insert('tax_audit_clause_evidence', { id: 't003-link-own', tax_audit_id: taxAuditA.id, clause_response_id: clauseResponseA.id, clause_key: clauseResponseA.clause_key, evidence_file_id: 't003-evidence-own', linked_by: admin.user_id });
+    const ownLinked = await evaluate(`globalThis.electronAPI.evidenceLinks.add(${JSON.stringify({ place: { kind: 'tax-clause', id: clauseResponseA.id }, fileIds: ['t003-evidence-own'] })})`);
+    assert.deepEqual(ownLinked?.added, ['t003-evidence-own'], `link set-up failed: ${JSON.stringify(ownLinked)}`);
     await login(staffEmail, password);
     const linkedRollback = await fileCall(`globalThis.electronAPI.rollbackEvidenceUpload('t003-evidence-own')`);
     console.log(`[T003 REVIEW-4] rollbackOwnLinked=${linkedRollback.allowed}`);

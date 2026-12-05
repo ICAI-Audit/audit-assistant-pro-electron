@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hitValue, renderedValues, screenValue } from './listModel';
+import { hitValue, renderedValues, screenValue, placeRowText, placeRowValue } from './listModel';
 import { SCREENS } from './searchModel';
 import type { SearchHit } from './types';
 
@@ -21,5 +21,18 @@ describe('renderedValues', () => {
   });
   it('is empty when there is nothing', () => {
     expect(renderedValues([], [], [], [])).toEqual([]);
+  });
+});
+
+describe('a Vault file with the places it is used (T-141 step 15)', () => {
+  const use = { kind: 'tax-clause', id: 'r1', module: 'Tax Audit', label: 'Clause 21(a)', route: '/tax-audit?clause=clause_21a' };
+  it('lists each place right under its file, in order', () => {
+    const f = hit('f1', { uses: [use] });
+    expect(renderedValues([f, hit('f2')], [], [], [])).toEqual(['file:evidence:f1', 'use:f1:tax-clause:r1', 'file:evidence:f2']);
+    expect(placeRowValue(f, use)).toBe('use:f1:tax-clause:r1');
+  });
+  it('names the place as the Vault "Used in" column does', () => {
+    expect(placeRowText(use)).toBe('Used in Tax Audit · Clause 21(a)');
+    expect(placeRowText({ ...use, label: '' })).toBe('Used in Tax Audit');
   });
 });

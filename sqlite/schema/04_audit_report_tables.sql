@@ -282,6 +282,20 @@ BEGIN
     UPDATE caro_clause_responses SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
+-- T-141: a deleted CARO answer (or the engagement it belongs to) takes its working-paper links with it; the Vault files stay.
+CREATE TRIGGER IF NOT EXISTS caro_clause_responses_remove_evidence_links
+AFTER DELETE ON caro_clause_responses
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'caro-clause' AND place_id = OLD.id;
+END;
+
+-- T-141 batch B: a deleted key audit matter (or the engagement it belongs to) takes its links with it; the Vault files stay.
+CREATE TRIGGER IF NOT EXISTS key_audit_matters_remove_evidence_links
+AFTER DELETE ON key_audit_matters
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'key-audit-matter' AND place_id = OLD.id;
+END;
+
 CREATE TRIGGER IF NOT EXISTS update_caro_standard_answers_timestamp
 AFTER UPDATE ON caro_standard_answers
 BEGIN

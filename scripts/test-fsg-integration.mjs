@@ -341,6 +341,13 @@ async function main() {
       const tb2Id = tb2.result.tb.id
       await staff('mappedTB:run', tb2Id, defaultRs, {})
       const adjBefore = db.prepare('SELECT COUNT(*) AS c FROM tb_rows WHERE tb_id = ? AND (adj_debit IS NOT NULL OR adj_credit IS NOT NULL)').get(tb2Id).c
+      // T-141: a Vault file linked to AJE-001 in assignment e1 (place "e1:<id>"), as the evidence-links service writes it.
+      db.exec(`INSERT INTO evidence_files (id, engagement_id, name, file_path, file_type, file_size, uploaded_by)
+        VALUES ('ev-aje', 'e1', 'accrual-working.pdf', 'e1/u-staff/1-accrual-working.pdf', 'document', 10, 'u-staff')`)
+      db.prepare(`INSERT INTO evidence_file_links (engagement_id, evidence_file_id, place_kind, place_id, created_by)
+        VALUES ('e1', 'ev-aje', 'fs-adjustment', ?, 'u-staff')`).run(`e1:${draftId}`)
+      // Fix round 7 (M-4): an earlier reference made before T-141, with a path on someone's disk.
+      db.prepare("UPDATE tb_aje SET attachment_name = 'old-support.pdf', attachment_path = 'C:\\old\\old-support.pdf' WHERE id = ?").run(draftId)
       const carried = await staff('aje:carry', tbId, tb2Id)
       check('AJE carry: both posted entries are copied, nothing is skipped', carried.ok && carried.result.copied === 2 && carried.result.skipped.length === 0, carried)
       const list2 = await staff('aje:list', tb2Id)
@@ -348,6 +355,13 @@ async function main() {
       check('AJE carry: numbers, status, who passed them and the reversal links are kept',
         e1 && e2 && e1.status === 'reversed' && e2.status === 'posted' && e1.reversal_id === e2.id && e2.reverses_id === e1.id
           && e1.passed_by && e1.reversed_by && e1.tb_id === tb2Id, list2)
+      const linkPlaces = db.prepare("SELECT place_id FROM evidence_file_links WHERE evidence_file_id = 'ev-aje' ORDER BY place_id").all().map((x) => x.place_id)
+      check('AJE carry (T-141): the copy keeps the Evidence Vault files of the entry it copies, and the original keeps its own',
+        e1 && linkPlaces.length === 2 && linkPlaces.includes(`e1:${draftId}`) && linkPlaces.includes(`e1:${e1.id}`), linkPlaces)
+      const carriedRef = e1 && db.prepare('SELECT attachment_name, attachment_path FROM tb_aje WHERE id = ?').get(e1.id)
+      check('AJE carry (fix round 7, M-4): the copy keeps the earlier reference\'s name only, never the disk path',
+        carriedRef && carriedRef.attachment_name === 'old-support.pdf' && carriedRef.attachment_path === null
+          && e1.attachment?.name === 'old-support.pdf' && e1.attachment?.path === null, carriedRef)
       const c2 = db.prepare('SELECT closing_balance, imported_closing_balance, adj_debit, adj_credit FROM tb_rows WHERE tb_id = ? AND name = ?').get(tb2Id, 'Cash')
       check('AJE carry: adjustments are recomputed on the new version (the pair nets to nothing) and logged',
         adjBefore === 0 && c2.adj_debit === 500 && c2.adj_credit === 500 && Math.abs(c2.closing_balance - c2.imported_closing_balance) < 0.005
@@ -357,8 +371,18 @@ async function main() {
     }
     r = await staff('aje:list', tbId)
     check('AJE: the register lists both entries', r.ok && r.result.length === 2 && r.result.every((e) => e.status !== 'draft'), r)
-    const two = (await staff('aje:saveDraft', entry())).result
+    const two = (await staff('aje:saveDraft', entry({ attachment: { name: 'support.pdf', path: 'C:\\Users\\someone\\support.pdf' } }))).result
+    const stored = db.prepare('SELECT attachment_name, attachment_path FROM tb_aje WHERE id = ?').get(two.id)
+    check('AJE (T-141): a path on the user\'s disk is no longer taken from the screen', two.attachment === null && stored.attachment_name === null && stored.attachment_path === null, stored)
+    db.prepare("UPDATE tb_aje SET attachment_name = 'old.pdf', attachment_path = 'C:\\old.pdf' WHERE id = ?").run(two.id)
+    r = await staff('aje:saveDraft', entry({ id: two.id, attachment: null }))
+    check('AJE (T-141): a draft keeps its earlier reference as it was', r.ok && r.result.attachment?.name === 'old.pdf', r)
+    db.prepare(`INSERT INTO evidence_file_links (engagement_id, evidence_file_id, place_kind, place_id, created_by)
+      VALUES ('e1', 'ev-aje', 'fs-adjustment', ?, 'u-staff')`).run(`e1:${two.id}`)
     r = await staff('aje:delete', two.id)
+    check('AJE (T-141): deleting a draft removes its Evidence Vault links, not the file',
+      r.ok && !db.prepare("SELECT 1 FROM evidence_file_links WHERE place_id = ?").get(`e1:${two.id}`)
+        && !!db.prepare("SELECT 1 FROM evidence_files WHERE id = 'ev-aje'").get(), r)
     check('AJE: a draft can be deleted (its never-posted number is taken again by the next entry)', r.ok && (await staff('aje:saveDraft', entry())).result.no === 'AJE-003', r)
     const logRows = db.prepare('SELECT COUNT(*) AS c FROM tb_adjustment_log WHERE tb_id = ?').get(tbId).c
     check('AJE: every ledger change is in the adjustment log', logRows >= 5, logRows)

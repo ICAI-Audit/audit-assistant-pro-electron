@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AUDIT_FILE_SECTIONS, buildAuditFile, type AuditFileRequest, type AuditFileSource } from '@/lib/auditFile/buildAuditFile';
+import { evidenceLinksApi, isLinkFailure } from '@/components/evidence/evidenceLinksApi';
 
 /** Reads through the same checks as every screen: nothing the signed-in person cannot open is exported. */
 const source: AuditFileSource = {
@@ -18,6 +19,11 @@ const source: AuditFileSource = {
     const { data, error } = await storage.from('evidence').download(path);
     if (error || !data) throw new Error(error?.message || 'File not found');
     return data;
+  },
+  // The places in words, as "Used in" shows them (the evidence links service checks access as for every screen).
+  async uses(engagementId) {
+    const answer = await evidenceLinksApi.usage(engagementId);
+    return isLinkFailure(answer) ? null : answer.uses;
   },
 };
 

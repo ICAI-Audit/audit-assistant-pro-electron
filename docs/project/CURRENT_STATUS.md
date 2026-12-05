@@ -77,6 +77,27 @@
 - **Not done (in the audit, not in these steps):** closed or archived assignments are still editable, and the team list still restricts nothing (finding 24).
 - Checks and limits: [handoff](SESSION_HANDOFF.md#t-140-audit-execution-hardening-5-december-2026).
 
+## T-141 Evidence Vault files linked from every module through one mechanism (5 December 2026)
+
+- **Requested (owner, 5 December 2026):** link Evidence Vault files to every module, one module at a time, with no loopholes, on its own branch, checked against the open pull requests; record how far the work is covered so a later change can be checked against it. Feature F-013.
+- **Found (a read-only survey of every place a file is attached, uploaded or opened):** three different link stores and three different attach dialogs; the Vault's eye button did nothing; a Vault file could be deleted while a locked box or clause used it; the older delete removed the stored file first and could then fail on the row; uploads from modules skipped the size and type limits; the Appointment tabs found their files by file type, not by a link; CARO could not save a changed answer on `main` (a save of an existing row lost its "created by" value).
+- **Built on `feat/evidence-linking` (now on `main` at `e3feb65`, with #167, #168 and #169 merged). Not committed, not owner-accepted. Every module is on the mechanism except Audit Execution and PDF Tools:**
+  - **One service, one screen kit.** Every link is made, listed and removed by one service in the main process; screens use one attach dialog, one row of file chips and one "Used in" list. The rules and the module-by-module state are in [EVIDENCE_LINKING.md](EVIDENCE_LINKING.md).
+  - **Evidence Vault:** a "Used in" column shows each exact place and opens it; delete always asks, lists the places, and is refused for an approved or locked file or one used in a locked place; View opens a read-only copy; one size limit (50 MB) and one list of file types for every upload.
+  - **Tax Audit (Form 3CD and Form No. 26) and the signed Form 3CA, CARO 2020, the Appointment tabs and the signed engagement letter, Review Notes, Risk Register, Materiality, Misstatements, Compliance Applicability, Completion, the signed audit report, key audit matters and Financial Statement Review adjustments** attach, show, open and remove files through the kit. A locked or approved record cannot gain or lose a file.
+  - **Global Search, the audit file export and the Dashboard** read the service: a Vault file is found with every place it is used; the export names every place in words; the Dashboard counts Appointment files by their links.
+  - **CARO re-save** fixed with one line in `electron/main.cjs` (an existing row keeps its "created by").
+- **What a later maintainer must know:**
+  - The general query channel no longer deletes an Evidence Vault file, writes a link, or lets a user below Manager unlock or un-approve a file. Below Manager no one approves, locks or unlocks a tax clause, unlocks a review note or an Audit Execution box, or lifts the report lock. A locked review note, a locked or approved clause (and its tax audit) and a locked CARO row are not deleted. No record that holds files moves to another record or assignment. A change that needs one of these goes through the service.
+  - A Vault file's bytes are written once by its upload: never replaced, never removed alone. A use whose record is gone (by id) or whose kind is unknown does not stop a delete, and a Manager or above can take it off; a use in another assignment, or in a record that is there but no longer fits the assignment, keeps the file. A refused delete names each place with its own reason.
+  - An adjustment entry that a closed assignment holds files for is not deleted, nor its Trial Balance (a guard installed by `electron/db-migrations.cjs`).
+  - Any pull request that adds a place to attach a file, a lock, or a delete of records must follow "Checking a later change" in [EVIDENCE_LINKING.md](EVIDENCE_LINKING.md).
+  - Opening a file writes a read-only copy under the profile's `open-copies` folder. The folder is emptied at start and at quit, and copies older than one hour are swept when a new one is made.
+  - `.msg`, `.eml`, `.zip` and `.xlsm` are accepted for upload and are download-only.
+- **Not yet moved onto the mechanism:** Audit Execution and PDF Tools (after the Audit Execution redesign; their rules are already enforced), and "Save a copy to the Evidence Vault" for documents the tool produces. Internal financial controls has no place kind by design (no screen writes its responses).
+- **User testing:** on the owner's instruction of 5 December 2026, the complete user testing was done by agents in place of his hand check. Still needing a human hand: the real Windows file picker and drag from Explorer, the real save window, files opening in their viewers, and Office's Protected View.
+- **Checks and what is not verified:** in the [handoff](SESSION_HANDOFF.md#t-141-evidence-vault-linking-5-december-2026).
+
 ## T-136 Permanent File steps 2.1 to 4 built and checked (4 December 2026)
 
 - Owner asked to build everything on the walkthrough page, approved the 12-section layout and the OD-05 review rules, and asked that checks be run in one go before push.

@@ -13,9 +13,21 @@ export interface CaroResponse {
   answer: CaroAnswer | null;
   /** The remark as rich text (HTML). */
   remark: string;
-  wpRefs: string[];
 }
-export const EMPTY_CARO_RESPONSE: CaroResponse = { answer: null, remark: '', wpRefs: [] };
+export const EMPTY_CARO_RESPONSE: CaroResponse = { answer: null, remark: '' };
+
+/**
+ * T-141: a row's working papers are Evidence Vault files linked to its saved answer (caro_clause_responses.id)
+ * through the evidence-links service, kind 'caro-clause'. The old JSON list `wp_refs` is no longer read or written.
+ */
+export const CARO_EVIDENCE_KIND = 'caro-clause';
+export const caroEvidencePlace = (responseId: string | null | undefined) =>
+  responseId ? { kind: CARO_EVIDENCE_KIND, id: responseId } : null;
+/** The Vault reference given to a file uploaded from a row, as before: "CARO 3(i)(a)(A)". */
+export const caroWorkpaperRef = (rowId: string) => `CARO ${rowId}`;
+/** clause_id → row id of saved caro_clause_responses rows; rows without both are skipped. */
+export const caroResponseIds = (rows: readonly { id?: unknown; clause_id?: unknown }[] | null | undefined): Record<string, string> =>
+  Object.fromEntries((rows || []).filter((r) => r && r.id && r.clause_id).map((r) => [String(r.clause_id), String(r.id)]));
 
 export interface CaroDefault {
   usual: CaroAnswer | null;
@@ -80,17 +92,14 @@ export function caroResponseFromRow(row: { answers?: unknown; conclusion_text?: 
     answers = (typeof row.answers === 'string' ? JSON.parse(row.answers || '{}') : row.answers) as Record<string, unknown> || {};
   } catch { /* unreadable: no answer */ }
   const answer = ['yes', 'no', 'na'].includes(String(answers.answer)) ? (answers.answer as CaroAnswer) : null;
-  return {
-    answer,
-    remark: row.conclusion_text || '',
-    wpRefs: Array.isArray(answers.wp_refs) ? answers.wp_refs.map(String) : [],
-  };
+  // A leftover `wp_refs` from an earlier build is ignored (T-141: working papers are links now).
+  return { answer, remark: row.conclusion_text || '' };
 }
 
 export const caroRowForSave = (r: CaroResponse) => ({
   is_applicable: r.answer === 'na' ? 0 : 1,
   conclusion_text: cleanRemark(r.remark),
-  answers: JSON.stringify({ answer: r.answer, wp_refs: r.wpRefs }),
+  answers: JSON.stringify({ answer: r.answer }),
   status: caroStatus(r),
 });
 

@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { misstatementTotals, type MisstatementEntry } from '@/lib/misstatements';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { misstatementPlace, shortText } from '@/lib/recordEvidence';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const AREAS = ['Revenue', 'Expenses', 'Inventory', 'Receivables', 'Payables', 'Fixed Assets', 'Cash', 'Equity', 'Other'];
@@ -127,7 +129,7 @@ function EngagementMisstatements({ engagementId, closed }: { engagementId: strin
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Last changed</TableHead>
-              <TableHead className="w-24">Actions</TableHead>
+              <TableHead className="w-36">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -137,7 +139,7 @@ function EngagementMisstatements({ engagementId, closed }: { engagementId: strin
                   {loading ? 'Loading…' : failed ? 'The saved records could not be loaded.' : 'No misstatements recorded.'}
                 </TableCell>
               </TableRow>
-            ) : entries.map(({ key, value, updatedAt }) => (
+            ) : entries.map(({ id, key, value, updatedAt }) => (
               <TableRow key={key}>
                 <TableCell>
                   <p className="font-medium text-foreground">{value.description}</p>
@@ -149,7 +151,16 @@ function EngagementMisstatements({ engagementId, closed }: { engagementId: strin
                 <TableCell>{value.adjusted ? 'Adjusted' : 'Unadjusted'}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{updatedAt ? formatDisplayDate(updatedAt) : ''}</TableCell>
                 <TableCell>
-                  <div className="flex gap-1">
+                  <div className="flex items-center gap-1">
+                    {/* T-141: the misstatement's supporting files from the Evidence Vault. */}
+                    <EvidenceLinksField
+                      compact
+                      place={misstatementPlace(id)}
+                      engagementId={engagementId}
+                      readOnly={closed}
+                      label={`Evidence for ${shortText(value.description)}`}
+                      dialogTitle="Attach files to this misstatement"
+                    />
                     <Button
                       variant="ghost" size="icon" disabled={closed} aria-label={`Edit ${value.description}`}
                       onClick={() => setEditing({ key, form: { ...EMPTY, ...value, amount: String(value.amount), reason: value.reason || '' } })}

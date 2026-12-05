@@ -11,6 +11,8 @@ import { Progress } from '@/components/ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { COMPLETION_CHECKLIST, completionProgress, type CompletionStatus } from '@/lib/completionChecklist';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { completionItemPlace } from '@/lib/reportEvidence';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 
 export default function Completion() {
@@ -129,18 +131,31 @@ function EngagementCompletion({ engagement, closedAt }: { engagement: OpenEngage
                     </p>
                   ) : null}
                 </div>
-                <Select
-                  value={statusOf(item.id)}
-                  disabled={!allowed || Boolean(closedAt) || loading || failed}
-                  onValueChange={(status) => void save(item.id, { status: status as CompletionStatus }, `${item.item}: ${status}`)}
-                >
-                  <SelectTrigger className="h-8 w-44 shrink-0" aria-label={item.item}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="complete">Complete</SelectItem>
-                    <SelectItem value="na">Not applicable</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="flex shrink-0 items-center gap-1">
+                  {/* T-141: the document behind the item (e.g. the signed representation letter), from the Evidence Vault. */}
+                  {completionItemPlace(engagementId, item.id) ? (
+                    <EvidenceLinksField
+                      compact
+                      place={completionItemPlace(engagementId, item.id)}
+                      engagementId={engagementId}
+                      readOnly={Boolean(closedAt)}
+                      label={item.item}
+                      dialogTitle={`Attach files to: ${item.item}`}
+                    />
+                  ) : null}
+                  <Select
+                    value={statusOf(item.id)}
+                    disabled={!allowed || Boolean(closedAt) || loading || failed}
+                    onValueChange={(status) => void save(item.id, { status: status as CompletionStatus }, `${item.item}: ${status}`)}
+                  >
+                    <SelectTrigger className="h-8 w-44 shrink-0" aria-label={item.item}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="complete">Complete</SelectItem>
+                      <SelectItem value="na">Not applicable</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             );
           })}

@@ -36,6 +36,7 @@ import {
   valuesFromRows,
   type Form26Setup,
 } from '@/lib/taxAuditForm26Storage';
+import { TAX_EVIDENCE_READ_FAILED } from '@/lib/taxAuditForm26Evidence';
 import { createForm26RowWriter, type Form26ClauseRow, type Form26Store } from '@/lib/taxAuditForm26Store';
 import { getField, type Form26Row, type Form26Values } from '@/lib/taxAuditForm26Values';
 import type { TaxAuditClauseEvidence, TaxAuditReviewStatus, TaxAuditSetup } from '@/types/taxAudit';
@@ -54,6 +55,8 @@ export type Form26SessionState = {
   values: Form26Values;
   rowsByKey: Map<string, Form26ClauseRow>;
   evidence: TaxAuditClauseEvidence[];
+  /** T-141 fix round 6: plain words when the evidence links could not be read (the form is shown all the same). */
+  evidenceError?: string | null;
   saveState: Form26SaveState;
   /** Answers brought from the 3CD draft and not yet confirmed. */
   unconfirmed: ReadonlySet<string>;
@@ -98,8 +101,11 @@ export type Form26Session = {
   confirmBrought(fieldKey: string): Promise<void>;
   resolveConflict(fieldKey: string, keep: 'mine' | 'theirs'): Promise<void>;
   resolveTableConflict(tableId: string, keep: 'mine' | 'theirs'): Promise<void>;
-  linkEvidence(clauseKey: string, evidenceFileId: string): Promise<void>;
-  unlinkEvidence(linkId: string): Promise<void>;
+  /**
+   * Reads the evidence links again through the evidence-links service (T-141: links are added and removed on
+   * screen by the kit, which then announces the change). Keeps the links shown when they cannot be read. Never throws.
+   */
+  refreshEvidence(): Promise<void>;
   /**
    * Loads a save file whose plan the user has seen and confirmed: saves what waits first (refused while a change
    * cannot be saved), writes every row the file changes, then the category and `importedFrom`. Never throws.
@@ -165,8 +171,6 @@ const CATEGORY_FAILED = 'The category of assessee could not be saved. Try again.
 const SWITCH_FAILED = '"Show all schedules" could not be saved. Try again.';
 const CONFIRM_FAILED = 'The answer could not be confirmed. Try again.';
 const CONFIRM_CHANGED = 'Someone else changed this answer just now. Their answer is shown.';
-const EVIDENCE_LINK_FAILED = 'The evidence could not be linked. Try again.';
-const EVIDENCE_UNLINK_FAILED = 'The evidence link could not be removed. Try again.';
 const IMPORT_NOT_SAVED = 'Some changes on screen are not saved yet. Save them, or choose which entry to keep, then load the file again.';
 const IMPORT_NOT_OPEN = 'This Form No. 26 audit is not open. Open the engagement again.';
 const IMPORT_SETUP_FAILED = 'The answers were loaded, but the category of assessee could not be saved. Load the file again.';
@@ -362,7 +366,7 @@ export function createForm26Session(deps: Form26SessionDeps): Form26Session {
       for (const [id, rows] of localTables) t[id] = rows;
       emit({
         status: 'ready', errorMessage: null, threeCdAuditId: null, audit: loaded.audit, setup: loaded.setup,
-        values: { f, t }, rowsByKey, evidence: loaded.evidence, unconfirmed: brought(rowsByKey),
+        values: { f, t }, rowsByKey, evidence: loaded.evidence, evidenceError: loaded.evidenceError ?? null, unconfirmed: brought(rowsByKey),
       });
     } else if (loaded.state === 'needs-conversion') {
       emit({ status: 'needs-conversion', threeCdAuditId: loaded.threeCdAuditId });
@@ -673,31 +677,17 @@ export function createForm26Session(deps: Form26SessionDeps): Form26Session {
     emit();
   }
 
-  async function linkEvidence(clauseKey: string, evidenceFileId: string): Promise<void> {
+  async function refreshEvidence(): Promise<void> {
     const audit = state.audit;
-    const row = getRow(clauseKey);
+    if (disposed || !audit?.id) return;
     try {
-      if (!audit?.id || !row || !UNIT_BY_KEY.has(clauseKey)) throw new Error('Evidence can be linked only to a clause of this Form No. 26 audit.');
-      if (!userId) throw new Error('Sign in again to link evidence.');
-      await store.linkEvidence({ id: audit.id }, row, evidenceFileId, userId);
       const evidence = await store.listEvidence(audit.id);
-      emit({ evidence });
+      // The audit shown may have changed while the links were read (a reload, a conversion).
+      if (state.audit?.id === audit.id) emit({ evidence, evidenceError: null });
     } catch (error) {
-      notify('error', EVIDENCE_LINK_FAILED);
-      throw error;
-    }
-  }
-
-  async function unlinkEvidence(linkId: string): Promise<void> {
-    const audit = state.audit;
-    try {
-      if (!audit?.id) throw new Error('This Form No. 26 audit is not open.');
-      await store.unlinkEvidence(linkId);
-      const evidence = await store.listEvidence(audit.id);
-      emit({ evidence });
-    } catch (error) {
-      notify('error', EVIDENCE_UNLINK_FAILED);
-      throw error;
+      console.error('Form No. 26 evidence could not be read again:', error);
+      // Said only when nothing was read yet (fix round 6); otherwise what is shown stays, as before.
+      if (state.audit?.id === audit.id && state.evidenceError) emit({ evidenceError: TAX_EVIDENCE_READ_FAILED });
     }
   }
 
@@ -804,8 +794,7 @@ export function createForm26Session(deps: Form26SessionDeps): Form26Session {
     confirmBrought,
     resolveConflict,
     resolveTableConflict,
-    linkEvidence,
-    unlinkEvidence,
+    refreshEvidence,
     applyImport,
     flush,
     hasPending,

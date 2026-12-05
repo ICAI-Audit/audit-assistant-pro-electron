@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  EVIDENCE_FILES_CHANGED_EVENT,
+  EVIDENCE_LINKS_CHANGED_EVENT,
+  evidenceLinksApi,
+  type EvidenceLinksChangedDetail,
+} from '@/components/evidence/evidenceLinksApi';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
+import { readClauseEvidence, TAX_EVIDENCE_READ_FAILED } from '@/lib/taxAuditForm26Evidence';
 import { useAuth } from '@/contexts/AuthContext';
 import { FORM_3CD_CLAUSES, TAX_AUDIT_STATUTORY_VERSION } from '@/data/taxAudit3CDClauses';
 import {
@@ -909,6 +916,7 @@ export function useTaxAudit(engagement: EngagementLike | null | undefined) {
   const [acceptanceCheck, setAcceptanceCheck] = useState<TaxAuditAcceptanceCheck | null>(null);
   const [clauses, setClauses] = useState<TaxAuditClauseResponse[]>([]);
   const [evidenceLinks, setEvidenceLinks] = useState<TaxAuditClauseEvidence[]>([]);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
   const [client, setClient] = useState<ClientLike | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1114,13 +1122,16 @@ export function useTaxAudit(engagement: EngagementLike | null | undefined) {
       }
       setClauses(nextClauses);
 
-      const { data: evidenceData, error: evidenceError } = await db
-        .from('tax_audit_clause_evidence')
-        .select('*')
-        .eq('tax_audit_id', nextSetup.id)
-        .execute();
-      if (evidenceError) throw evidenceError;
-      setEvidenceLinks((evidenceData || []) as TaxAuditClauseEvidence[]);
+      // T-141: the links are read through the evidence-links service, never from their table. Fix round 6: a failed
+      // read leaves the screen up; only its evidence part says so, with "Try again" (refreshEvidenceLinks).
+      try {
+        setEvidenceLinks(await readClauseEvidence(evidenceLinksApi, engagement.id, nextClauses));
+        setEvidenceError(null);
+      } catch (evidenceReadError) {
+        console.error('Error reading tax audit evidence links:', evidenceReadError);
+        setEvidenceLinks([]);
+        setEvidenceError(TAX_EVIDENCE_READ_FAILED);
+      }
     } catch (error) {
       console.error('Error loading tax audit:', error);
       setSetup(null);
@@ -1303,38 +1314,41 @@ export function useTaxAudit(engagement: EngagementLike | null | undefined) {
     [updateClause, user?.id]
   );
 
-  const linkEvidence = useCallback(
-    async (clause: TaxAuditClauseResponse, evidenceFileId: string) => {
-      if (!setup?.id || !user?.id) return;
-      const { error } = await db
-        .from('tax_audit_clause_evidence')
-        .insert({
-          tax_audit_id: setup.id,
-          clause_response_id: clause.id,
-          clause_key: clause.clause_key,
-          evidence_file_id: evidenceFileId,
-          workpaper_ref: clause.workpaper_ref || `TA-3CD-${clause.clause_no}`,
-          linked_by: user.id,
-        })
-        .execute();
-      if (error) throw error;
-      await refresh();
-    },
-    [refresh, setup?.id, user?.id]
-  );
+  // T-141: links are added and removed by the evidence kit on the clause rail (and in the Evidence Vault); the
+  // counts and indicators read them again when the kit says they changed. A failed read keeps what is shown.
+  const clausesRef = useRef<TaxAuditClauseResponse[]>([]);
+  clausesRef.current = clauses;
+  const refreshEvidenceLinks = useCallback(async () => {
+    const engagementId = engagement?.id;
+    const rows = clausesRef.current;
+    if (!engagementId || rows.length === 0) return;
+    try {
+      const next = await readClauseEvidence(evidenceLinksApi, engagementId, rows);
+      // Another engagement or another audit may have been opened while the links were read.
+      if (clausesRef.current[0]?.tax_audit_id === rows[0]?.tax_audit_id) {
+        setEvidenceLinks(next);
+        setEvidenceError(null);
+      }
+    } catch (error) {
+      console.error('Error reading tax audit evidence links:', error);
+    }
+  }, [engagement?.id]);
 
-  const unlinkEvidence = useCallback(
-    async (linkId: string) => {
-      const { error } = await db
-        .from('tax_audit_clause_evidence')
-        .delete()
-        .eq('id', linkId)
-        .execute();
-      if (error) throw error;
-      await refresh();
-    },
-    [refresh]
-  );
+  useEffect(() => {
+    const engagementId = engagement?.id;
+    const onLinks = (event: Event) => {
+      const changed = (event as CustomEvent<EvidenceLinksChangedDetail | undefined>).detail?.engagementId;
+      if (changed && engagementId && changed !== engagementId) return;
+      void refreshEvidenceLinks();
+    };
+    const onFiles = () => void refreshEvidenceLinks();
+    window.addEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onLinks);
+    window.addEventListener(EVIDENCE_FILES_CHANGED_EVENT, onFiles);
+    return () => {
+      window.removeEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onLinks);
+      window.removeEventListener(EVIDENCE_FILES_CHANGED_EVENT, onFiles);
+    };
+  }, [engagement?.id, refreshEvidenceLinks]);
 
   const summary: TaxAuditSummary = useMemo(() => {
     const evidenceClauseIds = new Set(evidenceLinks.map((link) => link.clause_response_id));
@@ -1356,6 +1370,8 @@ export function useTaxAudit(engagement: EngagementLike | null | undefined) {
     acceptanceCheck,
     clauses,
     evidenceLinks,
+    evidenceError,
+    retryEvidence: refreshEvidenceLinks,
     client,
     loading,
     saving,
@@ -1366,8 +1382,6 @@ export function useTaxAudit(engagement: EngagementLike | null | undefined) {
     refreshPrefill,
     updateClause,
     updateClauseStatus,
-    linkEvidence,
-    unlinkEvidence,
     parseJson,
   };
 }

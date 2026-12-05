@@ -9,7 +9,8 @@
 //    answers are being replaced, also only while the row is not approved or locked);
 //  - the setup of the audit row is written only `WHERE id = ? AND statutory_version = <Form 26> AND
 //    updated_at = ? AND setup_json = <as read>`, entry by entry on top of what is stored;
-//  - an evidence link is added or removed only for a row whose key is one of Form 26's;
+//  - evidence links are neither written nor read here: the screen adds and removes them through the
+//    evidence-links service (T-141), and this store reads them only through that service's `usage`;
 //  - once a load has opened an audit, rows, links and setup of any other audit are neither read back nor
 //    written through this store (`AND tax_audit_id = <that audit>`);
 //  - the earlier Form 3CD draft (task 26) is only ever SELECTED: its audit row, clause rows, evidence links and
@@ -17,7 +18,9 @@
 import { FORM26_ALL_ROW_KEYS, FORM26_CLAUSE_UNITS, form26ClauseKeyOfField, form26ClauseKeyOfTable, form26TableRowKey } from '@/data/taxAuditForm26Clauses';
 import { FORM26_DEFINITION } from '@/data/taxAuditForm26Definition';
 import { TAX_AUDIT_FORM26_STATUTORY_VERSION, TAX_AUDIT_FORM26_WORKPAPER_PREFIX } from '@/data/taxAuditForm26Version';
+import { evidenceLinksApi } from '@/components/evidence/evidenceLinksApi';
 import { FORM26_CARRY, isThreeCdUntouched, planConversion, type ThreeCdSnapshot } from '@/lib/taxAuditForm26Conversion';
+import { readClauseEvidence, TAX_EVIDENCE_READ_FAILED, type TaxClauseUsageReader } from '@/lib/taxAuditForm26Evidence';
 import { isRowLocked } from '@/lib/taxAuditForm26Review';
 import type { Form26SaveOutcome } from '@/lib/taxAuditForm26SaveQueue';
 import {
@@ -44,7 +47,7 @@ import type { TaxAuditClauseEvidence, TaxAuditClauseResponse, TaxAuditSetup } fr
 export type Form26Db = ReturnType<typeof import('@/integrations/sqlite/client').getSQLiteClient>;   // type only
 export type Form26ClauseRow = TaxAuditClauseResponse;
 export type Form26Loaded =
-  | { state: 'ready'; audit: TaxAuditSetup; setup: Form26Setup; rows: Form26ClauseRow[]; evidence: TaxAuditClauseEvidence[]; values: Form26Values }
+  | { state: 'ready'; audit: TaxAuditSetup; setup: Form26Setup; rows: Form26ClauseRow[]; evidence: TaxAuditClauseEvidence[]; values: Form26Values; evidenceError?: string | null }
   | { state: 'needs-conversion'; threeCdAuditId: string }
   | { state: 'no-access' } | { state: 'error'; message: string };
 export type Form26SaveRowResult =
@@ -78,8 +81,10 @@ export type Form26Store = {
    */
   saveSetup(audit: { id?: string; setup_json?: string | null }, patch: Partial<Form26Setup>, seen?: Partial<Form26Setup>): Promise<Form26SaveSetupResult>;
   reloadRow(id: string): Promise<Form26ClauseRow | null>;
-  linkEvidence(audit: { id: string }, row: Form26ClauseRow, evidenceFileId: string, userId: string): Promise<void>;
-  unlinkEvidence(linkId: string): Promise<void>;
+  /**
+   * The evidence links of this Form No. 26 audit's rows, read through the evidence-links service (T-141; links are
+   * added and removed by the screen kit, never here). Throws with plain words when they cannot be read.
+   */
   listEvidence(taxAuditId: string): Promise<TaxAuditClauseEvidence[]>;
   findThreeCdAudit(engagementId: string): Promise<{ id: string } | null>;      // select only
   findForm26Audit(engagementId: string): Promise<{ id: string } | null>;       // select only
@@ -121,7 +126,6 @@ const SETUP_ENTRIES: Form26SetupEntry[] = ['category', 'showAllSchedules', 'comp
 
 const AUDITS = 'tax_audit_engagements';
 const CLAUSES = 'tax_audit_clause_responses';
-const LINKS = 'tax_audit_clause_evidence';
 const ACCEPTANCE = 'tax_audit_acceptance_checks';
 const VERSION = TAX_AUDIT_FORM26_STATUTORY_VERSION;
 // The columns that say which row a clause row is: never part of a save.
@@ -185,7 +189,8 @@ const CARRY_ORDER = FORM26_CARRY.map((rule) => rule.field);
 const ORDER_OF_KEY = new Map<string, number>(FORM26_ALL_ROW_KEYS.map((key, index) => [key, index]));
 const UNIT_REF_OF_KEY = new Map<string, string>(FORM26_CLAUSE_UNITS.map((unit) => [unit.key, unit.workpaperRef]));
 
-function workpaperRefOf(row: Form26ClauseRow): string {
+/** The working-paper reference of a Form No. 26 row (recorded on files uploaded from its clause). */
+export function form26WorkpaperRef(row: Form26ClauseRow): string {
   if (row.workpaper_ref) return row.workpaper_ref;
   const direct = UNIT_REF_OF_KEY.get(row.clause_key);
   if (direct) return direct;
@@ -193,9 +198,11 @@ function workpaperRefOf(row: Form26ClauseRow): string {
   return (tableId ? UNIT_REF_OF_KEY.get(form26ClauseKeyOfTable(tableId)) : undefined) ?? `${TAX_AUDIT_FORM26_WORKPAPER_PREFIX}${row.clause_no}`;
 }
 
-export function createForm26Store(db: Form26Db, opts: { nowIso?(): string } = {}): Form26Store {
+export function createForm26Store(db: Form26Db, opts: { nowIso?(): string; evidenceLinks?: TaxClauseUsageReader } = {}): Form26Store {
   const def = FORM26_DEFINITION;
   const nowIso = opts.nowIso ?? (() => new Date().toISOString());
+  // T-141: where Vault files are used, from the main process's evidence-links service.
+  const evidenceLinks: TaxClauseUsageReader = opts.evidenceLinks ?? evidenceLinksApi;
   // The audit this store works on: set by a load that ends ready (and by createAudit). Once set, no row, link
   // or setup of another audit is read back or written through this store.
   let boundAuditId: string | null = null;
@@ -270,9 +277,16 @@ export function createForm26Store(db: Form26Db, opts: { nowIso?(): string } = {}
       .sort((a, b) => (ORDER_OF_KEY.get(a.clause_key) ?? 0) - (ORDER_OF_KEY.get(b.clause_key) ?? 0));
   }
 
+  // The links of these rows (rows of one audit of that engagement), through the service.
+  function evidenceOf(engagementId: string | null | undefined, rows: Form26ClauseRow[]): Promise<TaxAuditClauseEvidence[]> {
+    return readClauseEvidence(evidenceLinks, String(engagementId ?? ''), rows);
+  }
+
   async function listEvidence(taxAuditId: string): Promise<TaxAuditClauseEvidence[]> {
-    const data = await run(db.from(LINKS).select('*').eq('tax_audit_id', taxAuditId).execute());
-    return listOf<TaxAuditClauseEvidence>(data).filter((link) => isForm26RowKey(link.clause_key));
+    if (foreign(taxAuditId)) throw new Error(AUDIT_NOT_FOUND);
+    const audit = await selectAuditById(taxAuditId);
+    if (!audit?.id) throw new Error(AUDIT_NOT_FOUND);
+    return evidenceOf(audit.engagement_id, await selectRows(audit.id));
   }
 
   // Bring the audit to its 122 rows. Only keys that are absent are inserted; a row that is there is never touched.
@@ -345,10 +359,18 @@ export function createForm26Store(db: Form26Db, opts: { nowIso?(): string } = {}
         throw error;
       }
     }
-    const evidence = await listEvidence(auditId);
+    // T-141 fix round 6: the form opens even when its evidence links cannot be read; the screen says so beside it.
+    let evidence: TaxAuditClauseEvidence[] = [];
+    let evidenceError: string | null = null;
+    try {
+      evidence = await evidenceOf(audit.engagement_id, rows);
+    } catch (error) {
+      console.error('Form No. 26 evidence could not be read:', error);
+      evidenceError = TAX_EVIDENCE_READ_FAILED;
+    }
     const setup = readSetup(audit.setup_json);
     boundAuditId = auditId;
-    return { state: 'ready', audit, setup, rows, evidence, values: valuesFromRows(def, setup, rows) };
+    return { state: 'ready', audit, setup, rows, evidence, evidenceError, values: valuesFromRows(def, setup, rows) };
   }
 
   // ---- Task 26: the earlier Form 3CD draft (read only) and the conversion
@@ -358,7 +380,7 @@ export function createForm26Store(db: Form26Db, opts: { nowIso?(): string } = {}
     if (!audit?.id) return null;
     const rows = listOf<TaxAuditClauseResponse>(await run(db.from(CLAUSES).select('*').eq('tax_audit_id', audit.id).execute()))
       .filter((row) => row.statutory_version !== VERSION && !isForm26RowKey(row.clause_key));
-    const links = listOf<{ id: string }>(await run(db.from(LINKS).select('id').eq('tax_audit_id', audit.id).execute()));
+    const links = await evidenceOf(audit.engagement_id, rows);
     const checks = listOf<{ id: string }>(await run(db.from(ACCEPTANCE).select('id').eq('tax_audit_id', audit.id).execute()));
     return { audit, rows, evidenceCount: links.length, hasAcceptanceCheck: checks.length > 0 };
   }
@@ -564,28 +586,6 @@ export function createForm26Store(db: Form26Db, opts: { nowIso?(): string } = {}
     }
   }
 
-  async function linkEvidence(audit: { id: string }, row: Form26ClauseRow, evidenceFileId: string, userId: string): Promise<void> {
-    if (foreign(audit.id) || !isForm26RowKey(row.clause_key) || row.statutory_version !== VERSION || row.tax_audit_id !== audit.id) {
-      throw new Error('Evidence can be linked here only to a clause of this Form No. 26 audit.');
-    }
-    const { error } = (await db
-      .from(LINKS)
-      .insert({ tax_audit_id: audit.id, clause_response_id: row.id, clause_key: row.clause_key, evidence_file_id: evidenceFileId, workpaper_ref: workpaperRefOf(row), linked_by: userId })
-      .execute()) as DbResult;
-    if (!error) return;
-    const message = messageOf(error, 'The evidence could not be linked.');
-    if (/unique/i.test(message)) return;                    // this file is already linked to this clause
-    throw new Error(message);
-  }
-
-  async function unlinkEvidence(linkId: string): Promise<void> {
-    const link = (await run(db.from(LINKS).select('*').eq('id', linkId).maybeSingle())) as TaxAuditClauseEvidence | null;
-    if (!link) return;
-    if (!isForm26RowKey(link.clause_key)) throw new Error('This evidence link does not belong to Form No. 26.');
-    if (foreign(link.tax_audit_id)) throw new Error('This evidence link does not belong to this audit.');
-    await run(db.from(LINKS).delete().eq('id', linkId).eq('tax_audit_id', link.tax_audit_id).eq('clause_key', link.clause_key).execute());
-  }
-
   // Last year (task 25; Task 26 reads the earlier 3CD draft the same way): the engagement of the same client
   // whose year is the one before, and its tax audit with its rows. Selects only, never a write, and it does
   // not bind the store. The main process lets a user see only the engagements they are on, so an engagement
@@ -617,7 +617,7 @@ export function createForm26Store(db: Form26Db, opts: { nowIso?(): string } = {}
   }
 
   return {
-    load, createAudit, saveRow, saveSetup, reloadRow, linkEvidence, unlinkEvidence, listEvidence, findThreeCdAudit, findForm26Audit, loadLastYear,
+    load, createAudit, saveRow, saveSetup, reloadRow, listEvidence, findThreeCdAudit, findForm26Audit, loadLastYear,
     convert, syncYear, loadThreeCdSnapshot, readForm26Draft,
   };
 }

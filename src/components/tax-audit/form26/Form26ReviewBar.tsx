@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { isRowLocked } from '@/lib/taxAuditForm26Review';
+import { CLAUSE_SIGN_OFF_TEXT, isRowLocked } from '@/lib/taxAuditForm26Review';
 import type { Form26ClauseRow } from '@/lib/taxAuditForm26Store';
 import type { TaxAuditReviewStatus } from '@/types/taxAudit';
 
@@ -18,7 +18,7 @@ export type Form26ReviewBarProps = {
   unfilled: number;
   /** Resolves true when the new state is stored (the hook says why when it is not). */
   onStatus(status: TaxAuditReviewStatus, options?: { unlockReason?: string }): Promise<boolean | void>;
-  /** Decision A6: every assigned user may approve; one switch if the owner decides otherwise. */
+  /** A Manager, Partner or Admin (canApproveForm26): Approve and Edit (reopen) are offered only to them. */
   canApprove?: boolean;
 };
 
@@ -75,7 +75,9 @@ export function Form26ReviewBar({ row, unfilled, onStatus, canApprove = true }: 
   return (
     <div ref={barRef} className="flex shrink-0 flex-wrap items-center justify-end gap-1">
       {unfilled > 0 && !locked && <span className="mr-1 text-xs tabular-nums text-subtle">{unfilled} unfilled</span>}
-      {locked ? (
+      {locked && !canApprove ? (
+        <span className="text-xs text-subtle" data-f26-sign-off-note>{CLAUSE_SIGN_OFF_TEXT}</span>
+      ) : locked ? (
         <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setUnlockOpen(true)}>
           Edit
         </Button>
@@ -87,18 +89,20 @@ export function Form26ReviewBar({ row, unfilled, onStatus, canApprove = true }: 
           <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" aria-busy={busy === 'reviewed'} aria-disabled={busy !== null} onClick={() => void mark('reviewed')}>
             Reviewed
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            aria-busy={busy === 'approved'}
-            aria-disabled={busy !== null}
-            disabled={!canApprove}
-            title={canApprove ? undefined : 'Only a partner or a manager can approve a clause.'}
-            onClick={() => void mark('approved')}
-          >
-            Approve
-          </Button>
+          {canApprove ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              aria-busy={busy === 'approved'}
+              aria-disabled={busy !== null}
+              onClick={() => void mark('approved')}
+            >
+              Approve
+            </Button>
+          ) : (
+            <span className="ml-1 text-xs text-subtle" data-f26-sign-off-note>{CLAUSE_SIGN_OFF_TEXT}</span>
+          )}
         </>
       )}
 

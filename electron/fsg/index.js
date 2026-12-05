@@ -39,6 +39,8 @@ import { registerWorkingsHandlers } from './ipc/workings.js'
 import { registerAjeHandlers } from './ipc/aje.js'
 import { summarizeEngagement } from './engagement-summary.js'
 import { AuthorizationError, CHANNEL_POLICY, authorizeCall, createPathGuard, filterResult } from './authorization.js'
+// T-141 closing round: the screen gets the plain sentence; the log keeps the statement.
+import { userErrorMessage } from './shared/userError.js'
 
 export const CHANNEL_PREFIX = 'fsg:'
 
@@ -314,7 +316,7 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
         return { ok: true, result: filterResult({ db, context, policy, result }) }
       } catch (err) {
         if (!(err instanceof AuthorizationError)) log(`[FSG] ${channel} failed: ${toErrorMessage(err)}`)
-        return { ok: false, error: toErrorMessage(err), denied: err instanceof AuthorizationError }
+        return { ok: false, error: userErrorMessage(err), denied: err instanceof AuthorizationError }
       }
     })
   }
@@ -329,7 +331,7 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
       return { ok: true, result: await openEngagementContext(db, engagementId) }
     } catch (err) {
       if (!(err instanceof AuthorizationError)) log(`[FSG] context:open failed: ${toErrorMessage(err)}`)
-      return { ok: false, error: toErrorMessage(err), denied: err instanceof AuthorizationError }
+      return { ok: false, error: userErrorMessage(err), denied: err instanceof AuthorizationError }
     }
   })
 
@@ -344,7 +346,7 @@ export async function initFsg({ db, ipcMain, getAuthorizedSession, isTrustedRend
       return { ok: true, result: summarizeEngagement(db, engagementId) }
     } catch (err) {
       if (!(err instanceof AuthorizationError)) log(`[FSG] engagement:summary failed: ${toErrorMessage(err)}`)
-      return { ok: false, error: toErrorMessage(err), denied: err instanceof AuthorizationError }
+      return { ok: false, error: userErrorMessage(err), denied: err instanceof AuthorizationError }
     }
   })
 
