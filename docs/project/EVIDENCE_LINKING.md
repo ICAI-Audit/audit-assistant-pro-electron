@@ -2,7 +2,7 @@
 
 Task T-141, feature F-013. Branch `feat/evidence-linking`. This file is the record the owner asked for on 5 December 2026: which modules link Evidence Vault files through the shared mechanism, what the work was checked against, and how to check a later change so it does not open a gap.
 
-Status of this record: **work in progress, not committed**. The table below is updated at every step.
+Status of this record: **work in progress**; committed on `feat/evidence-linking` with the Audit Execution redesign (T-142, pull request #171) merged in, pull request open. The table below is updated at every step.
 
 "User-tested" means the real app was used in a window. On the owner's instruction of 5 December 2026, the complete user testing was done by agents in place of his own hand check. What still needs a human hand:
 - the real Windows file picker, and dragging files in from Explorer;

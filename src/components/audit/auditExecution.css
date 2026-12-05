@@ -1,0 +1,170 @@
+/*
+ * Audit Execution: the box layout (P1-3, P1-4). Styles the shared rich-text editor from outside, through the class
+ * WorkingSectionBox passes it (`ae-sheet`), so the editor file itself is unchanged.
+ *
+ * The editor is: .ae-sheet > [format bar] + [div.relative > placeholder + [role=textbox]].
+ * src/lib/richTextEditorStructure.test.ts fails the build if that order changes (review I-2).
+ * Theme tokens only (hsl(var(--…))), so it follows the current theme, the new theme and dark mode.
+ */
+
+/* The B / I / U / text-colour bar: shown only while the box's text (or the bar itself) has focus. It sits in the box's
+   header row, left of the status and lock, so it never covers text and never changes a box's height. */
+.ae-box {
+  /* M3: the status pill's width, used by WorkingSectionBox (w-[var(--ae-status-w)]) and by the bar's place below. */
+  --ae-status-w: 8.5rem;
+  /* header padding 1rem + lock 2rem + gap 0.5rem + status + gap 0.5rem */
+  --ae-fmt-right: calc(1rem + 2rem + 0.5rem + var(--ae-status-w) + 0.5rem);
+}
+
+.ae-box .ae-sheet > :first-child {
+  position: absolute;
+  top: 5px;
+  right: var(--ae-fmt-right);
+  z-index: 1;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) - 2px);
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: 0 1px 2px 0 hsl(var(--foreground) / 0.08);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 150ms ease, visibility 150ms;
+}
+
+.ae-box .ae-sheet:focus-within > :first-child,
+.ae-box .ae-sheet > :first-child:has([data-state='open']) {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* A locked box, or any box of a closed assignment (fix round 4), has no format bar at all. */
+.ae-box[data-locked] .ae-sheet > :first-child,
+.ae-box[data-readonly] .ae-sheet > :first-child {
+  display: none;
+}
+
+/* The name keeps clear of the bar on its first line only, and always (not only while the bar shows), so focusing a box
+   never changes its size, and a long name uses the full width below the bar (fix round 2; never in a locked box: M1).
+   The name, its badges and the rename button flow as one line of text (WorkingSectionBox), so nothing wraps onto an
+   empty line of its own. 14.5rem is tied to the editor toolbar's width (B, I, U and the text-colour button, about
+   200-215 px); 1.875rem is the bar's height below the name's first line top. */
+.ae-box:not([data-locked]):not([data-readonly]) .ae-box-title::before {
+  content: '';
+  float: right;
+  width: 14.5rem;
+  height: 1.875rem;
+}
+
+/* The writing sheet: one rounded surface; the text area keeps to its corners.
+   Fix round 1 (B8): the sheet's colours are taken from the page's theme here, on the sheet, so a text area that sets
+   its own light "paper" scope (the new theme) still shows the page's surface and ink: dark in dark mode. */
+.ae-box .ae-sheet {
+  --ae-sheet-bg: hsl(var(--card));
+  --ae-sheet-ink: hsl(var(--foreground));
+  --ae-sheet-hint: hsl(var(--muted-foreground));
+  --ae-locked-bg: hsl(var(--secondary));
+  transition: box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.ae-box .ae-sheet > div:last-child {
+  overflow: hidden;
+  border-radius: inherit;
+  background-color: var(--ae-sheet-bg);
+}
+
+.ae-box .ae-sheet > div:last-child [role='textbox'] {
+  background-color: var(--ae-sheet-bg);
+  color: var(--ae-sheet-ink);
+}
+
+/* Fix round 2 (5): the empty-box hint in the page's muted ink, which reads on the sheet in both themes. */
+.ae-box .ae-sheet > div:last-child > span {
+  color: var(--ae-sheet-hint);
+}
+
+/* Fix round 2 (5): in dark mode, text the user coloured black (or near-black, as pasted from Word) is shown in the
+   sheet's normal ink, so it can be read. Light mode, and every other chosen colour, are unchanged. Text with its own
+   background (highlighted, as pasted from Word) keeps its colours, so black on yellow stays readable (fix round 3). */
+.dark .ae-box .ae-sheet [role='textbox'] :is(
+  [style*='color: rgb(0, 0, 0)' i],
+  [style*='color:rgb(0, 0, 0)' i],
+  [style*='color: rgb(0,0,0)' i],
+  [style*='color:rgb(0,0,0)' i],
+  [style*='color: #000000' i],
+  [style*='color:#000000' i],
+  [style*='color: #000;' i],
+  [style*='color:#000;' i],
+  [style$='color: #000' i],
+  [style$='color:#000' i],
+  [style*='color: black' i],
+  [style*='color:black' i],
+  [style*='color: windowtext' i],
+  [style*='color: rgb(13, 13, 13)' i],
+  [style*='color: rgb(26, 26, 26)' i],
+  [style*='color: rgb(33, 33, 33)' i],
+  [style*='color: rgb(38, 38, 38)' i],
+  [style*='color: #0d0d0d' i],
+  [style*='color: #1a1a1a' i],
+  [style*='color: #212121' i],
+  [style*='color: #262626' i],
+  font[color='#000000' i],
+  font[color='#000' i],
+  font[color='black' i]
+):not([style*='background' i]) {
+  color: var(--ae-sheet-ink) !important;
+}
+
+/* The box being written in: a 2 px ring on its sheet (never on a locked box, which a click can still focus: M1). */
+.ae-box:not([data-locked]) .ae-sheet:has([role='textbox']:focus) {
+  border-color: hsl(var(--ring));
+  box-shadow: 0 0 0 1px hsl(var(--ring));
+}
+
+/* An unsaved box: an amber edge on its left, with its "Unsaved" badge. Drawn as its own layer so the card keeps its
+   shadow (M2). */
+.ae-box[data-dirty]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 3px;
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+  background-color: hsl(var(--warning));
+  pointer-events: none;
+}
+
+/* P1-4: a locked box keeps full contrast. Its text sits on a tinted sheet with a dashed edge, plainly different from an
+   open box in light and in dark mode. */
+.ae-box[data-locked] .ae-sheet {
+  --ae-sheet-bg: var(--ae-locked-bg);
+  border-style: dashed;
+  border-color: hsl(var(--border));
+}
+
+.ae-box[data-locked] .ae-sheet > div:last-child [role='textbox'] {
+  cursor: default;
+}
+
+/* Fix round 1 (B11): no movement on this screen for people who ask for less (transitions, the spinner, the line items'
+   open and close). Very short rather than none, so the end events that close a panel still fire. */
+@media (prefers-reduced-motion: reduce) {
+  .ae-page *,
+  .ae-page *::before,
+  .ae-page *::after,
+  /* Fix round 2 (m-4): menus, lists and dialogs are drawn outside the page (beside the app root), only while this
+     screen is shown. */
+  body:has(.ae-page) > :not(#root),
+  body:has(.ae-page) > :not(#root) *,
+  body:has(.ae-page) > :not(#root) *::before,
+  body:has(.ae-page) > :not(#root) *::after,
+  .ae-box .ae-sheet,
+  .ae-box .ae-sheet > :first-child {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

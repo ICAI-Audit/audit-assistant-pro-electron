@@ -106,6 +106,24 @@
 - **Not built:** encryption at rest (step 2.4, deferred), content security policy, disposal, editing of the checklist and review classes on screen, a due date for assembly.
 - **Differs from the approved design:** the columns it adds to existing tables are held in `paf_document_flags` and `paf_version_flags`; open observations are carried forward when the observation list is opened, not when an engagement is created.
 
+## T-142 Audit Execution: premium look, faster typing, safer saves (5 December 2026)
+
+- **Requested (owner, 5 December 2026):** feedback on pull request #169 was that the Audit Execution screen was "not premium made" (nothing specific). He asked for it to be addressed on the Audit Execution branch, and later for the agent to do the complete user testing in place of his hand check. Feature F-012.
+- **Built on `fix/audit-execution-hardening` (brought up to `main` at `e3feb65`, which holds #167, #168 and #169). Not committed, not owner-accepted:**
+  - **Look:** one header, a summary strip with progress, a slim toolbar, calmer rows, box "sheets" with a format bar, clear locked and unsaved states, a loading skeleton shaped like the list; light and dark themes from theme tokens.
+  - **Speed:** typing on an execution of 120 boxes went from about 360 ms a key to about 10 to 30 ms.
+  - **Safer saves:** a save never overwrites text changed in another window; it asks, with "Not now" as the default. A failed save, rename or reorder keeps what the user typed and says why in plain words. A failed load says "Could not load. Try again.".
+  - **Closed assignment:** the screen is read-only under `main`'s closed notice; export still works.
+  - **Unlocking a box** is offered to Manager, Partner and Admin only.
+  - **Excel export and template** go through the application's save window, titled with the file name; the success message is shown only after the file is written.
+  - Line items and boxes with unsaved text stay visible under any search or filter. Review Notes shows the box name and author, not an id. Ctrl+S no longer opens Settings from this screen.
+- **What a later maintainer must know:**
+  - `uploadFile` in `src/hooks/useEvidenceFiles.ts` has a `{ quiet: true }` option, in the same shape as the Evidence Vault linking branch (T-141), so the two merge to one.
+  - Unlock by role is enforced on screen here; the main-process check is on the T-141 branch.
+  - A draft remembers the stored text it began from (`BoxDraft.loaded`); every save path compares against it.
+- **Left open:** with 120 boxes all open the first key of a new edit takes about 170 ms in a development build; Review Notes has no link back to the box; choosing Discard on the reload question closed the window in one test run; pasted blue text is hard to read on the dark sheet; pasted Word tables lose their borders; there is no control to lock a line item.
+- **Checks and what is not verified:** in the [handoff](SESSION_HANDOFF.md#t-142-audit-execution-premium-look-5-december-2026).
+
 ## T-135 `main` merged into the PAF branch (4 December 2026)
 
 - Owner asked: "Yes, merge main". `origin/main` at `2f2e0bc` is merged into `claude/paf-implementation-635a9b` (pushed on 4 December 2026 in [PR 163](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/163)). Not owner-accepted.

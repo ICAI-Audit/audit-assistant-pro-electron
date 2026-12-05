@@ -22,11 +22,15 @@ Audit Execution (feature F-012, task T-140; no new feature ID), on `fix/audit-ex
 
 ## F-013 Evidence Vault linking through one mechanism (T-141, 5 December 2026)
 
-Status: **In progress** on `feat/evidence-linking`, not committed, not owner-accepted. One main-process service and one screen kit link Evidence Vault files to records; the Evidence Vault ("Used in", safe delete, read-only View, one upload rule) and every module except Audit Execution and PDF Tools (which wait for the Audit Execution redesign) are on it; Global Search, the audit file export and the Dashboard read it. User testing was done by agents in place of the owner's hand check, on his instruction of 5 December 2026. The module-by-module state, the rules and how to check a later change are in [EVIDENCE_LINKING.md](EVIDENCE_LINKING.md); checks are in the [handoff](SESSION_HANDOFF.md#t-141-evidence-vault-linking-5-december-2026).
+Status: **In progress** on `feat/evidence-linking`, committed, pull request open, not owner-accepted. One main-process service and one screen kit link Evidence Vault files to records; the Evidence Vault ("Used in", safe delete, read-only View, one upload rule) and every module except Audit Execution and PDF Tools (which wait for the Audit Execution redesign) are on it; Global Search, the audit file export and the Dashboard read it. User testing was done by agents in place of the owner's hand check, on his instruction of 5 December 2026. The module-by-module state, the rules and how to check a later change are in [EVIDENCE_LINKING.md](EVIDENCE_LINKING.md); checks are in the [handoff](SESSION_HANDOFF.md#t-141-evidence-vault-linking-5-december-2026).
 
 ## F-029 CAAT Tools: Fetch from Tally (T-124, 2 December 2026)
 
 CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
+
+## F-012 Audit Execution premium look (T-142, 5 December 2026)
+
+Status: **Built** on `fix/audit-execution-hardening` (on `main` at `e3feb65`), committed as `b8be3b1`, pull request #171 open, not owner-accepted. New look in light and dark, typing about twelve times faster on large executions, saves that never overwrite another window's text, a read-only screen on a closed assignment, unlock for Manager and above. Checks in the [handoff](SESSION_HANDOFF.md#t-142-audit-execution-premium-look-5-december-2026).
 
 ## F-003 Assignments: Open / Closed status (T-125, 2 December 2026)
 

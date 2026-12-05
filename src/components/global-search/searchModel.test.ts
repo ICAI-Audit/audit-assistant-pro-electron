@@ -148,6 +148,13 @@ describe('hitRoute multi-word text', () => {
     expect(hitRoute(note('working-paper', { programId: 'p1' }), 'a & b&c')).toBe('/audit-execution?program=p1&search=b%26c');
     expect(hitRoute(file('evidence', { name: 'My File.pdf' }), 'my file')).toBe('/evidence?search=My%20File.pdf');
   });
+
+  it('gives Audit Execution the whole phrase when the result holds it as typed', () => {
+    const paper = note('working-paper', { programId: 'p1', snippet: '…the bank reconciliation was…' });
+    expect(hitRoute(paper, 'Bank reconciliation')).toBe('/audit-execution?program=p1&search=Bank%20reconciliation');
+    // Words found apart: one word, which the result is sure to hold.
+    expect(hitRoute(paper, 'reconciliation bank')).toBe('/audit-execution?program=p1&search=reconciliation');
+  });
 });
 
 describe('hitDetail and needsSwitch for notes', () => {

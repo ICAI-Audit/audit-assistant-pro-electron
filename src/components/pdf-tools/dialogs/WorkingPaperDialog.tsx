@@ -161,7 +161,7 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
       title="Attach to working paper"
       description={
         <>
-          {count > 1 ? `${plural(count, 'result')} are` : 'The result is'} attached to an Audit Execution programme, or to one of its sections or boxes. An
+          {count > 1 ? `${plural(count, 'result')} are` : 'The result is'} attached to an execution in Audit Execution, or to one of its line items or boxes. An
           attachment always points at an Evidence Vault file.
         </>
       }
@@ -238,21 +238,21 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
             className="sm:col-span-2"
             id="pdf-tools-wp-programme"
             testId="pdf-tools-wp-programme"
-            label="Programme"
+            label="Execution"
             value={programId}
             onChange={chooseProgramme}
-            placeholder="Choose a programme"
+            placeholder="Choose an execution"
             options={programmes.map((p) => ({ id: p.id, name: p.name, label: p.name, locked: false }))}
           />
           <TargetSelect
             id="pdf-tools-wp-section"
             testId="pdf-tools-wp-section"
-            label="Section (optional)"
+            label="Line item (optional)"
             value={sectionId}
             onChange={chooseSection}
-            placeholder="Whole programme"
+            placeholder="Whole execution"
             wholeValue={WHOLE_PROGRAMME}
-            wholeLabel="Whole programme"
+            wholeLabel="Whole execution"
             options={sectionChoices}
             loading={Boolean(programme) && sectionsLoading}
             disabled={!programme}
@@ -263,15 +263,15 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
             label="Box (optional)"
             value={boxId}
             onChange={setBoxId}
-            placeholder="Whole section"
+            placeholder="Whole line item"
             wholeValue={WHOLE_SECTION}
-            wholeLabel="Whole section"
+            wholeLabel="Whole line item"
             options={boxChoices}
             loading={realSection !== null && boxesLoading}
             disabled={realSection === null}
           />
         </div>
-        <p className="text-xs text-muted-foreground">Locked sections and boxes are shown but cannot be chosen. Unlock them in Audit Execution first.</p>
+        <p className="text-xs text-muted-foreground">Locked line items and boxes are shown but cannot be chosen.</p>
       </section>
     </DestinationFrame>
   );
