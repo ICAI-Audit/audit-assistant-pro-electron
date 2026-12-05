@@ -1170,6 +1170,79 @@ async function testHarness(t) {
     assert.equal((await auth('login', ` ${managerEmail.toUpperCase()} `, password)).error, null, 'capitals in the email do not matter');
   });
 
+  await t.test('a closed assignment is read only until a Manager or above reopens it', async () => {
+    const id = 't003-engagement-closed';
+    const risk = { id: 't003-risk-closed', engagement_id: id, risk_area: 'Revenue', description: 'Synthetic risk', created_by: admin.user_id };
+    await login(adminEmail, password);
+    await insert('engagements', { id, name: 'Synthetic Closed', client_id: 't003-client-a', client_name: 'Synthetic Client A', financial_year: '2040-41', engagement_type: 'statutory', status: 'planning', created_by: admin.user_id });
+    await insert('risks', risk);
+    const change = (data) => query({ table: 'engagements', action: 'update', filters: byId('id', id), data });
+    assert.equal((await change({ closed_at: new Date().toISOString() })).error, null);
+    const refused = [
+      { table: 'risks', action: 'insert', data: { ...risk, id: 't003-risk-late' } },
+      { table: 'risks', action: 'update', filters: byId('id', risk.id), data: { description: 'Changed' } },
+      { table: 'risks', action: 'delete', filters: byId('id', risk.id) },
+      { table: 'engagement_records', action: 'upsert', data: { engagement_id: id, record_type: 'misstatement', record_key: 'one', content_json: '{}' }, onConflict: 'engagement_id,record_type,record_key' },
+      { table: 'engagements', action: 'update', filters: byId('id', id), data: { name: 'Renamed' } },
+    ];
+    for (const operation of refused) {
+      assert.match((await query(operation)).error?.message || '', /closed/i, operation.table + ' ' + operation.action);
+    }
+    assert.equal((await rowsOf('risks', 'engagement_id', id)).length, 1, 'reading still works');
+    assert.equal((await change({ closed_at: null })).error, null, 'reopening works');
+    assert.equal((await query(refused[1])).error, null);
+  });
+
+  await t.test('a finalised audit report is read only until unlocked with a reason', async () => {
+    const id = 't003-engagement-final';
+    await login(adminEmail, password);
+    await insert('engagements', { id, name: 'Synthetic Final', client_id: 't003-client-a', client_name: 'Synthetic Client A', financial_year: '2041-42', engagement_type: 'statutory', status: 'planning', created_by: admin.user_id });
+    await insert('engagement_assignments', { id: 't003-assignment-final', engagement_id: id, user_id: staff.user_id, role: 'staff' });
+    const setup = await insert('audit_report_setup', { id: 't003-setup-final', engagement_id: id, created_by: admin.user_id });
+    const matter = await insert('key_audit_matters', { engagement_id: id, title: 'Synthetic matter', description: 'x', audit_response: 'y', created_by: admin.user_id });
+    const paper = await insert('audit_report_documents', { engagement_id: id, section_name: 'form_3ca', section_title: 'Form 3CA' });
+    const save = (data) => query({ table: 'audit_report_setup', action: 'update', filters: byId('id', setup.id), data });
+    const finalised = await save({ report_status: 'finalized', locked: true, locked_by: 'forged' });
+    assert.equal(finalised.error, null, finalised.error?.message);
+    assert.equal(finalised.data[0].locked_by, admin.user_id, 'who finalised comes from the session');
+    assert.match((await save({ udin: 'CHANGED' })).error?.message || '', /finalised/i);
+    assert.equal((await save({ report_status: 'finalized' })).error, null, 'a save that changes nothing is not refused');
+    assert.match((await save({ locked: false, report_status: 'in_progress' })).error?.message || '', /finalised/i, 'a reason is needed');
+    assert.match((await query({ table: 'key_audit_matters', action: 'update', filters: byId('id', matter.id), data: { title: 'Changed' } })).error?.message || '', /finalised/i);
+    assert.match((await query({ table: 'audit_report_documents', action: 'insert', data: { engagement_id: id, section_name: 'audit_report_main_preview', section_title: 'Preview' } })).error?.message || '', /finalised/i);
+    assert.equal((await query({ table: 'audit_report_documents', action: 'update', filters: byId('id', paper.id), data: { section_title: 'Form 3CA revised' } })).error, null, 'tax audit and appointment papers are not part of the report');
+    await login(staffEmail, password);
+    const unlock = { locked: false, report_status: 'in_progress', unlock_reason: 'Synthetic correction' };
+    assert.match((await save(unlock)).error?.message || '', /finalised/i, 'staff cannot unlock');
+    await login(managerEmail, password);
+    await login(adminEmail, password);
+    assert.equal((await save(unlock)).error, null);
+    assert.equal((await query({ table: 'key_audit_matters', action: 'update', filters: byId('id', matter.id), data: { title: 'Changed' } })).error, null);
+  });
+
+  await t.test('completion sign-offs are recorded only by those entitled to give them', async () => {
+    const mark = (key) => query({
+      table: 'engagement_records', action: 'upsert', onConflict: 'engagement_id,record_type,record_key',
+      data: { engagement_id: 't003-engagement-final', record_type: 'completion_item', record_key: key, content_json: '{"status":"complete"}', updated_at: '2000-01-01T00:00:00.000Z' },
+    });
+    await login(staffEmail, password);
+    assert.equal((await mark('summary_memo')).error, null);
+    for (const key of ['manager_signoff', 'partner_signoff']) assert.match((await mark(key)).error?.message || '', /must record/i);
+    await login(adminEmail, password);
+    const signed = await mark('partner_signoff');
+    assert.equal(signed.error, null, signed.error?.message);
+    assert.equal(signed.data[0].updated_by, admin.user_id);
+    assert.notEqual(signed.data[0].updated_at, '2000-01-01T00:00:00.000Z', 'the time comes from the main process');
+    await login(staffEmail, password);
+    assert.match((await query({ table: 'engagement_records', action: 'delete', filters: byId('record_key', 'partner_signoff') })).error?.message || '', /must record/i);
+    const misstatement = { engagement_id: 't003-engagement-final', record_type: 'misstatement', record_key: 't003-ms', content_json: '{}' };
+    await insert('engagement_records', misstatement);
+    const removeIt = () => query({ table: 'engagement_records', action: 'delete', filters: byId('record_key', 't003-ms') });
+    assert.match((await removeIt()).error?.message || '', /must delete/i);
+    await login(adminEmail, password);
+    assert.equal((await removeIt()).error, null);
+  });
+
   await t.test('test profile remains isolated', async () => {
     assert.ok(stdout.includes('T003_PROFILE_ISOLATED'));
     assert.ok(path.resolve(databasePath).startsWith(path.resolve(profilePath) + path.sep));

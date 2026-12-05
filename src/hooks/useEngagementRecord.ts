@@ -17,7 +17,9 @@ export type EngagementRecordType =
   | 'confidentiality_declaration'
   | 'procedure_assignments'
   | 'template_synced'
-  | 'engagement_letter_draft';
+  | 'engagement_letter_draft'
+  | 'misstatement'
+  | 'completion_item';
 
 export interface EngagementRecordAddress {
   engagementId: string;

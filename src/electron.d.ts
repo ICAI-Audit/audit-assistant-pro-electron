@@ -19,7 +19,7 @@ declare global {
           buffer: ArrayBuffer;
           mimeType?: string;
           showSaveDialog?: boolean;
-          fileExtension?: 'docx' | 'csv';
+          fileExtension?: 'docx' | 'csv' | 'zip';
         }) => Promise<string | null>;
       };
       gstzen: {

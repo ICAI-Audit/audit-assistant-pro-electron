@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useRisks, Risk } from '@/hooks/useRisks';
-import { useEngagements } from '@/hooks/useEngagements';
+import { useEngagement } from '@/contexts/EngagementContext';
 import { StatusBadge, getRiskVariant, getStatusVariant } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +37,17 @@ type RiskRegisterContentProps = {
   showPageHeader?: boolean;
 };
 
-export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterContentProps) {
+/** The register of the engagement that is open, and of no other. */
+export function RiskRegisterContent(props: RiskRegisterContentProps) {
+  const { currentEngagement } = useEngagement();
+  if (!currentEngagement) {
+    return <p className="py-10 text-center text-muted-foreground">Select an engagement to see its risk register.</p>;
+  }
+  // The key gives each engagement its own screen state, so nothing typed or loaded for one carries to another.
+  return <EngagementRiskRegister key={currentEngagement.id} engagementId={currentEngagement.id} {...props} />;
+}
+
+function EngagementRiskRegister({ engagementId, showPageHeader = true }: RiskRegisterContentProps & { engagementId: string }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedRisk, setSelectedRisk] = useState<Risk | null>(null);
@@ -51,10 +61,8 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
   const [inherentRisk, setInherentRisk] = useState('medium');
   const [controlRisk, setControlRisk] = useState('medium');
   const [auditResponse, setAuditResponse] = useState('');
-  const [selectedEngagement, setSelectedEngagement] = useState('');
 
-  const { risks, loading, createRisk } = useRisks();
-  const { engagements } = useEngagements();
+  const { risks, loading, createRisk } = useRisks(engagementId);
 
   const riskImportFields = [
     { key: 'risk_area', label: 'Risk Area', required: true },
@@ -67,11 +75,6 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
   ];
 
   const handleBulkImport = async (data: Record<string, string>[]) => {
-    const defaultEngagementId = engagements[0]?.id;
-    if (!defaultEngagementId) {
-      throw new Error('Please create an engagement first');
-    }
-
     const riskMatrix: Record<string, Record<string, string>> = {
       high: { high: 'high', medium: 'high', low: 'medium' },
       medium: { high: 'high', medium: 'medium', low: 'low' },
@@ -83,8 +86,8 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
       const cr = row.control_risk?.toLowerCase() || 'medium';
       const combined = riskMatrix[ir]?.[cr] || 'medium';
 
-      await createRisk({
-        engagement_id: defaultEngagementId,
+      const created = await createRisk({
+        engagement_id: engagementId,
         risk_area: row.risk_area,
         description: row.description,
         risk_type: row.risk_type || 'significant',
@@ -95,6 +98,7 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
         audit_response: row.audit_response || null,
         status: 'open',
       });
+      if (!created) throw new Error(`Could not add the risk "${row.risk_area}". The rows after it were not added.`);
     }
   };
 
@@ -111,7 +115,7 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
   };
 
   const handleCreate = async () => {
-    if (!riskArea || !description || !selectedEngagement) return;
+    if (!riskArea || !description) return;
 
     setCreating(true);
     try {
@@ -123,8 +127,8 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
       };
       const combinedRisk = riskMatrix[inherentRisk][controlRisk];
 
-      await createRisk({
-        engagement_id: selectedEngagement,
+      const created = await createRisk({
+        engagement_id: engagementId,
         risk_area: riskArea,
         description,
         risk_type: riskType,
@@ -136,6 +140,9 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
         status: 'open',
       });
 
+      // A refused save keeps what was typed.
+      if (!created) return;
+
       // Reset form
       setRiskArea('');
       setDescription('');
@@ -143,7 +150,6 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
       setInherentRisk('medium');
       setControlRisk('medium');
       setAuditResponse('');
-      setSelectedEngagement('');
       setIsDialogOpen(false);
     } finally {
       setCreating(false);
@@ -167,25 +173,10 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
         <DialogHeader>
           <DialogTitle>Add New Risk</DialogTitle>
           <DialogDescription>
-            Identify a new risk and link it to an engagement.
+            Identify a new risk of this engagement.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4 max-h-[60vh] overflow-y-auto">
-          <div className="space-y-2">
-            <Label>Engagement</Label>
-            <Select value={selectedEngagement} onValueChange={setSelectedEngagement}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select engagement" />
-              </SelectTrigger>
-              <SelectContent>
-                {engagements.map((e) => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.client_name} - {e.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="space-y-2">
             <Label>Risk Area</Label>
             <Select value={riskArea} onValueChange={setRiskArea}>
@@ -271,7 +262,7 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
           </Button>
           <Button 
             onClick={handleCreate}
-            disabled={!riskArea || !description || !selectedEngagement || creating}
+            disabled={!riskArea || !description || creating}
           >
             {creating ? (
               <>

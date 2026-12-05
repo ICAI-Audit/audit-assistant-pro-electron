@@ -31,6 +31,7 @@ const {
   rowIsAuthorized,
   VALID_ROLES,
 } = require('./sqlite-authorization.cjs');
+const { CLOSED_MESSAGE, isClosedEngagement, lockedWrite } = require('./engagement-locks.cjs');
 const { can, loadOverrides, setPermission, writePermission } = require('./permissions.cjs');
 const { ADMIN_LOG_ENTITY, AccountRejection, deleteUser, recordAdminActivity, setUserActive } = require('./admin-accounts.cjs');
 const crypto = require('crypto');
@@ -1438,6 +1439,8 @@ function registerIpcHandlers() {
         if (table === 'engagement_records') {
           if (mode === 'insert') out.created_by = userId;
           out.updated_by = userId;
+          // "Marked by ... on ..." is read from these two, so neither comes from the screen.
+          out.updated_at = new Date().toISOString();
         }
         if (table === 'engagements' && 'deleted_at' in out) {
           out.deleted_by = out.deleted_at ? userId : null;
@@ -1451,6 +1454,12 @@ function registerIpcHandlers() {
           out.icai_unique_sl_no = out.firm_registration_no;
         }
         return out;
+      };
+      // Closed assignments and finalised audit reports are read only (electron/engagement-locks.cjs).
+      const unlocked = (row, change) => {
+        const ruled = lockedWrite(db, context, table, row, change);
+        if (ruled.error) throw new QueryRejection(ruled.error);
+        return ruled.data;
       };
       // A role change is an admin action: recorded here, in the same transaction as the change.
       const recordRoleChange = (targetId, oldRole, newRole) => {
@@ -1508,6 +1517,7 @@ function registerIpcHandlers() {
               const pathError = evidencePathError(db, cleanRow, cleanRow.id ?? null);
               if (pathError) throw new QueryRejection(pathError);
             }
+            if (table !== 'engagements') cleanRow = unlocked(null, cleanRow);
             const keys = Object.keys(cleanRow);
             const placeholders = keys.map(() => '?').join(', ');
             const safeKeys = keys.map(safeIdentifier);
@@ -1594,6 +1604,7 @@ function registerIpcHandlers() {
               }
             }
 
+            if (existingRow || table !== 'engagements') cleanRow = unlocked(existingRow, cleanRow);
             const keys = Object.keys(cleanRow);
             const safeKeys = keys.map(safeIdentifier);
             const placeholders = keys.map(() => '?').join(', ');
@@ -1638,6 +1649,7 @@ function registerIpcHandlers() {
               updateData = ruled.data;
             }
           }
+          for (const row of targetRows) updateData = unlocked(row, updateData);
           // Read before the write: only the rows the scoped update reaches are recorded as changed.
           const changedRoles = table === 'user_roles' && 'role' in updateData
             ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
@@ -1666,6 +1678,7 @@ function registerIpcHandlers() {
         if (table === 'evidence_files' && targetRows.some(isSealedEvidence)) {
           return { data: null, error: { message: SEALED_EVIDENCE_MESSAGE } };
         }
+        for (const row of targetRows) unlocked(row, null);
         const removedRoles = table === 'user_roles'
           ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
           : [];
@@ -1763,6 +1776,7 @@ function registerIpcHandlers() {
       }
       const { storageRoot, resolved } = resolveStoragePath(bucket, relativePath);
       if (isSealedEvidence(evidence)) throw new Error(SEALED_EVIDENCE_MESSAGE);
+      if (isClosedEngagement(getSqliteDb(), evidence.engagement_id)) throw new Error(CLOSED_MESSAGE);
       if (evidence.approval_stage !== 'draft' && fs.existsSync(resolved)) {
         throw new Error('The file of prepared or reviewed evidence cannot be replaced. Upload it as new evidence.');
       }
@@ -1859,6 +1873,7 @@ function registerIpcHandlers() {
       const context = getAuthorizationContext(db, userId);
       const evidence = resolveEvidenceFile(db, bucket, relativePath, context);
       if (isSealedEvidence(evidence)) throw new Error(SEALED_EVIDENCE_MESSAGE);
+      if (isClosedEngagement(db, evidence.engagement_id)) throw new Error(CLOSED_MESSAGE);
       if (!context.isManagerOrAbove) {
         throw new Error('Deleting evidence files requires manager-level access.');
       }
@@ -1896,6 +1911,7 @@ function registerIpcHandlers() {
         || !findCanonicalEvidenceFile(db, record.file_path)) {
         throw new Error('Only your own recent, unlocked draft upload can be rolled back.');
       }
+      if (isClosedEngagement(db, record.engagement_id)) throw new Error(CLOSED_MESSAGE);
       // evidence_links was an unused table; it is dropped when empty (orphan clean-up).
       const hasEvidenceLinks = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence_links'").get();
       const referenced = (hasEvidenceLinks && db.prepare('SELECT 1 FROM evidence_links WHERE evidence_id = ?').get(record.id))

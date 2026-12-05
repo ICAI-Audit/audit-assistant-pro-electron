@@ -1,8 +1,14 @@
 const path = require('node:path');
 
+const TYPES = {
+  csv: { title: 'Export CSV File', name: 'CSV File' },
+  docx: { title: 'Export Word Document', name: 'Word Document' },
+  zip: { title: 'Export Audit File', name: 'ZIP Archive' },
+};
+
 function resolveExportFileOptions(payload, downloadsPath) {
   const fileExtension = String(payload?.fileExtension || 'docx').toLowerCase();
-  if (fileExtension !== 'csv' && fileExtension !== 'docx') {
+  if (!Object.hasOwn(TYPES, fileExtension)) {
     throw new Error('Unsupported export file type.');
   }
 
@@ -14,9 +20,9 @@ function resolveExportFileOptions(payload, downloadsPath) {
 
   return {
     defaultPath: path.join(downloadsPath, filename),
-    title: fileExtension === 'csv' ? 'Export CSV File' : 'Export Word Document',
+    title: TYPES[fileExtension].title,
     filters: [{
-      name: fileExtension === 'csv' ? 'CSV File' : 'Word Document',
+      name: TYPES[fileExtension].name,
       extensions: [fileExtension],
     }],
   };

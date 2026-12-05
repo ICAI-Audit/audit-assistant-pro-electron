@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { sampleMateriality } from '@/data/sampleData';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -190,7 +189,7 @@ function MaterialityForEngagement() {
   const [pmAmount, setPmAmount] = useState(0);
   const [ctPercentage, setCtPercentage] = useState('5');
   const [ctAmount, setCtAmount] = useState(0);
-  const [rationale, setRationale] = useState(sampleMateriality.rationale);
+  const [rationale, setRationale] = useState('');
 
   // Risk Assessment
   const [riskFactors, setRiskFactors] = useState<string[]>(DEFAULT_RISK_FACTORS);
