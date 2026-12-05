@@ -2,6 +2,8 @@ REVIEW SUMMARY: review-amitesh
 Date: 5 December 2026
 Source baseline: e3feb65190dec6173b737331337ee0e251064d25 (origin/main)
 Features: F-018 (IFC report), F-009 (Policy Excel)
+Pull request: https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170
+Implementation commit: a26b60f9c562900c4bc4cb6a59c490d565a5b1c1
 
 CHANGES IN THIS BRANCH
 

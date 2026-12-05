@@ -1,5 +1,7 @@
 # Next tasks
 
+Published for review, 5 December 2026: [PR #170](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170), `review-amitesh`, implementation `a26b60f`. Team review and owner IFC/Policy UAT are next; verified pre-existing failures are documented in the PR and [summary](REVIEW_AMITESH_REVIEW.txt). No merge to `main` performed.
+
 Review branch publication, 5 December 2026: owner authorized committing and pushing `review-amitesh` with the [change summary and baseline issue register](REVIEW_AMITESH_REVIEW.txt). Next review: IFC Preview plus Policy upload/reordering with Financial Ratios/RPT contents preserved. No merge to `main` or owner UAT acceptance is implied; see [publication handoff](SESSION_HANDOFF.md#review-amitesh-publication-5-december-2026).
 
 Policy disclosure preservation, 5 December 2026 (F-009): owner clarified that Financial Ratios and Related Party contents must survive template uploads, with only sequencing changing. Implemented on `review-amitesh`; review the protected sections after a reordered upload. Omitted protected sections are kept at the end of Additional Regulatory Information. This supersedes the earlier whole-note-replacement wording for these sections; see [handoff](SESSION_HANDOFF.md#policy-upload-preserves-linked-disclosures-5-december-2026).

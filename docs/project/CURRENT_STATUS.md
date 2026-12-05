@@ -2,6 +2,8 @@
 
 ## Review branch publication preparation (5 December 2026)
 
+- Published implementation commit `a26b60f` to `origin/review-amitesh` and opened [PR #170](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170) against `main`. The review summary and PR body identify the separately reproduced baseline failures. No merge to `main`; owner UAT remains pending. The following documentation closeout records publication in the same PR.
+
 - Owner authorized a summary, clean commit and push of the IFC/Policy work on `review-amitesh`. See [review summary](REVIEW_AMITESH_REVIEW.txt) and [handoff](SESSION_HANDOFF.md#review-amitesh-publication-5-december-2026).
 - Fresh `origin/main` is `e3feb65`, the branch source; no incoming commits or unresolved Git conflicts. An unchanged export of that baseline reproduced the exact five integration failure names (458/463 versus this branch's 463/468) and both Form 26 TS2339 errors. These are pre-existing validation failures, distinct from merge conflicts. New IFC/Policy checks pass; owner UAT remains pending.
 
