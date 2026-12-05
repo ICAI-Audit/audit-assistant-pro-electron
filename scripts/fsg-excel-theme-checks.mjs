@@ -110,11 +110,11 @@ const xmlCheck = async (label, bytes, wantRange) => {
   check(`T-059 ${label}: no two dropdowns overlap${wantRange ? `, and ${wantRange} is one range` : ''}`, !overlap && (!wantRange || refs.includes(wantRange)), refs)
 }
 const policyBlank = await m.finishWorkbook(m.withoutLegacyPolicyGuide(m.buildPolicyBlankWorkbook()), m.policyExcelSpec('template'))
-await xmlCheck('Policy format (blank)', policyBlank, 'B2:B201')
-await xmlCheck('Policy format (filled)', await m.finishWorkbook(m.withoutLegacyPolicyGuide(m.buildPolicyFilledWorkbook([{ header: 'Basis of preparation', contentHtml: '<p>One</p><ul><li><p>Two</p></li></ul>' }])), m.policyExcelSpec('filled')), 'B2:B201')
+await xmlCheck('Policy format (blank)', policyBlank, 'C2:C201')
+await xmlCheck('Policy format (filled)', await m.finishWorkbook(m.withoutLegacyPolicyGuide(m.buildPolicyFilledWorkbook([{ header: 'Basis of preparation', contentHtml: '<p>One</p><ul><li><p>Two</p></li></ul>' }])), m.policyExcelSpec('filled')), 'C2:C201')
 const policyTypes = (await exceljs(policyBlank)).getWorksheet('Policy')
 check('T-059 Policy format: the Type dropdown offers Paragraph / Bullet / Table on row 2 and on row 150',
-  ['B2', 'B150'].every(a => (policyTypes.getCell(a).dataValidation?.formulae || [])[0] === '"Paragraph,Bullet,Table"'), ['B2', 'B150'].map(a => policyTypes.getCell(a).dataValidation))
+  ['C2', 'C150'].every(a => (policyTypes.getCell(a).dataValidation?.formulae || [])[0] === '"Paragraph,Bullet,Table"'), ['C2', 'C150'].map(a => policyTypes.getCell(a).dataValidation))
 await xmlCheck('Inventory template', blank)
 await xmlCheck('Inventory filled', filled)
 

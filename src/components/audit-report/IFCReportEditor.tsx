@@ -127,18 +127,25 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
 
   const handleSave = async () => {
     setSaving(true);
-    const success = await saveContent({
-      opinion_type: opinionType,
-      opinion_paragraph: opinionParagraph,
-      management_responsibility_section: managementResponsibility,
-      auditor_responsibility_section: auditorResponsibility,
-      ifc_meaning_section: ifcMeaning,
-      inherent_limitations_section: inherentLimitations,
-    });
-    setSaving(false);
-    if (success) {
-      toast.success('IFC report saved successfully');
+    try {
+      const success = await saveContent({
+        opinion_type: opinionType,
+        opinion_paragraph: opinionParagraph,
+        management_responsibility_section: managementResponsibility,
+        auditor_responsibility_section: auditorResponsibility,
+        ifc_meaning_section: ifcMeaning,
+        inherent_limitations_section: inherentLimitations,
+      });
+      return success;
+    } finally {
+      setSaving(false);
     }
+  };
+
+  const openPreview = async () => {
+    // The template reads persisted content. Save the visible fields first, including
+    // the default wording on a new report, and stay in the editor if saving fails.
+    if (await handleSave()) setPreviewMode(true);
   };
 
   const savePreview = async () => {
@@ -245,7 +252,7 @@ export function IFCReportEditor({ engagementId, clientName, financialYear }: IFC
       subtitle={subtitle}
       actions={
         <>
-          <Button variant="outline" size="sm" onClick={() => setPreviewMode(true)} className="gap-2">
+          <Button variant="outline" size="sm" onClick={openPreview} disabled={saving} className="gap-2">
             <Eye className="h-4 w-4" />
             Preview
           </Button>
