@@ -3,8 +3,13 @@ import { useEffect, useState } from 'react';
 import { READINESS_WEIGHTS } from '@/lib/engagementProgress';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { getFsgEngagementSummary, buildFinancialReviewSnapshot, type FinancialReviewPeriod } from '@/lib/fsgEngagementSummary';
+import { evidenceLinksApi } from '@/components/evidence/evidenceLinksApi';
+import { filesUsedInModule } from '@/lib/evidenceLinks';
 
 const db = getSQLiteClient();
+
+/** The service's module name for the Appointment & Engagement places (electron/evidence-links.cjs). */
+const APPOINTMENT_MODULE = 'Appointment & Engagement';
 
 type ActivityLog = {
   id: string;
@@ -136,6 +141,7 @@ export function useEngagementDashboardData(engagementId?: string) {
         activityRes,
         programsRes,
         fsgSummary,
+        usageRes,
       ] = await Promise.all([
         db
           .from('compliance_applicability')
@@ -173,6 +179,8 @@ export function useEngagementDashboardData(engagementId?: string) {
           .select('id')
           .eq('engagement_id', engagementId),
         getFsgEngagementSummary(engagementId),
+        // T-141 fix round 8: where the files are used, from the evidence-links service (not by file type).
+        evidenceLinksApi.usage(engagementId),
       ]);
 
       const risks = risksRes.data || [];
@@ -238,9 +246,9 @@ export function useEngagementDashboardData(engagementId?: string) {
         ? buildFinancialReviewSnapshot(fsgSummary)
         : EMPTY_DATA.financialReview;
 
-      const appointmentFiles = evidence.filter((file) =>
-        ['appointment_letter', 'engagement_acceptance_checklist_signed'].includes(file.file_type)
-      );
+      // Appointment & Engagement: the files attached to its places (the tabs' documents and the signed engagement
+      // letter), counted by links through the service. Null when the links could not be read.
+      const appointmentFiles = usageRes.ok ? filesUsedInModule(usageRes.uses, APPOINTMENT_MODULE) : null;
 
       const riskRegisterComplete = risks.length > 0;
       const classificationComplete = financialReview
@@ -254,8 +262,10 @@ export function useEngagementDashboardData(engagementId?: string) {
           label: 'Appointment & Engagement',
           href: '/appointment',
           weight: READINESS_WEIGHTS.appointment,
-          complete: appointmentFiles.length > 0,
-          detail: appointmentFiles.length > 0 ? 'Letter uploaded' : 'No letter uploaded',
+          complete: Boolean(appointmentFiles),
+          detail: appointmentFiles === null
+            ? 'Files could not be checked'
+            : appointmentFiles > 0 ? `${appointmentFiles} ${appointmentFiles === 1 ? 'file' : 'files'} attached` : 'No files attached',
         },
         {
           label: 'Compliance Applicability',

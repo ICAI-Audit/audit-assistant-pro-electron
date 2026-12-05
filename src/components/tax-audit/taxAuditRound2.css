@@ -207,7 +207,8 @@ body:has(.tax-audit-ui) [data-radix-popper-content-wrapper] { font-size: var(--t
 .tax-audit-ui[data-f26-workspace] > header p > span { overflow: hidden; text-overflow: ellipsis; }
 .tax-audit-ui[data-f26-workspace] > header > div > div:last-child { flex-direction: row; align-items: center; gap: 8px; flex-shrink: 0; }
 .tax-audit-ui[data-f26-workspace] > header > div > div:last-child > div { min-height: 0; flex-wrap: nowrap; }
-.tax-audit-ui[data-f26-workspace] > header button { height: 34px; }
+/* The header's own buttons; the views' tabs keep their compact 24 px (FORM26_COMPACT_TAB) inside the 28 px switch. */
+.tax-audit-ui[data-f26-workspace] > header button:not([role='tab']) { height: 34px; }
 .tax-audit-ui[data-f26-workspace] > [role='tabpanel'] { padding: 12px 16px; min-width: 0; }
 .tax-audit-ui[data-f26-workspace] > [role='tabpanel']:not([data-state='active']) { padding: 0; }
 

@@ -5,7 +5,8 @@ import { buildCaroDefaultsWorkbook, CARO_SHEET, parseCaroDefaultsWorkbook } from
 import { amountFromText, inUnit } from '@/lib/fsgFigures';
 import { latestVersion } from '@/modules/fsg/utils/engagementFigurePick.js';
 import {
-  applicableCaroRows, caroAnnexureBody, caroResponseFromRow, caroRowForSave, caroStatus, EMPTY_CARO_DEFAULT, EMPTY_CARO_RESPONSE, withAnswer,
+  applicableCaroRows, caroAnnexureBody, caroEvidencePlace, caroResponseFromRow, caroResponseIds, caroRowForSave, caroStatus, caroWorkpaperRef,
+  EMPTY_CARO_DEFAULT, EMPTY_CARO_RESPONSE, withAnswer,
 } from '@/lib/caroReport';
 
 const d = (over: object) => ({ ...EMPTY_CARO_DEFAULT, ...over });
@@ -44,12 +45,21 @@ describe('CARO answers', () => {
     expect(withAnswer({ ...first, remark: '<p>typed</p>' }, '3(iv)', 'no', {}, user).remark).toBe('<p>typed</p>');
   });
   it('saves and reads back, unchanged', () => {
-    const r = { answer: 'na' as const, remark: '<p>ok</p>', wpRefs: ['a'] };
+    const r = { answer: 'na' as const, remark: '<p>ok</p>' };
     const row = caroRowForSave(r);
     expect(row.is_applicable).toBe(0);
     expect(row.status).toBe('completed');
     expect(row.conclusion_text).toBe('<p>ok</p>');
-    expect(caroResponseFromRow(row)).toEqual({ answer: 'na', remark: '<p>ok</p>', wpRefs: ['a'] });
+    expect(JSON.parse(row.answers)).toEqual({ answer: 'na' });
+    expect(caroResponseFromRow(row)).toEqual({ answer: 'na', remark: '<p>ok</p>' });
+  });
+  it('reads a row saved by an earlier build with a working-paper list, and does not write the list again', () => {
+    const old = { answers: '{"answer":"yes","wp_refs":["f1","f2"]}', conclusion_text: '<p>Kept.</p>' };
+    const read = caroResponseFromRow(old);
+    expect(read).toEqual({ answer: 'yes', remark: '<p>Kept.</p>' });
+    expect(caroRowForSave(read).answers).not.toContain('wp_refs');
+    expect(caroResponseFromRow({ answers: '{not json', conclusion_text: null })).toEqual(EMPTY_CARO_RESPONSE);
+    expect(caroResponseFromRow({ answers: null })).toEqual(EMPTY_CARO_RESPONSE);
   });
   it('is done only with both an answer and a remark', () => {
     expect(caroStatus({ ...EMPTY_CARO_RESPONSE, answer: 'yes' })).toBe('in_progress');
@@ -57,17 +67,35 @@ describe('CARO answers', () => {
   });
   it('prints answered rows in the order of the Order', () => {
     const html = caroAnnexureBody(CARO_ROWS, {
-      '3(ii)(a)': { answer: 'yes', remark: '<p>second</p>', wpRefs: [] },
-      '3(i)(a)(A)': { answer: 'yes', remark: '<p>first</p>', wpRefs: [] },
+      '3(ii)(a)': { answer: 'yes', remark: '<p>second</p>' },
+      '3(i)(a)(A)': { answer: 'yes', remark: '<p>first</p>' },
     });
     expect(html).toBe('<p><strong>(i)(a)(A)</strong>&nbsp;&nbsp;first</p><p><strong>(ii)(a)</strong>&nbsp;&nbsp;second</p>');
+  });
+});
+
+describe('CARO working papers (Evidence Vault links)', () => {
+  it('links to the saved row of the answer, and to nothing before it is saved', () => {
+    expect(caroEvidencePlace('a1b2')).toEqual({ kind: 'caro-clause', id: 'a1b2' });
+    expect(caroEvidencePlace(undefined)).toBeNull();
+    expect(caroEvidencePlace('')).toBeNull();
+  });
+  it('keeps the reference files uploaded from a row had before', () => {
+    expect(caroWorkpaperRef('3(i)(a)(A)')).toBe('CARO 3(i)(a)(A)');
+  });
+  it('maps each clause to its saved row id, skipping rows without both', () => {
+    expect(caroResponseIds([
+      { id: 'r1', clause_id: '3(i)(a)(A)' }, { id: 'r2', clause_id: '3(xxi)' }, { id: '', clause_id: '3(iv)' }, { clause_id: '3(v)' },
+    ])).toEqual({ '3(i)(a)(A)': 'r1', '3(xxi)': 'r2' });
+    expect(caroResponseIds(null)).toEqual({});
+    expect(caroResponseIds([null as unknown as { id: string }])).toEqual({});
   });
 });
 
 describe('CARO tables', () => {
   it('prints a table with lines, inside the page', () => {
     const html = caroAnnexureBody(CARO_ROWS, {
-      '3(iv)': { answer: 'no', remark: '<table style="min-width:9px"><colgroup><col></colgroup><tbody><tr><td><p>x</p></td></tr></tbody></table><p>y</p>', wpRefs: [] },
+      '3(iv)': { answer: 'no', remark: '<table style="min-width:9px"><colgroup><col></colgroup><tbody><tr><td><p>x</p></td></tr></tbody></table><p>y</p>' },
     });
     expect(html).toContain('table-layout:fixed');
     expect(html).toContain('border:1px solid');

@@ -11,6 +11,7 @@ import {
 import { parseClausePayload, parseTablePayload } from '@/lib/taxAuditForm26Storage';
 import { createForm26RowWriter, createForm26Store, type Form26ClauseRow } from '@/lib/taxAuditForm26Store';
 import { defaultValues, type Form26Row } from '@/lib/taxAuditForm26Values';
+import { fakeEvidenceLinks } from './__fixtures__/taxAuditForm26/fakeEvidenceLinks';
 import { clientOn, FakeTaxAuditDb } from './__fixtures__/taxAuditForm26/fakeTaxAuditDb';
 
 type Call = { kind: 'clause'; key: string; changes: Record<string, string> } | { kind: 'table'; key: string; rows: Form26Row[] };
@@ -541,7 +542,7 @@ describe('with the store: two users on one clause', () => {
     db.assigned.add('eng-1');
     db.seed('clients', { id: 'client-1', name: 'Invented Traders', pan: 'AAAAA0000A' });
     db.seed('engagements', { id: 'eng-1', client_id: 'client-1', financial_year: '2026-27' });
-    const store = createForm26Store(await clientOn(db));
+    const store = createForm26Store(await clientOn(db), { evidenceLinks: fakeEvidenceLinks(db) });
     const loaded = await store.load({ engagementId: 'eng-1', clientId: 'client-1', financialYear: '2026-27', userId: 'user-1' });
     if (loaded.state !== 'ready') throw new Error(loaded.state);
     const rows = new Map<string, Form26ClauseRow>(loaded.rows.map((row) => [row.clause_key, row]));

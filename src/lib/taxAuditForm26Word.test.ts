@@ -41,7 +41,7 @@ const documentText = (xml: string) =>
     .join('');
 const noSpace = (text: string) => text.replace(/[ \t\r\n]+/g, '');
 const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).length;
-const paragraphs = (xml: string) => xml.match(/<w:p>[\s\S]*?<\/w:p>|<w:p [^>]*>[\s\S]*?<\/w:p>/g) ?? [];
+const paragraphs = (xml: string): string[] => xml.match(/<w:p>[\s\S]*?<\/w:p>|<w:p [^>]*>[\s\S]*?<\/w:p>/g) ?? [];
 const tables = (xml: string) => {
   // Top-level and nested tables, each with its own XML (nesting is not used, so a simple split is enough).
   return xml.split('<w:tbl>').slice(1).map((part) => part.slice(0, part.indexOf('</w:tbl>')));

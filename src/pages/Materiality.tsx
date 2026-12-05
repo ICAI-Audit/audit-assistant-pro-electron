@@ -23,6 +23,8 @@ import { useFsgFigures } from '@/hooks/useFsgFigures';
 import { amountFromText, fsgSourceOf, type FsgFigureKey, type FsgSources, type FsgYear, type FsgYearFigures } from '@/lib/fsgFigures';
 import { toast } from 'sonner';
 import { getUserFriendlyError } from '@/utils/errorMessages';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { materialityPlace } from '@/lib/recordEvidence';
 
 const db = getSQLiteClient();
 
@@ -207,6 +209,12 @@ function MaterialityForEngagement() {
   const isHydratingRef = useRef(false);
   const loadFailedRef = useRef(false);
   const [saving, setSaving] = useState(false);
+  // T-141: the saved materiality record, the place its Evidence Vault files are linked to; none until it is saved.
+  const [recordId, setRecordId] = useState<string | null>(null);
+  const keepRecordId = (row: unknown) => {
+    const id = (Array.isArray(row) ? row[0] : row) as { id?: unknown } | null | undefined;
+    if (id?.id) setRecordId(String(id.id));
+  };
 
   const UNIT_MAP: Record<string, number> = {
     "Ones (\u20B9)": 1,
@@ -311,6 +319,7 @@ function MaterialityForEngagement() {
 
         if (error) throw error;
         if (!data) return;
+        keepRecordId(data);
 
         // Parse JSON strings from SQLite (stored as TEXT)
         const riskState = typeof data.risk_state === 'string' 
@@ -394,16 +403,18 @@ function MaterialityForEngagement() {
             .update(changes)
             .eq('engagement_id', currentEngagement.id)
             .execute();
-          
+
           if (error) throw error;
+          keepRecordId(existing);
         } else {
           // Insert new record
-          const { error } = await db
+          const { data: created, error } = await db
             .from('materiality_risk_assessment')
             .insert(payload)
             .execute();
-          
+
           if (error) throw error;
+          keepRecordId(created);
         }
       } catch (e) {
         console.error('Failed to save materiality risk assessment:', e);
@@ -648,16 +659,18 @@ function MaterialityForEngagement() {
           .update(changes)
           .eq('engagement_id', currentEngagement.id)
           .execute();
-        
+
         if (error) throw error;
+        keepRecordId(existing);
       } else {
         // Insert new record
-        const { error } = await db
+        const { data: created, error } = await db
           .from('materiality_risk_assessment')
           .insert(payload)
           .execute();
-        
+
         if (error) throw error;
+        keepRecordId(created);
       }
 
       toast.success('Materiality & Risk data saved successfully');
@@ -1235,6 +1248,17 @@ function MaterialityForEngagement() {
               <p className="text-xs text-muted-foreground mt-2">
                 Explain why the chosen benchmark is appropriate for this entity and stakeholders.
               </p>
+            </div>
+
+            {/* T-141: the basis for the figures (for example last year's financial statements), from the Evidence Vault. */}
+            <div className="audit-card space-y-1">
+              <EvidenceLinksField
+                place={materialityPlace(recordId)}
+                engagementId={currentEngagement?.id}
+                readOnly={Boolean(currentEngagement?.closed_at)}
+                dialogTitle="Attach files to the materiality"
+              />
+              {!recordId && <p className="text-xs text-muted-foreground">Files can be attached once the materiality is saved. Press Save Draft first.</p>}
             </div>
 
 

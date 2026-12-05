@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
+  changedElsewhereMessage,
   discardLabel,
   draftTextForCopy,
   goneBoxesNote,
@@ -27,6 +28,7 @@ import {
   type SaveOutcome,
 } from '@/lib/auditExecutionDrafts';
 import { exportText } from '@/lib/auditExecutionImport';
+import { CLOSED_MESSAGE } from '@/lib/auditExecutionRules';
 import { allowWindowClose, boxDrafts, registerCloseAsker, takePendingClose, useDraftCount } from './boxDrafts';
 
 interface UnsavedTextGuardOptions {
@@ -43,14 +45,24 @@ export function useUnsavedTextGuard({ saveBox, describe, onSaved }: UnsavedTextG
   requestLeave: (action: () => void, onStay?: () => void) => void;
   dialog: ReactNode;
 } {
-  const count = useDraftCount();
+  // Fix round 6: the draft count is read inside the dialog only, so the first key of a new draft (0 to 1) no longer
+  // redraws the whole screen that holds this guard.
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const pending = useRef<{ action: () => void; onStay?: () => void } | null>(null);
   // Boxes found deleted by an earlier "Save and continue": their text can only be copied or discarded.
   const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(() => new Set());
-  const drafts = useSyncExternalStore(boxDrafts.subscribe, () => boxDrafts.getState().drafts);
-  const gone = Object.keys(drafts).filter((id) => goneIds.has(id)).length;
+  // Subscribes to a number, not to the drafts themselves, so typing in a box does not redraw the whole screen (a
+  // keystroke changes the drafts but not how many of them belong to deleted boxes).
+  const gone = useSyncExternalStore(boxDrafts.subscribe, () => {
+    if (goneIds.size === 0) return 0;
+    const drafts = boxDrafts.getState().drafts;
+    let n = 0;
+    goneIds.forEach((id) => {
+      if (Object.prototype.hasOwnProperty.call(drafts, id)) n += 1;
+    });
+    return n;
+  });
   const latest = useRef({ saveBox, describe, onSaved });
   latest.current = { saveBox, describe, onSaved };
 
@@ -94,8 +106,26 @@ export function useUnsavedTextGuard({ saveBox, describe, onSaved }: UnsavedTextG
         const failed = problems.filter((problem) => problem.outcome === 'failed').map((problem) => problem.draft);
         const missing = problems.filter((problem) => problem.outcome === 'missing').map((problem) => problem.draft);
         const locked = problems.filter((problem) => problem.outcome === 'locked').map((problem) => problem.draft);
+        // Fix round 5 (R4-I2): saved in another window meanwhile; nothing written, the text kept, the user stays.
+        const changed = problems.filter((problem) => problem.outcome === 'changed').map((problem) => problem.draft);
+        // Fix round 6: the assignment was closed meanwhile; the text is kept and shown to copy.
+        const closedNow = problems.filter((problem) => problem.outcome === 'closed').map((problem) => problem.draft);
         if (failed.length > 0) toast.error(saveFailureMessage(failed.map((draft) => latest.current.describe(draft))));
         if (locked.length > 0) toast.error(lockedBoxMessage(locked.map((draft) => latest.current.describe(draft))));
+        if (closedNow.length > 0) {
+          toast.error(CLOSED_MESSAGE, {
+            description: (
+              <span className="select-text whitespace-pre-wrap">
+                {closedNow.map((draft) => draftTextForCopy(draft, exportText)).join('\n\n')}
+              </span>
+            ),
+            duration: Infinity,
+            closeButton: true,
+          });
+        }
+        if (changed.length > 0) {
+          toast.error(changedElsewhereMessage(changed.map((draft) => latest.current.describe(draft))), { duration: Infinity, closeButton: true });
+        }
         if (missing.length > 0) {
           setGoneIds((prev) => new Set([...prev, ...missing.map((draft) => draft.boxId)]));
           // The box is no longer on screen, so its text (header and text, when both were edited) is shown here to be
@@ -124,10 +154,40 @@ export function useUnsavedTextGuard({ saveBox, describe, onSaved }: UnsavedTextG
   };
 
   const dialog = (
+    <UnsavedTextDialog
+      open={open}
+      saving={saving}
+      gone={gone}
+      onSave={() => void saveAndContinue()}
+      onDiscard={discard}
+      onStay={() => finish(false)}
+    />
+  );
+
+  return { requestLeave, dialog };
+}
+
+function UnsavedTextDialog({
+  open,
+  saving,
+  gone,
+  onSave,
+  onDiscard,
+  onStay,
+}: {
+  open: boolean;
+  saving: boolean;
+  gone: number;
+  onSave: () => void;
+  onDiscard: () => void;
+  onStay: () => void;
+}) {
+  const count = useDraftCount();
+  return (
     <AlertDialog
       open={open && count > 0}
       onOpenChange={(next) => {
-        if (!next && !saving) finish(false);
+        if (!next && !saving) onStay();
       }}
     >
       {/* Stay has the focus when the question opens, so Enter and Escape keep the text. */}
@@ -140,10 +200,10 @@ export function useUnsavedTextGuard({ saveBox, describe, onSaved }: UnsavedTextG
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <Button onClick={() => void saveAndContinue()} disabled={saving}>
+          <Button onClick={onSave} disabled={saving}>
             {saving ? 'Saving…' : 'Save and continue'}
           </Button>
-          <Button variant="outline" onClick={discard} disabled={saving}>
+          <Button variant="outline" onClick={onDiscard} disabled={saving}>
             {discardLabel(count, gone)}
           </Button>
           <AlertDialogCancel autoFocus disabled={saving}>
@@ -153,9 +213,8 @@ export function useUnsavedTextGuard({ saveBox, describe, onSaved }: UnsavedTextG
       </AlertDialogContent>
     </AlertDialog>
   );
-
-  return { requestLeave, dialog };
 }
+
 
 export interface Question {
   title?: string;
@@ -164,6 +223,11 @@ export interface Question {
   cancel: string;
   /** A delete: the confirm button is red. */
   destructive?: boolean;
+  /**
+   * Fix round 5 (R4-I1): a third button, between cancel and confirm; sk then resolves 'alternative' for it.
+   * Cancel, Escape, closing and the question going away still resolve false.
+   */
+  alternative?: string;
   /**
    * Where focus goes when the question closes (T-140 step 3, fix round 1): the "…" button the question was opened
    * from. When it is gone (the item was deleted) the dialog's own default applies.
@@ -176,23 +240,23 @@ export interface Question {
  * in Audit Execution). Cancel has the focus, so Enter and Escape remove nothing.
  */
 export function useAskQuestion(): {
-  ask: (question: Question) => Promise<boolean>;
+  ask: (question: Question) => Promise<boolean | 'alternative'>;
   dialog: ReactNode;
 } {
   const [question, setQuestion] = useState<Question | null>(null);
-  const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const resolver = useRef<((ok: boolean | 'alternative') => void) | null>(null);
   const returnFocus = useRef<Question['returnFocus']>();
 
   const ask = useCallback((next: Question) => {
     resolver.current?.(false);
     returnFocus.current = next.returnFocus;
-    return new Promise<boolean>((resolve) => {
+    return new Promise<boolean | 'alternative'>((resolve) => {
       resolver.current = resolve;
       setQuestion(next);
     });
   }, []);
 
-  const answer = (ok: boolean) => {
+  const answer = (ok: boolean | 'alternative') => {
     const resolve = resolver.current;
     resolver.current = null;
     setQuestion(null);
@@ -219,6 +283,11 @@ export function useAskQuestion(): {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel autoFocus>{question?.cancel}</AlertDialogCancel>
+          {question?.alternative && (
+            <Button variant="outline" onClick={() => answer('alternative')}>
+              {question.alternative}
+            </Button>
+          )}
           <Button variant={question?.destructive ? 'destructive' : 'default'} onClick={() => answer(true)}>
             {question?.confirm}
           </Button>

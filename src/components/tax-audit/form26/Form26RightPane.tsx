@@ -12,16 +12,15 @@ import { PanelRightClose, PanelRightOpen, Paperclip } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { Form26ClauseRow } from '@/lib/taxAuditForm26Store';
+import { form26WorkpaperRef, type Form26ClauseRow } from '@/lib/taxAuditForm26Store';
 import type { TaxAuditClauseEvidence, TaxAuditClauseResponse } from '@/types/taxAudit';
 
 /** What the page passes in: its private parts that can be reused as they are (L6). */
 export type Form26SharedParts = {
   EvidenceRail: React.ComponentType<{
     clause: TaxAuditClauseResponse;
-    evidenceLinks: TaxAuditClauseEvidence[];
-    onLink: (evidenceFileId: string) => Promise<void>;
-    onUnlink: (linkId: string) => Promise<void>;
+    /** Recorded on files uploaded from this clause (T-141: the rail is the evidence kit's field on the clause row). */
+    workpaperRef?: string;
     onCollapse?: () => void;
   }>;
 };
@@ -30,11 +29,10 @@ export type Form26RightPaneProps = {
   parts: Form26SharedParts;
   /** The selected clause unit's row (a schedule's evidence goes on its clause). */
   row: Form26ClauseRow;
+  /** The audit's links, for the count on the folded strip (the rail reads its own through the evidence kit). */
   evidence: TaxAuditClauseEvidence[];
   open: boolean;
   onOpenChange(open: boolean): void;
-  onLink(evidenceFileId: string): Promise<void>;
-  onUnlink(linkId: string): Promise<void>;
   /**
    * The "Last year" tab's content (task 25). Given, the pane has the tabs "Evidence" and "Last year" in its
    * title row, with the fold button there (`fold` is passed for a content that wants to fold the pane too).
@@ -57,10 +55,11 @@ export const FORM26_COMPACT_TAB = 'h-6 rounded-[5px] px-2.5 py-0 text-xs data-[s
 // component; its first child is its title row "Sources, Evidence and Review", count and fold).
 const RAIL_BODY_ONLY = '[&>div]:rounded-none [&>div]:border-0 [&>div>div:first-child]:hidden';
 
-export function Form26RightPane({ parts, row, evidence, open, onOpenChange, onLink, onUnlink, lastYear, threeCdDraft, tab = 'evidence', onTabChange }: Form26RightPaneProps): JSX.Element {
+export function Form26RightPane({ parts, row, evidence, open, onOpenChange, lastYear, threeCdDraft, tab = 'evidence', onTabChange }: Form26RightPaneProps): JSX.Element {
   const paneRef = React.useRef<HTMLElement>(null);
   const linked = evidence.filter((link) => link.clause_response_id === row.id).length;
   const EvidenceRail = parts.EvidenceRail;
+  const workpaperRef = form26WorkpaperRef(row);
 
   const fold = React.useCallback(() => {
     onOpenChange(false);
@@ -96,7 +95,7 @@ export function Form26RightPane({ parts, row, evidence, open, onOpenChange, onLi
     return (
       // `relative`: anything placed out of the flow in the page's evidence pane stays inside it.
       <div ref={paneRef as React.RefObject<HTMLDivElement>} className="relative h-full min-h-0" onKeyDown={onKeyDown}>
-        <EvidenceRail clause={row} evidenceLinks={evidence} onLink={onLink} onUnlink={onUnlink} onCollapse={fold} />
+        <EvidenceRail clause={row} workpaperRef={workpaperRef} onCollapse={fold} />
       </div>
     );
   }
@@ -130,7 +129,7 @@ export function Form26RightPane({ parts, row, evidence, open, onOpenChange, onLi
           </Button>
         </div>
         <TabsContent value="evidence" className={`mt-0 min-h-0 flex-1 ${RAIL_BODY_ONLY}`}>
-          <EvidenceRail clause={row} evidenceLinks={evidence} onLink={onLink} onUnlink={onUnlink} onCollapse={fold} />
+          <EvidenceRail clause={row} workpaperRef={workpaperRef} onCollapse={fold} />
         </TabsContent>
         {lastYear && (
           <TabsContent value="last-year" className="mt-0 min-h-0 flex-1">

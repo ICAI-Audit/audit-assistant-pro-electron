@@ -34,6 +34,8 @@ import {
 import { Plus, Search, AlertTriangle, Filter, Loader2, Upload } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BulkImportDialog } from '@/components/BulkImportDialog';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { riskPlace } from '@/lib/recordEvidence';
 
 type RiskRegisterContentProps = {
   showPageHeader?: boolean;
@@ -68,6 +70,7 @@ function EngagementRiskRegister({ engagementId, showPageHeader = true }: RiskReg
   const [auditResponse, setAuditResponse] = useState('');
 
   const { risks, loading, createRisk } = useRisks(engagementId);
+  const closed = Boolean(useEngagement().currentEngagement?.closed_at);
 
   const riskImportFields = [
     { key: 'risk_area', label: 'Risk Area', required: true },
@@ -498,6 +501,13 @@ function EngagementRiskRegister({ engagementId, showPageHeader = true }: RiskReg
                   <p className="text-sm text-foreground mt-1">{selectedRisk.audit_response}</p>
                 </div>
               )}
+              {/* T-141: support for the assessment and the response, from the Evidence Vault. */}
+              <EvidenceLinksField
+                place={riskPlace(selectedRisk.id)}
+                engagementId={engagementId}
+                readOnly={closed}
+                dialogTitle="Attach files to this risk"
+              />
             </div>
           )}
         </DialogContent>

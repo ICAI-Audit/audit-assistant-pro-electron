@@ -217,6 +217,48 @@ test('fresh database: clean start, guards installed, idempotent restart', () => 
   db.close();
 });
 
+// T-141 final fix wave (whole-branch review I-3): start-up itself installs the guard that keeps an adjustment entry,
+// and its Trial Balance, while a closed assignment holds Evidence Vault files for it; once, on a new and an upgraded database.
+test('closed-assignment guard on adjustment entries: installed by start-up once, blocks the delete, lifts on reopen', () => {
+  const guardCount = (db) => db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name = 'guard_tb_aje_closed_assignment_links'").get().n;
+  const oldDir = tmpDir();
+  buildOldDatabase(oldDir);
+  let old = openDb(oldDir);
+  startUp(old, path.join(oldDir, 'backups'));
+  assert.equal(guardCount(old), 1, 'an upgraded database gets it');
+  old.close();
+
+  const dir = tmpDir();
+  let db = openDb(dir);
+  startUp(db, path.join(dir, 'backups'));
+  db.close();
+  db = openDb(dir);
+  startUp(db, path.join(dir, 'backups'));
+  assert.equal(guardCount(db), 1, 'a new database gets it once, also after a restart');
+  db.exec(`
+    INSERT INTO profiles (id, user_id, full_name, email, password_hash, is_active) VALUES ('p1', 'u1', 'Invented Admin', 'a@example.test', 'h', 1);
+    INSERT INTO clients (id, name) VALUES ('c1', 'Invented Traders Ltd');
+    INSERT INTO engagements (id, name, client_id, client_name, financial_year, created_by) VALUES ('e1', 'Statutory audit 2024-25', 'c1', 'Invented Traders Ltd', '2024-25', 'u1');
+    INSERT INTO entities (id, client_id, name, constitution, constitution_display) VALUES (1, 'c1', 'Invented Traders Ltd', 1, 'Company');
+    INSERT INTO financial_periods (id, year_label, date_from, date_till) VALUES (1, '2024-25', '2024-04-01', '2025-03-31');
+    INSERT INTO entity_periods (id, entity_id, financial_period_id, engagement_id) VALUES (1, 1, 1, 'e1');
+    INSERT INTO trial_balances (id, entity_id, entity_period_id, tb_version) VALUES (1, 1, 1, 1);
+    INSERT INTO tb_aje (id, tb_id, seq, aje_no, status) VALUES (1, 1, 1, 'AJE-001', 'draft');
+    INSERT INTO evidence_files (id, engagement_id, name, file_path, file_type, mime_type, file_size, uploaded_by)
+      VALUES ('f1', 'e1', 'accrual.pdf', 'e1/u1/1700000000000-accrual.pdf', 'Working paper', 'application/pdf', 10, 'u1');
+    INSERT INTO evidence_file_links (engagement_id, evidence_file_id, place_kind, place_id, created_by) VALUES ('e1', 'f1', 'fs-adjustment', 'e1:1', 'u1');
+  `);
+  db.prepare("UPDATE engagements SET closed_at = '2026-12-05T10:00:00.000Z' WHERE id = 'e1'").run();
+  const words = /A closed assignment holds files for this adjustment entry/;
+  assert.throws(() => db.prepare('DELETE FROM tb_aje WHERE id = 1').run(), words);
+  assert.throws(() => db.prepare('DELETE FROM trial_balances WHERE id = 1').run(), words);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM evidence_file_links WHERE place_kind = 'fs-adjustment'").get().n, 1);
+  db.prepare("UPDATE engagements SET closed_at = NULL WHERE id = 'e1'").run();
+  db.prepare('DELETE FROM tb_aje WHERE id = 1').run();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM evidence_file_links WHERE place_kind = 'fs-adjustment'").get().n, 0, 'reopened: the links go with the entry');
+  db.close();
+});
+
 test('a database already protected by the Permanent File upgrade still converts its timestamps', () => {
   const dir = tmpDir();
   buildOldDatabase(dir);

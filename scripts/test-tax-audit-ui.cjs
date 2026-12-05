@@ -642,7 +642,22 @@ async function main() {
     return r.data[0];
   };
   const client = await insert('clients', { name: 'Invented Traders Private Limited', constitution: 'company', pan: 'AAAAA0000A' });
-  const engagement = (year, name) => insert('engagements', { name, client_id: client.id, client_name: client.name, financial_year: year, engagement_type: 'tax', created_by: signup.data.user_id });
+  // T-118 (main, 97d05a9) allows one engagement per client, year and type (ux_engagements_client_year_type). A second tax
+  // engagement of a year already used goes to its own invented client: the same name and constitution, its own PAN
+  // (T-141 fix round 6; before, the script stopped here on the UNIQUE constraint).
+  const yearsUsed = new Set();
+  let extraClients = 0;
+  const engagement = async (year, name) => {
+    let owner = client;
+    if (yearsUsed.has(year)) {
+      extraClients += 1;
+      owner = await insert('clients', { name: client.name, constitution: client.constitution || 'company', pan: `AAAAZ${String(extraClients).padStart(4, '0')}Z` });
+    }
+    yearsUsed.add(year);
+    // `client_pan`: the files a Form No. 26 audit saves are named by its client's PAN (fix round 8: "Save As" of eMove).
+    const row = await insert('engagements', { name, client_id: owner.id, client_name: owner.name, financial_year: year, engagement_type: 'tax', created_by: signup.data.user_id });
+    return { ...row, client_pan: owner.pan };
+  };
   const e24 = await engagement('2024-25', 'Tax audit 2024-25');
   const e25 = await engagement('2025-26', 'Tax audit 2025-26');
   const e26 = await engagement('2026-27', 'Tax audit 2026-27');
@@ -803,10 +818,10 @@ async function form26Scenarios({ open, insert, password, adminEmail, signup, cli
   await selectClause('f26_c39');
   check('"Last year" for the new clause 39 says so plainly', await waitFor(`document.querySelector('[data-f26-last-year]')?.innerText.includes('Clause 39 is new in Form No. 26. There is no Form 3CD answer for it.')`, 5000));
   await clickReal(`document.querySelector('[data-f26-pane-tab="evidence"]')`);
-  check('the pane goes back to "Evidence"', await waitFor(`document.querySelector('[data-f26-pane-tab="evidence"]')?.getAttribute('data-state') === 'active' && document.querySelector('[data-f26-workspace]').innerText.includes('Linked Evidence')`, 5000));
+  check('the pane goes back to "Evidence"', await waitFor(`document.querySelector('[data-f26-pane-tab="evidence"]')?.getAttribute('data-state') === 'active' && document.querySelector('[data-f26-workspace] [role="tabpanel"][data-state="active"]')?.innerText.includes('Attach')`, 5000));
   // The page's rail draws its body only under the pane's title row: its own title row and frame are not shown.
   const railBody = await evaluate(`(() => { const panel = document.querySelector('section[aria-label="Sources, Evidence and Review"] [role="tabpanel"][data-state="active"]'); const rail = panel?.firstElementChild; if (!rail) return null; const own = rail.firstElementChild; return { ownTitleShown: own ? getComputedStyle(own).display !== 'none' : null, ownText: own?.textContent.trim().slice(0, 60), border: getComputedStyle(rail).borderTopWidth, text: panel.innerText.slice(0, 40) }; })()`);
-  check('in "Evidence" the rail starts at "Linked Evidence": its own title row and frame give way to the pane\'s', railBody && railBody.ownTitleShown === false && /^Sources, Evidence and Review/.test(railBody.ownText) && railBody.border === '0px' && railBody.text.startsWith('Linked Evidence'), railBody);
+  check('in "Evidence" the rail starts at its "Evidence" field: its own title row and frame give way to the pane\'s', railBody && railBody.ownTitleShown === false && /^Sources, Evidence and Review/.test(railBody.ownText) && railBody.border === '0px' && /^(Evidence|This clause is locked\.)/.test(railBody.text), railBody);
 
   // "What changed": the tab, its chips and counts, a filter, the briefing, a clause opened from it.
   await clickReal(byText('[data-f26-workspace] [role="tab"]', 'What changed'));
@@ -934,21 +949,25 @@ async function form26Scenarios({ open, insert, password, adminEmail, signup, cli
   // ── Scenario 6: evidence on clause 28 ─────────────────────────────────
   errorPhase = 'form26-evidence';
   await selectClause('f26_c28');
-  await clickReal(`[...document.querySelectorAll('[role="combobox"]')].find((el) => el.closest('[data-f26-workspace]'))`);
-  await waitFor(`Boolean(${byText('[role="option"]', 'Invented penalty order.pdf')})`, 5000);
-  await clickReal(byText('[role="option"]', 'Invented penalty order.pdf'));
+  // T-141: the rail is the evidence kit's field: Attach opens the one dialog; tick the Vault file; "Attach 1 file".
   await clickReal(byText('[data-f26-workspace] button', 'Attach'));
+  await waitFor(`Boolean(document.getElementById(${JSON.stringify(`attach-${evidence.id}`)}))`, 5000);
+  await clickReal(`document.getElementById(${JSON.stringify(`attach-${evidence.id}`)})`);
+  await clickReal(byText('[role="dialog"] button', 'Attach 1 file'));
   let links = [];
   for (let i = 0; i < 20 && links.length === 0; i += 1) { await sleep(300); links = sql({ l: ['SELECT * FROM tax_audit_clause_evidence WHERE tax_audit_id = ?', auditId] }).l; }
   check('evidence linked to clause 28 (clause key, working paper, linked by)', links.length === 1 && links[0].clause_key === 'f26_c28' && links[0].workpaper_ref === 'TA-F26-28' && links[0].evidence_file_id === evidence.id && links[0].linked_by === signup.data.user_id, links);
-  check('the pane lists the linked file', await waitFor(`(() => { const t = document.querySelector('section[aria-label="Sources, Evidence and Review"]')?.innerText || document.querySelector('[data-f26-workspace]').innerText; return t.includes('Invented penalty order.pdf') && t.includes('Remove link'); })()`, 5000));
+  // Fix round 8: the kit's chip removes with a cross named "Remove from here" (an aria-label, not text on screen).
+  check('the pane lists the linked file', await waitFor(`(() => { const w = document.querySelector('[data-f26-workspace]'); return w.innerText.includes('Invented penalty order.pdf') && Boolean(w.querySelector('button[aria-label^="Remove from here"]')); })()`, 5000));
   // Clause 28 and its schedule entry 28 are both listed; the one link counts once (POLISH-1: it read "Evidence 2").
   check('one link: the "Evidence" chip reads 1 although clause 28 and its schedule are both listed', (await chipCount('Evidence')) === 1 && (await evaluate(`Boolean(document.querySelector('[data-entry-id="s28"]'))`)), { evidence: await chipCount('Evidence') });
   await screenshot('f26-03-evidence-linked');
-  await clickReal(byText('[data-f26-workspace] button', 'Remove link'));
+  await clickReal(`document.querySelector('[data-f26-workspace] button[aria-label^="Remove from here"]')`);
+  await waitFor(`Boolean(${byText('[role="alertdialog"] button', 'Remove')})`, 5000);
+  await clickReal(byText('[role="alertdialog"] button', 'Remove'));
   for (let i = 0; i < 20 && links.length > 0; i += 1) { await sleep(300); links = sql({ l: ['SELECT * FROM tax_audit_clause_evidence WHERE tax_audit_id = ?', auditId] }).l; }
   check('evidence unlinked (row removed)', links.length === 0, links);
-  check('the pane says no evidence is linked', await waitFor(`document.querySelector('[data-f26-workspace]').innerText.includes('No evidence linked to this clause.')`, 5000));
+  check('the pane says no evidence is linked', await waitFor(`document.querySelector('[data-f26-workspace]').innerText.includes('No files attached.')`, 5000));
 
   // ── Scenario 4: restart ───────────────────────────────────────────────
   errorPhase = 'form26-restart';
@@ -1636,7 +1655,7 @@ const query = (q) => evaluate(`globalThis.electronAPI.sqliteQuery(${JSON.stringi
 // A Form 3CD draft put on an engagement by hand, as the 3CD page leaves it (49 rows stamped once), with
 // invented answers saved a day later on the clauses given.
 async function seedThreeCdDraft(eng, client, userId, answers) {
-  const audit = await query({ table: 'tax_audit_engagements', action: 'insert', data: { engagement_id: eng.id, client_id: client.id, statutory_version: THREE_CD, form_type: '3CB', financial_year: eng.financial_year, assessee_name: client.name, pan: client.pan, setup_json: '{}', review_status: 'draft', locked: 0, created_by: userId } });
+  const audit = await query({ table: 'tax_audit_engagements', action: 'insert', data: { engagement_id: eng.id, client_id: eng.client_id || client.id, statutory_version: THREE_CD, form_type: '3CB', financial_year: eng.financial_year, assessee_name: client.name, pan: client.pan, setup_json: '{}', review_status: 'draft', locked: 0, created_by: userId } });
   if (audit.error) throw new Error(`3CD audit: ${audit.error.message}`);
   const auditId = audit.data[0].id;
   const rows = seedHelpers().threeCdClauses.map((c) => ({
@@ -1674,8 +1693,18 @@ async function conversionScenarios({ open, insert, client, engagement, userId })
   });
   const evidenceFile = await insert('evidence_files', { engagement_id: eConv.id, name: 'Invented loan confirmation.pdf', file_path: `${eConv.id}/invented-loan-confirmation.pdf`, file_type: 'document', mime_type: 'application/pdf', file_size: 1024, uploaded_by: userId });
   const row31 = sql({ r: ["SELECT id FROM tax_audit_clause_responses WHERE tax_audit_id = ? AND clause_key = 'clause_31'", convAudit] }).r[0];
-  const link = await query({ table: 'tax_audit_clause_evidence', action: 'insert', data: { tax_audit_id: convAudit, clause_response_id: row31.id, clause_key: 'clause_31', evidence_file_id: evidenceFile.id, workpaper_ref: 'TA-3CD-31', linked_by: userId } });
-  check('conversion: the Form 3CD draft (49 rows, answers in 8a, 13 and 31, one evidence link) is in place', !link.error && sql({ c: ['SELECT count(*) n FROM tax_audit_clause_responses WHERE tax_audit_id = ?', convAudit] }).c[0].n === 49, link.error);
+  // T-141: the link table is select-only on the query channel; links are made by the evidence-links service. A Form 3CD
+  // draft of a Form No. 26 year is read only (the kept draft), so the link is made as it would have been: while the
+  // engagement's year was a Form 3CD year (2023-24, a year this client has no tax engagement for), then the year is set back.
+  const setConvYear = (year) => query({ table: 'engagements', action: 'update', data: { financial_year: year }, filters: [{ column: 'id', operator: 'eq', value: eConv.id }] });
+  const yearBefore = await setConvYear('2023-24');
+  const linked = await evaluate(`globalThis.electronAPI.evidenceLinks.add(${JSON.stringify({ place: { kind: 'tax-clause', id: row31.id }, fileIds: [evidenceFile.id] })})`);
+  const yearAfter = await setConvYear('2026-27');
+  const link = { error: !yearBefore.error && !yearAfter.error && linked?.ok === true && linked.added?.length === 1 ? null : { yearBefore: yearBefore.error, yearAfter: yearAfter.error, linked } };
+  // And once it is the kept draft again, the service refuses a new file on it (fix round 5, I-8: not locked, files go on Form No. 26).
+  const keptRefused = await evaluate(`globalThis.electronAPI.evidenceLinks.add(${JSON.stringify({ place: { kind: 'tax-clause', id: row31.id }, fileIds: [evidenceFile.id] })})`);
+  check('conversion: the kept Form 3CD draft takes no new file (attach in Form No. 26)', keptRefused?.ok === false && keptRefused.reason === 'not-addable' && keptRefused.message === 'This Form 3CD draft was converted to Form No. 26. Attach files there.', keptRefused);
+  check('conversion: the Form 3CD draft (49 rows, answers in 8a, 13 and 31, one evidence link) is in place', !link.error &&sql({ c: ['SELECT count(*) n FROM tax_audit_clause_responses WHERE tax_audit_id = ?', convAudit] }).c[0].n === 49, link.error);
   const convBefore = threeCdBytes(convAudit);
 
   await open(eConv);
@@ -1783,7 +1812,7 @@ async function conversionScenarios({ open, insert, client, engagement, userId })
   const halfAudit = await seedThreeCdDraft(eHalf, client, userId, { clause_8a: { opted_for_section_115_taxation: 'yes' } });
   const halfBefore = threeCdBytes(halfAudit);
   const setup = { form26: { v: 1, category: '2', showAllSchedules: false, conversion: { fromTaxAuditId: halfAudit, startedAt: '2026-11-22T09:00:00.000Z', untouched: false, carried: [] } } };
-  const f26 = await query({ table: 'tax_audit_engagements', action: 'insert', data: { engagement_id: eHalf.id, client_id: client.id, statutory_version: F26, form_type: '3CB', financial_year: '2026-27', assessee_name: client.name, pan: client.pan, books_audited_under_other_law: 0, setup_json: JSON.stringify(setup), review_status: 'draft', created_by: userId } });
+  const f26 = await query({ table: 'tax_audit_engagements', action: 'insert', data: { engagement_id: eHalf.id, client_id: eHalf.client_id || client.id, statutory_version: F26, form_type: '3CB', financial_year: '2026-27', assessee_name: client.name, pan: client.pan, books_audited_under_other_law: 0, setup_json: JSON.stringify(setup), review_status: 'draft', created_by: userId } });
   const thirty = seedHelpers().form26Seed(f26.data?.[0]?.id, client.name, client.pan, '2026-27').slice(0, 30);
   const put = await query({ table: 'tax_audit_clause_responses', action: 'insert', data: thirty });
   check('half-converted: the Form No. 26 audit row and 30 of its rows (the row of clause 10 among them, as seeded) are in place', !f26.error && !put.error && rowsOf(eHalf.id).length === 30, f26.error || put.error);
@@ -1830,9 +1859,11 @@ async function conversionScenarios({ open, insert, client, engagement, userId })
   const roText = await evaluate(`document.querySelector('[role="dialog"]')?.innerText || ''`);
   check('changed year: the read-only view carries no draft notice (owner, 22 Nov 2026)', roText.includes('FORM NO. 26') && !NO_NOTICE.test(roText), (roText.match(NO_NOTICE) || [])[0]);
   await screenshot('f26-16-form26-draft-read-only');
-  await forget('Form26_AAAAA0000A.json');
+  // Fix round 8: eMove is a second 2026-27 engagement, so it has its own invented client and PAN (fix round 6).
+  const moveFileName = `Form26_${eMove.client_pan}.json`;
+  await forget(moveFileName);
   await clickReal(`document.querySelector('[data-f26-readonly-save]')`);
-  const savedFile = await downloaded('Form26_AAAAA0000A.json');
+  const savedFile = await downloaded(moveFileName);
   let savedOk = false;
   try { savedOk = JSON.parse(savedFile.toString('utf8')).f?.c13 === 'Invented books kept at the head office'; } catch { savedOk = false; }
   check('changed year: its "Save file (.json)" saves the answers through "Save As"', savedOk);

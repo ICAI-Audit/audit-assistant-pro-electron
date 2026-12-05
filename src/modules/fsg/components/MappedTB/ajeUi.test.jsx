@@ -1,6 +1,10 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// The Evidence Vault field's attach dialog reads the Vault through the database client, which needs a window.
+vi.mock('@/hooks/useEvidenceFiles', () => ({ useEvidenceFiles: () => ({ files: [], loading: false, uploadFile: async () => null }) }))
+
 import AJEDialog from './AJEDialog.jsx'
 import AJERegister from './AJERegister.jsx'
 import AfterUploadStrip from '../TrialBalance/AfterUploadStrip.jsx'
@@ -80,6 +84,35 @@ describe('Pass AJE dialog, first state', () => {
     expect(h).toContain('Amount must be more than 0.00')
     expect(h).toContain('Bank ledger')
     expect(tagWith(h, 'data-testid="aje-post"')).toContain('disabled=""')
+  })
+})
+
+describe('Pass AJE dialog, supporting files (T-141)', () => {
+  const posted = { id: 7, no: 'AJE-007', status: 'posted', date: '2027-03-31', reason: 'Accrual', narration: 'x',
+    attachment: { name: 'old-support.pdf', path: 'C:\\Users\\someone\\old-support.pdf' },
+    lines: [{ side: 'dr', ledger_key: 'sal', ledger_name: 'Salaries', amount: 10 }, { side: 'cr', ledger_key: 'out', ledger_name: 'Outstanding Salaries', amount: 10 }] }
+  it('a new entry says to save it first; there is no disk-file button any more', () => {
+    const html = dialog({ engagementId: 'e1' })
+    expect(html).toContain('Supporting files')
+    expect(html).toContain('Save the entry, then open it again to attach files.')
+    expect(html).not.toContain('Add document')
+    expect(html).not.toContain('>Attach<')
+  })
+  it('a saved entry, also a posted one, has the Evidence Vault field; an earlier disk reference is plain text with no path', () => {
+    const html = dialog({ mode: 'view', entry: posted, engagementId: 'e1' })
+    expect(tagWith(html, 'data-testid="aje-evidence"')).toBeTruthy()
+    expect(html).toContain('Supporting files')
+    expect(html).toContain('Attach')
+    expect(html).toContain('Earlier reference: old-support.pdf')
+    expect(html).not.toContain('someone')
+  })
+  it('a locked or final year shows the files read only', () => {
+    const html = dialog({ mode: 'view', entry: posted, engagementId: 'e1', period: { ...period, locked: 1 } })
+    expect(html).toContain('Supporting files')
+    expect(html).not.toContain('Attach')
+  })
+  it("without this client's assignment open nothing can be attached, and one plain line says so", () => {
+    expect(dialog({ mode: 'view', entry: posted })).toMatch(/Open this client(&#x27;|')s assignment to attach files\./)
   })
 })
 

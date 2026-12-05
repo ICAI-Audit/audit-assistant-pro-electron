@@ -45,6 +45,12 @@ export function GlobalTooltips() {
       if (!text) return;
       current.current = target;
       timer.current = window.setTimeout(() => {
+        // T-141 third window re-check: a click on a link (the Vault's "Used in") opens another screen and removes the
+        // element without a mouseout; a tip for an element no longer on the page is never shown.
+        if (!target.isConnected) {
+          current.current = null;
+          return;
+        }
         const r = target.getBoundingClientRect();
         const x = Math.min(Math.max(r.left + r.width / 2, 130), window.innerWidth - 130);
         const below = r.bottom + 48 < window.innerHeight;
@@ -59,7 +65,12 @@ export function GlobalTooltips() {
     document.addEventListener('mousedown', hide);
     document.addEventListener('scroll', hide, true);
     document.addEventListener('keydown', hide);
+    // Moving to another screen hides any tip of the one left behind.
+    window.addEventListener('hashchange', hide);
+    window.addEventListener('popstate', hide);
     return () => {
+      window.removeEventListener('hashchange', hide);
+      window.removeEventListener('popstate', hide);
       document.removeEventListener('mouseover', over);
       document.removeEventListener('mouseout', out);
       document.removeEventListener('mousedown', hide);

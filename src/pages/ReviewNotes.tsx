@@ -47,6 +47,8 @@ import type { ReviewNote } from '@/hooks/useReviewNotes';
 import { ApprovalBadge } from '@/components/audit/ApprovalBadge';
 import { ApprovalActions } from '@/components/audit/ApprovalActions';
 import { UnlockDialog } from '@/components/audit/UnlockDialog';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { reviewNoteEvidenceLock, reviewNotePlace } from '@/lib/recordEvidence';
 
 export default function ReviewNotes() {
   const { currentEngagement } = useEngagement();
@@ -160,6 +162,8 @@ export default function ReviewNotes() {
     setUnlockDialogNote(null);
   };
 
+  const selectedNoteLock = reviewNoteEvidenceLock(selectedNote ?? {}, Boolean(currentEngagement?.closed_at));
+
   const NoteCard = ({ note }: { note: ReviewNote }) => (
     <div
       className="audit-card cursor-pointer hover:border-primary/50 transition-all"
@@ -182,7 +186,8 @@ export default function ReviewNotes() {
               locked={note.locked} 
             />
           </div>
-          <h3 className="font-medium text-foreground">{note.title}</h3>
+          {/* A box's comment shows its line item and box, not the stored id (Audit Execution fix round 4). */}
+          <h3 className="font-medium text-foreground">{note.box_label ? `Comment on ${note.box_label}` : note.title}</h3>
           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
             {note.content}
           </p>
@@ -213,7 +218,7 @@ export default function ReviewNotes() {
       <div className="flex flex-wrap items-center gap-3 mt-4 pt-4 border-t border-border text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <User className="h-3 w-3" />
-          <span>Unknown</span>
+          <span>{teamMembers.find((member) => member.user_id === note.created_by)?.full_name || 'Unknown'}</span>
         </div>
         <div className="flex items-center gap-1">
           <Calendar className="h-3 w-3" />
@@ -467,7 +472,7 @@ export default function ReviewNotes() {
                 {selectedNote?.priority}
               </StatusBadge>
             </div>
-            <DialogTitle>{selectedNote?.title}</DialogTitle>
+            <DialogTitle>{selectedNote?.box_label ? `Comment on ${selectedNote.box_label}` : selectedNote?.title}</DialogTitle>
           </DialogHeader>
           {selectedNote && (
             <div className="space-y-4 py-4">
@@ -479,7 +484,9 @@ export default function ReviewNotes() {
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <Label className="text-muted-foreground">Raised By</Label>
-                  <p className="text-foreground mt-1">Unknown</p>
+                  <p className="text-foreground mt-1">
+                    {teamMembers.find((member) => member.user_id === selectedNote.created_by)?.full_name || 'Unknown'}
+                  </p>
                 </div>
                 <div>
                   <Label className="text-muted-foreground">Raised On</Label>
@@ -512,6 +519,18 @@ export default function ReviewNotes() {
                   </p>
                 </div>
               )}
+
+              {/* T-141: the note's files from the Evidence Vault (for example the working paper it is about). */}
+              <div className="space-y-1">
+                <EvidenceLinksField
+                  place={reviewNotePlace(selectedNote.id)}
+                  engagementId={selectedNote.engagement_id}
+                  readOnly={selectedNoteLock.readOnly}
+                  lockReasonShown={Boolean(selectedNote.locked) || Boolean(selectedNoteLock.reason)}
+                  dialogTitle="Attach files to this review note"
+                />
+                {selectedNoteLock.reason && <p className="text-xs text-muted-foreground">{selectedNoteLock.reason}</p>}
+              </div>
 
               {selectedNote.status === 'open' && !selectedNote.locked && (
                 <div className="space-y-2">

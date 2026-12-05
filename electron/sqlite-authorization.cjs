@@ -33,6 +33,7 @@ const ENGAGEMENT_TABLES = new Set([
   'caat_workspaces',
   'caat_source_files',
   'engagement_records',
+  'evidence_file_links',
 ]);
 
 const MANAGER_DELETE_TABLES = new Set([
@@ -153,6 +154,8 @@ function canAccessTable(context, table, action) {
     return action === 'select' || context.isManagerOrAbove;
   }
   if (table === CARO_DEFAULTS_TABLE) return true;
+  // T-141: Evidence Vault links are written only by electron/evidence-links.cjs.
+  if (table === 'evidence_file_links' || table === 'tax_audit_clause_evidence') return action === 'select';
   if (ENGAGEMENT_TABLES.has(table)) {
     if (action === 'delete' && MANAGER_DELETE_TABLES.has(table)) {
       return context.isManagerOrAbove;
@@ -478,6 +481,12 @@ function isProtectedUpdate(table, context, data, row) {
   if (ENGAGEMENT_TABLES.has(table) && keys.some((key) => ['id', 'engagement_id', 'created_by', 'uploaded_by'].includes(key))) {
     return true;
   }
+  // T-141 (whole-branch review C-1): a child row keeps its parent, and an execution its assignment, so a record that
+  // holds evidence (a box, a line item, a clause) never moves, with its files, to another record or assignment. No
+  // screen moves them; an attachment's box and line item within its own execution are checked by evidence-links.cjs.
+  const parent = PARENT_RELATIONS[table];
+  if (parent && keys.includes(parent[0])) return true;
+  if (table === 'audit_programs_new' && keys.includes('engagement_id')) return true;
   return false;
 }
 

@@ -171,7 +171,7 @@ type DestinationDialog =
 
 const NOT_RESULTS_VAULT = 'Only results can be added to the Evidence Vault from here. Upload originals in the Evidence Vault itself.';
 const NOT_RESULTS_ATTACH = 'Only results can be attached from here. Select a file made by a tool.';
-const NO_PROGRAMME = 'This engagement has no audit programme yet. Create one in Audit Execution (New Execution).';
+const NO_PROGRAMME = 'This assignment has no execution yet. Create one in Audit Execution (New execution).';
 
 function showSummary(summary: SummaryToast | null): void {
   if (!summary) return;
@@ -507,7 +507,7 @@ export default function PdfTools() {
   const results = useMemo(() => resultsOf(selected), [selected]);
   const vaultHint = selected.length > 0 && results.length === 0 ? NOT_RESULTS_VAULT : null;
   const attachHint = services.programmesLoading
-    ? 'Loading the audit programmes…'
+    ? 'Loading the executions…'
     : services.programmes.length === 0
       ? NO_PROGRAMME
       : selected.length > 0 && results.length === 0

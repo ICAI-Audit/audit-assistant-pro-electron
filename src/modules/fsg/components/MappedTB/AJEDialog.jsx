@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
-import { fsgApi } from '../../api.js'
 import { ajeApi as defaultApi, AJE_NOT_CONNECTED } from '../../ajeApi.js'
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField'
+import { earlierReferenceText, fsAdjustmentPlace } from '@/lib/reportEvidence'
 import {
   AJE_REASONS, AJE_STATUS, newLine, totalsOf, balancingAmount, checkLines, postBlockers, defaultAjeDate, periodBounds, nextAjeNo,
   parseAmount, inr2, showDate, showStamp,
@@ -12,7 +13,7 @@ import {
  *
  *  - AJE No. is automatic and locked (AJE-001, AJE-002 ...); the number shown is the next one, the storage assigns the final one.
  *  - Date is editable, starts at the period end of the selected year and must fall inside the period.
- *  - Reason is required; narration and one attachment are optional.
+ *  - Reason is required; narration is optional. Supporting files are Evidence Vault files linked to the saved entry (T-141).
  *  - Any number of debit and credit lines, each a searchable ledger and an amount. Post stays disabled until Total Dr = Total Cr
  *    to the paisa, there is at least one of each, and no line has an error. Warnings do not block.
  *  - Keys: Tab moves, Enter adds a line, "=" fills the amount that balances, Ctrl+Enter posts, Escape closes (after a confirmation
@@ -82,8 +83,14 @@ function LedgerCombo({ id, value, options, onPick, disabled, invalid, onEnter, i
 
 const SIDE_TAG = { dr: 'bg-amber-100 text-amber-900', cr: 'bg-blue-100 text-blue-900' }
 
-export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledgers = [], entry = null, mode = 'new', api = defaultApi, user = '', onClose, onSaved }) {
+export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledgers = [], entry = null, mode = 'new', api = defaultApi, user = '', engagementId = null, onClose, onSaved }) {
   const readOnly = mode === 'view'
+  // T-141: supporting files are Evidence Vault files linked to the saved entry, in the open assignment's Vault. A posted
+  // entry still takes files (its figures do not change); a locked or final year does not. An entry saved before T-141
+  // may name a file on someone's disk: shown as "Earlier reference", never opened.
+  const evidencePlace = fsAdjustmentPlace(engagementId, entry?.id)
+  const yearLocked = Boolean(period?.locked || period?.is_final)
+  const earlierReference = earlierReferenceText(entry?.attachment)
   const connected = api.available()
   const startLines = () => (entry?.lines?.length
     ? entry.lines.map(l => ({ ...newLine(l.side), ledger_key: l.ledger_key, ledger_name: l.ledger_name, tb_row_id: l.tb_row_id ?? null, amount: l.amount != null ? String(l.amount) : '' }))
@@ -92,7 +99,6 @@ export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledg
   const [reason, setReason] = useState(entry?.reason || '')
   const [narration, setNarration] = useState(entry?.narration || '')
   const [lines, setLines] = useState(startLines)
-  const [attachment, setAttachment] = useState(entry?.attachment || null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -100,9 +106,10 @@ export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledg
   const inputRefs = useRef({})
   const [focusId, setFocusId] = useState(null)
 
-  const snapshot = (d, r, n, ls, a) => JSON.stringify([d, r, n, ls.map(l => [l.side, l.ledger_key, l.amount]), a?.name || ''])
-  const initial = useRef(snapshot(date, reason, narration, lines, attachment))
-  const dirty = snapshot(date, reason, narration, lines, attachment) !== initial.current
+  // Supporting files are saved as soon as they are attached, so they never make the entry "changed".
+  const snapshot = (d, r, n, ls) => JSON.stringify([d, r, n, ls.map(l => [l.side, l.ledger_key, l.amount])])
+  const initial = useRef(snapshot(date, reason, narration, lines))
+  const dirty = snapshot(date, reason, narration, lines) !== initial.current
 
   const byKey = useMemo(() => new Map(ledgers.map(o => [o.key, o])), [ledgers])
   const ledgerInfo = (key) => byKey.get(key) || null
@@ -127,7 +134,6 @@ export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledg
   const payload = () => ({
     id: entry?.id ?? null, tb_id: tb?.id, date, reason, narration: narration.trim(),
     lines: lines.map(l => ({ side: l.side, ledger_key: l.ledger_key, ledger_name: l.ledger_name, tb_row_id: l.tb_row_id, amount: parseAmount(l.amount) ?? 0 })),
-    attachment,
   })
   const run = async (fn) => {
     setBusy(true); setError('')
@@ -156,13 +162,6 @@ export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledg
   }
   const update = (id, patch) => setLines(prev => prev.map(l => (l.id === id ? { ...l, ...patch } : l)))
   const remove = (id) => setLines(prev => prev.filter(l => l.id !== id))
-  const attach = async () => {
-    try {
-      const r = await fsgApi?.openFileDialog({ properties: ['openFile'] })
-      const p = r?.filePaths?.[0]
-      if (p) setAttachment({ name: p.split(/[\\/]/).pop(), path: p })
-    } catch (e) { setError(String(e?.message || e)) }
-  }
 
   const balanced = totals.diffPaise === 0 && lines.length > 0
   const disabledPost = readOnly || busy || !connected || blockers.length > 0
@@ -266,15 +265,29 @@ export default function AJEDialog({ tb, tbLabel = '', period, entries = [], ledg
           <div className="flex items-center gap-2 px-4 py-2">
             <button type="button" onClick={() => addLine('dr')} className="fsr-keep inline-flex h-8 items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-medium text-amber-900 hover:bg-amber-50">+ Debit line</button>
             <button type="button" onClick={() => addLine('cr')} className="fsr-keep inline-flex h-8 items-center rounded-lg border border-blue-300 bg-white px-3 text-xs font-medium text-blue-900 hover:bg-blue-50">+ Credit line</button>
-            <span className="ml-2 text-xs text-slate-600">
-              Attachment:{' '}
-              {attachment
-                ? <><span className="font-medium text-slate-900">📎 {attachment.name}</span> <button type="button" onClick={() => setAttachment(null)} className="fsr-keep text-blue-700 underline">remove</button></>
-                : <button type="button" onClick={attach} className="fsr-keep text-blue-700 underline">📎 Add document (optional)</button>}
-            </span>
           </div>
         )}
-        {readOnly && attachment && <div className="px-4 py-2 text-xs text-slate-700">Attachment: 📎 {attachment.name}</div>}
+
+        <div className="space-y-1.5 px-4 py-2" data-testid="aje-evidence">
+          {evidencePlace ? (
+            <EvidenceLinksField
+              place={evidencePlace}
+              engagementId={engagementId}
+              readOnly={yearLocked}
+              label="Supporting files"
+              dialogTitle={`Attach supporting files to ${number}`}
+              workpaperRef={number}
+            />
+          ) : (
+            <div>
+              <p className="text-sm font-medium text-foreground">Supporting files</p>
+              <p className="text-xs text-muted-foreground">
+                {engagementId ? 'Save the entry, then open it again to attach files.' : "Open this client's assignment to attach files."}
+              </p>
+            </div>
+          )}
+          {earlierReference && <p className="text-xs text-muted-foreground">{earlierReference}</p>}
+        </div>
 
         <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold tabular-nums text-slate-900" aria-live="polite">
           <span>Total Dr {inr2(totals.dr)}</span>

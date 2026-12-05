@@ -50,7 +50,7 @@ function result(): UseTaxAuditForm26Result {
     saveState: { kind: 'idle' }, unconfirmed: new Set(), fieldConflicts: {}, tableConflicts: {},
     setField: () => undefined, fieldFocused: () => undefined, fieldBlurred: () => undefined, setTable: () => undefined, tableLeft: () => undefined,
     setCategory: nothing, setShowAllSchedules: nothing, setStatus: async () => true, updateRow: async () => true, confirmBrought: nothing,
-    resolveConflict: nothing, resolveTableConflict: nothing, linkEvidence: nothing, unlinkEvidence: nothing,
+    resolveConflict: nothing, resolveTableConflict: nothing,
     applyImport: async () => ({ ok: false, written: 0, message: 'Not in this test.' }), flush: async () => true, reload: nothing,
     hasPending: () => false, hasUnresolved: () => false, unfilledNow: () => unfilled,
   };

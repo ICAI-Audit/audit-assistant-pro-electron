@@ -33,7 +33,8 @@ type TableSpec = {
 
 const REVIEW = ['draft', 'prepared', 'reviewed', 'approved', 'locked'];
 const ENGAGEMENT_TABLES = new Set(['tax_audit_engagements', 'tax_audit_clause_responses', 'tax_audit_clause_evidence', 'tax_audit_acceptance_checks', 'evidence_files']);
-const WRITABLE = new Set(['tax_audit_engagements', 'tax_audit_clause_responses', 'tax_audit_clause_evidence']);
+// T-141: tax_audit_clause_evidence is select-only on the query channel (links go through the evidence-links service).
+const WRITABLE = new Set(['tax_audit_engagements', 'tax_audit_clause_responses']);
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const hasOwn = (o: object, key: string): boolean => Object.prototype.hasOwnProperty.call(o, key);

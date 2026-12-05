@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Eye, Lock, Paperclip, Search, UploadCloud, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { AlertTriangle, BookMarked, Check, ChevronLeft, ChevronRight, Eye, Loader2, Lock, Paperclip, Search, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { MultiSelect } from '@/components/ui/multi-select';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
@@ -16,12 +15,13 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useAuditReportDocument } from '@/hooks/useAuditReportDocument';
 import { useCaroDefaults, type CaroDefaultScope } from '@/hooks/useCaroDefaults';
 import { useCaroReport } from '@/hooks/useCaroReport';
-import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { AttachEvidenceDialog } from '@/components/evidence/AttachEvidenceDialog';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
 import type { CaroRow } from '@/data/caro2020Clauses';
 import { CARO_REPORT_PREVIEW_SECTION, CARO_REPORT_PREVIEW_TITLE } from '@/data/auditReportPreviewSections';
 import {
-  applicableCaroRows, CARO_ANSWERS, caroAnswerLabel, caroStatus, defaultRemark, EMPTY_CARO_DEFAULT, EMPTY_CARO_RESPONSE, hasRemark, remarkText,
-  usualAnswer, withAnswer, type CaroAnswer, type CaroResponse, type CaroStatus,
+  applicableCaroRows, CARO_ANSWERS, caroAnswerLabel, caroEvidencePlace, caroStatus, caroWorkpaperRef, defaultRemark, EMPTY_CARO_DEFAULT,
+  EMPTY_CARO_RESPONSE, hasRemark, remarkText, usualAnswer, withAnswer, type CaroAnswer, type CaroResponse, type CaroStatus,
 } from '@/lib/caroReport';
 import { cn } from '@/lib/utils';
 import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
@@ -67,9 +67,8 @@ export function CARONavigator(props: CARONavigatorProps) {
 function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARONavigatorProps) {
   const { currentEngagement } = useEngagement();
   const clientId = currentEngagement?.client_id ?? null;
-  const { responses, loading, loadError, saveState, update: save, flush } = useCaroReport(engagementId);
+  const { responses, responseIds, loading, loadError, saveState, update: save, flush, ensureResponseId } = useCaroReport(engagementId);
   const defaults = useCaroDefaults(clientId);
-  const { files, uploadFile } = useEvidenceFiles(engagementId);
   const { document: previewDocument, saving: previewSaving, saveDocument } =
     useAuditReportDocument(engagementId, CARO_REPORT_PREVIEW_SECTION, CARO_REPORT_PREVIEW_TITLE);
   const rows = useMemo(() => applicableCaroRows(caroApplicableStatus), [caroApplicableStatus]);
@@ -84,8 +83,6 @@ function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARO
   const { setup } = useAuditReportSetup(engagementId);
   const { firmSettings } = useFirmSettings();
   const { getPartnerById } = usePartners();
-  const uploadRow = useRef('');
-  const fileInput = useRef<HTMLInputElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const previewPane = useRef<HTMLDivElement>(null);
   const latest = useRef(responses);
@@ -143,15 +140,6 @@ function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARO
     if (!r.answer) return;
     if (hasRemark(r.remark) && !window.confirm('Replace this remark with your default?')) return;
     update({ [row.id]: withAnswer({ ...r, remark: '' }, row.id, r.answer, clientDefaults, userDefaults) });
-  };
-  const attach = async (list: File[]) => {
-    const target = uploadRow.current;
-    const ids: string[] = [];
-    for (const file of list) {
-      const uploaded = await uploadFile(file, { name: file.name, file_type: 'document', workpaper_ref: `CARO ${target}` });
-      if (uploaded?.id) ids.push(uploaded.id);
-    }
-    if (ids.length) update({ [target]: { ...get(target), wpRefs: [...new Set([...get(target).wpRefs, ...ids])] } });
   };
 
   if (caroApplicableStatus === 'not_applicable') {
@@ -307,6 +295,7 @@ function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARO
               <Button variant="outline" size="sm" disabled={index >= clauses.length - 1} onClick={() => setSelected(clauses[index + 1])}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
             </div>
           </div>
+          {locked && <p className="mb-3 text-sm text-muted-foreground">The report is finalised, so answers, remarks and working papers can be read but not changed.</p>}
           <div className="space-y-4">
             {rows.filter((r) => r.clause === active).map((row) => {
               const r = responses[row.id] ?? EMPTY_CARO_RESPONSE;
@@ -354,16 +343,8 @@ function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARO
                     </div>
                     <RemarkEditor label={`Remark for ${row.id}`} html={r.remark} table={row.table} readOnly={locked}
                       onChange={(remark) => update({ [row.id]: { ...get(row.id), remark } })} />
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Paperclip className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                      <div className={cn('min-w-[240px] flex-1', locked && 'pointer-events-none opacity-60')}>
-                        <MultiSelect options={files.map((f) => ({ label: f.name, value: f.id }))} selected={r.wpRefs}
-                          onChange={(wpRefs) => update({ [row.id]: { ...get(row.id), wpRefs } })} placeholder="Working papers from Evidence Vault" />
-                      </div>
-                      <Button variant="outline" size="sm" disabled={locked} onClick={() => { uploadRow.current = row.id; fileInput.current?.click(); }}>
-                        <UploadCloud className="mr-1.5 h-4 w-4" />Attach
-                      </Button>
-                    </div>
+                    <CaroWorkingPapers engagementId={engagementId} rowId={row.id} responseId={responseIds[row.id]} locked={locked}
+                      ensureResponseId={ensureResponseId} />
                   </div>
                 </section>
               );
@@ -377,8 +358,6 @@ function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARO
           )}
         </div>
       </div>
-      <input ref={fileInput} type="file" multiple className="hidden" aria-label="Attach working paper"
-        onChange={(e) => { const list = Array.from(e.target.files || []); e.target.value = ''; if (list.length) void attach(list); }} />
       <CaroDefaultsDialog open={showDefaults} onOpenChange={setShowDefaults} defaults={defaults} clientName={currentEngagement?.client_name || 'This auditee'} hasClient={Boolean(clientId)} />
       <AlertDialog open={confirmFill} onOpenChange={setConfirmFill}>
         <AlertDialogContent>
@@ -393,5 +372,77 @@ function CaroReport({ engagementId, caroApplicableStatus, locked = false }: CARO
         </AlertDialogContent>
       </AlertDialog>
     </Panel>
+  );
+}
+
+const WORKING_PAPERS = 'Working papers';
+const NOT_SAVED_TEXT = 'This row could not be saved, so files cannot be attached yet. Try again.';
+
+interface CaroWorkingPapersProps {
+  engagementId: string;
+  rowId: string;
+  /** The id of the row's saved answer; none until the row is saved. */
+  responseId: string | undefined;
+  locked: boolean;
+  ensureResponseId: (rowId: string) => Promise<string | null>;
+}
+
+/**
+ * T-141: a row's working papers, Evidence Vault files linked to its saved answer (kind 'caro-clause'). A row
+ * not saved yet is saved when Attach is clicked, then the same attach dialog opens.
+ */
+function CaroWorkingPapers({ engagementId, rowId, responseId, locked, ensureResponseId }: CaroWorkingPapersProps) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [attachFirst, setAttachFirst] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // The field's own Attach button, so focus goes back there after the first dialog (its opener is gone by then).
+  const fieldAttach = useMemo<RefObject<HTMLElement>>(() => ({
+    get current() { return box.current?.querySelector<HTMLElement>('button') ?? null; },
+  }), []);
+  const place = caroEvidencePlace(responseId);
+  // Fix round 6: one wording for the attach dialogs (Tax Audit says "Attach files to clause 13").
+  const dialogTitle = `Attach files to clause ${rowId}`;
+  // A row not saved yet is not saved on a closed assignment (main refuses it): no Attach there either.
+  const closed = Boolean(useEngagement().currentEngagement?.closed_at);
+  const workpaperRef = caroWorkpaperRef(rowId);
+
+  if (place) {
+    return (
+      <div ref={box}>
+        <EvidenceLinksField place={place} engagementId={engagementId} readOnly={locked} label={WORKING_PAPERS}
+          dialogTitle={dialogTitle} workpaperRef={workpaperRef} />
+        {!locked && (
+          <AttachEvidenceDialog open={attachFirst} onOpenChange={setAttachFirst} place={place} engagementId={engagementId}
+            title={dialogTitle} workpaperRef={workpaperRef} returnFocusTo={fieldAttach} />
+        )}
+      </div>
+    );
+  }
+
+  const start = async () => {
+    setSaving(true);
+    setProblem('');
+    const id = await ensureResponseId(rowId);
+    setSaving(false);
+    if (id) setAttachFirst(true);
+    else setProblem(NOT_SAVED_TEXT);
+  };
+  // The same look as the field: a row not saved yet has no files.
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-foreground">{WORKING_PAPERS}</span>
+        {!locked && !closed && (
+          <Button type="button" variant="outline" size="sm" className="h-8" disabled={saving} onClick={() => void start()}>
+            {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Paperclip aria-hidden="true" />}
+            Attach
+          </Button>
+        )}
+      </div>
+      {problem
+        ? <p className="text-xs text-destructive" role="alert">{problem}</p>
+        : <p className="text-xs text-muted-foreground">No files attached.</p>}
+    </div>
   );
 }

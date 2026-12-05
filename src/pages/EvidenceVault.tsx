@@ -34,7 +34,6 @@ import {
   File,
   Download,
   Eye,
-  Trash2,
   FolderOpen,
   Loader2,
   AlertCircle,
@@ -48,11 +47,20 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { evidenceFileKind, evidenceSources, evidenceTypeLabel } from '@/lib/evidenceSource';
+import {
+  canDeleteVaultFile,
+  checkUpload,
+  evidenceFileSize,
+  UPLOAD_ACCEPT,
+  UPLOAD_LIMITS_TEXT,
+  vaultUsedIn,
+} from '@/lib/evidenceLinks';
 import { ApprovalActions } from '@/components/audit/ApprovalActions';
 import { UnlockDialog } from '@/components/audit/UnlockDialog';
-import { getSQLiteClient } from '@/integrations/sqlite/client';
-
-const db = getSQLiteClient();
+import { UsedIn } from '@/components/evidence/UsedIn';
+import { useEvidenceUsage } from '@/components/evidence/useEvidenceUsage';
+import { useDeleteEvidenceFile } from '@/components/evidence/useDeleteEvidenceFile';
+import { downloadEvidenceFile, openEvidenceFile } from '@/components/evidence/openEvidenceFile';
 
 const getFileIcon = (mimeType: string | null) => {
   if (!mimeType) return File;
@@ -61,15 +69,9 @@ const getFileIcon = (mimeType: string | null) => {
   return File;
 };
 
-const formatFileSize = (bytes: number) => {
-  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${bytes} B`;
-};
-
 export default function EvidenceVault() {
   const { currentEngagement } = useEngagement();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const location = useLocation();
   const searchFromLink = new URLSearchParams(location.search).get('search') ?? '';
   const [searchTerm, setSearchTerm] = useState(searchFromLink);
@@ -81,15 +83,12 @@ export default function EvidenceVault() {
   const [workpaperRef, setWorkpaperRef] = useState('');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [moduleTags, setModuleTags] = useState<Record<string, string[]>>({});
 
   const {
     files,
     loading,
+    error: filesError,
     uploadFile,
-    deleteFile,
-    downloadFile,
-    getFileUrl,
     markPrepared,
     markReviewed,
     approveFile,
@@ -100,81 +99,14 @@ export default function EvidenceVault() {
     refetch: refetchFiles,
   } = useEvidenceFiles();
   const [unlockDialogFile, setUnlockDialogFile] = useState<EvidenceFile | null>(null);
+  // T-141: where each file is used, from the evidence-links service; refreshed when links or files change.
+  const usage = useEvidenceUsage(currentEngagement?.id);
+  // Fix round 6: on a closed assignment (main's rule, said by the service) nothing is uploaded; the screen says why.
+  const closedMessage = usage.status === 'ready' ? usage.closedMessage ?? null : null;
+  const { requestDelete, dialog: deleteDialog } = useDeleteEvidenceFile();
 
-  useEffect(() => {
-    const loadModuleTags = async () => {
-      if (!currentEngagement) {
-        setModuleTags({});
-        return;
-      }
-
-      try {
-        const { data: programs, error: programError } = await db
-          .from('audit_programs_new')
-          .select('id')
-          .eq('engagement_id', currentEngagement.id);
-
-        if (programError) throw programError;
-
-        const nextTags: Record<string, string[]> = {};
-        const programIds = (programs || []).map((program) => program.id);
-        if (programIds.length > 0) {
-          const { data: attachments, error: attachmentError } = await db
-            .from('audit_program_attachments')
-            .select('file_path,audit_program_id')
-            .in('audit_program_id', programIds);
-
-          if (attachmentError) throw attachmentError;
-
-          (attachments || []).forEach((attachment) => {
-            if (!attachment.file_path) return;
-            const tags = nextTags[attachment.file_path] || [];
-            if (!tags.includes('Audit Execution')) {
-              tags.push('Audit Execution');
-            }
-            nextTags[attachment.file_path] = tags;
-          });
-        }
-
-        const { data: taxAudits, error: taxAuditError } = await db
-          .from('tax_audit_engagements')
-          .select('id')
-          .eq('engagement_id', currentEngagement.id)
-          .execute();
-
-        if (taxAuditError) throw taxAuditError;
-
-        const taxAuditIds = (taxAudits || []).map((item) => item.id);
-        if (taxAuditIds.length > 0) {
-          const { data: taxAuditLinks, error: taxAuditLinkError } = await db
-            .from('tax_audit_clause_evidence')
-            .select('evidence_file_id')
-            .in('tax_audit_id', taxAuditIds)
-            .execute();
-
-          if (taxAuditLinkError) throw taxAuditLinkError;
-
-          const filePathById = new Map(files.map((file) => [file.id, file.file_path]));
-          (taxAuditLinks || []).forEach((link) => {
-            const filePath = filePathById.get(link.evidence_file_id);
-            if (!filePath) return;
-            const tags = nextTags[filePath] || [];
-            if (!tags.includes('Tax Audit')) {
-              tags.push('Tax Audit');
-            }
-            nextTags[filePath] = tags;
-          });
-        }
-
-        setModuleTags(nextTags);
-      } catch (error) {
-        console.error('Error loading evidence module tags:', error);
-        setModuleTags({});
-      }
-    };
-
-    loadModuleTags();
-  }, [currentEngagement?.id, files.length]);
+  // Checked for the picker and for drag-and-drop alike; uploadFile checks again.
+  const uploadProblem = selectedFile ? checkUpload(selectedFile) : null;
 
   const filteredEvidence = files.filter((ev) => {
     const matchesSearch =
@@ -207,10 +139,11 @@ export default function EvidenceVault() {
     if (e.target.files && e.target.files[0]) {
       setSelectedFile(e.target.files[0]);
     }
+    e.target.value = '';
   };
 
   const handleUpload = async () => {
-    if (!selectedFile || !user) return;
+    if (!selectedFile || !user || uploadProblem) return;
 
     setUploading(true);
     try {
@@ -219,6 +152,8 @@ export default function EvidenceVault() {
         file_type: evidenceType,
         workpaper_ref: workpaperRef || undefined,
       });
+      // A refused or failed upload keeps the dialog open; the hook has said why.
+      if (!uploadedFile) return;
 
       // Reset form
       setSelectedFile(null);
@@ -227,22 +162,6 @@ export default function EvidenceVault() {
       setIsUploadDialogOpen(false);
     } finally {
       setUploading(false);
-    }
-  };
-
-  const handleView = async (file: EvidenceFile) => {
-    const url = await getFileUrl(file);
-    if (url) {
-      window.open(url, '_blank');
-    }
-  };
-
-  const handleDelete = async (file: EvidenceFile) => {
-    if (file.locked) {
-      return;
-    }
-    if (confirm('Are you sure you want to delete this file?')) {
-      await deleteFile(file);
     }
   };
 
@@ -258,13 +177,13 @@ export default function EvidenceVault() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Evidence Vault</h1>
           <p className="text-muted-foreground mt-1">
-            Upload and manage audit evidence and workpapers
+            Upload and manage the files of an assignment
           </p>
         </div>
         <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            Please select an engagement from the sidebar to view and manage evidence files.
+            Choose an assignment from the sidebar to see its files in the Evidence Vault.
           </AlertDescription>
         </Alert>
       </div>
@@ -281,18 +200,25 @@ export default function EvidenceVault() {
             {currentEngagement.client_name} - {currentEngagement.name}
           </p>
         </div>
-        <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
+        <Dialog
+          open={isUploadDialogOpen}
+          onOpenChange={(open) => {
+            if (uploading) return;
+            setIsUploadDialogOpen(open);
+            if (!open) setDragActive(false);
+          }}
+        >
           <DialogTrigger asChild>
-            <Button className="gap-2">
+            <Button className="gap-2" disabled={Boolean(closedMessage)}>
               <Upload className="h-4 w-4" />
-              Upload Evidence
+              Upload file
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>Upload Evidence</DialogTitle>
+              <DialogTitle>Upload a file</DialogTitle>
               <DialogDescription>
-                Upload documents, screenshots, or other evidence files.
+                Add a document, screenshot or other file to the Evidence Vault.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -303,7 +229,8 @@ export default function EvidenceVault() {
                   dragActive
                     ? 'border-primary bg-primary/5'
                     : 'border-border hover:border-primary/50',
-                  selectedFile && 'border-primary bg-primary/5'
+                  selectedFile && !uploadProblem && 'border-primary bg-primary/5',
+                  uploadProblem && 'border-destructive'
                 )}
                 onDragEnter={handleDrag}
                 onDragLeave={handleDrag}
@@ -315,7 +242,7 @@ export default function EvidenceVault() {
                   ref={fileInputRef}
                   type="file"
                   className="hidden"
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                  accept={UPLOAD_ACCEPT}
                   onChange={handleFileSelect}
                 />
                 {selectedFile ? (
@@ -325,26 +252,29 @@ export default function EvidenceVault() {
                       {selectedFile.name}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {formatFileSize(selectedFile.size)} • Click to change
+                      {evidenceFileSize(selectedFile.size)} • Click to change
                     </p>
                   </>
                 ) : (
                   <>
                     <FolderOpen className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                     <p className="text-sm text-foreground font-medium mb-1">
-                      Drop files here or click to browse
+                      Drop a file here or click to choose one
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      PDF, Excel, Word, Images (Max 50MB)
+                      {UPLOAD_LIMITS_TEXT}
                     </p>
                   </>
                 )}
               </div>
+              {uploadProblem && (
+                <p className="text-sm text-destructive" role="alert">{uploadProblem}</p>
+              )}
 
               {/* Metadata */}
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Evidence Type</Label>
+                  <Label>Type</Label>
                   <Select value={evidenceType} onValueChange={setEvidenceType}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select type" />
@@ -359,9 +289,9 @@ export default function EvidenceVault() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Workpaper Reference</Label>
+                  <Label>Working paper reference</Label>
                   <Input
-                    placeholder="e.g., A.1.1"
+                    placeholder="e.g. A.1.1"
                     value={workpaperRef}
                     onChange={(e) => setWorkpaperRef(e.target.value)}
                   />
@@ -369,17 +299,17 @@ export default function EvidenceVault() {
               </div>
             </div>
             <div className="flex justify-end gap-3">
-              <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>
+              <Button variant="outline" disabled={uploading} onClick={() => setIsUploadDialogOpen(false)}>
                 Cancel
               </Button>
               <Button
                 onClick={handleUpload}
-                disabled={!selectedFile || uploading}
+                disabled={!selectedFile || Boolean(uploadProblem) || uploading}
               >
                 {uploading ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Uploading...
+                    Uploading…
                   </>
                 ) : (
                   'Upload'
@@ -392,38 +322,26 @@ export default function EvidenceVault() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="audit-card">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Total Files
-          </p>
-          <p className="text-2xl font-bold text-foreground mt-1">
-            {loading ? <Skeleton className="h-8 w-12" /> : files.length}
-          </p>
-        </div>
-        <div className="audit-card">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Documents
-          </p>
-          <p className="text-2xl font-bold text-foreground mt-1">
-            {loading ? <Skeleton className="h-8 w-12" /> : files.filter((e) => e.file_type === 'document').length}
-          </p>
-        </div>
-        <div className="audit-card">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Confirmations
-          </p>
-          <p className="text-2xl font-bold text-foreground mt-1">
-            {loading ? <Skeleton className="h-8 w-12" /> : files.filter((e) => e.file_type === 'confirmation').length}
-          </p>
-        </div>
-        <div className="audit-card">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Total Size
-          </p>
-          <p className="text-2xl font-bold text-foreground mt-1">
-            {loading ? <Skeleton className="h-8 w-12" /> : formatFileSize(files.reduce((sum, e) => sum + e.file_size, 0))}
-          </p>
-        </div>
+        {[
+          { label: 'Total files', value: files.length },
+          { label: 'Documents', value: files.filter((e) => e.file_type === 'document').length },
+          { label: 'Confirmations', value: files.filter((e) => e.file_type === 'confirmation').length },
+          { label: 'Total size', value: evidenceFileSize(files.reduce((sum, e) => sum + (Number(e.file_size) || 0), 0)) },
+        ].map((stat) => (
+          <div key={stat.label} className="audit-card">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{stat.label}</p>
+            {/* A div, not a p: the skeleton is a div. When the list failed to load, a dash, never a number that looks real. */}
+            <div className="text-2xl font-bold text-foreground mt-1">
+              {loading ? (
+                <Skeleton className="h-8 w-12" />
+              ) : filesError ? (
+                <span className="text-muted-foreground" title="The files could not be loaded">—</span>
+              ) : (
+                stat.value
+              )}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Search */}
@@ -431,7 +349,8 @@ export default function EvidenceVault() {
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search evidence..."
+            placeholder="Search files"
+            aria-label="Search files"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10"
@@ -439,21 +358,49 @@ export default function EvidenceVault() {
         </div>
       </div>
 
+      {closedMessage && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status" data-testid="vault-closed">
+          <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {closedMessage}
+        </p>
+      )}
+      {filesError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>{filesError}</span>
+            <Button variant="outline" size="sm" onClick={() => { void refetchFiles(); }}>Try again</Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {usage.status === 'failed' && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>Where the files are used could not be checked.</span>
+            <Button variant="outline" size="sm" onClick={() => { void usage.refresh(); }}>Try again</Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Evidence Table */}
       <div className="audit-card p-0 overflow-hidden">
         <div className="overflow-x-auto">
-          <Table className="data-table">
+          {/* T-141 third window re-check: fixed columns that fit at 1280 wide; long values are cut with "…" and shown
+              whole in a tooltip, and no column is hidden. Closing round: Name and Used in share the free width; Size
+              and the date are wide enough never to be cut; Type and the person are cut only as a last resort. */}
+          <Table className="data-table table-fixed [&_td]:px-2 [&_th]:px-2">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-12"></TableHead>
+                <TableHead className="w-10"></TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead className="w-40">Type</TableHead>
-                <TableHead className="w-28">File Type</TableHead>
-                <TableHead className="w-24">Size</TableHead>
-                <TableHead className="w-24">Workpaper Ref</TableHead>
-                <TableHead className="w-32">Module</TableHead>
-                <TableHead className="w-28">Uploaded</TableHead>
-                <TableHead className="w-36">Actions</TableHead>
+                <TableHead className="w-32">Type</TableHead>
+                <TableHead className="w-16">File type</TableHead>
+                <TableHead className="w-[5.5rem]">Size</TableHead>
+                <TableHead className="w-20" title="Working paper reference">WP ref</TableHead>
+                <TableHead>Used in</TableHead>
+                <TableHead className="w-32">Uploaded</TableHead>
+                <TableHead className="w-[7.5rem]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -472,100 +419,107 @@ export default function EvidenceVault() {
                   </TableRow>
                 ))
               ) : filteredEvidence.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="h-24 text-center">
-                    <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                      <FolderOpen className="h-8 w-8" />
-                      <p>No evidence files found</p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsUploadDialogOpen(true)}
-                      >
-                        Upload your first file
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
+                filesError && files.length === 0 ? null : (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-24 text-center">
+                      {files.length > 0 ? (
+                        <p className="text-muted-foreground">No files match your search.</p>
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                          <FolderOpen className="h-8 w-8" />
+                          <p>No files in the Evidence Vault for this assignment yet.</p>
+                          {!closedMessage && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setIsUploadDialogOpen(true)}
+                            >
+                              Upload file
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
               ) : (
                 filteredEvidence.map((evidence) => {
                   const FileIcon = getFileIcon(evidence.mime_type);
-                  const tags = moduleTags[evidence.file_path] || [];
-                  const sources = evidenceSources(evidence.file_type, tags);
+                  const sources = evidenceSources(evidence.file_type);
                   const typeSource = sources.find((source) => source.href) || null;
                   const typeLabel = evidenceTypeLabel(evidence.file_type);
+                  const usedIn = vaultUsedIn(usage, evidence);
 
                   return (
                     <TableRow key={evidence.id}>
                       <TableCell>
-                        <div className="p-2 rounded bg-muted relative">
+                        <div className="p-1.5 rounded bg-muted relative w-fit">
                           <FileIcon className="h-4 w-4 text-muted-foreground" />
-                          {Boolean(evidence.locked) && (
-                            <Lock className="h-3 w-3 text-warning absolute -top-1 -right-1" />
+                          {Boolean(Number(evidence.locked)) && (
+                            <Lock className="h-3 w-3 text-warning absolute -top-1 -right-1" role="img" aria-label="Locked" />
                           )}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <div>
-                          <p className="font-medium text-foreground">{evidence.name}</p>
-                          <p className="text-xs text-muted-foreground">{evidence.file_path.split('/').pop()}</p>
-                        </div>
+                      <TableCell className="max-w-0">
+                        <p className="truncate font-medium text-foreground" title={evidence.name}>{evidence.name}</p>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="max-w-0">
                         {typeSource?.href ? (
                           <Link
                             to={typeSource.href}
-                            title={`Open ${typeSource.module}, where this file was uploaded`}
-                            className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs text-primary underline-offset-2 hover:underline"
+                            title={`${typeLabel}: open ${typeSource.module}, where this file was uploaded`}
+                            className="block max-w-full truncate rounded-md bg-muted px-2 py-1 text-xs text-primary underline-offset-2 hover:underline"
                           >
                             {typeLabel}
                           </Link>
                         ) : (
-                          <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs">{typeLabel}</span>
+                          <span className="block max-w-full truncate rounded-md bg-muted px-2 py-1 text-xs" title={typeLabel}>{typeLabel}</span>
                         )}
                       </TableCell>
-                      <TableCell>
-                        <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                      <TableCell className="max-w-0">
+                        <span className="block max-w-full truncate rounded-md bg-muted px-2 py-1 text-xs font-medium" title={evidenceFileKind(evidence.name, evidence.mime_type)}>
                           {evidenceFileKind(evidence.name, evidence.mime_type)}
                         </span>
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {formatFileSize(evidence.file_size)}
+                      <TableCell className="max-w-none overflow-visible whitespace-nowrap text-xs text-muted-foreground">
+                        {evidenceFileSize(evidence.file_size)}
                       </TableCell>
-                      <TableCell className="font-mono text-sm">
+                      <TableCell className="max-w-0 truncate font-mono text-xs" title={evidence.workpaper_ref || undefined}>
                         {evidence.workpaper_ref || '—'}
                       </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {sources.map((source) =>
-                            source.href ? (
-                              <Link
-                                key={source.module}
-                                to={source.href}
-                                title={`Open ${source.module}`}
-                                className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs text-primary underline-offset-2 hover:underline"
-                              >
-                                {source.module}
-                              </Link>
-                            ) : (
-                              <span key={source.module} className="text-xs text-muted-foreground">{source.module}</span>
-                            ),
-                          )}
+                      <TableCell className="max-w-0">
+                        {usedIn.kind === 'uses' ? (
+                          <UsedIn
+                            uses={usedIn.uses}
+                            className="max-w-full"
+                            fileId={evidence.id}
+                            engagementId={currentEngagement.id}
+                            removable={usage.status === 'ready' ? usage.removable?.[evidence.id] : undefined}
+                            reasons={usage.status === 'ready' ? usage.reasons?.[evidence.id] : undefined}
+                          />
+                        ) : usedIn.kind === 'loading' ? (
+                          <span className="text-xs text-muted-foreground">Loading…</span>
+                        ) : usedIn.kind === 'failed' ? (
+                          <span className="text-xs text-destructive" title={usedIn.message}>Could not be checked</span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Not used</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="max-w-0">
+                        <div className="min-w-0 text-xs text-muted-foreground">
+                          <p className="whitespace-nowrap">{formatDisplayDate(evidence.created_at)}</p>
+                          <p className="truncate" title={evidence.uploader_name || undefined}>{evidence.uploader_name}</p>
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <div className="text-xs text-muted-foreground">
-                          <p>{formatDisplayDate(evidence.created_at)}</p>
-                          <p>{evidence.uploader_name}</p>
-                        </div>
-                      </TableCell>
-                      <TableCell>
+                      <TableCell className="max-w-none overflow-visible">
                         <div className="flex items-center gap-1">
                           <Button
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => handleView(evidence)}
+                            data-tip="View"
+                            aria-label={`View ${evidence.name}`}
+                            onClick={() => { void openEvidenceFile(evidence); }}
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
@@ -573,7 +527,9 @@ export default function EvidenceVault() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => downloadFile(evidence)}
+                            data-tip="Download"
+                            aria-label={`Download ${evidence.name}`}
+                            onClick={() => { void downloadEvidenceFile(evidence); }}
                           >
                             <Download className="h-4 w-4" />
                           </Button>
@@ -584,12 +540,12 @@ export default function EvidenceVault() {
                             canReview={canReview}
                             canApprove={canApprove}
                             canUnlock={canUnlock}
-                            canDelete={!evidence.locked}
+                            canDelete={canDeleteVaultFile(role, evidence)}
                             onMarkPrepared={() => markPrepared(evidence.id)}
                             onMarkReviewed={() => markReviewed(evidence.id)}
                             onApprove={() => approveFile(evidence.id)}
                             onUnlock={() => setUnlockDialogFile(evidence)}
-                            onDelete={() => handleDelete(evidence)}
+                            onDelete={() => { void requestDelete(evidence); }}
                           />
                         </div>
                       </TableCell>
@@ -609,7 +565,8 @@ export default function EvidenceVault() {
         onConfirm={handleUnlock}
         itemName={unlockDialogFile?.name || 'file'}
       />
+      {/* T-141: the delete question (lists the places the file is used in) */}
+      {deleteDialog}
     </div>
   );
 }
-

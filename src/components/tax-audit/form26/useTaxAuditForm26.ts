@@ -5,6 +5,7 @@
 import * as React from 'react';
 import { toast } from 'sonner';
 
+import { EVIDENCE_FILES_CHANGED_EVENT, EVIDENCE_LINKS_CHANGED_EVENT, type EvidenceLinksChangedDetail } from '@/components/evidence/evidenceLinksApi';
 import { useAuth } from '@/contexts/AuthContext';
 import { FORM26_CLAUSE_UNITS } from '@/data/taxAuditForm26Clauses';
 import { FORM26_DEFINITION } from '@/data/taxAuditForm26Definition';
@@ -30,6 +31,9 @@ export type UseTaxAuditForm26Result = {
   values: Form26Values;
   rowsByKey: Map<string, Form26ClauseRow>;
   evidence: TaxAuditClauseEvidence[];
+  /** T-141 fix round 6: plain words when the evidence links could not be read; `retryEvidence` reads them again. */
+  evidenceError?: string | null;
+  retryEvidence?(): void;
   unfilled: Form26UnfilledItem[];
   counts: Form26UnfilledCounts;
   summary: TaxAuditSummary;
@@ -51,8 +55,6 @@ export type UseTaxAuditForm26Result = {
   confirmBrought(fieldKey: string): Promise<void>;
   resolveConflict(fieldKey: string, keep: 'mine' | 'theirs'): Promise<void>;
   resolveTableConflict(tableId: string, keep: 'mine' | 'theirs'): Promise<void>;
-  linkEvidence(clauseKey: string, evidenceFileId: string): Promise<void>;
-  unlinkEvidence(linkId: string): Promise<void>;
   /** Loads a save file the user has confirmed (task 23): see Form26Session.applyImport. */
   applyImport(plan: Form26ImportablePlan, fileName: string, opts?: { onProgress?(done: number, total: number): void }): Promise<Form26ImportOutcome>;
   flush(): Promise<boolean>;
@@ -115,7 +117,19 @@ export function useTaxAuditForm26(engagement: { id: string; client_id?: string |
     setHeld({ engagementId, state: next.getState() });
     const stop = next.subscribe((latest) => setHeld({ engagementId, state: latest }));
     void next.load();
+    // T-141: links are added and removed by the evidence kit (or in the Evidence Vault, another window...): the
+    // clause list's counts and the pack read them again when the kit says they changed.
+    const onLinks = (event: Event) => {
+      const changed = (event as CustomEvent<EvidenceLinksChangedDetail | undefined>).detail?.engagementId;
+      if (changed && changed !== engagementId) return;
+      void next.refreshEvidence();
+    };
+    const onFiles = () => void next.refreshEvidence();
+    window.addEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onLinks);
+    window.addEventListener(EVIDENCE_FILES_CHANGED_EVENT, onFiles);
     return () => {
+      window.removeEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onLinks);
+      window.removeEventListener(EVIDENCE_FILES_CHANGED_EVENT, onFiles);
       stop();
       // What waits is saved before the session is closed; the screen no longer follows it.
       void next.flush().finally(() => next.dispose());
@@ -135,6 +149,7 @@ export function useTaxAuditForm26(engagement: { id: string; client_id?: string |
     const none = async () => false;
     return {
       retry: () => void session?.reload(),
+      retryEvidence: () => void session?.refreshEvidence(),
       setField: (key: string, value: string) => session?.setField(key, value),
       fieldFocused: (key: string) => session?.fieldFocused(key),
       fieldBlurred: (key: string) => session?.fieldBlurred(key),
@@ -147,14 +162,6 @@ export function useTaxAuditForm26(engagement: { id: string; client_id?: string |
       confirmBrought: async (key: string) => session?.confirmBrought(key),
       resolveConflict: async (key: string, keep: 'mine' | 'theirs') => session?.resolveConflict(key, keep),
       resolveTableConflict: async (id: string, keep: 'mine' | 'theirs') => session?.resolveTableConflict(id, keep),
-      linkEvidence: async (key: string, fileId: string) => {
-        if (!session) throw new Error('Form No. 26 is not open.');
-        await session.linkEvidence(key, fileId);
-      },
-      unlinkEvidence: async (linkId: string) => {
-        if (!session) throw new Error('Form No. 26 is not open.');
-        await session.unlinkEvidence(linkId);
-      },
       applyImport: (plan: Form26ImportablePlan, fileName: string, opts?: { onProgress?(done: number, total: number): void }) =>
         session?.applyImport(plan, fileName, opts) ?? Promise.resolve<Form26ImportOutcome>({ ok: false, written: 0, message: 'Form No. 26 is not open.' }),
       flush: () => session?.flush() ?? Promise.resolve(true),
@@ -174,6 +181,7 @@ export function useTaxAuditForm26(engagement: { id: string; client_id?: string |
     values: state.values,
     rowsByKey: state.rowsByKey,
     evidence: state.evidence,
+    evidenceError: state.evidenceError ?? null,
     unfilled,
     counts,
     summary,

@@ -86,7 +86,27 @@ contextBridge.exposeInMainWorld('electronAPI', {
   globalSearch: {
     search: (text) => ipcRenderer.invoke('search:global', { text }),
   },
+  // T-141: Evidence Vault files linked at places of every module (rules in electron/evidence-links.cjs).
+  evidenceLinks: {
+    list: (payload) => ipcRenderer.invoke('evidence-links:list', payload),
+    usage: (payload) => ipcRenderer.invoke('evidence-links:usage', payload),
+    usageOf: (payload) => ipcRenderer.invoke('evidence-links:usage-of', payload),
+    add: (payload) => ipcRenderer.invoke('evidence-links:add', payload),
+    remove: (payload) => ipcRenderer.invoke('evidence-links:remove', payload),
+    deleteCheck: (payload) => ipcRenderer.invoke('evidence-links:delete-check', payload),
+    deleteFile: (payload) => ipcRenderer.invoke('evidence-links:delete-file', payload),
+    openFile: (payload) => ipcRenderer.invoke('evidence-links:open-file', payload),
+    filesAdded: () => ipcRenderer.invoke('evidence-links:files-added', {}),
+    // A link added or removed, or a file deleted, in another window; returns the unsubscribe.
+    onChanged: (listener) => {
+      const relay = (_event, change) => listener(change);
+      ipcRenderer.on('evidence-links:changed', relay);
+      return () => ipcRenderer.removeListener('evidence-links:changed', relay);
+    },
+  },
   saveFile: async ({ bucket, path, buffer, mimeType }) => {
+    // T-141: the Evidence Vault's 50 MB limit, early; the main process checks the bytes again (file-save).
+    if (bucket === 'evidence' && Number(buffer?.byteLength) > 50 * 1024 * 1024) throw new Error('This file is larger than 50 MB and cannot be added.');
     const result = await ipcRenderer.invoke('file-save', { bucket, path, buffer, mimeType });
     if (!result?.success) {
       throw new Error(result?.error || 'File save failed');
@@ -122,8 +142,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return true;
   },
   app: {
-    exportFile: async ({ defaultFilename, buffer, mimeType, showSaveDialog, fileExtension }) => {
-      const result = await ipcRenderer.invoke('app:exportFile', { defaultFilename, buffer, mimeType, showSaveDialog, fileExtension });
+    exportFile: async ({ defaultFilename, buffer, mimeType, showSaveDialog, fileExtension, title }) => {
+      const result = await ipcRenderer.invoke('app:exportFile', { defaultFilename, buffer, mimeType, showSaveDialog, fileExtension, title });
       if (!result?.success) {
         if (result?.canceled) return null;
         throw new Error(result?.error || 'File export failed');

@@ -3,7 +3,7 @@ import { evidenceFileKind, evidenceSources, evidenceTypeLabel } from '@/lib/evid
 
 describe('Evidence Vault source columns', () => {
   it('links an Appointment upload to the tab it was uploaded on', () => {
-    expect(evidenceSources('eligibility_certificate')).toEqual([{ module: 'Appointment', href: '/appointment?tab=eligibility' }]);
+    expect(evidenceSources('eligibility_certificate')).toEqual([{ module: 'Appointment & Engagement', href: '/appointment?tab=eligibility' }]);
     expect(evidenceSources('engagement_acceptance_checklist_signed')[0].href).toBe('/appointment?tab=decision');
   });
 

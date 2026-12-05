@@ -53,8 +53,9 @@ const html = (element: ReactElement) => {
 
 // A stand-in for the page's EvidenceRail: it shows what it was given.
 const parts: Form26SharedParts = {
-  EvidenceRail: ({ clause, evidenceLinks }) =>
-    createElement('div', { 'data-rail': clause.clause_key }, `Sources, Evidence and Review · ${clause.workpaper_ref} · ${evidenceLinks.filter((link) => link.clause_response_id === clause.id).length} linked`),
+  // T-141: the rail reads its links itself (the evidence kit); it is given the clause row and the upload reference.
+  EvidenceRail: ({ clause, workpaperRef }) =>
+    createElement('div', { 'data-rail': clause.clause_key }, `Sources, Evidence and Review · ${clause.id} · ${workpaperRef}`),
 };
 
 function openAudit(): { values: Form26Values; rowsByKey: Map<string, Form26ClauseRow> } {
@@ -101,8 +102,6 @@ function result(patch: Partial<UseTaxAuditForm26Result> = {}): UseTaxAuditForm26
     confirmBrought: nothing,
     resolveConflict: nothing,
     resolveTableConflict: nothing,
-    linkEvidence: nothing,
-    unlinkEvidence: nothing,
     applyImport: async () => ({ ok: false, written: 0, message: 'Not in this test.' }), flush: async () => true,
     reload: nothing,
     hasPending: () => false,
@@ -135,7 +134,7 @@ describe('Form 26 workspace (static render)', () => {
     expect(text).toContain('Review remarks');
     expect(text).toContain('Qualification or observation required in the report');
     expect(markup).toContain('data-rail="f26_category"');
-    expect(text).toContain('Sources, Evidence and Review · TA-F26-Category · 0 linked');
+    expect(text).toContain('Sources, Evidence and Review · row-0 · TA-F26-Category');
     // One polite live region for the whole workspace; the tabs "Clauses" and "What changed" (task 25).
     expect(attributeValues(markup, 'aria-live').filter((value) => value === 'polite')).toHaveLength(1);
     expect(markup).toContain('role="tablist"');
@@ -420,6 +419,12 @@ describe('review bar', () => {
     const markup = html(createElement(Form26ReviewBar, { row: row({ review_status: 'approved', locked: 1 }), unfilled: 3, onStatus: async () => true }));
     expect(visibleText(markup)).toBe('Edit');
   });
+  it('below Manager (fix round 6): no Approve and no Edit, the plain reason instead; Prepared and Reviewed stay', () => {
+    const open = html(createElement(Form26ReviewBar, { row: row(), unfilled: 0, onStatus: async () => true, canApprove: false }));
+    expect(visibleText(open)).toBe('Prepared Reviewed Only a Manager, Partner or Admin can approve or reopen a clause.');
+    const approved = html(createElement(Form26ReviewBar, { row: row({ review_status: 'approved', locked: 1 }), unfilled: 0, onStatus: async () => true, canApprove: false }));
+    expect(visibleText(approved)).toBe('Only a Manager, Partner or Admin can approve or reopen a clause.');
+  });
 });
 
 describe('footer: review remarks and qualification', () => {
@@ -468,16 +473,28 @@ describe('footer: review remarks and qualification', () => {
 
 describe('right pane (task 18)', () => {
   const row = () => openAudit().rowsByKey.get('f26_c14')!;
-  it('open: the page\'s EvidenceRail for the selected clause with its links', () => {
+  it('open: the page\'s EvidenceRail for the selected clause row, with the clause\'s working-paper reference for uploads', () => {
     const r = row();
     const evidence = [{ id: 'link-1', tax_audit_id: 'audit-1', clause_response_id: r.id, clause_key: 'f26_c14', evidence_file_id: 'file-1' } as TaxAuditClauseEvidence];
-    const text = visibleText(html(createElement(Form26RightPane, { parts, row: r, evidence, open: true, onOpenChange: () => undefined, onLink: async () => undefined, onUnlink: async () => undefined })));
-    expect(text).toBe('Sources, Evidence and Review · TA-F26-14 · 1 linked');
+    const text = visibleText(html(createElement(Form26RightPane, { parts, row: r, evidence, open: true, onOpenChange: () => undefined })));
+    expect(text).toBe(`Sources, Evidence and Review · ${r.id} · TA-F26-14`);
+    // A row whose own reference is empty still records the clause's reference.
+    const bare = visibleText(html(createElement(Form26RightPane, { parts, row: { ...r, workpaper_ref: '' }, evidence, open: true, onOpenChange: () => undefined })));
+    expect(bare).toBe(`Sources, Evidence and Review · ${r.id} · TA-F26-14`);
+  });
+  it('folded: the count is the selected clause\'s links from the audit\'s list (kept fresh by the hook)', () => {
+    const r = row();
+    const evidence = [
+      { id: 'link-1', tax_audit_id: 'audit-1', clause_response_id: r.id, clause_key: 'f26_c14', evidence_file_id: 'file-1' },
+      { id: 'link-2', tax_audit_id: 'audit-1', clause_response_id: 'another-row', clause_key: 'f26_c12', evidence_file_id: 'file-1' },
+    ] as TaxAuditClauseEvidence[];
+    const markup = html(createElement(Form26RightPane, { parts, row: r, evidence, open: false, onOpenChange: () => undefined }));
+    expect(visibleText(markup)).toBe('1 evidence file linked');
   });
   it('with "Last year" (POLISH-2): the tabs sit in the pane\'s own title row with its fold button; no band above the title', () => {
     const r = row();
     const markup = html(createElement(Form26RightPane, {
-      parts, row: r, evidence: [], open: true, onOpenChange: () => undefined, onLink: async () => undefined, onUnlink: async () => undefined,
+      parts, row: r, evidence: [], open: true, onOpenChange: () => undefined,
       tab: 'evidence', onTabChange: () => undefined, lastYear: () => createElement('p', null, 'Last year content'),
     }));
     // The pane is named as before; its first line is the title row: the two tabs and the fold button.
@@ -500,7 +517,7 @@ describe('right pane (task 18)', () => {
   });
 
   it('folded: the narrow strip with a named button to open it and the count in words', () => {
-    const markup = html(createElement(Form26RightPane, { parts, row: row(), evidence: [], open: false, onOpenChange: () => undefined, onLink: async () => undefined, onUnlink: async () => undefined }));
+    const markup = html(createElement(Form26RightPane, { parts, row: row(), evidence: [], open: false, onOpenChange: () => undefined }));
     expect(markup).toContain('aria-label="Show sources, evidence and review"');
     expect(visibleText(markup)).toBe('0 evidence files linked');
   });

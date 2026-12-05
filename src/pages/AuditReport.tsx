@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,17 +15,27 @@ import { ReportExport } from '@/components/audit-report/ReportExport';
 import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { formatFinancialYearAsReportDate } from '@/utils/dateFormatting';
 import { UnlockDialog } from '@/components/audit/UnlockDialog';
+import { canUnlockAuditReport, UNLOCK_REFUSED_TEXT } from '@/lib/auditReportUnlock';
+import { requestedAuditReportTab } from '@/lib/reportEvidence';
 import { Chip, PageHeader, VeraPage, fillContent, segmentedList, segmentedTrigger, Tone } from '@/components/vera/layout';
 import { toast } from 'sonner';
 
 export default function AuditReport() {
   const { currentEngagement } = useEngagement();
-  const [activeTab, setActiveTab] = useState('setup');
+  // A link (e.g. the Evidence Vault's "Used in") may name the tab to open: /audit-report?tab=export. It is followed
+  // also when this screen is already open (each visit has a new key). Otherwise Setup opens.
+  const [searchParams] = useSearchParams();
+  const requestedTab = requestedAuditReportTab(searchParams.get('tab'));
+  const [activeTab, setActiveTab] = useState<string>(requestedTab ?? 'setup');
+  const { key: visitKey } = useLocation();
+  useEffect(() => {
+    if (requestedTab) setActiveTab(requestedTab);
+  }, [requestedTab, visitKey]);
   const { setup, loading, saveSetup, refetch } = useAuditReportSetup(currentEngagement?.id);
   const { user, role } = useAuth();
   const [finalizing, setFinalizing] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
-  const canUnlock = role === 'admin' || role === 'partner' || role === 'manager';
+  const canUnlock = canUnlockAuditReport(role);
 
   if (!currentEngagement) {
     return (
@@ -76,6 +87,10 @@ export default function AuditReport() {
   };
 
   const caroStatus = getCaroStatus();
+  // T-141: evidence is read only on a closed assignment, and a key audit matter's also on a finalised report (main's
+  // rules, electron/engagement-locks.cjs). The signed report is attached after finalising, so only closing stops it.
+  const closed = Boolean(currentEngagement.closed_at);
+  const finalised = Boolean(setup?.locked) || setup?.report_status === 'finalized' || setup?.report_status === 'locked';
 
   const finalizeReport = async () => {
     if (!setup || !setup.setup_completed) return;
@@ -92,7 +107,7 @@ export default function AuditReport() {
   const unlockReport = async (reason: string) => {
     if (!setup) return;
     if (!canUnlock) {
-      toast.error('Only Partner/Manager can unlock');
+      toast.error(UNLOCK_REFUSED_TEXT);
       return;
     }
     await saveSetup({
@@ -130,9 +145,12 @@ export default function AuditReport() {
               )}
               {setup && setup.setup_completed && (
                 setup.locked ? (
-                  <Button variant="outline" size="sm" onClick={() => setUnlockDialogOpen(true)} disabled={!canUnlock}>
-                    Unlock / Undo Finalize
-                  </Button>
+                  // Only those the main process lets unlock see the button (Partner, Manager, Admin).
+                  canUnlock ? (
+                    <Button variant="outline" size="sm" onClick={() => setUnlockDialogOpen(true)}>
+                      Unlock / Undo Finalize
+                    </Button>
+                  ) : null
                 ) : (
                   <Button size="sm" onClick={finalizeReport} disabled={finalizing}>
                     <Check className="h-4 w-4" />
@@ -194,6 +212,7 @@ export default function AuditReport() {
               clientName={currentEngagement.client_name}
               financialYear={formatFinancialYearAsReportDate(currentEngagement.financial_year)}
               onSetupRefresh={refetch}
+              kamLocked={finalised || closed}
             />
           ) : (
             <Card>
@@ -243,9 +262,10 @@ export default function AuditReport() {
 
         <TabsContent value="export" className={fillContent}>
           {setup?.setup_completed ? (
-            <ReportExport 
+            <ReportExport
               engagementId={currentEngagement.id}
               setup={setup}
+              evidenceReadOnly={closed}
             />
           ) : (
             <Card>

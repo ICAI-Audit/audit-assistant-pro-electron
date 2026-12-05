@@ -47,6 +47,8 @@ import { WordIcon } from '@/components/icons/WordIcon';
 import { PdfIcon } from '@/components/icons/PdfIcon';
 import { AuditReportGenerator } from '@/services/auditReportGenerator';
 import { useAuditReportDocument } from '@/hooks/useAuditReportDocument';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { auditReportPlace } from '@/lib/reportEvidence';
 import { convertHtmlToDocxElements } from '@/utils/htmlToDocx';
 import { REPORT_PREVIEW_STYLES } from '@/utils/auditReportPreviewStyles';
 import { formatFinancialYearAsReportDate } from '@/utils/dateFormatting';
@@ -70,9 +72,11 @@ const KAM_ENABLED = false;
 interface ReportExportProps {
   engagementId: string;
   setup: AuditReportSetup;
+  /** T-141: the assignment is closed, so the signed report's files can be opened but not changed. */
+  evidenceReadOnly?: boolean;
 }
 
-export function ReportExport({ engagementId, setup }: ReportExportProps) {
+export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: ReportExportProps) {
   const { responses } = useCAROClauseResponses(engagementId);
   const { clauses } = useCAROClauseLibrary();
   const { firmSettings } = useFirmSettings();
@@ -1068,6 +1072,16 @@ export function ReportExport({ engagementId, setup }: ReportExportProps) {
               </AlertDescription>
             </Alert>
           )}
+
+          {/* T-141: the report as signed (with its UDIN) and its support, kept in the Evidence Vault. */}
+          <EvidenceLinksField
+            place={auditReportPlace(engagementId)}
+            engagementId={engagementId}
+            readOnly={evidenceReadOnly}
+            label="Signed report and support"
+            dialogTitle="Attach the signed audit report and its support"
+            className="border-t pt-3"
+          />
         </PanelBody>
         <PanelFooter className="justify-between">
           <div>

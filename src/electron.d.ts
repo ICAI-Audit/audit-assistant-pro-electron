@@ -1,3 +1,14 @@
+/** T-141: a place a Vault file can be linked at, e.g. { kind: 'ae-box', id } or { kind: 'tax-clause', id }. */
+export interface EvidencePlace { kind: string; id: string }
+/** One Vault file linked at a place. A link whose Vault row is gone has `missing: true` (and, in Audit Execution, fileId `missing:<attachment id>`). */
+export interface EvidenceLink { fileId: string; name: string; fileType: string | null; mimeType: string | null; fileSize: number | null;
+  filePath: string; missing: boolean; addedBy: string | null; addedAt: string | null; canRemove: boolean }
+/** One place a Vault file is used: module is the screen's name, label says exactly where, route opens it. */
+export interface EvidenceUse { kind: string; id: string; module: string; label: string; route: string; locked: boolean }
+/** Every evidenceLinks call: { ok: true, ... } or { ok: false, reason, message } (message is plain words for the screen). */
+export type EvidenceLinkResult<T> = ({ ok: true } & T)
+  | { ok: false; reason: string; message: string; uses?: EvidenceUse[] };
+
 declare global {
   interface Window {
     electronAPI: {
@@ -7,6 +18,22 @@ declare global {
       /** T-139: Global Search; names of files and assignments the signed-in user may open. */
       globalSearch?: {
         search: (text: string) => Promise<import('./components/global-search/types').SearchResponse>;
+      };
+      /** T-141: Evidence Vault files linked at places of every module (main-process rules: electron/evidence-links.cjs). */
+      evidenceLinks?: {
+        list: (payload: { place: EvidencePlace }) => Promise<EvidenceLinkResult<{ links: EvidenceLink[] }>>;
+        usage: (payload: { engagementId: string }) => Promise<EvidenceLinkResult<{ uses: Record<string, EvidenceUse[]> }>>;
+        usageOf: (payload: { fileId: string }) => Promise<EvidenceLinkResult<{ uses: EvidenceUse[] }>>;
+        add: (payload: { place: EvidencePlace; fileIds: string[] }) => Promise<EvidenceLinkResult<{
+          added: string[]; already: string[]; refused: { fileId: string; message: string }[];
+        }>>;
+        remove: (payload: { place: EvidencePlace; fileId: string }) => Promise<EvidenceLinkResult<{ removed: boolean }>>;
+        /** May this user delete the file now? Changes nothing; `uses` is what the question shows (may be empty). */
+        deleteCheck: (payload: { fileId: string }) => Promise<EvidenceLinkResult<{ uses: EvidenceUse[] }>>;
+        /** Deletes only when the current uses are exactly `shownUses` ("<kind>:<id>" keys); otherwise reason 'in-use' with the current uses. */
+        deleteFile: (payload: { fileId: string; shownUses: string[] }) => Promise<EvidenceLinkResult<{ deleted: true }>>;
+        /** Opens the file in the system's default application (safe types only); reason 'not-openable' for any other type. */
+        openFile: (payload: { fileId: string }) => Promise<EvidenceLinkResult<{ opened: true }>>;
       };
       clients?: {
         save: (payload: { clientId: string | null; master: Record<string, unknown> }) => Promise<{ success: true; data: { id: string } } | { success: false; error: string }>;
@@ -23,7 +50,9 @@ declare global {
           buffer: ArrayBuffer;
           mimeType?: string;
           showSaveDialog?: boolean;
-          fileExtension?: 'docx' | 'csv' | 'zip';
+          fileExtension?: 'docx' | 'csv' | 'xlsx' | 'zip';
+          /** The save window's title; the kind of file when left out. */
+          title?: string;
         }) => Promise<string | null>;
       };
       gstzen: {

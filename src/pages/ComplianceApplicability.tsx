@@ -13,6 +13,8 @@ import { useFsgFigures } from "@/hooks/useFsgFigures";
 import { fsgSourceOf, inUnit, type FsgFigureKey, type FsgSources, type FsgYear, type FsgYearFigures } from "@/lib/fsgFigures";
 import { toast } from "sonner";
 import { getUserFriendlyError } from "@/utils/errorMessages";
+import { EvidenceLinksField } from "@/components/evidence/EvidenceLinksField";
+import { complianceItemPlace } from "@/lib/recordEvidence";
 
 // ── Presentation helpers (T-088 UI refresh; no data or logic) ──────────────────────────────────────────────────────────
 const CTRL = "h-9";
@@ -188,6 +190,12 @@ const ComplianceForEngagement: React.FC = () => {
   const [results, setResults] = useState<Array<[string, string, string]>>([]);
   const [resultReasons, setResultReasons] = useState<Array<[string, string]>>([]);
   const [saving, setSaving] = useState(false);
+  // T-141: the saved compliance record; each check's Evidence Vault files are linked to it. None until it is saved.
+  const [recordId, setRecordId] = useState<string | null>(null);
+  const keepRecordId = (row: unknown) => {
+    const saved = (Array.isArray(row) ? row[0] : row) as { id?: unknown } | null | undefined;
+    if (saved?.id) setRecordId(String(saved.id));
+  };
   const isHydratingRef = useRef(false);
   const loadFailedRef = useRef(false);
 
@@ -234,12 +242,13 @@ const ComplianceForEngagement: React.FC = () => {
         created_by: user?.id || null,
       };
 
-      const { error } = await db
+      const { data: saved, error } = await db
         .from('compliance_applicability')
         .upsert(payload, { onConflict: 'engagement_id' })
         .execute();
 
       if (error) throw error;
+      keepRecordId(saved);
       toast.success('Compliance data saved successfully');
     } catch (error: any) {
       const friendlyMessage = getUserFriendlyError(error);
@@ -264,12 +273,13 @@ const ComplianceForEngagement: React.FC = () => {
 
         if (error) throw error;
         if (!data) return;
+        keepRecordId(data);
 
         // Parse JSON fields
-        const inputs = typeof data.inputs === 'string' 
-          ? JSON.parse(data.inputs || '{}') 
+        const inputs = typeof data.inputs === 'string'
+          ? JSON.parse(data.inputs || '{}')
           : (data.inputs || {}) as Record<string, string>;
-        
+
         const results = typeof data.results === 'string'
           ? JSON.parse(data.results || '[]')
           : (data.results || []) as Array<[string, string, string]>;
@@ -325,12 +335,13 @@ const ComplianceForEngagement: React.FC = () => {
           created_by: user?.id || null,
         };
 
-        const { error } = await db
+        const { data: saved, error } = await db
           .from('compliance_applicability')
           .upsert(payload, { onConflict: 'engagement_id' })
           .execute();
 
         if (error) throw error;
+        keepRecordId(saved);
       } catch (e) {
         console.error('Failed to auto-save compliance applicability:', e);
       }
@@ -797,10 +808,23 @@ const ComplianceForEngagement: React.FC = () => {
                         )}
                       </p>
                     </div>
-                    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${badgeClass}`}>
-                      {isYes ? <CheckCircle2 className="h-4 w-4" /> : isNo ? <XCircle className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
-                      {isYes ? "Yes" : isNo ? "No" : "N/A"}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {/* T-141: support for this conclusion (for example proof of turnover), from the Evidence Vault. */}
+                      {complianceItemPlace(recordId, area) && (
+                        <EvidenceLinksField
+                          compact
+                          place={complianceItemPlace(recordId, area)}
+                          engagementId={currentEngagement?.id}
+                          readOnly={Boolean(currentEngagement?.closed_at)}
+                          label={`Evidence for ${area}`}
+                          dialogTitle={`Attach files to ${area}`}
+                        />
+                      )}
+                      <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${badgeClass}`}>
+                        {isYes ? <CheckCircle2 className="h-4 w-4" /> : isNo ? <XCircle className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+                        {isYes ? "Yes" : isNo ? "No" : "N/A"}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
