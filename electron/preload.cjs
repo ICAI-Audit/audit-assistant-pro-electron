@@ -82,6 +82,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   clients: {
     save: (payload) => ipcRenderer.invoke('clients:save', payload),
   },
+  // T-139: Global Search (read-only).
+  globalSearch: {
+    search: (text) => ipcRenderer.invoke('search:global', { text }),
+  },
   saveFile: async ({ bucket, path, buffer, mimeType }) => {
     const result = await ipcRenderer.invoke('file-save', { bucket, path, buffer, mimeType });
     if (!result?.success) {

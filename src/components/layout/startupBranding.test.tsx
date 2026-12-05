@@ -43,7 +43,7 @@ describe('startup branding without the developer sync label', () => {
     const html = renderToStaticMarkup(<StaticRouter location="/"><Header /></StaticRouter>);
     expect(html).toContain('data-shell="topbar"');
     expect(html).toContain('No engagement selected');
-    expect(html).toContain('Search evidence, notes...');
+    expect(html).toContain('data-testid="global-search-button"');
     expect(html).toContain('data-testid="module-tour-button"');
     expect(html).not.toMatch(retiredLabel);
   });

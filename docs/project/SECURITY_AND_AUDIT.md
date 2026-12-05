@@ -13,6 +13,7 @@ This record is code-grounded verification against active Electron handlers. It i
 
 | Case | Expected policy | Actual behavior | Classification |
 | --- | --- | --- | --- |
+| Global Search (`search:global`, T-139) | Read-only; names and typed text (review notes, risks, Audit Execution box content, tax audit remarks) only of assignments the user is assigned to (Admin and Partner: all), files of those assignments, and Permanent File documents of a client with such an assignment; archived assignments excluded; restricted Permanent File documents only with the module's `sensitive` capability; the access clause is inside every query and a snippet comes only from a row the user may open; no count or hint of hidden rows | `electron/global-search.cjs` and `electron/global-search-text.cjs`: fixed SQL with bound values; refuses without a session (`Authentication required.`); other failures return a fixed message; 68 cases in `scripts/test-global-search.cjs` and `scripts/test-global-search-text.cjs` with the real authorization context; the four typed sources also run once on the real driver (better-sqlite3 under Electron's node) in a probe | Enforced |
 | Unauthenticated and post-logout SQLite reads | Deny protected table access | `sqlite-query` returns `Authentication required.` | Enforced |
 | Role-protected core updates | Staff denied; manager/admin allowed per approved mapping | Staff client update denied; manager and admin update allowed | Enforced (per scoped policy) |
 | Cross-engagement list/read/write | Restrict non-partner/admin users to assigned engagements | Staff list is filtered to assigned engagement; forged cross-engagement update/delete denied | Enforced |
@@ -33,6 +34,7 @@ This record is code-grounded verification against active Electron handlers. It i
 ## Implemented backend controls
 
 - Fail-closed check for authenticated principal before `sqlite-query` and evidence-file IPC handlers.
+- Global Search (`search:global`, T-139): one read-only channel that applies the assignment rule, the archived rule and the Permanent File restricted-document rule in the main process, to files and to typed text (notes, risks, boxes, remarks); the renderer only displays what is returned. HTML text is converted to plain text in the main process in linear time, each column cut at 64 KB; an unclosed-tag input that could freeze the main process was found in review and fixed before release. The converted-text cache holds text only, is consulted only for rows the access-scoped query returned, and is bounded (5,000 rows or 20 million characters). Not checked: a packaged build.
 - Central authorization helper for table/action validation and engagement-scoped checks.
 - Row-level ownership checks for update/delete and sensitive inserts.
 - Explicit denial for unfiltered update/delete.

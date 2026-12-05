@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { searchFromLocation } from '@/components/global-search/landing';
 import { useRisks, Risk } from '@/hooks/useRisks';
 import { useEngagements } from '@/hooks/useEngagements';
 import { StatusBadge, getRiskVariant, getStatusVariant } from '@/components/ui/status-badge';
@@ -39,6 +41,9 @@ type RiskRegisterContentProps = {
 
 export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterContentProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const location = useLocation();
+  const searchFromLink = location.pathname === '/risks' ? searchFromLocation(location.search) : '';
+  useEffect(() => { if (searchFromLink) setSearchTerm(searchFromLink); }, [location.key, searchFromLink]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedRisk, setSelectedRisk] = useState<Risk | null>(null);
   const [creating, setCreating] = useState(false);
@@ -101,7 +106,9 @@ export function RiskRegisterContent({ showPageHeader = true }: RiskRegisterConte
   const filteredRisks = risks.filter(
     (risk) =>
       risk.risk_area.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      risk.description.toLowerCase().includes(searchTerm.toLowerCase())
+      risk.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (risk.audit_response ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (risk.key_controls ?? '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const riskCounts = {
