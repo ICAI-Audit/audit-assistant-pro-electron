@@ -9,7 +9,9 @@
 // Task 19's chooser mounts it (lazily) with the page's shared parts:
 //   <Form26Workspace parts={{ EvidenceRail }} />
 import * as React from 'react';
+import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
+import { clauseToOpen, paramFromLocation } from '@/components/global-search/landing';
 
 import { Form26ClauseEditor } from '@/components/tax-audit/form26/Form26ClauseEditor';
 import { Form26ClauseFooter } from '@/components/tax-audit/form26/Form26ClauseFooter';
@@ -142,6 +144,10 @@ const NOT_MOVED = 'Your last change is not saved yet. Try again, or choose which
 export default function Form26Workspace({ parts }: Form26WorkspaceProps): JSX.Element {
   const { currentEngagement } = useEngagement();
   const { role, user } = useAuth();
+  // Landing from Global Search (?clause=): read here, under the Router; the body opens it once per navigation.
+  const location = useLocation();
+  const landed = React.useRef('');
+  const landing = { clauseKey: paramFromLocation(location.search, 'clause'), navKey: location.key, landed };
   const form26 = useTaxAuditForm26(
     currentEngagement ? { id: currentEngagement.id, client_id: currentEngagement.client_id, financial_year: currentEngagement.financial_year } : null,
   );
@@ -160,6 +166,7 @@ export default function Form26Workspace({ parts }: Form26WorkspaceProps): JSX.El
       financialYear={currentEngagement.financial_year}
       clientId={currentEngagement.client_id ?? null}
       userId={user?.id ?? null}
+      landing={landing}
     />
   );
 }
@@ -173,6 +180,8 @@ export function Form26WorkspaceBody(props: {
   financialYear: string;
   /** The clause open at first (the form's first entry, the category, unless given). */
   initialClauseKey?: string;
+  /** A clause to open once per navigation (Global Search); the ref remembers the navigation across remounts. */
+  landing?: { clauseKey: string; navKey: string; landed: { current: string } };
   /** The engagement's client (last year is read for the same client) and the signed-in user (the switch is theirs). */
   clientId?: string | null;
   userId?: string | null;
@@ -455,6 +464,15 @@ export function Form26WorkspaceBody(props: {
       if (moved) setTab('clauses');
     });
   };
+
+  const landing = props.landing;
+  React.useEffect(() => {
+    if (!landing || landing.landed.current === landing.navKey) return;
+    landing.landed.current = landing.navKey;
+    const key = clauseToOpen(landing.clauseKey, UNIT_BY_KEY);
+    if (key) openClause(key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing?.navKey, landing?.clauseKey]);
 
   const setStatus = async (status: TaxAuditReviewStatus, options?: { unlockReason?: string }) => {
     const done = await form26.setStatus(unit.key, status, options);

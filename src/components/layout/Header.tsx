@@ -1,7 +1,7 @@
 import { ModuleTourHelp } from '@/components/help/ModuleTourHelp';
 import { Bell, Search, User, ChevronDown, LogOut, Settings, Check, Trash2, MessageSquare, FileText, Briefcase, ArrowLeftRight, Keyboard, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { HeaderSearch } from '@/components/global-search/HeaderSearch';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -163,14 +163,8 @@ export function Header() {
 
       {/* Center: Search */}
       <div className="min-w-[140px] flex-1 max-w-xl mx-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search evidence, notes..."
-            aria-label="Search evidence and notes"
-            className="pl-10 bg-muted/50 border-border focus:bg-background"
-          />
-        </div>
+        {/* T-139: opens Global Search (also Ctrl+K). */}
+        <HeaderSearch />
       </div>
 
       {/* Right: Version, Updates & Actions */}

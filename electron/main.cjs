@@ -919,6 +919,8 @@ function registerIpcHandlers() {
 
   // A1: Add / Edit Client saves through one main-process function (manager or above, the client master validations).
   ipcMain.handle('clients:save', createClientSaveHandler({ getDb: getSqliteDb, getContext: getAuthorizedSession }));
+  // T-139: Global Search, read-only; names of files and assignments the signed-in user may open.
+  ipcMain.handle('search:global', require('./global-search.cjs').createGlobalSearchHandler({ getDb: getSqliteDb, getContext: getAuthorizedSession }));
 
   // --- SQLite AUTH & QUERY HANDLERS ---
   ipcMain.handle('sqlite-auth', async (event, payload) => {

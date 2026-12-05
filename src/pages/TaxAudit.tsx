@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { bringIntoView, clauseToOpen, paramFromLocation, remarkTarget, searchFromLocation } from '@/components/global-search/landing';
 import type { ElementType, ReactNode } from 'react';
 import ExcelJS from 'exceljs';
 import { AlignmentType, Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
@@ -1430,6 +1432,7 @@ function ClauseNavigator({
                       <button
                         type="button"
                         onClick={() => onSelect(definition.key)}
+                        data-clause-key={definition.key}
                         title={title}
                         aria-current={selected ? 'true' : undefined}
                         className={cn(
@@ -1539,6 +1542,12 @@ function ClauseEditor({
   const hasInternalRemarks = hasRichTextContent(clause.auditor_remarks_html);
   const [additionalParticularsOpen, setAdditionalParticularsOpen] = useState(!hasStructuredParticulars);
   const [internalRemarksOpen, setInternalRemarksOpen] = useState(false);
+  // Global Search landing: open this panel when it is asked for this clause (sent after the clause is shown).
+  useEffect(() => {
+    const open = (e: Event) => { const d = (e as CustomEvent<{ clauseKey: string; target: string }>).detail; if (d.clauseKey === clause.clause_key && d.target === 'remarks') setInternalRemarksOpen(true); };
+    window.addEventListener('tax-audit-open-remarks', open);
+    return () => window.removeEventListener('tax-audit-open-remarks', open);
+  }, [clause.clause_key]);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const [unlockReason, setUnlockReason] = useState('');
   const [unlocking, setUnlocking] = useState(false);
@@ -1712,7 +1721,7 @@ function ClauseEditor({
               </div>
             </button>
           </CollapsibleTrigger>
-          <CollapsibleContent className="border-t p-3">
+          <CollapsibleContent data-remarks-editor className="border-t p-3">
             <RichTextEditor
               value={clause.auditor_remarks_html || ''}
               onChange={(value) => onUpdate({ auditor_remarks_html: value })}
@@ -1724,7 +1733,7 @@ function ClauseEditor({
         </Collapsible>
 
         <div className="space-y-2">
-          <label className="flex items-center gap-2 text-sm">
+          <label data-qualification-editor className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={toBool(clause.qualification_required)}
               disabled={locked}
@@ -3548,6 +3557,27 @@ function TaxAudit3CD() {
     }
     setActiveTab(action.target);
   };
+  // Landing from Global Search: ?clause=<clause_key> opens that clause once the clauses are loaded, once per navigation.
+  const location = useLocation();
+  const clauseFromLink = paramFromLocation(location.search, 'clause');
+  const clauseLanded = useRef('');
+  const [clauseShown, setClauseShown] = useState('');
+  // Once the landed clause is the one shown: open its auditor-remarks panel and bring it into view in the list.
+  useEffect(() => {
+    if (!clauseShown || activeTab !== 'clauses' || selectedClause?.clause_key !== clauseShown) return;
+    setClauseShown('');
+    const target = remarkTarget(searchFromLocation(location.search), selectedClause.auditor_remarks_html, selectedClause.qualification_text_html);
+    window.dispatchEvent(new CustomEvent('tax-audit-open-remarks', { detail: { clauseKey: clauseShown, target } }));
+    requestAnimationFrame(() => document.querySelector(`[data-clause-key="${clauseShown}"]`)?.scrollIntoView({ block: 'center' }));
+    bringIntoView(() => document.querySelector(target === 'remarks' ? '[data-remarks-editor]' : '[data-qualification-editor]'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clauseShown, activeTab, selectedClause?.clause_key]);
+  useEffect(() => {
+    if (!clauseFromLink || loading || clauseLanded.current === location.key || !clauseToOpen(clauseFromLink, clausesByKey)) return;
+    clauseLanded.current = location.key;
+    openClause(clauseFromLink);
+    setClauseShown(clauseFromLink);
+  }, [location.key, clauseFromLink, loading, clausesByKey]);
   const openProgrammeTarget = (tab: TaxAuditProgrammeLinkedTab, clauseKey?: string) => {
     if (tab === 'clauses') {
       if (clauseKey) {
