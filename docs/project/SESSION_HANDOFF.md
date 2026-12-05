@@ -1,5 +1,17 @@
 # Latest session handoff
 
+## Closed and finalised locks, real completion screens, audit file export (5 December 2026)
+
+- **Requested (owner):** the list in [CURRENT_STATUS](CURRENT_STATUS.md#closed-and-finalised-locks-real-completion-screens-audit-file-export-5-december-2026), then commit and push. Workflow files used: `AGENTS.md`, `workflows/session-continuity.md`, this file, `CURRENT_STATUS.md`. No backlog task ID.
+- **Behaviour:** lock rules are in `electron/engagement-locks.cjs`. Logs, notifications and team assignments stay writable on a closed assignment. On a finalised report the report tables are sealed (not Form 3CA/3CB or appointment papers); a Manager or above unlocks with a reason. Manager sign-off needs Manager or above, Partner sign-off needs Partner or Admin; deleting a misstatement needs Manager or above.
+- **Checks on the commit, in a clean copy:** type check has only the 2 earlier Form 26 test-file errors; renderer build; T-003 39/39; export file options 4/4; Vitest 5100/5101, the one PDF Tools timeout passing alone; the three `node:test` files 13/13. ESLint errors in the changed files are only older `any` uses in `electron.d.ts` and `Materiality.tsx`.
+- **Checks on the working tree:** permanent-file 82/82; db-migrations 5/5; engagement-access 10/10; client-save and admin-accounts passed; `test:fsg` 458/463 (the five failures recorded before this work).
+- **Screens, made-up data:** Partner, Manager, Senior, Staff; deactivated account; evidence approve, lock and unlock; close, refused saves and reopen; finalise and unlock; misstatement add; export.
+- **UI suites, not clean:** financial statements 237/238 (note-order check seen earlier); CAAT stopped on a 180-second browser timeout; client and Tally failed at "Tally panel shown, switched off" (cause not examined); PDF Tools and client fields not run to the end.
+- **Not verified:** packaged build; owner acceptance.
+- **Same folder:** the engagement list redesign is being built in a separate session and is not part of this commit.
+- **First next step:** rerun the CAAT, client and Tally, PDF Tools and client fields suites on an idle machine, then the packaged build.
+
 ## Settings and data-safety fixes (5 December 2026)
 
 - **Requested (owner):** the list in [CURRENT_STATUS](CURRENT_STATUS.md#settings-and-data-safety-fixes-5-december-2026), then fetch, merge `main`, commit, push and update the pull request. Merging into `main` is the owner's and reviewer's decision. Workflow files used: `AGENTS.md`, `workflows/session-continuity.md`, this file, `CURRENT_STATUS.md`.

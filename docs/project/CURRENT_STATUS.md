@@ -1,5 +1,13 @@
 # Current status
 
+## Closed and finalised locks, real completion screens, audit file export (5 December 2026)
+
+- Owner asked: run the outstanding checks; fully lock closed engagements and finalised reports; stop Risk Register mixing engagements; replace the demonstration Misstatements and Completion screens; keep an Export Audit File button that saves the working papers the user chooses, in their own formats. Branch `ui-redesign`, for pull request 167. Not owner-accepted. No backlog task ID.
+- **Done:** closed assignments and finalised reports are read only (main process); Risk Register shows the current engagement only; Misstatements and Completion save real records; Export Audit File saves chosen sections as one ZIP; Materiality no longer pre-fills sample text.
+- **Limits:** screens may still look editable while saves are refused; Financial Statement Review and Permanent File are not covered by the closed-assignment lock; the checklist must be complete before closing only on the Completion screen; risks already filed under another engagement are not moved.
+- **Owner decision needed:** confirm the export sections against the firm's audit documentation policy. Financial Statement Review data, Permanent File documents and files saved earlier from report screens are not exported. No claim of legal completeness is made.
+- Checks and limits: [handoff](SESSION_HANDOFF.md#closed-and-finalised-locks-real-completion-screens-audit-file-export-5-december-2026).
+
 ## Settings and data-safety fixes (5 December 2026)
 
 - Owner asked: restore bulk team import; let an Admin allow or refuse permissions per person; tell a deactivated person so and keep them out until reactivated; stop Materiality saving one client's figures into another's file; protect password data and locked or approved evidence; remove unused spreadsheets under `ref/`; find why the owner could not sign in. Branch `ui-redesign`, for pull request 167. Not owner-accepted. No backlog task ID.
