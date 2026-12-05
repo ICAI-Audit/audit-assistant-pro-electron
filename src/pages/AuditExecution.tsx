@@ -380,9 +380,10 @@ export default function AuditExecution() {
       return;
     }
     if (!selectedProgramId || !programs.some((program) => program.id === selectedProgramId)) {
-      // A Global Search landing wins; otherwise coming back opens the execution that holds unsaved text, if any.
+      // Coming back to the screen opens the execution that holds unsaved text, if any; a Global Search landing on
+      // another execution then asks first (the landing effect below). With nothing unsaved the landing is opened.
       const withDrafts = boxDrafts.programWithDrafts();
-      setSelectedProgramId((programs.find((program) => program.id === landingProgramId) ?? programs.find((program) => program.id === withDrafts) ?? programs[0]).id);
+      setSelectedProgramId((programs.find((program) => program.id === withDrafts) ?? programs.find((program) => program.id === landingProgramId) ?? programs[0]).id);
     }
   }, [programs, selectedProgramId, landingProgramId]);
 
@@ -403,11 +404,19 @@ export default function AuditExecution() {
     if (!listIsCurrent) return;
     const found = landingProgramId && programs.some((program) => program.id === landingProgramId);
     landingApplied.current = location.key;
-    if (found) setSelectedProgramId(landingProgramId);
-    setLandingProgram(found ? landingProgramId : null);
-    const wanted = searchFromLocation(location.search);
-    if (wanted) setSearchQuery(wanted);
-    setLandingExpand(wanted.trim().toLowerCase() || null);
+    const land = () => {
+      if (found) setSelectedProgramId(landingProgramId);
+      setLandingProgram(found ? landingProgramId : null);
+      const wanted = searchFromLocation(location.search);
+      if (wanted) setSearchQuery(wanted);
+      setLandingExpand(wanted.trim().toLowerCase() || null);
+    };
+    // Landing on another execution is a switch of execution, so the unsaved-text question is asked first, as the
+    // switcher does; "Stay" leaves the screen exactly as it is.
+    const open = selectedProgramId && programs.some((program) => program.id === selectedProgramId) ? selectedProgramId : boxDrafts.programWithDrafts();
+    if (found && open && landingProgramId !== open) unsavedText.requestLeave(land, () => setLandingProgram(null));
+    else land();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per navigation (landingApplied); requestLeave is stable
   }, [programs, programsLoading, currentEngagement?.id, location.key, location.search, landingProgramId]);
 
   useEffect(() => {
