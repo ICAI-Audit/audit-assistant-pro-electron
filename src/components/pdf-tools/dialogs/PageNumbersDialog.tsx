@@ -549,7 +549,7 @@ export default function PageNumbersDialog(props: ToolDialogProps) {
             {preview?.status === 'ready' && (
               <>
                 <p className="pt-1 text-xs font-medium text-foreground">Close-up, {POSITION_NAMES[closeSlot].toLowerCase()}</p>
-                <div className="overflow-hidden rounded border bg-white" style={{ width: CLOSE_UP.width, height: CLOSE_UP.height }}>
+                <div className="theme-paper overflow-hidden rounded border bg-white" style={{ width: CLOSE_UP.width, height: CLOSE_UP.height }}>
                   <img src={preview.url} alt="" className="h-full w-full max-w-none" style={{ objectFit: 'none', objectPosition: offset ? `${offset.x}px ${offset.y}px` : 'center' }} />
                 </div>
                 {numbersOn && (

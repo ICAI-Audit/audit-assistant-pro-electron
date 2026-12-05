@@ -32,7 +32,7 @@ Owner requests:
 | 16 | Audit Trail | `/audit-trail` | 6 |
 | 17 | Completion | `/completion`, `/misstatements` | 8 |
 | 18 | Admin | `/admin` | 6 |
-| 19 | Admin Settings | `/admin/settings` | 11 |
+| 19 | Settings (recording shows the old Admin Settings) | `/settings` | 11 |
 
 The step counts are those of the recorded GIFs and are kept in `src/lib/moduleTours.ts`, which also gives each tour its stage and play time.
 

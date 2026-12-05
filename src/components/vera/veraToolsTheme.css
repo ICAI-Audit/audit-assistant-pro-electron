@@ -109,3 +109,13 @@ body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] label { font-size: var
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- dark theme (screen only). The --ta-* tokens turn dark in taxAuditRound2.css; these are the colours
+   written here, plus icon ink that must be lighter than the button blue. ---------- */
+@media screen {
+  .dark .vera-tools-ui .vt-card-icon,
+  .dark .vera-tools-ui .vt-card-icon svg { color: #9dbdeb; }
+  .dark body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] { background: hsl(var(--card)); }
+  .dark body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .vt-dialog-head { border-bottom-color: hsl(var(--border)); }
+  .dark body:has(.vera-tools-ui) [data-testid='pdf-tools-dialog'] .vt-dialog-foot { background: hsl(var(--muted) / 0.5); border-top-color: hsl(var(--border)); }
+}

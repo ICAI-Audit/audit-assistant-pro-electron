@@ -1,5 +1,40 @@
 # Current status
 
+## Closed and finalised locks, real completion screens, audit file export (5 December 2026)
+
+- Owner asked: run the outstanding checks; fully lock closed engagements and finalised reports; stop Risk Register mixing engagements; replace the demonstration Misstatements and Completion screens; keep an Export Audit File button that saves the working papers the user chooses, in their own formats. Branch `ui-redesign`, for pull request 167. Not owner-accepted. No backlog task ID.
+- **Done:** closed assignments and finalised reports are read only (main process); Risk Register shows the current engagement only; Misstatements and Completion save real records; Export Audit File saves chosen sections as one ZIP; Materiality no longer pre-fills sample text.
+- **Limits:** screens may still look editable while saves are refused; Financial Statement Review and Permanent File are not covered by the closed-assignment lock; the checklist must be complete before closing only on the Completion screen; risks already filed under another engagement are not moved.
+- **Owner decision needed:** confirm the export sections against the firm's audit documentation policy. Financial Statement Review data, Permanent File documents and files saved earlier from report screens are not exported. No claim of legal completeness is made.
+- Checks and limits: [handoff](SESSION_HANDOFF.md#closed-and-finalised-locks-real-completion-screens-audit-file-export-5-december-2026).
+
+## Settings and data-safety fixes (5 December 2026)
+
+- Owner asked: restore bulk team import; let an Admin allow or refuse permissions per person; tell a deactivated person so and keep them out until reactivated; stop Materiality saving one client's figures into another's file; protect password data and locked or approved evidence; remove unused spreadsheets under `ref/`; find why the owner could not sign in. Branch `ui-redesign`, for pull request 167. Not owner-accepted. No backlog task ID.
+- **Done:** bulk import (creates local accounts, result per row); per-person permissions (new table `user_permissions`, enforced in the main process, key icon in Team and access); deactivated message and sign-out; Materiality and Compliance Applicability keep their state per engagement; locked or approved evidence cannot be changed or removed except by a Manager or above unlocking it with a reason; sign-in accepts capitals in the email address.
+- **Unchanged on purpose:** Delete of a user still answers "deactivate it instead" (DB-11).
+- **`ref/` spreadsheets:** no code used them; removed from the tree. They remain in the repository history.
+- Checks and limits: [handoff](SESSION_HANDOFF.md#settings-and-data-safety-fixes-5-december-2026).
+
+## Theme and Settings brought up to date with `main` (5 December 2026)
+
+- Owner asked to complete the pending work, merge the latest `main`, and raise a pull request for review. Theme and Settings are committed (`ab4c015`) and `main` at `878594c` is merged into `ui-redesign`. The "uncommitted" wording in the two entries below records the state when they were written. Not owner-accepted.
+- Carried into the new Settings screens from `main`: the backup panel (Data and security), the "Awaiting role" state and the single Admin role action (Team and access). That action now records the change in the Activity log.
+- Fixed after a review of the permission changes: activity entries take the user name from the signed-in profile; removing a role is recorded and an Admin cannot remove their own; only rows actually updated are logged; an Admin edit of another profile may send the name only.
+
+## One Settings area (5 December 2026)
+
+- Owner-approved merge of Settings, Admin Settings and the user management of the Admin dashboard into `/settings`. Branch `ui-redesign` (base `476b83b`), **uncommitted** with the theme work, not owner-accepted. No backlog task ID.
+- Firm settings and partners are now written by Admin only (enforced in the main process). Account delete and activate/deactivate are atomic Admin actions; account actions reach the Activity log.
+- **Owner decision needed:** the existing database guard (DB-11) never allows a user account to be removed, so Delete always answers "deactivate it instead".
+- Checks and limits: [handoff](SESSION_HANDOFF.md#one-settings-area-5-december-2026).
+
+## Light and dark theme (5 December 2026)
+
+- Owner asked to use ECC agents to make the sidebar light, add app-wide light and dark theming, and remove the sidebar search bar and profile card. Branch `ui-redesign` (base `476b83b`), **uncommitted**, not owner-accepted. No backlog task ID.
+- New: `src/theme/` (tokens, palette mapping, toggle), `public/theme-init.js`. Remembered under `vera-color-mode`. Exports and printed documents are not meant to change.
+- Checks: build; type check (2 errors in two Form 26 test-related files not touched); Vitest 5053/5054 with the one PDF Tools timeout passing under a longer limit; three `node:test` files not collected by Vitest and not re-run; screen walk on made-up data in both themes with an automated contrast scan.
+- Not checked: dark sign-in page, dialogs and menus opened one by one, FSR colour schemes with data, exported files, packaged build, UI suites, lint.
 ## T-138 PDF Tools: a reviewer's three reports (5 December 2026)
 
 - **Reported (reviewer, on `main` at `2f2e0bc`, with two screenshots):** (1) with two files ticked "nothing is coming"; (2) in Redact "manual choosing I could not find", and after a run "The redacted file could not be verified … (page 1)"; (3) Compress "Fit to a size" is not working correctly. Feature F-030.

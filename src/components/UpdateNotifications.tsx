@@ -64,7 +64,7 @@ export function UpdateNotification({
             <Button
               size="sm"
               onClick={onRestart}
-              className="bg-blue-500 hover:bg-blue-600"
+              className="bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700"
             >
               Restart Now
             </Button>
@@ -185,7 +185,7 @@ export function UpdateReadyNotification({
             <Button
               size="sm"
               onClick={onRestart}
-              className="bg-green-500 hover:bg-green-600"
+              className="bg-green-500 hover:bg-green-600 dark:bg-green-700 dark:hover:bg-green-800"
             >
               Restart Now
             </Button>

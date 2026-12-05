@@ -68,7 +68,7 @@ export default function GenerateFinancials({
   // Place/Date of signing — asked once in the export-confirmation modal and
   // reused for both Excel and PDF (and every export kind), so they never
   // drift out of sync between the two output formats.
-  // Use VERA's Settings/Admin Settings firm profile. An export override belongs
+  // Use VERA's Settings > Firm profile. An export override belongs
   // only to this auditor/client/year in this mounted screen, never to all clients.
   // The old global fsg.signPlace preference is intentionally no longer read.
   const signingContext = `${entity?.id}:${singleTBForExport?.entity_period_id ?? activeTB?.entity_period_id}:${selectedAuditorKey}`
@@ -608,7 +608,7 @@ export default function GenerateFinancials({
 
           {/* Branch-wise Columnar section */}
           <div className="bg-white rounded-lg border overflow-hidden" style={{ borderColor: 'var(--color-border-soft)' }}>
-            <div className="px-5 py-3 border-b flex items-center gap-2" style={{ borderColor: 'var(--color-border-soft)', background: '#f0fdf4' }}>
+            <div className="px-5 py-3 border-b flex items-center gap-2" style={{ borderColor: 'var(--color-border-soft)', background: 'var(--fsr-tint-bs)' }}>
               <span className="text-base">📊</span>
               <div>
                 <h3 className="text-sm font-bold text-green-800">Branch-wise Columnar Financial Statements</h3>
@@ -627,7 +627,7 @@ export default function GenerateFinancials({
                   onClick={() => openDenomConfirm('col-excel')}
                   disabled={exportingColExcel}
                   className="py-2 rounded text-sm font-medium transition disabled:opacity-40 text-white"
-                  style={{ background: '#16a34a' }}
+                  style={{ background: 'var(--fsr-green-solid)' }}
                 >
                   {exportingColExcel ? 'Generating…' : 'Download Columnar Excel (.xlsx)'}
                 </button>
@@ -642,7 +642,7 @@ export default function GenerateFinancials({
                   onClick={() => openDenomConfirm('col-pdf')}
                   disabled={exportingColPDF}
                   className="py-2 rounded text-sm font-medium transition disabled:opacity-40 text-white"
-                  style={{ background: '#16a34a' }}
+                  style={{ background: 'var(--fsr-green-solid)' }}
                 >
                   {exportingColPDF ? 'Generating…' : 'Download Columnar PDF'}
                 </button>

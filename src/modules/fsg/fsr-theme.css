@@ -41,6 +41,28 @@
   --color-scrollbar-thumb: #cbd5e1;
   --color-scrollbar-thumb-hov: #94a3b8;
   --color-scrollbar-track: transparent;
+  /* colours that differ in dark (see the dark block at the end of this file) */
+  --fsr-solid: #1e293b;
+  --fsr-solid-hover: var(--fsr-ink);
+  --fsr-danger-surface: #ffffff;
+  --fsr-danger-line: #fca5a5;
+  --fsr-danger-hover: #fef2f2;
+  --fsr-danger-hover-line: #f87171;
+  --fsr-danger-hover-ink: #991b1b;
+  /* used by inline styles in the screens */
+  --fsr-ink-strong: #1e293b;
+  --fsr-nil: #94a3b8;
+  --fsr-muted-cell: #475569;
+  --fsr-debit: #1e40af;
+  --fsr-credit: #065f46;
+  --fsr-amber: #92400e;
+  --fsr-total-cell: #f1f5f9;
+  --fsr-zebra: #f9fafb;
+  --fsr-tint-bs: #f0fdf4;
+  --fsr-tint-pl: #fff7ed;
+  --fsr-tint-notes: #eff6ff;
+  --fsr-tint-annex: #fdf4ff;
+  --fsr-green-solid: #16a34a;
 }
 
 /* ── Focus: one visible ring everywhere (also dialog close buttons) ─────── */
@@ -531,7 +553,7 @@
   .bg-orange-700,
   .bg-orange-800,
   .bg-orange-900
-) { background-color: #1e293b; border-color: #1e293b; color: #ffffff; }
+) { background-color: var(--fsr-solid); border-color: var(--fsr-solid); color: #ffffff; }
 
 .fsg-root button:not(.fsr-keep):not(:disabled):is(
   .bg-blue-500,
@@ -614,7 +636,7 @@
   .bg-orange-700,
   .bg-orange-800,
   .bg-orange-900
-):hover { background-color: var(--fsr-ink); border-color: var(--fsr-ink); }
+):hover { background-color: var(--fsr-solid-hover); border-color: var(--fsr-solid-hover); }
 
 /* red: danger outline */
 .fsg-root button:not(.fsr-keep):is(
@@ -624,14 +646,14 @@
   .bg-red-800,
   .bg-red-50,
   .bg-red-100
-) { background-color: #ffffff; border-color: #fca5a5; color: var(--fsr-danger); }
+) { background-color: var(--fsr-danger-surface); border-color: var(--fsr-danger-line); color: var(--fsr-danger); }
 .fsg-root button:not(.fsr-keep):is(
   .border-red-200,
   .border-red-300,
   .border-red-400,
   .border-red-500,
   .border-red-600
-) { border-color: #fca5a5; }
+) { border-color: var(--fsr-danger-line); }
 .fsg-root button:not(.fsr-keep):is(
   .text-red-500,
   .text-red-600,
@@ -650,7 +672,7 @@
   .border-red-400,
   .border-red-500,
   .border-red-600
-):hover { background-color: #fef2f2; border-color: #f87171; color: #991b1b; }
+):hover { background-color: var(--fsr-danger-hover); border-color: var(--fsr-danger-hover-line); color: var(--fsr-danger-hover-ink); }
 
 /* the screen's primary action */
 .fsg-root button.fsr-primary.fsr-primary.fsr-primary {
@@ -776,3 +798,86 @@
  * attribute on <html>, App.jsx clears it on Escape and when the module unmounts. */
 html[data-fsr-focus] [data-shell="sidebar"],
 html[data-fsr-focus] [data-shell="topbar"] { display: none !important; }
+
+/* ── Dark theme (screen only; <html class="dark">). Ratios in brackets are text on the surface it sits on. ────────────── */
+@media screen {
+  .dark .fsg-root {
+    --fsr-ink: #f1f5f9;            /* 15.7 on #121b2e */
+    --fsr-ink-2: #cbd5e1;          /* 11.6 */
+    --fsr-ink-3: #94a3b8;          /* 6.7 */
+    --fsr-line: #2a3750;
+    --fsr-line-strong: #475569;
+    --fsr-surface: #121b2e;
+    --fsr-surface-2: #17223a;
+    --fsr-hover: #1e293b;          /* ink-2 on it 9.8 */
+    --fsr-statement: #bfdbfe;
+    --fsr-success: #86efac;
+    --fsr-warning: #fcd34d;
+    --fsr-danger: #fca5a5;         /* 9.0 */
+    --fsr-info: #93c5fd;
+    --fsr-accent: #2265c3;         /* white 5.7 */
+    --fsr-accent-hover: #1b54a3;
+    --fsr-focus: #7fb0f5;
+    --fsr-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --fsr-shadow-2: 0 calc(0.5rem * var(--fsr-scale)) calc(1.5rem * var(--fsr-scale)) rgba(0, 0, 0, 0.5);
+    --color-scrollbar-thumb: #475569;
+    --color-scrollbar-thumb-hov: #64748b;
+    --fsr-solid: #475569;          /* white 7.6 */
+    --fsr-solid-hover: #5b6b82;    /* white 5.4 */
+    --fsr-danger-surface: #121b2e;
+    --fsr-danger-line: #7f2a2a;
+    --fsr-danger-hover: #3b1518;
+    --fsr-danger-hover-line: #ef4444;
+    --fsr-danger-hover-ink: #fecaca;
+    --fsr-ink-strong: #e2e8f0;
+    --fsr-nil: #94a3b8;
+    --fsr-muted-cell: #cbd5e1;
+    --fsr-debit: #93c5fd;          /* 9.5; 8.0 on the total column */
+    --fsr-credit: #6ee7b7;         /* 11.3 */
+    --fsr-amber: #fcd34d;
+    --fsr-total-cell: #1e293b;
+    --fsr-zebra: #17223a;
+    --fsr-tint-bs: #10291f;        /* cell text #e2e8f0 on the four tints: above 10 */
+    --fsr-tint-pl: #2e1f12;
+    --fsr-tint-notes: #152746;
+    --fsr-tint-annex: #2a1838;
+    --fsr-green-solid: #15803d;    /* white 5.0 */
+  }
+  .dark .fsg-root ::-webkit-scrollbar-thumb { background: #475569; }
+  .dark .fsg-root ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+  /* AG Grid */
+  .dark .fsg-root .ag-theme-alpine {
+    --ag-background-color: #121b2e;
+    --ag-foreground-color: #e2e8f0;
+    --ag-data-color: #e2e8f0;
+    --ag-secondary-foreground-color: #cbd5e1;
+    --ag-disabled-foreground-color: #94a3b8;
+    --ag-header-foreground-color: #cbd5e1;
+    --ag-header-background-color: #17223a;
+    --ag-subheader-background-color: #17223a;
+    --ag-control-panel-background-color: #17223a;
+    --ag-tooltip-background-color: #1e293b;
+    --ag-odd-row-background-color: #121b2e;
+    --ag-row-hover-color: #1e293b;
+    --ag-selected-row-background-color: #1b3259;
+    --ag-modal-overlay-background-color: rgba(18, 27, 46, 0.66);
+    --ag-border-color: #2a3750;
+    --ag-secondary-border-color: #2a3750;
+    --ag-row-border-color: #26324a;
+    --ag-input-border-color: #475569;
+    --ag-checkbox-background-color: #121b2e;
+    --ag-checkbox-unchecked-color: #94a3b8;
+    color-scheme: dark;
+  }
+  .dark .fsg-root .ag-theme-alpine .ag-header { background: #17223a !important; color: #cbd5e1 !important; }
+  .dark .fsg-root .ag-theme-alpine .ag-header-cell-label { color: #cbd5e1 !important; }
+  .dark .fsg-root .ag-theme-alpine .ag-header-icon { color: #94a3b8 !important; }
+  .dark .fsg-root .ag-theme-alpine .ag-row-even,
+  .dark .fsg-root .ag-theme-alpine .ag-row-odd { background: #121b2e; }
+  .dark .fsg-root .ag-theme-alpine .ag-row-hover { background: #1e293b !important; }
+  .dark .fsg-root .ag-theme-alpine .ag-paging-panel { background: #17223a; color: #cbd5e1; }
+
+  .dark .fsg-root .fsr-statusbar--warn { background: #2a1f0b; border-top-color: #92600e; color: #fde68a; }
+  .dark .fsg-root .modal-backdrop { background: rgba(0, 0, 0, 0.65); }
+}

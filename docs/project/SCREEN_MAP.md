@@ -35,7 +35,7 @@ Generated from src/App.tsx by npm run docs:inventory. This maps route declaratio
 | /gstzen-login | GstzenLogin | ProtectedRoute |
 | /gstin/:gstinUuid/gstr1 | Gstr1Dashboard | ProtectedRoute |
 | /admin | Redirect to /?view=admin | public |
-| /admin/settings | Redirect to /?view=admin&section=settings | public |
+| /admin/settings | Redirect to /settings?section=firm-profile | public |
 | /compliance-applicability | ComplianceApplicability | ProtectedEngagementRoute |
 | * | NotFound | public |
 

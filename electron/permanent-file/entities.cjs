@@ -1,5 +1,6 @@
 'use strict';
 
+const { can } = require('../permissions.cjs');
 const { canAccessPermanentFile } = require('./authorization.cjs');
 const { requirePastOrToday } = require('./domain.cjs');
 
@@ -28,7 +29,7 @@ function readEntity(db, context, clientId) {
     incorporationPlace: details.incorporationPlace ?? '', tan: details.tan ?? '',
     branches: JSON.parse(details.branchesJson), groupDetails: details.groupDetails ?? '',
     auditPartner: details.auditPartner ?? '', keyPersonnel: details.keyPersonnel ?? '',
-  } : null, gstins, unmatchedGstins, canEditMaster: context.isManagerOrAbove === true };
+  } : null, gstins, unmatchedGstins, canEditMaster: can(context, 'clients') };
 }
 
 // The client master rules, written once. Used by the Permanent File screen (saveClientMaster) and by Add / Edit Client (saveClient), so
@@ -112,7 +113,7 @@ function registrationsFollowPan(db, clientId, pan) {
 
 function saveClientMaster(db, context, clientId, master, audit = null) {
   assertAccess(db, context, clientId);
-  if (!context.isManagerOrAbove) throw new Error('Manager or above is required to edit client master details.');
+  if (!can(context, 'clients')) throw new Error('Manager or above, or permission from an Admin, is required to edit client master details.');
   const v = normaliseMaster(master);
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -145,7 +146,7 @@ function saveClientMaster(db, context, clientId, master, audit = null) {
  */
 function saveClient(db, context, clientId, master) {
   if (!context || typeof context.userId !== 'string' || !context.userId) throw new TypeError('An authenticated authorization context is required.');
-  if (!context.isManagerOrAbove) throw new Error('Manager or above is required to add or edit clients.');
+  if (!can(context, 'clients')) throw new Error('Manager or above, or permission from an Admin, is required to add or edit clients.');
   if (clientId != null) assertAccess(db, context, clientId);
   const existing = clientId != null ? db.prepare('SELECT constitution, pan, cin FROM clients WHERE id = ?').get(clientId) : null;
   if (clientId != null && !existing) throw new Error('Client not found.');

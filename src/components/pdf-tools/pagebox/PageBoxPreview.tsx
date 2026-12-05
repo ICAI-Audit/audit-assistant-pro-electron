@@ -86,7 +86,7 @@ export default function PageBoxPreview({ id, preview, pending, page, pages, onPa
           // (a box that shrinks to its picture comes out wider than a height-limited picture), and its outline is
           // a ring, which takes no room, so the picture fills the box to the pixel.
           <div
-            className="relative select-none bg-white shadow-sm ring-1 ring-border"
+            className="theme-paper relative select-none bg-white shadow-sm ring-1 ring-border"
             style={{ width: Math.min(maxWidth, (maxHeight * ready.width) / ready.height), maxWidth: '100%', aspectRatio: `${ready.width} / ${ready.height}` }}
           >
             <img src={ready.url} alt={alt} data-testid={`${id}-image`} data-page={ready.pageIndex + 1} draggable={false} className="block h-full w-full" />

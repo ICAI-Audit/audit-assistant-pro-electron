@@ -42,6 +42,7 @@ export function useEvidenceFiles(engagementId?: string) {
   const [files, setFiles] = useState<EvidenceFile[]>([]);
   const [loading, setLoading] = useState(true);
   const { user, profile, role } = useAuth();
+  const signsOff = role === 'admin' || role === 'partner' || role === 'manager';
   const { currentEngagement } = useEngagement();
 
   const effectiveEngagementId = engagementId || currentEngagement?.id;
@@ -115,6 +116,8 @@ export function useEvidenceFiles(engagementId?: string) {
       
       const filesWithNames = data?.map(f => ({
         ...f,
+        // Approved evidence is sealed whether or not the older lock flag was set.
+        locked: Boolean(f.locked) || f.approval_stage === 'approved',
         uploader_name: profileMap.get(f.uploaded_by) || 'Unknown'
       })) || [];
 
@@ -318,8 +321,8 @@ export function useEvidenceFiles(engagementId?: string) {
     const file = files.find(f => f.id === id);
     if (!file) return;
 
-    if (role !== 'partner' && role !== 'manager') {
-      toast.error('Only Partner/Manager can mark as reviewed');
+    if (!signsOff) {
+      toast.error('Only an Admin, Partner or Manager can mark as reviewed');
       return;
     }
 
@@ -347,8 +350,8 @@ export function useEvidenceFiles(engagementId?: string) {
     const file = files.find(f => f.id === id);
     if (!file) return;
 
-    if (role !== 'partner' && role !== 'manager') {
-      toast.error('Only Partner/Manager can approve');
+    if (!signsOff) {
+      toast.error('Only an Admin, Partner or Manager can approve');
       return;
     }
 
@@ -376,8 +379,8 @@ export function useEvidenceFiles(engagementId?: string) {
     const file = files.find(f => f.id === id);
     if (!file) return;
 
-    if (role !== 'partner' && role !== 'manager') {
-      toast.error('Only Partner/Manager can unlock');
+    if (!signsOff) {
+      toast.error('Only an Admin, Partner or Manager can unlock');
       return;
     }
 
@@ -433,8 +436,8 @@ export function useEvidenceFiles(engagementId?: string) {
     approveFile,
     unlockFile,
     refetch: fetchFiles,
-    canReview: role === 'partner' || role === 'manager',
-    canApprove: role === 'partner' || role === 'manager',
-    canUnlock: role === 'partner' || role === 'manager',
+    canReview: signsOff,
+    canApprove: signsOff,
+    canUnlock: signsOff,
   };
 }

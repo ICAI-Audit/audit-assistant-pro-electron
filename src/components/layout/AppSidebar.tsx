@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Lock,
   History,
-  Settings,
   ClipboardList,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +19,6 @@ import {
   FileText,
   FileSignature,
   Landmark,
-  Search,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -66,14 +64,14 @@ const secondaryNavItems: SidebarItem[] = [
   { name: 'Completion', href: '/completion', icon: Lock, requiresEngagement: true },
 ];
 
-// The menu is shown in colour-coded stages. Items keep their order and links; only the grouping and colours are new.
+// The menu is shown in colour-coded stages. The colours are theme tokens (src/theme/theme.css).
 const GROUPS: { id: string; label: string; color: string; items: string[] }[] = [
-  { id: 'setup', label: 'Setup', color: '#60A5FA', items: ['Dashboard', 'Assignments', 'Permanent File', 'Appointment & Engagement'] },
-  { id: 'plan', label: 'Plan', color: '#A78BFA', items: ['Compliance Applicability', 'Materiality & Risk Assessment'] },
-  { id: 'execute', label: 'Execute', color: '#FBBF24', items: ['Audit Execution', 'Financial Statement Review'] },
-  { id: 'report', label: 'Report', color: '#34D399', items: ['Audit Report', 'Tax Audit'] },
-  { id: 'support', label: 'Support', color: '#94A3B8', items: ['Review Notes', 'Evidence Vault', 'VERA Tools', 'Feedback'] },
-  { id: 'admin', label: 'Administration', color: '#F472B6', items: ['Audit Trail', 'Completion'] },
+  { id: 'setup', label: 'Setup', color: 'var(--sb-g-setup)', items: ['Dashboard', 'Assignments', 'Permanent File', 'Appointment & Engagement'] },
+  { id: 'plan', label: 'Plan', color: 'var(--sb-g-plan)', items: ['Compliance Applicability', 'Materiality & Risk Assessment'] },
+  { id: 'execute', label: 'Execute', color: 'var(--sb-g-execute)', items: ['Audit Execution', 'Financial Statement Review'] },
+  { id: 'report', label: 'Report', color: 'var(--sb-g-report)', items: ['Audit Report', 'Tax Audit'] },
+  { id: 'support', label: 'Support', color: 'var(--sb-g-support)', items: ['Review Notes', 'Evidence Vault', 'VERA Tools', 'Feedback'] },
+  { id: 'admin', label: 'Administration', color: 'var(--sb-g-admin)', items: ['Audit Trail', 'Completion'] },
 ];
 
 /**
@@ -82,11 +80,6 @@ const GROUPS: { id: string; label: string; color: string; items: string[] }[] = 
  * `evidenceAttention` to true; to make them live, feed them from the review-notes and evidence queries.
  */
 const SIDEBAR_PLACEHOLDERS: { reviewNotes: number; evidenceAttention: boolean } = { reviewNotes: 0, evidenceAttention: false };
-
-const initialsOf = (name: string) => {
-  const parts = name.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
-};
 
 export function AppSidebar() {
   // Collapsed to the icon rail by the user's choice, or automatically below 1440px wide. The Collapse button always wins.
@@ -106,7 +99,7 @@ export function AppSidebar() {
   });
   const location = useLocation();
   const navigate = useNavigate();
-  const { role, user, profile } = useAuth();
+  const { role, user } = useAuth();
   const { currentEngagement, engagements } = useEngagement();
   const isAdmin = role === 'partner' || role === 'manager' || role === 'admin';
   const hasEngagement = !!currentEngagement;
@@ -217,8 +210,6 @@ export function AppSidebar() {
   };
 
   const all = [...navItems, ...secondaryNavItems.filter((item) => (item.adminOnly ? isAdmin : true))];
-  const displayName = profile?.full_name || user?.email || 'Signed in';
-  const roleLabel = role ? role.charAt(0).toUpperCase() + role.slice(1) : '';
 
   return (
     <TooltipProvider delayDuration={100}>
@@ -230,21 +221,12 @@ export function AppSidebar() {
               <VeraMark className="sb-mark" />
             ) : (
               <span className="sb-brand-text">
-                <VeraLogo className="sb-brand-logo" onDark />
+                <VeraLogo className="sb-brand-logo" />
                 <span className="sb-brand-sub">Audit Management</span>
               </span>
             )}
           </button>
         </div>
-
-        {/* Search: visual only (there is no global search yet) */}
-        {!collapsed && (
-          <div className="sb-search" role="presentation">
-            <Search aria-hidden="true" />
-            <span className="sb-search-text">Search anything…</span>
-            <kbd>Ctrl K</kbd>
-          </div>
-        )}
 
         {/* Menu */}
         <nav className="sb-nav" aria-label="Main">
@@ -273,20 +255,7 @@ export function AppSidebar() {
           })}
         </nav>
 
-        {/* Profile and collapse */}
         <div className="sb-footer">
-          <div className="sb-profile">
-            <span className="sb-avatar" aria-hidden="true">{initialsOf(displayName)}<i className="sb-online" /></span>
-            {!collapsed && (
-              <>
-                <span className="sb-profile-text">
-                  <span className="sb-profile-name">{displayName}</span>
-                  {roleLabel && <span className="sb-profile-role">{roleLabel}</span>}
-                </span>
-                <NavLink to="/settings" aria-label="Settings" title="Settings" className="sb-gear"><Settings aria-hidden="true" /></NavLink>
-              </>
-            )}
-          </div>
           <button
             type="button"
             onClick={() => setManualCollapsed(!collapsed)}

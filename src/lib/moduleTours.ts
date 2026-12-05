@@ -43,7 +43,7 @@ export interface ModuleTour {
 }
 
 export const MODULE_TOURS: ModuleTour[] = [
-  { id: 'getting-started', title: 'Getting Started', order: 1, steps: 17, group: 'start', routes: ['/select-engagement', '/auth', '/settings', '/help'] },
+  { id: 'getting-started', title: 'Getting Started', order: 1, steps: 17, group: 'start', routes: ['/select-engagement', '/auth', '/help'] },
   { id: 'dashboard', title: 'Dashboard', order: 2, steps: 13, group: 'setup', routes: ['/'] },
   { id: 'assignments', title: 'Assignments', order: 3, steps: 17, group: 'setup', routes: ['/engagements'] },
   { id: 'permanent-file', title: 'Permanent File', order: 4, steps: 16, group: 'setup', routes: ['/permanent-file'] },
@@ -61,7 +61,7 @@ export const MODULE_TOURS: ModuleTour[] = [
   { id: 'audit-trail', title: 'Audit Trail', order: 16, steps: 6, group: 'admin', routes: ['/audit-trail'] },
   { id: 'completion', title: 'Completion', order: 17, steps: 8, group: 'admin', routes: ['/completion', '/misstatements'] },
   { id: 'admin', title: 'Admin', order: 18, steps: 6, group: 'admin', routes: ['/admin'] },
-  { id: 'admin-settings', title: 'Admin Settings', order: 19, steps: 11, group: 'admin', routes: ['/admin/settings'] },
+  { id: 'admin-settings', title: 'Settings', order: 19, steps: 11, group: 'admin', routes: ['/settings', '/admin/settings'] },
 ];
 
 /** Seconds one step stays on screen, as recorded: 180 + 50 + 50 + 3,250 ms (the arrow grows, then the step holds). */

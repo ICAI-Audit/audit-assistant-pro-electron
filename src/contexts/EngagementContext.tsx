@@ -26,6 +26,7 @@ interface Engagement {
   partner_id: string | null;
   materiality_amount: number | null;
   performance_materiality: number | null;
+  closed_at?: string | null;
 }
 
 type EngagementRow = Engagement & {
@@ -182,6 +183,7 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
       'partner_id',
       'materiality_amount',
       'performance_materiality',
+      'closed_at',
     ];
     const shouldUpdate = fieldsToCheck.some((field) => refreshed[field] !== currentEngagement[field]);
     if (shouldUpdate) {

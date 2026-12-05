@@ -290,7 +290,7 @@ export function RichTextEditor({
 
       <div className="relative">
         {placeholder && isEmpty && !isFocused && (
-          <span className="pointer-events-none absolute left-3 top-2 text-sm text-muted-foreground">
+          <span className="theme-paper pointer-events-none absolute left-3 top-2 text-sm text-muted-foreground">
             {placeholder}
           </span>
         )}
@@ -303,7 +303,8 @@ export function RichTextEditor({
           aria-disabled={disabled}
           spellCheck={!disabled}
           tabIndex={disabled ? -1 : 0}
-          className="min-h-[96px] px-3 py-2 text-sm outline-none whitespace-pre-wrap break-words cursor-text select-text"
+          // The writing area is a sheet of the document: it stays white in dark, so chosen text colours read as they will print.
+          className="theme-paper min-h-[96px] px-3 py-2 text-sm outline-none whitespace-pre-wrap break-words cursor-text select-text dark:bg-white dark:text-foreground"
           onMouseDown={(event) => {
             if (disabled) return;
             event.stopPropagation();

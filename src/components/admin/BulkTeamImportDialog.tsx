@@ -1,129 +1,57 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { AlertCircle, CheckCircle, Download, Loader2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+import { downloadTeamTemplate, parseTeamExcel, type ParsedTeamMember } from '@/utils/excelTemplates';
+import { IMPORTABLE_ROLES, importTeam, roleProblem, type ImportOutcome } from './teamImport';
 
 const db = getSQLiteClient();
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Upload, Download, FileSpreadsheet, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
-import { downloadTeamTemplate, parseTeamExcel, ParsedTeamMember } from '@/utils/excelTemplates';
-import { Badge } from '@/components/ui/badge';
 
-interface BulkTeamImportDialogProps {
-  onSuccess: () => void;
-}
-
-export function BulkTeamImportDialog({ onSuccess }: BulkTeamImportDialogProps) {
-  const { user } = useAuth();
+/** Creates one local account per spreadsheet row. Nothing is emailed: the Admin hands over the temporary password. */
+export function BulkTeamImportDialog({ temporaryPassword, onSuccess }: { temporaryPassword: string; onSuccess: () => void }) {
   const [open, setOpen] = useState(false);
-  const [parsedMembers, setParsedMembers] = useState<ParsedTeamMember[]>([]);
-  const [importing, setImporting] = useState(false);
+  const [members, setMembers] = useState<ParsedTeamMember[]>([]);
+  const [outcomes, setOutcomes] = useState<ImportOutcome[] | null>(null);
   const [fileName, setFileName] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const reset = () => { setMembers([]); setOutcomes(null); setFileName(''); };
+
+  const readFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
+    reset();
     setFileName(file.name);
     try {
-      const members = await parseTeamExcel(file);
-      setParsedMembers(members);
-      if (members.length === 0) {
-        toast.error('No valid team members found in the file');
-      }
-    } catch (error) {
-      toast.error('Failed to parse Excel file');
-      setParsedMembers([]);
+      const parsed = await parseTeamExcel(file);
+      setMembers(parsed);
+      if (parsed.length === 0) toast.error('No rows with both Full Name and Email were found.');
+    } catch {
+      toast.error('Could not read the Excel file.');
     }
   };
 
-  const handleImport = async () => {
-    if (parsedMembers.length === 0) return;
-
+  const runImport = async () => {
     setImporting(true);
-    let successCount = 0;
-    let errorCount = 0;
-
-    // Get current user's name for inviter
-    let inviterName = 'Admin';
-    try {
-      const { data: profile } = await db
-        .from('profiles')
-        .select('full_name')
-        .eq('user_id', user?.id)
-        .single()
-        .execute();
-      if (profile?.full_name) {
-        inviterName = profile.full_name;
-      }
-    } catch (e) {
-      // Use default inviterName
-    }
-
-    const appUrl = window.location.origin;
-
-    for (const member of parsedMembers) {
-      try {
-        // Edge functions not available in SQLite
-        toast.warning('Email invitation feature not yet implemented in SQLite.');
-        const error = new Error('Email invitations require edge functions');
-        // const { error } = await supabase.functions.invoke('send-invite', {
-        //   body: {
-        //     email: member.email,
-        //     role: member.role,
-        //     full_name: member.full_name,
-        //     phone: member.phone,
-        //     inviterName,
-        //     appUrl,
-        //   },
-        // });
-
-        if (error) {
-          errorCount++;
-        } else {
-          successCount++;
-        }
-      } catch {
-        errorCount++;
-      }
-    }
-
+    const result = await importTeam(members, (member) => db.adminCreateUser(
+      member.email, temporaryPassword, member.full_name, member.role, member.phone || '', member.designation || '',
+    ));
     setImporting(false);
-
-    if (successCount > 0) {
-      toast.success(`Successfully sent ${successCount} invitation(s)`);
+    setOutcomes(result);
+    const created = result.filter((outcome) => !outcome.error).length;
+    if (created) {
+      toast.success(`${created} account(s) created.`);
       onSuccess();
     }
-    if (errorCount > 0) {
-      toast.error(`Failed to send ${errorCount} invitation(s)`);
-    }
-
-    setOpen(false);
-    setParsedMembers([]);
-    setFileName('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    setParsedMembers([]);
-    setFileName('');
+    if (created < result.length) toast.error(`${result.length - created} row(s) were not created.`);
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) reset(); }}>
       <DialogTrigger asChild>
         <Button variant="outline">
           <Upload className="h-4 w-4 mr-2" />
@@ -132,99 +60,63 @@ export function BulkTeamImportDialog({ onSuccess }: BulkTeamImportDialogProps) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Bulk Import Team Members</DialogTitle>
+          <DialogTitle>Bulk import team members</DialogTitle>
           <DialogDescription>
-            Upload an Excel file to invite multiple team members at once. Invitations will be sent to their email addresses.
+            Creates an account for each row with the temporary password "{temporaryPassword}". Hand it over yourself; nothing is emailed.
+            Roles: {IMPORTABLE_ROLES.join(', ')}. An empty role means staff.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
-          {/* Download template */}
-          <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-            <div className="flex items-center gap-3">
-              <FileSpreadsheet className="h-5 w-5 text-primary" />
-              <div>
-                <p className="font-medium text-sm">Download Template</p>
-                <p className="text-xs text-muted-foreground">Use this template format for import</p>
-              </div>
-            </div>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={downloadTeamTemplate}>
               <Download className="h-4 w-4 mr-2" />
               Template
             </Button>
+            <input id="team-file-upload" type="file" accept=".xlsx,.xls" className="sr-only" onChange={readFile} />
+            <Button asChild variant="outline" size="sm">
+              <label htmlFor="team-file-upload" className="cursor-pointer">
+                <Upload className="h-4 w-4 mr-2" />
+                {fileName || 'Choose Excel file'}
+              </label>
+            </Button>
           </div>
 
-          {/* Info box */}
-          <div className="flex items-start gap-2 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10">
-            <AlertCircle className="h-4 w-4 text-amber-500 mt-0.5" />
-            <p className="text-xs text-muted-foreground">
-              Valid roles: <span className="font-medium">partner, manager, senior, staff, viewer</span>.
-              Invalid roles will default to "staff".
-            </p>
-          </div>
+          {members.length > 0 && !outcomes && (
+            <ul className="max-h-56 overflow-y-auto space-y-1 rounded-lg border p-2 text-sm">
+              {members.map((member, index) => (
+                <li key={`${member.email}-${index}`} className="flex flex-wrap items-center gap-2">
+                  <span className="flex-1">{member.full_name}</span>
+                  <span className="text-xs text-muted-foreground">{member.email}</span>
+                  <Badge variant="outline" className="text-xs capitalize">{member.role}</Badge>
+                  {roleProblem(member) && <span className="w-full text-xs text-destructive">Will be skipped: {roleProblem(member)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
 
-          {/* Upload file */}
-          <div className="space-y-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={handleFileChange}
-              className="hidden"
-              id="team-file-upload"
-            />
-            <label
-              htmlFor="team-file-upload"
-              className="flex items-center justify-center gap-2 p-6 border-2 border-dashed rounded-lg cursor-pointer hover:border-primary/50 transition-colors"
-            >
-              <Upload className="h-5 w-5 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">
-                {fileName || 'Click to upload Excel file'}
-              </span>
-            </label>
-          </div>
-
-          {/* Preview */}
-          {parsedMembers.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Preview ({parsedMembers.length} members)</p>
-              <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border p-2">
-                {parsedMembers.slice(0, 10).map((member, i) => (
-                  <div key={i} className="flex items-center gap-2 text-sm p-1 rounded bg-muted/30">
-                    <CheckCircle className="h-4 w-4 text-green-500" />
-                    <span className="flex-1">{member.full_name}</span>
-                    <span className="text-xs text-muted-foreground">{member.email}</span>
-                    {member.designation && <span className="text-xs">{member.designation}</span>}
-                    <Badge variant="outline" className="text-xs capitalize">{member.role}</Badge>
-                  </div>
-                ))}
-                {parsedMembers.length > 10 && (
-                  <p className="text-xs text-muted-foreground text-center py-1">
-                    ...and {parsedMembers.length - 10} more
-                  </p>
-                )}
-              </div>
-            </div>
+          {outcomes && (
+            <ul className="max-h-56 overflow-y-auto space-y-1 rounded-lg border p-2 text-sm" aria-label="Import result">
+              {outcomes.map((outcome, index) => (
+                <li key={`${outcome.email}-${index}`} className="flex items-start gap-2">
+                  {outcome.error
+                    ? <AlertCircle className="h-4 w-4 mt-0.5 text-destructive" />
+                    : <CheckCircle className="h-4 w-4 mt-0.5 text-success" />}
+                  <span>{outcome.email}: {outcome.error || 'created'}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleClose}>
-            Cancel
-          </Button>
-          <Button onClick={handleImport} disabled={parsedMembers.length === 0 || importing}>
-            {importing ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Sending Invites...
-              </>
-            ) : (
-              <>
-                <Upload className="h-4 w-4 mr-2" />
-                Invite {parsedMembers.length} Member(s)
-              </>
-            )}
-          </Button>
+          <Button variant="outline" onClick={() => { setOpen(false); reset(); }}>Close</Button>
+          {!outcomes && (
+            <Button onClick={runImport} disabled={members.length === 0 || importing}>
+              {importing && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Create {members.length} account(s)
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

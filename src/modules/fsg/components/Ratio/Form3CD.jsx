@@ -411,7 +411,7 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
               </thead>
               <tbody>
                 {ROWS.map((row, idx) => (
-                  <tr key={row.id} style={{ backgroundColor: idx % 2 === 0 ? '#f9fafb' : '#ffffff' }}>
+                  <tr key={row.id} style={{ backgroundColor: idx % 2 === 0 ? 'var(--fsr-zebra)' : 'var(--fsr-surface)' }}>
                     {/* S.No */}
                     <td className="border border-gray-400 p-2 text-center font-bold text-xs" style={{ width: '6%' }}>{row.id}</td>
 

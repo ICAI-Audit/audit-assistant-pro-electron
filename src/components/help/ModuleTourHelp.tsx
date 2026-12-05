@@ -59,7 +59,7 @@ export function ModuleTourHelp() {
         <CircleHelp className="h-4 w-4" aria-hidden="true" />
         Help
         <kbd
-          className="ml-0.5 rounded-full bg-white/20 px-1.5 py-px font-sans text-[10.5px] font-semibold leading-4"
+          className="ml-0.5 rounded-full bg-black/20 px-1.5 py-px font-sans text-[10.5px] font-semibold leading-4"
           aria-hidden="true"
         >
           F1

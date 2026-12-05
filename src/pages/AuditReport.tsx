@@ -24,7 +24,7 @@ export default function AuditReport() {
   const { user, role } = useAuth();
   const [finalizing, setFinalizing] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
-  const canUnlock = role === 'partner' || role === 'manager';
+  const canUnlock = role === 'admin' || role === 'partner' || role === 'manager';
 
   if (!currentEngagement) {
     return (
@@ -166,6 +166,12 @@ export default function AuditReport() {
             </TabsTrigger>
           </TabsList>
         </PageHeader>
+
+        {setup?.locked ? (
+          <p role="status" className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground">
+            This report is finalised. Changes are not saved until a Manager, Partner or Admin unlocks it.
+          </p>
+        ) : null}
 
         <TabsContent value="setup" className={fillContent}>
           <AuditReportSetup 

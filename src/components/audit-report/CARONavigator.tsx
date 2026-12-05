@@ -51,6 +51,7 @@ const CARO_PAPER_STYLES = `
 .caro-paper .report-preview [contenteditable] { height: auto; min-height: 60vh; overflow: visible; max-width: none; padding: 56px 64px; border-radius: 4px; box-shadow: 0 2px 12px rgba(15, 23, 42, .18); }
 .caro-paper .report-preview .preview-doc .title { font-size: 14pt; }
 .caro-paper .report-preview .preview-doc p { line-height: 1.4; }
+@media screen { .dark .caro-paper .report-preview > div:first-child { background: hsl(var(--card)); border-color: hsl(var(--border)); } }
 `;
 const DOT: Record<CaroStatus, string> = { not_started: 'bg-slate-300', in_progress: 'bg-amber-500', completed: 'bg-emerald-600' };
 const STATUS_TEXT: Record<CaroStatus, string> = { not_started: 'Not started', in_progress: 'In progress', completed: 'Done' };

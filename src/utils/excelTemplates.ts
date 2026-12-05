@@ -91,7 +91,7 @@ export const downloadTeamTemplate = () => {
   
   // Add notes about valid roles
   const notesData = [
-    { 'Notes': 'Valid Roles: partner, manager, senior, staff, viewer' },
+    { 'Notes': 'Valid Roles: partner, manager, senior, staff (empty means staff)' },
     { 'Notes': 'Designation is optional: use a name from the Designations list' },
     { 'Notes': 'Phone number is optional but recommended for WhatsApp integration' },
   ];
@@ -182,15 +182,12 @@ export const parseTeamExcel = (file: File): Promise<ParsedTeamMember[]> => {
         const worksheet = workbook.Sheets[sheetName];
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
 
-        const validRoles = ['partner', 'manager', 'senior', 'staff', 'viewer'];
-        
         const members: ParsedTeamMember[] = jsonData.map((row: any) => ({
           full_name: row['Full Name']?.toString().trim() || '',
           email: row['Email']?.toString().trim() || '',
           phone: row['Phone']?.toString().trim() || null,
-          role: validRoles.includes(row['Role']?.toString().toLowerCase().trim()) 
-            ? row['Role'].toString().toLowerCase().trim() 
-            : 'staff',
+          // A misspelt role is kept so the import can refuse the row instead of quietly making it staff.
+          role: row['Role']?.toString().toLowerCase().trim() || 'staff',
           designation: row['Designation']?.toString().trim() || null,
         })).filter(m => m.full_name && m.email);
 

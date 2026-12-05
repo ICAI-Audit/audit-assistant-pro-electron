@@ -10,7 +10,7 @@ const MIN_PASSWORD_LENGTH = 6;
 
 /**
  * S-08: the signed-in user changes their own password (sqlite-auth 'change_password'). New accounts keep the
- * default password until the user changes it here; a change is not forced.
+ * temporary password until the user changes it here; a change is not forced.
  */
 export function ChangePasswordCard() {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -60,7 +60,7 @@ export function ChangePasswordCard() {
     <div className="audit-card">
       <h2 className="font-semibold text-foreground mb-1">Change Password</h2>
       <p className="text-sm text-muted-foreground mb-4">
-        Change the password you use to sign in. New accounts start with the default password until it is changed here.
+        Change the password you use to sign in. A new account keeps the temporary password you were given until you change it here.
       </p>
       <form onSubmit={handleSubmit} className="grid max-w-md gap-4">
         <div className="space-y-2">

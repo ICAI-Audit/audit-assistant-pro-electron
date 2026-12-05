@@ -103,7 +103,7 @@ const ClauseEditor: React.FC<ClauseEditorProps> = ({ clause, customAnswer, onSav
       <div className="grid gap-4">
         <div>
           <Label className="text-sm font-medium flex items-center gap-2">
-            <Badge className="bg-green-500/10 text-green-600 border-green-200">YES</Badge>
+            <Badge className="bg-green-500/10 text-green-800 border-green-200">YES</Badge>
             Positive Response (Applicable - No Exceptions)
           </Label>
           <Textarea
@@ -186,15 +186,15 @@ export const CAROTemplatesTab: React.FC = () => {
       <CardHeader>
         <CardTitle>CARO 2020 Standard Answers</CardTitle>
         <CardDescription>
-          Configure default wordings for each CARO clause. These templates will be used when generating reports using "Generate from Template".
+          Standard wordings for each CARO clause. They are saved, but the CARO report does not use them yet.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="mb-4 p-3 bg-muted/50 rounded-lg flex items-start gap-2">
           <AlertCircle className="h-5 w-5 text-muted-foreground mt-0.5" />
           <p className="text-sm text-muted-foreground">
-            Customize the standard responses for YES (no exceptions), NO (with exceptions), and N/A (not applicable) scenarios. 
-            Changes here will apply to all future "Generate from Template" operations across all engagements.
+            Not used by the report yet: wordings saved here for YES (no exceptions), NO (with exceptions) and N/A (not applicable)
+            are kept, but do not appear in any CARO report. Enter the report's remarks on the CARO screen.
           </p>
         </div>
 

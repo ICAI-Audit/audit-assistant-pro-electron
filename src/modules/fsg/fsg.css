@@ -429,3 +429,135 @@
 .fsg-root .fsr-stock table td,
 .fsg-root .fsr-stock table th { padding-left: calc(0.375rem * var(--fsr-scale)) !important; padding-right: calc(0.375rem * var(--fsr-scale)) !important; }
 .fsg-root .fsr-stock table td input { min-width: 0; width: 100%; }
+
+/* ── Dark theme (screen only; <html class="dark">, which also covers the portal root). Light rules above are unchanged.
+   Each colour scheme keeps its hue: --color-primary* turn pale because they are read as text; buttons painted with
+   var(--color-primary) take the accent from fsr-theme.css. Ratios in brackets are on the card colour #121b2e. ───────── */
+@media screen {
+  .dark .fsg-root, .dark .fsg-root[data-theme="blue"] {
+    --color-primary:       #93c5fd;   /* 9.5 */
+    --color-primary-dark:  #bfdbfe;
+    --color-primary-50:    #101d38;
+    --color-scrollbar-thumb:      #2d4a7a;
+    --color-scrollbar-thumb-hov:  #3b82f6;
+    --color-scrollbar-track:      #121b2e;
+    --color-row-hover:     #1b3259;
+    --color-row-even:      #17223a;
+    --color-row-odd:       #121b2e;
+    --color-border-soft:   #2d4a7a;
+    --color-sidebar-bg:    #101d38;
+  }
+  .dark .fsg-root[data-theme="beige"] {
+    --color-primary:       #fcd34d;   /* above 11 */
+    --color-primary-dark:  #fde68a;
+    --color-primary-50:    #241a0c;
+    --color-scrollbar-thumb:      #78501a;
+    --color-scrollbar-thumb-hov:  #d97706;
+    --color-scrollbar-track:      #121b2e;
+    --color-row-hover:     #3a2a10;
+    --color-row-even:      #241a0c;
+    --color-row-odd:       #121b2e;
+    --color-border-soft:   #6b4a17;
+    --color-sidebar-bg:    #241a0c;
+  }
+  .dark .fsg-root[data-theme="green"] {
+    --color-primary:       #86efac;   /* above 11 */
+    --color-primary-dark:  #bbf7d0;
+    --color-primary-50:    #0d2318;
+    --color-scrollbar-thumb:      #1f6b3f;
+    --color-scrollbar-thumb-hov:  #16a34a;
+    --color-scrollbar-track:      #121b2e;
+    --color-row-hover:     #14392a;
+    --color-row-even:      #0d2318;
+    --color-row-odd:       #121b2e;
+    --color-border-soft:   #1f5c3a;
+    --color-sidebar-bg:    #0d2318;
+  }
+  .dark .fsg-root[data-theme="pink"] {
+    --color-primary:       #f9a8d4;   /* above 9 */
+    --color-primary-dark:  #fbcfe8;
+    --color-primary-50:    #2a1020;
+    --color-scrollbar-thumb:      #83284f;
+    --color-scrollbar-thumb-hov:  #db2777;
+    --color-scrollbar-track:      #121b2e;
+    --color-row-hover:     #3d1830;
+    --color-row-even:      #2a1020;
+    --color-row-odd:       #121b2e;
+    --color-border-soft:   #6e2a4c;
+    --color-sidebar-bg:    #2a1020;
+  }
+  .dark .fsg-root { color: #e2e8f0; }
+  .dark .fsg-root .themed-primary-bg,
+  .dark .fsg-root [style*="background: var(--color-primary)"]:not(button) { background: var(--color-header-bg) !important; color: #ffffff; }
+
+  /* form controls */
+  .dark .fsg-root input, .dark .fsg-root select, .dark .fsg-root textarea {
+    color: #e2e8f0 !important;            /* 14.7 on #0e1626 */
+    background-color: #0e1626 !important;
+  }
+  .dark .fsg-root input::placeholder { color: #94a3b8 !important; }
+  .dark .fsg-root input:disabled, .dark .fsg-root select:disabled, .dark .fsg-root textarea:disabled {
+    background-color: #1e293b !important;
+    color: #94a3b8 !important;            /* 5.7 */
+  }
+  .dark .fsg-root .specify-nature { color: #94a3b8; }
+  .dark .fsg-root .specify-nature:focus { color: #e2e8f0; }
+
+  /* grid rows marked by status (MappedTB adds .row-conflict, .row-review and .pinned-total-row itself) */
+  .dark .fsg-root .row-conflict { background: #221b3d !important; }
+  .dark .fsg-root .row-review { background: #17223a !important; }
+  .dark .fsg-root .pinned-total-row { background: #152746 !important; }
+  .dark .fsg-root .pinned-total-row .ag-cell { color: #93c5fd !important; }   /* 8.4 */
+
+  /* tabs */
+  .dark .fsg-root .tab-active { color: #bfdbfe; }                              /* 10 on the brand tint */
+  .dark .fsg-root .tab-inactive { color: #cbd5e1; }
+  .dark .fsg-root .tab-inactive:hover { color: #ffffff; background: #1e293b; border-bottom-color: #475569; }
+  .dark .fsg-root .fsr-tab.tab-ok, .dark .fsg-root .fsr-tab.tab-ok:hover { background: #14532d; color: #bbf7d0; }   /* 7.5 */
+  .dark .fsg-root .fsr-tab.tab-bad, .dark .fsg-root .fsr-tab.tab-bad:hover { background: #7f1d1d; color: #fecaca; } /* 6.9 */
+
+  /* cards, toolbars, labels */
+  .dark .fsg-root .summary-card,
+  .dark .fsg-root .fsg-stmt-group,
+  .dark .fsg-root .fsg-seg { background: #121b2e; }
+  .dark .fsg-root .fsg-stmt-group, .dark .fsg-root .fsg-seg { border-color: #334155; }
+  .dark .fsg-root .fsg-seg > button + button { border-left-color: #334155; }
+  .dark .fsg-root .fsg-stmt-toolbar .fsg-stmt-title { color: #93c5fd; }
+  .dark .fsg-root .fsg-stmt-group-label,
+  .dark .fsg-root .fsr-eyebrow,
+  .dark .fsg-root .fsr-help { color: #94a3b8; }                                /* 6.7 */
+
+  /* AG Grid trial-balance variants */
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-header { background: #17223a !important; color: #cbd5e1 !important; }
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-header-cell-label { color: #cbd5e1 !important; }
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-header-icon { color: #94a3b8 !important; }
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-row-even,
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-row-odd { background: #121b2e; }
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-row-hover { background: #1e293b !important; }
+  .dark .fsg-root .ag-theme-alpine.fsg-neutral-tb-grid .ag-paging-panel { background: #17223a; border-color: #2a3750; }
+  .dark .fsg-root .ag-theme-alpine.fsg-tb-table .ag-row { border-bottom-color: #26324a; }
+  .dark .fsg-root .ag-theme-alpine.fsg-tb-table .ag-row-hover { background-color: #1e293b; }
+  .dark .fsg-root .ag-theme-alpine.fsg-tb-table .ag-row-selected { background-color: #1b3259; box-shadow: inset 3px 0 0 #60a5fa; }
+  .dark .fsg-root .ag-theme-alpine.fsg-tb-table .ag-header { border-bottom-color: #475569; }
+  .dark .fsg-root .ag-theme-alpine.fsg-tb-table .ag-row:not(.ag-row-hover):not(.ag-row-selected):nth-child(even) { background-color: #151f34; }
+  .dark .fsg-root .ag-theme-alpine.fsg-tb-table .ag-paging-panel { background: #17223a; }
+
+  /* rich text: editor and saved notes (the related-party report carries its own rules in RelatedPartiesWorking.jsx) */
+  .dark .fsg-root .tiptap-editor .ProseMirror { color: #e2e8f0; }
+  .dark .fsg-root .tiptap-editor .ProseMirror table td, .dark .fsg-root .tiptap-editor .ProseMirror table th { border-color: #475569; }
+  .dark .fsg-root .tiptap-editor .ProseMirror table th { background: #1e293b; }
+  .dark .fsg-root .tiptap-editor .ProseMirror .selectedCell { background: #1b3259; }
+  /* cells that carry their own pale fill (Financial Ratios table) keep it, so their text stays dark */
+  .dark .fsg-root .tiptap-editor td[style*="background"] { color: #111827; }
+}
+
+/* ErrorBoundary.jsx styles itself inline (it must work without the module's classes); light uses its own fallbacks. */
+@media screen {
+  .dark {
+    --fsg-error-ink: #e2e8f0;
+    --fsg-error-title: #fca5a5;
+    --fsg-error-muted: #cbd5e1;
+    --fsg-error-surface: #1e293b;
+    --fsg-error-line: #475569;
+  }
+}

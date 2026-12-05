@@ -4,6 +4,7 @@ import { Header } from './Header';
 import { useGlobalKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { EngagementRejectedStamp } from '@/components/engagements/EngagementRejectedStamp';
 import { KeyboardShortcutsDialog } from '@/components/KeyboardShortcutsDialog';
+import { ClosedAssignmentNotice } from '@/components/engagements/ClosedAssignmentNotice';
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -21,6 +22,7 @@ export function MainLayout({ children, fullBleed = false }: MainLayoutProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header />
         <EngagementRejectedStamp />
+        <ClosedAssignmentNotice />
         <main className={fullBleed ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 overflow-y-auto scrollbar-thin p-6'}>
           {children}
         </main>

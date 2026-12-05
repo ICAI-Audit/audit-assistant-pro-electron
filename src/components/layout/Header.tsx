@@ -24,6 +24,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { useAutoUpdater } from '@/hooks/useAutoUpdater';
 import { VersionBadge } from '@/components/UpdateNotifications';
 import { fsrShellBridge, useFsrShell } from '@/lib/fsrShellBridge';
+import { ThemeToggle } from '@/theme/ThemeToggle';
 
 export function Header() {
   const { profile, role, signOut } = useAuth();
@@ -178,6 +179,7 @@ export function Header() {
         <div id="vera-header-actions" className="flex items-center gap-1" />
 
         {/* Other header actions */}
+        <ThemeToggle />
         {/* Module tour of the screen on view (T-114); F1 opens it too */}
         <ModuleTourHelp />
 
