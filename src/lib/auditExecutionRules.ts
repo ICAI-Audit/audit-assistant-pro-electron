@@ -25,17 +25,189 @@ export function canDeleteReviewNotes(role: string | null | undefined): boolean {
   return role === 'manager' || role === 'partner' || role === 'admin';
 }
 
+/**
+ * Fix round 4 (8): who may unlock a box. Anyone on the team may lock one; only a Manager, Partner or Admin unlocks it,
+ * so a reviewer's lock holds. (Who locked a box is not recorded, so "the person who locked it" cannot be told apart.)
+ */
+export function canUnlockBox(role: string | null | undefined): boolean {
+  return role === 'manager' || role === 'partner' || role === 'admin';
+}
+
+export const UNLOCK_REFUSED = 'Only a Manager, Partner or Admin can unlock this box.';
+
+/** Fix round 4 (4): the line items a bulk delete keeps, said truly (a line item may only hold a locked box). */
+export function keptLineItemsText(kept: number): string {
+  return kept === 1
+    ? '1 line item that is locked or holds a locked box will be kept.'
+    : `${kept} line items that are locked or hold a locked box will be kept.`;
+}
+
+/** Fix round 4 (5): one file-name rule for every export of this screen: letters and digits, joined by "_". */
+export function exportFileName(parts: ReadonlyArray<string | null | undefined>, fallback = 'Audit_Execution'): string {
+  const name = parts
+    .map((part) => String(part ?? '').replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, ''))
+    .filter(Boolean)
+    .join('_');
+  return name || fallback;
+}
+
+type BoxText = { content?: unknown; header?: unknown };
+const storedText = (value: unknown) => (value === null || value === undefined ? '' : String(value));
+
+/**
+ * Fix round 4 (1): whether a box was saved elsewhere (another window) since this window read it. Only the fields being
+ * saved count: `loaded` is what this window read, `stored` what the database holds now.
+ */
+export function boxChangedElsewhere(loaded: BoxText, stored: BoxText, saving: BoxText): boolean {
+  // A name is compared without outer spaces (it is saved trimmed).
+  const text = (key: 'content' | 'header', value: unknown) => (key === 'header' ? storedText(value).trim() : storedText(value));
+  return (['content', 'header'] as const).some(
+    (key) => key in saving && saving[key] !== undefined && text(key, loaded[key]) !== text(key, stored[key])
+  );
+}
+
+/**
+ * Fix round 5 (review R4-I1): the answer to "This box was changed elsewhere." Only the two buttons do anything;
+ * "Not now" (the focused default), Enter, Escape, closing the question and the box going away keep the text as it is
+ * and save nothing.
+ */
+export function changedElsewhereAction(answer: boolean | 'alternative'): 'save-mine' | 'load-saved' | 'keep-draft' {
+  if (answer === true) return 'save-mine';
+  if (answer === 'alternative') return 'load-saved';
+  return 'keep-draft';
+}
+
+/**
+ * Fix round 4 (1): a re-read when the window comes back into focus. Boxes with unsaved text keep the row this window
+ * read, so a later Save can still tell that the box was changed elsewhere; every other box shows what is stored.
+ */
+export function refreshKeepingDrafts<T extends { id: string }>(
+  fresh: ReadonlyArray<T>,
+  previous: ReadonlyArray<T>,
+  hasDraft: (id: string) => boolean
+): T[] {
+  const before = new Map(previous.map((row) => [row.id, row]));
+  // An unchanged row keeps its object, so the boxes that did not change are not drawn again.
+  const same = (a: T, b: T) => {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
+    return [...keys].every((key) => a[key] === b[key]);
+  };
+  return fresh.map((row) => {
+    const old = before.get(row.id);
+    if (!old) return row;
+    return hasDraft(row.id) || same(old, row) ? old : row;
+  });
+}
+
 export const PERMISSION_MESSAGE = 'You do not have permission to do this.';
 
 /** True for the main process's refusals, which name a table ("Access denied for delete on audit_programs_new."). */
 export function isPermissionError(error: unknown): boolean {
   const message = typeof error === 'string' ? error : (error as { message?: unknown } | null)?.message;
-  return typeof message === 'string' && /access denied|permission denied|not allowed|inaccessible row/i.test(message);
+  return (
+    typeof message === 'string' &&
+    /access denied|permission denied|not allowed|inaccessible row|outside the authenticated user|must be (created|uploaded) by the authenticated user/i.test(
+      message
+    )
+  );
 }
 
-/** A refusal is shown in plain words and never names a table; anything else goes to `fallback`. */
+/** The rows of `ordered` whose saved place differs from their new position (fix round 1, A4). */
+export function orderChanges(ordered: ReadonlyArray<{ id: string; order: number }>): { id: string; from: number; to: number }[] {
+  return ordered.flatMap((row, index) => (row.order === index ? [] : [{ id: row.id, from: row.order, to: index }]));
+}
+
+/** The part of the database client that saveOrder uses (a fake one in tests). */
+export interface OrderWriter {
+  from(table: string): {
+    update(values: { order: number }): {
+      eq(column: 'id', value: string): { execute(): Promise<{ error?: unknown } | null | undefined> };
+    };
+  };
+}
+
+/** How a reorder ended: all saved; nothing saved (the old order is back); or not known (the put-back failed too). */
+export type OrderOutcome = 'saved' | 'reverted' | 'unknown';
+
+/**
+ * Saves a new order all or nothing (fix rounds 1-2, A4 and review I-1). The bridge has no transaction across separate
+ * updates, so the places are written one by one and, when one fails, those already written are put back. A write
+ * counts as failed when it throws or returns `{ error }`, both forward and when putting back; if any put-back fails the
+ * outcome is 'unknown' and the caller must read the order again from the database.
+ */
+export async function saveOrder(
+  db: OrderWriter,
+  table: 'audit_program_boxes' | 'audit_program_sections',
+  changes: readonly { id: string; from: number; to: number }[]
+): Promise<OrderOutcome> {
+  const write = async (id: string, order: number) => {
+    const result = await db.from(table).update({ order }).eq('id', id).execute();
+    if (result?.error) throw result.error;
+  };
+  const written: { id: string; from: number; to: number }[] = [];
+  try {
+    for (const change of changes) {
+      await write(change.id, change.to);
+      written.push(change);
+    }
+    return 'saved';
+  } catch (error) {
+    console.error(`Error saving the order of ${table}:`, error);
+  }
+  let undone = true;
+  for (const change of written.reverse()) {
+    try {
+      await write(change.id, change.from);
+    } catch (undoError) {
+      undone = false;
+      console.error('Error putting the old order back:', undoError);
+    }
+  }
+  return undone ? 'reverted' : 'unknown';
+}
+
+/**
+ * A line-item rename that failed after its field had closed (review R2-I1): its field opens again with the typed name
+ * only when no rename is open now; otherwise the open one, and what is typed in it, is left alone ('tell': the typed
+ * name is shown in a message instead).
+ */
+export function failedRenameAction(openRenameId: string | null): 'reopen' | 'tell' {
+  return openRenameId === null ? 'reopen' : 'tell';
+}
+
+export const BUSY_MESSAGE = 'The database is busy. Please try again in a moment.';
+export const GENERIC_FAILURE_MESSAGE = 'Something went wrong. Please try again.';
+/** Fix round 4 (7): a closed assignment, in plain words (main process: engagement-locks.cjs CLOSED_MESSAGE). */
+export const CLOSED_MESSAGE = 'This assignment is closed. Nothing can be changed.';
+
+/** Fix round 6: raised when a write was refused because the assignment was closed meanwhile; the screen reads again. */
+export const ASSIGNMENT_CLOSED_EVENT = 'audit-execution-assignment-closed';
+
+/** True for the main process's refusal of any write to a closed assignment. */
+export function isClosedAssignmentError(error: unknown): boolean {
+  return /assignment is closed/i.test(messageOf(error));
+}
+
+const BUSY_TEXT = /SQLITE_BUSY|SQLITE_LOCKED|database is (locked|busy)/i;
+// Wording that belongs to the database, never to a person (fix round 1, A3).
+const RAW_DATABASE_TEXT = /SQLITE_|sqlite|database is|constraint failed|no such (table|column)|syntax error|audit_program|_id\b/i;
+
+function messageOf(error: unknown): string {
+  if (typeof error === 'string') return error;
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' ? message : '';
+}
+
+/**
+ * Every failure in plain words (fix round 1, A3): a refusal says so, a busy database says to try again, and no other
+ * database wording (SQLITE_..., table names) ever reaches a message; anything else goes to `fallback`.
+ */
 export function auditExecutionErrorText(error: unknown, fallback: (error: unknown) => string): string {
-  return isPermissionError(error) ? PERMISSION_MESSAGE : fallback(error);
+  if (isClosedAssignmentError(error)) return CLOSED_MESSAGE;
+  if (isPermissionError(error)) return PERMISSION_MESSAGE;
+  if (BUSY_TEXT.test(messageOf(error))) return BUSY_MESSAGE;
+  const text = fallback(error);
+  return RAW_DATABASE_TEXT.test(text) ? GENERIC_FAILURE_MESSAGE : text;
 }
 
 export interface SyncBox {
@@ -116,14 +288,25 @@ export interface SectionMetrics {
   filteredCount: number;
 }
 
+/**
+ * M9: one rule for whether a line item applies, used by its row and by every total. Only an explicit "no" (SQLite 0;
+ * older rows false, '0' or 'false') marks it not applicable; a missing value takes the column's default, applicable.
+ */
+export function isApplicable(value: unknown): boolean {
+  return !(value === false || value === 0 || value === '0' || value === 'false');
+}
+
+/** The line items marked not applicable. */
+function notApplicableIds(sections: readonly { id: string; is_applicable?: unknown }[]): Set<string> {
+  return new Set(sections.filter((section) => !isApplicable(section.is_applicable)).map((section) => section.id));
+}
+
 /** Boxes, completed and percentage over the line items that apply; a line item marked N/A is left out. */
 export function completionTotals(
   metricsBySection: Readonly<Record<string, SectionMetrics>>,
   sections: readonly { id: string; is_applicable?: unknown }[]
 ): { total: number; complete: number; percentage: number } {
-  const notApplicable = new Set(
-    sections.filter((section) => section.is_applicable === false || section.is_applicable === 0 || section.is_applicable === '0').map((section) => section.id)
-  );
+  const notApplicable = notApplicableIds(sections);
   let total = 0;
   let complete = 0;
   Object.entries(metricsBySection).forEach(([sectionId, metrics]) => {
@@ -132,6 +315,29 @@ export function completionTotals(
     complete += metrics.complete;
   });
   return { total, complete, percentage: total > 0 ? Math.round((complete / total) * 100) : 0 };
+}
+
+export type BoxStatusKey = 'not-commenced' | 'in-progress' | 'review' | 'complete';
+export const BOX_STATUS_KEYS: readonly BoxStatusKey[] = ['not-commenced', 'in-progress', 'review', 'complete'];
+
+/**
+ * Boxes per status for the summary strip, over the same line items as `completionTotals` (N/A left out), so the four
+ * counts add up to its total. A status the screen does not know is counted as not commenced, as the boxes show it.
+ */
+export function statusTotals(
+  metricsBySection: Readonly<Record<string, SectionMetrics>>,
+  sections: readonly { id: string; is_applicable?: unknown }[]
+): Record<BoxStatusKey, number> {
+  const notApplicable = notApplicableIds(sections);
+  const totals: Record<BoxStatusKey, number> = { 'not-commenced': 0, 'in-progress': 0, review: 0, complete: 0 };
+  Object.entries(metricsBySection).forEach(([sectionId, metrics]) => {
+    if (notApplicable.has(sectionId)) return;
+    Object.entries(metrics.statusCounts).forEach(([status, count]) => {
+      const key = (BOX_STATUS_KEYS as readonly string[]).includes(status) ? (status as BoxStatusKey) : 'not-commenced';
+      totals[key] += count || 0;
+    });
+  });
+  return totals;
 }
 
 /** Whether two line items' counts are the same, so the screen is not redrawn for nothing. */
@@ -210,7 +416,7 @@ export function deleteQuestion(
         // One line item reads like the single delete ("its boxes"); several read "their boxes" (T-140 step 3).
         description: `${(options.count ?? 0) === 1
           ? 'All its boxes, their text and its links to evidence will be removed.'
-          : "All their boxes, the boxes' text and their links to evidence will be removed."} ${FILES_STAY}${unsaved ? ((options.count ?? 0) === 1 ? ' Unsaved text in its boxes will be lost.' : ' Unsaved text in their boxes will be lost.') : ''}${(options.kept ?? 0) > 0 ? ` ${countOf(options.kept ?? 0, 'locked line item')} will be kept.` : ''}`,
+          : "All their boxes, the boxes' text and their links to evidence will be removed."} ${FILES_STAY}${unsaved ? ((options.count ?? 0) === 1 ? ' Unsaved text in its boxes will be lost.' : ' Unsaved text in their boxes will be lost.') : ''}${(options.kept ?? 0) > 0 ? ` ${keptLineItemsText(options.kept ?? 0)}` : ''}`,
       };
     case 'execution':
       return {

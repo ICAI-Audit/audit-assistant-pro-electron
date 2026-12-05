@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOX_GONE_MESSAGE,
+  changedElsewhereMessage,
   createDraftStore,
   discardLabel,
   draftSavePayload,
@@ -22,6 +23,33 @@ import {
 
 const box = (id: string, section = 'sec-1', header = 'Procedures') => ({ id, section_id: section, header });
 
+describe('a draft keeps what it began from (fix round 5, review R4-I2)', () => {
+  it('records the stored text and name when the draft is first made, and keeps them while typing', () => {
+    const store = createDraftStore();
+    store.setField({ id: 'b1', section_id: 's', header: 'Purpose', content: '<p>Stored</p>' }, 'content', 'a');
+    store.setField({ id: 'b1', section_id: 's', header: 'Purpose', content: '<p>Re-read later</p>' }, 'content', 'ab');
+    expect(store.get('b1')?.loaded).toEqual({ content: '<p>Stored</p>', header: 'Purpose' });
+  });
+
+  it('a save moves the start on to what was saved, for text typed while it ran', () => {
+    const draft: BoxDraft = { boxId: 'b1', sectionId: 's', programId: null, label: 'Purpose', content: 'v2', loaded: { content: 'v0', header: 'Purpose' } };
+    expect(settleDraft(draft, { content: 'v1', header: ' Aim ' })?.loaded).toEqual({ content: 'v1', header: 'Aim' });
+  });
+
+  it('"Save and continue" names a box changed in another window', () => {
+    expect(changedElsewhereMessage(['Inventories: Purpose'])).toBe(
+      'The box "Inventories: Purpose" was changed in another window, so your text was not saved. Open it and press Save to choose which text to keep.'
+    );
+  });
+
+  it('saveAllDrafts keeps a draft whose box was changed elsewhere', async () => {
+    const store = createDraftStore();
+    store.setField(box('b1'), 'content', 'mine');
+    const problems = await saveAllDrafts(store, async () => 'changed');
+    expect(problems.map((problem) => problem.outcome)).toEqual(['changed']);
+    expect(store.get('b1')?.content).toBe('mine');
+  });
+});
 describe('withDraftField', () => {
   const base: BoxDraft = { boxId: 'b1', sectionId: 's1', programId: 'p1', label: 'Procedures' };
 

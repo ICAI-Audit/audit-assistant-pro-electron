@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { memo, useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 import ExcelJS from 'exceljs';
@@ -75,7 +75,20 @@ import {
   Check,
   X,
   ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
 } from 'lucide-react';
+import { PageHeader, Panel } from '@/components/vera/layout';
+import { BOX_STATUS_META } from '@/components/audit/boxStatusMeta';
+import { EvidenceDropArea } from '@/components/audit/EvidenceDropArea';
+import {
+  EVIDENCE_ACCEPT,
+  attachButtonText,
+  attachDialogTitle,
+  fileSizeText,
+  fileTypeLabel,
+  rowProgress,
+} from '@/lib/auditExecutionView';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { getSQLiteClient, storage } from '@/integrations/sqlite/client';
@@ -99,8 +112,9 @@ import {
 import { WorkingSectionBoxComponent } from '@/components/audit/WorkingSectionBox';
 import { EvidenceChips } from '@/components/audit/EvidenceChips';
 import { engagementTypeLabel } from '@/components/engagements/engagementOptions';
-import { boxesDoneText, contextLine, fileCount, lineItemCount, progressSentence, sentenceCaseArea, yearLabel } from '@/lib/auditExecutionWording';
-import { boxDrafts, useDraftSectionKey } from '@/components/audit/boxDrafts';
+import { boxesDoneText, contextLine, fileCount, lineItemCount, sentenceCaseArea, yearLabel } from '@/lib/auditExecutionWording';
+import { boxDrafts, useDraftSectionKey, useSectionDraftKey } from '@/components/audit/boxDrafts';
+import { isSaveKey } from '@/lib/auditExecutionKeys';
 import { useAskQuestion, useUnsavedTextGuard } from '@/components/audit/useUnsavedTextGuard';
 import { ambiguousRowsMessage, importTargetFor, assignNewOrders, cellText, classifyImportWrite, exportText, htmlToPlainText, importResultMessage, isBlankHtml, isXlsxFileName, plainTextToHtml, replaceQuestion } from '@/lib/auditExecutionImport';
 import { updateOutcome } from '@/lib/auditExecutionDrafts';
@@ -109,23 +123,33 @@ import {
   PERMISSION_MESSAGE,
   attachProblemMessage,
   attachedPathsAt,
+  ASSIGNMENT_CLOSED_EVENT,
+  auditExecutionErrorText,
+  boxChangedElsewhere,
+  canUnlockBox,
+  exportFileName,
+  failedRenameAction,
   canDeleteInAuditExecution,
   canDeleteReviewNotes,
   cleanName,
   completionTotals,
   deleteQuestion,
+  isApplicable,
   isLockedValue,
+  isClosedAssignmentError,
   isPermissionError,
   lockedSkipNote,
   splitLockedSections,
   sameMetrics,
   sectionsSafeToRemove,
+  statusTotals,
+  BOX_STATUS_KEYS,
   visibleNeighbour,
   type SyncAttachment,
   type SyncBox,
 } from '@/lib/auditExecutionRules';
-import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
-import { AuditExecutionBox, AuditExecutionSection, BoxStatus, DEFAULT_BOX_HEADERS, DEFAULT_SECTION_NAMES, LEGACY_BOX_HEADER_MAP, LEGACY_SECTION_NAME_MAP } from '@/types/auditExecution';
+import { useEvidenceFiles, type EvidenceFile, type UploadMetadata } from '@/hooks/useEvidenceFiles';
+import { AuditExecutionBox, AuditExecutionProgram, AuditExecutionSection, BoxStatus, DEFAULT_BOX_HEADERS, DEFAULT_SECTION_NAMES, LEGACY_BOX_HEADER_MAP, LEGACY_SECTION_NAME_MAP } from '@/types/auditExecution';
 import { cn } from '@/lib/utils';
 
 const normalizeHeader = (value: string) =>
@@ -143,6 +167,40 @@ type SectionBoxMetrics = {
 };
 
 const NO_SECTIONS: AuditExecutionSection[] = [];
+const NO_PROGRAMS: AuditExecutionProgram[] = [];
+
+/**
+ * Fix round 1 (A6): an export is saved through the desktop app's own save window, titled with the file name, so the
+ * screen knows whether it was saved ('saved'), or the window was closed ('cancelled'). Without the desktop app (a
+ * plain browser) the file is handed to the browser's download, which cannot say when it is done ('started').
+ */
+async function saveExportFile(blob: Blob, filename: string, fileExtension: 'xlsx' | 'docx'): Promise<'saved' | 'cancelled' | 'started'> {
+  const exportFile = window.electronAPI?.app?.exportFile;
+  if (exportFile) {
+    const savedPath = await exportFile({
+      defaultFilename: filename,
+      buffer: await blob.arrayBuffer(),
+      mimeType: blob.type,
+      showSaveDialog: true,
+      fileExtension,
+      title: filename,
+    });
+    return savedPath ? 'saved' : 'cancelled';
+  }
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.URL.revokeObjectURL(url);
+  return 'started';
+}
+
+/** The one message after an export: only a save known to have happened says so. */
+function exportOutcomeToast(outcome: 'saved' | 'cancelled' | 'started', savedText: string) {
+  if (outcome === 'saved') toast.success(savedText);
+  else if (outcome === 'started') toast.success('Download started.');
+}
 
 const EMPTY_STATUS_COUNTS: Record<BoxStatus, number> = {
   'not-commenced': 0,
@@ -157,13 +215,30 @@ export default function AuditExecution() {
   const canDelete = canDeleteInAuditExecution(role);
   // Review comments are deleted by managers and above (review_notes, MANAGER_DELETE_TABLES).
   const canDeleteComments = canDeleteReviewNotes(role);
-  const { currentEngagement } = useEngagement();
+  const { currentEngagement, refreshEngagements } = useEngagement();
+  // Fix round 4 (7): a closed assignment is read only (the main process refuses every write; engagement-locks.cjs).
+  // The app's own line at the top of every screen (ClosedAssignmentNotice) says so; here nothing offers a change.
+  const closed = Boolean(currentEngagement?.closed_at);
+  // Fix round 4 (8): unlocking a box is for a Manager, Partner or Admin.
+  const canUnlock = canUnlockBox(role);
   const { clients } = useClients();
   const { financialYears } = useFinancialYears();
   const { members: teamMembers, loading: teamMembersLoading } = useTeamMembers(currentEngagement?.id);
   
-  const { programs, loading: programsLoading, createProgram, updateProgram, deleteProgram } = useAuditExecution(currentEngagement?.id || null);
-  
+  const {
+    programs: loadedPrograms,
+    loading: programsLoading,
+    loadFailed: programsLoadFailed,
+    createProgram,
+    updateProgram,
+    deleteProgram,
+    refetch: refetchPrograms,
+  } = useAuditExecution(currentEngagement?.id || null);
+  // Fix round 1 (A5): after an assignment switch the hook still holds the previous assignment's executions until the
+  // new read answers; they are never shown (nor their line items and boxes), the screen shows loading instead.
+  const programsStale = loadedPrograms.length > 0 && loadedPrograms[0].engagement_id !== currentEngagement?.id;
+  const programs = programsStale ? NO_PROGRAMS : loadedPrograms;
+
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [newProgramName, setNewProgramName] = useState('');
@@ -183,9 +258,12 @@ export default function AuditExecution() {
   const [editSelectedMemberIds, setEditSelectedMemberIds] = useState<string[]>([]);
   const [programAssignments, setProgramAssignments] = useState<Record<string, string[]>>({});
   const [commentDialogOpen, setCommentDialogOpen] = useState(false);
+  const commentOpenerRef = useRef<HTMLElement | null>(null);
   const [selectedCommentBoxId, setSelectedCommentBoxId] = useState<string | null>(null);
   const [newCommentText, setNewCommentText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  // Fix round 1 (A2): the box keeps up with typing; the list is filtered a moment later, without holding up the keys.
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   // Global Search landing: ?program= and ?search= once per navigation, then the sections holding a match are opened.
   const location = useLocation();
   const landingProgramId = paramFromLocation(location.search, 'program');
@@ -200,7 +278,24 @@ export default function AuditExecution() {
   const execMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const editFromMenuRef = useRef(false);
   const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
-  const [selecting, setSelecting] = useState(false);
+  // Whether any line item is open, so one toolbar button can say "Collapse all" or "Expand all".
+  const [anyExpanded, setAnyExpanded] = useState(false);
+  // The Attach evidence dialog's title names its target (the box or line item) and its line names where that sits.
+  const [evidenceTarget, setEvidenceTarget] = useState<{ name: string; context: string } | null>(null);
+  // P1-6: the sticky toolbar's height, as a CSS variable on the page, so the open line item's header sits just under it
+  // and a Global Search landing leaves room for both. One observer for the page, no per-box work.
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const toolbarObserver = useRef<ResizeObserver | null>(null);
+  const toolbarRef = useCallback((node: HTMLDivElement | null) => {
+    toolbarObserver.current?.disconnect();
+    toolbarObserver.current = null;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      pageRef.current?.style.setProperty('--ae-toolbar-h', `${node.offsetHeight}px`);
+    });
+    observer.observe(node);
+    toolbarObserver.current = observer;
+  }, []);
   const [importing, setImporting] = useState(false);
   const [evidenceUploadType, setEvidenceUploadType] = useState('document');
   const [evidenceUploadRef, setEvidenceUploadRef] = useState('');
@@ -228,6 +323,7 @@ export default function AuditExecution() {
     sections: loadedSections,
     sectionsFor,
     loading: sectionsLoading,
+    loadFailed: sectionsLoadFailed,
     updateSectionName,
     toggleSectionApplicability,
     swapSectionOrder,
@@ -250,7 +346,7 @@ export default function AuditExecution() {
   const unsavedText = useUnsavedTextGuard({
     saveBox: async (boxId, payload) => {
       // T-140 (finding 4): a locked box is never written; its draft is kept and the user is told.
-      const { data: current, error: readError } = await db.from('audit_program_boxes').select('id,locked,section_id').eq('id', boxId);
+      const { data: current, error: readError } = await db.from('audit_program_boxes').select('id,locked,section_id,content,header').eq('id', boxId);
       if (readError) {
         console.error('Error reading box before saving:', readError);
         return 'failed';
@@ -258,6 +354,9 @@ export default function AuditExecution() {
       const row = Array.isArray(current) ? current[0] : current;
       if (!row) return 'missing';
       if (isLockedValue(row.locked)) return 'locked';
+      // Fix round 5 (R4-I2): saved in another window since this text was begun: nothing is written, the text is kept.
+      const loaded = boxDrafts.get(boxId)?.loaded;
+      if (loaded && boxChangedElsewhere(loaded, row, payload)) return 'changed';
       // T-140 (I1): a new header that another box of the line item already has is not saved; the draft is kept.
       if (payload.header) {
         const { data: siblings, error: siblingsError } = await db
@@ -270,6 +369,11 @@ export default function AuditExecution() {
       }
       const result = await db.from('audit_program_boxes').update(payload).eq('id', boxId);
       if (result.error) console.error('Error saving box text:', result.error);
+      // Fix round 6: closed meanwhile (by someone else): said so, and the screen reads the closed state again.
+      if (result.error && isClosedAssignmentError(result.error)) {
+        window.dispatchEvent(new CustomEvent(ASSIGNMENT_CLOSED_EVENT));
+        return 'closed';
+      }
       return updateOutcome(result);
     },
     describe: (draft) => {
@@ -285,8 +389,12 @@ export default function AuditExecution() {
   const importQuestion = useAskQuestion();
   // T-140 (finding 5): every delete on this screen asks in the application's own dialog first.
   const deleteAsk = useAskQuestion();
+  // Fix round 4 (2): when the switch asks the unsaved-text question, the closing list must not take focus back to the
+  // switcher (behind the question); the question keeps it.
+  const switchAskedRef = useRef(false);
   const selectProgram = (programId: string) => {
     if (programId === selectedProgramId) return;
+    switchAskedRef.current = boxDrafts.count() > 0;
     unsavedText.requestLeave(() => setSelectedProgramId(programId));
   };
 
@@ -298,7 +406,16 @@ export default function AuditExecution() {
     refetch: refetchEvidence,
   } = useEvidenceFiles(currentEngagement?.id);
   const { attachments, loading: attachmentsLoading, createAttachment, deleteAttachment } = useAuditExecutionAttachments(selectedProgramId);
-
+  // Fix rounds 1-3 (13, 9, R2-I2): one message per attach. The Vault's upload is asked to stay quiet ({ quiet: true }:
+  // no toast of its own) and says what happened; this screen sums up the whole attach in one message, and a failure's
+  // reason, in plain words, goes into that message. No other toast is touched.
+  const uploadForAttach = async (file: File, metadata: UploadMetadata) => {
+    const outcome = await uploadFile(file, metadata, { quiet: true });
+    if ('message' in outcome) {
+      return { uploaded: null, reason: auditExecutionErrorText(outcome.message, () => outcome.message) };
+    }
+    return { uploaded: outcome.file as unknown as EvidenceFile, reason: null as string | null };
+  };
   // DB-29: procedure assignments are kept in engagement_records (moved once from the old localStorage key).
   const assignmentsRecord = useEngagementRecord<Record<string, string[]>>(
     currentEngagement?.id,
@@ -424,6 +541,8 @@ export default function AuditExecution() {
   }, [selectedProgramId]);
 
   useEffect(() => {
+    // Fix round 5 (R4-I3): a closed assignment is never brought in line with the template (that writes).
+    if (closed) return;
     if (!selectedProgramId || sectionsLoading) return;
     if (syncInProgressRef.current) return;
     // Wait until this program's template-sync state has been read.
@@ -541,7 +660,7 @@ export default function AuditExecution() {
               lockedSectionIds: new Set((factSections || []).filter((section) => isLockedValue(section.locked)).map((section) => section.id as string)),
               notApplicableSectionIds: new Set(
                 (factSections || [])
-                  .filter((section) => section.is_applicable === 0 || section.is_applicable === false || section.is_applicable === '0')
+                  .filter((section) => !isApplicable(section.is_applicable))
                   .map((section) => section.id as string)
               ),
               commentedBoxIds,
@@ -752,7 +871,7 @@ export default function AuditExecution() {
     };
 
     syncTemplateSections();
-  }, [selectedProgramId, sections, sectionsLoading, user, refetchSections, templateSync, markTemplateSynced, canDelete, sectionsFor, currentEngagement?.id]);
+  }, [closed, selectedProgramId, sections, sectionsLoading, user, refetchSections, templateSync, markTemplateSynced, canDelete, sectionsFor, currentEngagement?.id]);
 
   const refreshSectionMetrics = useCallback(async () => {
     if (!selectedProgramId || sections.length === 0) {
@@ -841,7 +960,9 @@ export default function AuditExecution() {
   }, [refreshSectionMetrics]);
 
   const handleCreateProgram = async () => {
-    if (creatingProgram) return;
+    // Fix round 4 (10): a second click of a double click lands on the closing window (its name already cleared); it
+    // does nothing rather than say "Please enter a name".
+    if (creatingProgram || !createDialogOpen) return;
     const name = cleanName(newProgramName);
     if (!name) {
       toast.error('Please enter a name for the execution.');
@@ -915,7 +1036,19 @@ export default function AuditExecution() {
       setEditProgramDialogOpen(true);
     }
   };
-  const openEvidenceDialog = (level: 'program' | 'section' | 'box', id: string, sectionId?: string) => {
+  const openEvidenceDialog = (
+    level: 'program' | 'section' | 'box',
+    id: string,
+    sectionId?: string,
+    target?: { name: string; lineItem?: string }
+  ) => {
+    // P1-5: the title names the box, line item or execution; the line under it says where that sits.
+    const programName = selectedProgram?.name ?? '';
+    setEvidenceTarget(
+      level === 'program'
+        ? { name: programName, context: '' }
+        : { name: target?.name ?? '', context: contextLine([target?.lineItem, programName]) }
+    );
     setEvidenceAttachmentLevel(level);
     setEvidenceAttachmentId(id);
     setEvidenceAttachmentSectionId(
@@ -952,12 +1085,14 @@ export default function AuditExecution() {
     try {
       const uploadedEvidence: typeof evidenceFiles = [];
       const notUploaded: File[] = [];
+      let uploadReason: string | null = null;
       for (const file of pendingEvidenceFiles) {
-        const uploaded = await uploadFile(file, {
+        const { uploaded, reason } = await uploadForAttach(file, {
           name: file.name,
           file_type: evidenceUploadType,
           workpaper_ref: evidenceUploadRef || undefined,
         });
+        if (reason) uploadReason = reason;
         if (uploaded?.id) {
           uploadedEvidence.push(uploaded);
         } else {
@@ -1005,7 +1140,7 @@ export default function AuditExecution() {
       const problem = attachProblemMessage({ attached: attachedCount, failed: failedIds.length + notUploaded.length });
       if (problem) {
         // The dialog stays open with what is left to try again.
-        toast.error(problem);
+        toast.error(problem, uploadReason ? { description: uploadReason } : undefined);
         setSelectedEvidenceIds(failedIds);
         setPendingEvidenceFiles(notUploaded);
         return;
@@ -1055,7 +1190,7 @@ export default function AuditExecution() {
     }
   };
 
-  const handleQueueEvidence = (files: FileList | null) => {
+  const handleQueueEvidence = (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setPendingEvidenceFiles((prev) => [...prev, ...Array.from(files)]);
   };
@@ -1079,12 +1214,14 @@ export default function AuditExecution() {
     setEvidenceUploading(true);
     try {
       const uploadedEvidence = [];
+      let uploadReason: string | null = null;
       for (const file of uploadFiles) {
-        const uploaded = await uploadFile(file, {
+        const { uploaded, reason } = await uploadForAttach(file, {
           name: file.name,
           file_type: 'document',
           workpaper_ref: selectedProgram?.workpaper_reference || undefined,
         });
+        if (reason) uploadReason = reason;
         if (uploaded?.id) {
           uploadedEvidence.push(uploaded);
         }
@@ -1109,7 +1246,7 @@ export default function AuditExecution() {
       // T-140 (M6): one honest message for the whole upload, never a success next to a failure.
       const attachedCount = created.filter(Boolean).length;
       const problem = attachProblemMessage({ attached: attachedCount, failed: uploadFiles.length - attachedCount });
-      if (problem) toast.error(problem);
+      if (problem) toast.error(problem, uploadReason ? { description: uploadReason } : undefined);
       else toast.success(`Attached ${fileCount(attachedCount)} to the box.`);
     } catch (error) {
       console.error('Error uploading evidence from box:', error);
@@ -1285,9 +1422,8 @@ export default function AuditExecution() {
     const contentText = exportText(String(box.content || ''));
     const contentValue = contentText || 'No content provided.';
     const statusLabel = statusFilterLabels[box.status] || box.status;
-    const fileSafeName = `${programName}_${sectionName}_${boxHeader}`
-      .replace(/[\\/:*?"<>|]/g, '')
-      .replace(/\s+/g, '_');
+    // Fix round 4 (5): the same file-name rule as the execution's export.
+    const fileSafeName = exportFileName([programName, sectionName, boxHeader]);
 
     if (format === 'excel') {
       const workbook = new ExcelJS.Workbook();
@@ -1349,12 +1485,7 @@ export default function AuditExecution() {
       const blob = new Blob([buffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${fileSafeName}_box_export.xlsx`;
-      link.click();
-      window.URL.revokeObjectURL(url);
+      exportOutcomeToast(await saveExportFile(blob, `${fileSafeName}_box_export.xlsx`, 'xlsx'), 'Box exported.');
       return;
     }
 
@@ -1423,12 +1554,7 @@ export default function AuditExecution() {
     });
 
     const blob = await Packer.toBlob(doc);
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${fileSafeName}_box_export.docx`;
-    link.click();
-    window.URL.revokeObjectURL(url);
+    exportOutcomeToast(await saveExportFile(blob, `${fileSafeName}_box_export.docx`, 'docx'), 'Box exported.');
   };
 
   const handleExport = async () => {
@@ -1589,17 +1715,9 @@ export default function AuditExecution() {
       const blob = new Blob([buffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const safeName = (selectedProgram?.name || 'Audit_Execution')
-        .replace(/[^a-z0-9]+/gi, '_')
-        .replace(/^_+|_+$/g, '');
-      link.href = url;
-      link.download = `${safeName || 'Audit_Execution'}_${format(new Date(), 'yyyy-MM-dd')}_export.xlsx`;
-      link.click();
-      window.URL.revokeObjectURL(url);
-
-      toast.success('Execution exported.');
+      const safeName = exportFileName([selectedProgram?.name]);
+      const filename = `${safeName}_${format(new Date(), 'yyyy-MM-dd')}_export.xlsx`;
+      exportOutcomeToast(await saveExportFile(blob, filename, 'xlsx'), 'Execution exported.');
     } catch (error) {
       console.error('Error exporting audit execution:', error);
       toast.error('The execution could not be exported. Please try again.');
@@ -1680,17 +1798,9 @@ export default function AuditExecution() {
       const blob = new Blob([buffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const safeName = (selectedProgram?.name || 'Audit_Execution')
-        .replace(/[^a-z0-9]+/gi, '_')
-        .replace(/^_+|_+$/g, '');
-      link.href = url;
-      link.download = `${safeName || 'Audit_Execution'}_${format(new Date(), 'yyyy-MM-dd')}_template.xlsx`;
-      link.click();
-      window.URL.revokeObjectURL(url);
-
-      toast.success('Template downloaded.');
+      const safeName = exportFileName([selectedProgram?.name]);
+      const filename = `${safeName}_${format(new Date(), 'yyyy-MM-dd')}_template.xlsx`;
+      exportOutcomeToast(await saveExportFile(blob, filename, 'xlsx'), 'Template saved.');
     } catch (error) {
       console.error('Error creating import template:', error);
       toast.error('The template could not be created. Please try again.');
@@ -1954,6 +2064,8 @@ export default function AuditExecution() {
 
   // Comment handling
   const handleOpenCommentDialog = (boxId: string) => {
+    // Fix round 4 (10): focus goes back to the box's Comment button when the window closes.
+    commentOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSelectedCommentBoxId(boxId);
     setNewCommentText('');
     setCommentDialogOpen(true);
@@ -1976,7 +2088,7 @@ export default function AuditExecution() {
       content: text,
       priority: 'medium',
       assigned_to: null,
-    }).finally(() => setSavingComment(false));
+    }, { successMessage: 'Comment added.' }).finally(() => setSavingComment(false));
     if (!note) {
       // useReviewNotes returns null without a message when the profile is not loaded yet (M5).
       if (!user || !profile) toast.error('The comment could not be saved.');
@@ -2037,6 +2149,20 @@ export default function AuditExecution() {
     window.dispatchEvent(new CustomEvent('expand-all-sections', { detail: { sectionIds } }));
     // Boxes render after their section opens and grow while the editors settle: keep the first matching box at the top of its scroll area for about 2 s.
     bringIntoView(() => document.querySelector('[data-box-match]'));
+    // Fix round 4 (10): keyboard focus lands on that box (its text, or its first control when the text is read only),
+    // not on the sidebar the search was started from.
+    let tries = 0;
+    const focusBox = () => {
+      const box = document.querySelector('[data-box-match]');
+      if (!box) {
+        if ((tries += 1) < 120) requestAnimationFrame(focusBox);
+        return;
+      }
+      const textbox = box.querySelector<HTMLElement>('[role="textbox"]');
+      textbox?.focus({ preventScroll: true });
+      if (document.activeElement !== textbox) box.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(focusBox);
   }, [landingExpand, landingProgram, selectedProgramId, sections, sectionsLoading, boxStatusMap, metricsQuery]);
 
   // T-140 (finding 16): a stable callback that leaves the map alone when nothing changed, so a line item reporting
@@ -2055,6 +2181,8 @@ export default function AuditExecution() {
 
   // Overall completion; line items marked not applicable are left out (T-140, finding 15).
   const overallCompletion = completionTotals(boxStatusMap, sections);
+  // P1-1: boxes per status for the summary strip, over the same line items (they add up to the progress total).
+  const boxStatusTotals = statusTotals(boxStatusMap, sections);
 
   // Listen for comment dialog events
   useEffect(() => {
@@ -2063,6 +2191,28 @@ export default function AuditExecution() {
     };
     window.addEventListener('open-comment-dialog', handler);
     return () => window.removeEventListener('open-comment-dialog', handler);
+  }, []);
+
+  // Fix round 6: a write refused because the assignment was closed meanwhile: read the assignment again, so the
+  // screen turns read only at once.
+  const refreshEngagementsRef = useRef(refreshEngagements);
+  refreshEngagementsRef.current = refreshEngagements;
+  useEffect(() => {
+    const onClosed = () => void refreshEngagementsRef.current();
+    window.addEventListener(ASSIGNMENT_CLOSED_EVENT, onClosed);
+    return () => window.removeEventListener(ASSIGNMENT_CLOSED_EVENT, onClosed);
+  }, []);
+
+  // Fix round 6: on this screen Ctrl+S means "save", never "open Settings" (the app's global shortcut,
+  // useKeyboardShortcuts, skips a key whose default is already prevented). Marked here, in the capture phase, before
+  // anything else sees it; the box whose text or name has the cursor still saves (its own handler), and anywhere else
+  // (a button, a read-only or locked box, a dialog) the key does nothing.
+  useEffect(() => {
+    const keepSaveKeyHere = (event: KeyboardEvent) => {
+      if (isSaveKey(event)) event.preventDefault();
+    };
+    window.addEventListener('keydown', keepSaveKeyHere, true);
+    return () => window.removeEventListener('keydown', keepSaveKeyHere, true);
   }, []);
 
 
@@ -2104,20 +2254,6 @@ export default function AuditExecution() {
     return sorted;
   }, [sections]);
 
-  const summaryStats = useMemo(() => {
-    const totalSections = orderedSections.length;
-    const totalBoxes = overallCompletion.total;
-    const completeBoxes = overallCompletion.complete;
-    const remainingBoxes = Math.max(totalBoxes - completeBoxes, 0);
-
-    return {
-      totalSections,
-      totalBoxes,
-      completeBoxes,
-      remainingBoxes,
-      completion: overallCompletion.percentage,
-    };
-  }, [orderedSections.length, overallCompletion.complete, overallCompletion.total, overallCompletion.percentage]);
 
   if (!currentEngagement) {
     return (
@@ -2139,29 +2275,52 @@ export default function AuditExecution() {
     yearLabel(selectedYear?.display_name || financialYearDisplay),
     sentenceCaseArea(engagementTypeLabel(currentEngagement.engagement_type || '')),
   ]);
-  const noExecutions = !programsLoading && programs.length === 0;
+  const programsPending = (programsLoading || programsStale) && !programsLoadFailed;
+  const noExecutions = !programsPending && !programsLoadFailed && programs.length === 0;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4">
+    <div ref={pageRef} className="ae-page mx-auto w-full max-w-6xl space-y-4">
       {unsavedText.dialog}
       {importQuestion.dialog}
       {deleteAsk.dialog}
       {/* T-140 step 3: one header. The switcher replaces the Executions panel; the "…" menu holds the selected
-          execution's own actions. Switching goes through the unsaved-text question (selectProgram). */}
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold text-foreground">Audit Execution</h1>
+          execution's own actions. Switching goes through the unsaved-text question (selectProgram).
+          P1-1: the shared page header; the switcher, its menu and "New execution" are all 36 px tall. */}
+      <div className="space-y-0.5">
+        <PageHeader
+          title="Audit Execution"
+          actions={
+            !noExecutions && !closed ? (
+              <Button className="h-9" onClick={() => setCreateDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                New execution
+              </Button>
+            ) : undefined
+          }
+        >
           {programs.length > 0 && (
-            <div className="flex items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1">
               <Select value={selectedProgramId ?? ''} onValueChange={selectProgram}>
-                <SelectTrigger className="h-9 w-[18rem]" aria-label="Execution" title={selectedProgram?.name}>
+                <SelectTrigger className="h-9 w-[22rem] max-w-full bg-card" aria-label="Execution" title={selectedProgram?.name}>
                   <SelectValue placeholder="Choose an execution" />
                 </SelectTrigger>
-                <SelectContent className="max-h-72 w-[18rem]">
+                <SelectContent
+                  className="max-h-72 w-[22rem]"
+                  onCloseAutoFocus={(event) => {
+                    if (switchAskedRef.current) {
+                      switchAskedRef.current = false;
+                      event.preventDefault();
+                    }
+                  }}
+                >
                   {programs.map((program) => (
                     <SelectItem key={program.id} value={program.id}>
-                      <span className="block max-w-[15rem] truncate" title={program.name}>
-                        {program.name}
+                      {/* The workpaper reference, when there is one, tells two similar names apart. */}
+                      <span className="flex min-w-0 max-w-[19rem] items-baseline gap-2" title={program.name}>
+                        <span className="min-w-0 truncate">{program.name}</span>
+                        {program.workpaper_reference && (
+                          <span className="shrink-0 text-xs text-muted-foreground">{program.workpaper_reference}</span>
+                        )}
                       </span>
                     </SelectItem>
                   ))}
@@ -2181,6 +2340,7 @@ export default function AuditExecution() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
+                    {!closed && (
                     <DropdownMenuItem
                       onClick={() => {
                         editFromMenuRef.current = true;
@@ -2188,17 +2348,20 @@ export default function AuditExecution() {
                       }}
                     >
                       <Edit2 className="h-4 w-4 mr-2" />
-                      Edit Execution
+                      Edit execution
                     </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={() => setShowProgramDetails((prev) => !prev)}>
                       <Info className="h-4 w-4 mr-2" />
                       {showProgramDetails ? 'Hide details' : 'Details'}
                     </DropdownMenuItem>
+                    {!closed && (
                     <DropdownMenuItem onClick={() => openEvidenceDialog('program', selectedProgram.id)}>
                       <Paperclip className="h-4 w-4 mr-2" />
                       Attach evidence
                     </DropdownMenuItem>
-                    {canDelete && (
+                    )}
+                    {canDelete && !closed && (
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -2206,7 +2369,7 @@ export default function AuditExecution() {
                           onClick={() => void handleDeleteProgram(selectedProgram.id)}
                         >
                           <Trash2 className="h-4 w-4 mr-2" />
-                          Delete Execution
+                          Delete execution
                         </DropdownMenuItem>
                       </>
                     )}
@@ -2215,30 +2378,62 @@ export default function AuditExecution() {
               )}
             </div>
           )}
-          {!noExecutions && (
-            <Button className="ml-auto" onClick={() => setCreateDialogOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              New Execution
-            </Button>
-          )}
-        </div>
+        </PageHeader>
         {headerLine && <p className="text-sm text-muted-foreground">{headerLine}</p>}
       </div>
 
-      {programsLoading && programs.length === 0 ? (
-        <Skeleton className="h-24 w-full" />
+      {programsLoadFailed && programs.length === 0 ? (
+        <LoadFailed onRetry={() => void refetchPrograms()} />
+      ) : programsPending && programs.length === 0 ? (
+        <ExecutionSkeleton />
       ) : noExecutions ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
             <p className="text-sm text-muted-foreground">No executions yet for this assignment.</p>
+            {!closed && (
             <Button onClick={() => setCreateDialogOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
-              New Execution
+              New execution
             </Button>
+            )}
           </CardContent>
         </Card>
       ) : selectedProgramId && selectedProgram ? (
         <>
+          {/* P1-1: the summary strip. Progress with a bar whose track shows, then the boxes per status in the
+              theme's status colours. Line items marked not applicable are left out of every figure. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-[1.6fr_repeat(4,minmax(0,1fr))]">
+            <Panel className="col-span-2 px-4 py-3 sm:col-span-4 lg:col-span-1" data-testid="execution-progress">
+              <p className="text-xs text-muted-foreground">Progress</p>
+              <p className="mt-0.5 text-xl font-bold leading-7 tabular-nums text-foreground">
+                {boxesDoneText(overallCompletion.complete, overallCompletion.total)}
+                <span className="ml-1.5 text-sm font-medium text-muted-foreground">· {overallCompletion.percentage}%</span>
+              </p>
+              <div
+                className="mt-2 h-2 overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border"
+                role="progressbar"
+                aria-label="Boxes done"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={overallCompletion.percentage}
+              >
+                <div
+                  className="h-full rounded-full bg-success transition-[width] duration-200 motion-reduce:transition-none"
+                  style={{ width: `${overallCompletion.percentage}%` }}
+                />
+              </div>
+            </Panel>
+            {BOX_STATUS_KEYS.map((status) => (
+              <Panel key={status} className="px-4 py-3">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={cn('h-2 w-2 shrink-0 rounded-full', BOX_STATUS_META[status].dotClass)} aria-hidden="true" />
+                  {BOX_STATUS_META[status].label}
+                </p>
+                <p className="mt-0.5 text-xl font-bold leading-7 tabular-nums text-foreground">{boxStatusTotals[status]}</p>
+              </Panel>
+            ))}
+          </div>
+
           {showProgramDetails && (
             // T-140 step 3, fix round 1: compact label/value pairs.
             <Card>
@@ -2251,7 +2446,8 @@ export default function AuditExecution() {
                         <span className="whitespace-pre-wrap">{selectedProgram.description}</span>
                       ) : (
                         <span className="text-muted-foreground">
-                          No description.{' '}
+                          No description.{closed ? null : ' '}
+                          {!closed && (
                           <button
                             type="button"
                             className="font-medium text-primary underline-offset-4 hover:underline"
@@ -2259,6 +2455,7 @@ export default function AuditExecution() {
                           >
                             Edit
                           </button>
+                          )}
                         </span>
                       )}
                     </dd>
@@ -2290,8 +2487,9 @@ export default function AuditExecution() {
                       <EvidenceChips
                         attachments={programAttachments}
                         onOpen={handleOpenAttachment}
-                        onRemove={canDelete ? handleDeleteEvidence : undefined}
+                        onRemove={canDelete && !closed ? handleDeleteEvidence : undefined}
                       />
+                      {!closed && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -2301,6 +2499,7 @@ export default function AuditExecution() {
                         <Paperclip className="h-3 w-3 mr-1" />
                         Attach evidence
                       </Button>
+                      )}
                     </dd>
                   </dl>
                   <Button
@@ -2318,8 +2517,9 @@ export default function AuditExecution() {
           )}
 
           {/* T-140 step 3: the page scrolls as one; only this slim toolbar stays in view. "-top-6" because the
-              screen's scroll area has 24 px padding, which a sticky element respects. */}
-          <div className="sticky -top-6 z-20 -mx-6 border-b border-border bg-background px-6 py-2">
+              screen's scroll area has 24 px padding, which a sticky element respects. P2-8: as wide as the content.
+              Its height is read once per change (toolbarRef) for the open line item's sticky header below it. */}
+          <div ref={toolbarRef} className="sticky -top-6 z-20 border-b border-border bg-background py-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px] max-w-sm flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -2344,36 +2544,36 @@ export default function AuditExecution() {
                   <SelectItem value="complete">Complete</SelectItem>
                 </SelectContent>
               </Select>
+              {/* P2-8: one quiet toggle for the two (the same events as before). */}
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
+                className="ml-auto h-9"
                 onClick={() => {
+                  if (anyExpanded) {
+                    window.dispatchEvent(new CustomEvent('collapse-all-sections'));
+                    return;
+                  }
                   const allSectionIds = orderedSections.map((section) => section.id);
                   window.dispatchEvent(
                     new CustomEvent('expand-all-sections', { detail: { sectionIds: allSectionIds } })
                   );
                 }}
               >
-                Expand all
+                {anyExpanded ? <ChevronsDownUp className="h-4 w-4 mr-2" /> : <ChevronsUpDown className="h-4 w-4 mr-2" />}
+                {anyExpanded ? 'Collapse all' : 'Expand all'}
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  window.dispatchEvent(new CustomEvent('collapse-all-sections'));
-                }}
-              >
-                Collapse all
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setAddSectionDialogOpen(true)}>
+              {!closed && (
+              <Button variant="outline" size="sm" className="h-9" onClick={() => setAddSectionDialogOpen(true)}>
                 <Plus className="h-4 w-4 mr-2" />
                 Add line item
               </Button>
+              )}
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" disabled={importing}>
+                  <Button variant="outline" size="sm" className="h-9" disabled={importing}>
                     {importing ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin motion-reduce:animate-none" />
                     ) : (
                       <FileSpreadsheet className="h-4 w-4 mr-2" />
                     )}
@@ -2390,10 +2590,12 @@ export default function AuditExecution() {
                     <Download className="h-4 w-4 mr-2" />
                     Export
                   </DropdownMenuItem>
+                  {!closed && (
                   <DropdownMenuItem onClick={() => importInputRef.current?.click()} disabled={importing}>
                     <Upload className="h-4 w-4 mr-2" />
                     Import
                   </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
               <input
@@ -2411,25 +2613,17 @@ export default function AuditExecution() {
               />
             </div>
             {/* While line items are ticked, their bar is shown here (ProgramSections portals it) in place of the counts. */}
+            {/* P1-1: the counts moved to the summary strip above (data-testid="execution-progress"). */}
             <div ref={setSelectionSlot} className="mt-1.5 empty:hidden" />
-            {!selecting && (
-              <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" data-testid="execution-progress">
-                <span>{progressSentence(overallCompletion.complete, overallCompletion.total, summaryStats.completion)}</span>
-                <div className="h-1.5 w-24 shrink-0 rounded-full bg-muted" aria-hidden="true">
-                  <div
-                    className="h-1.5 rounded-full bg-success transition-all duration-300"
-                    style={{ width: `${overallCompletion.percentage}%` }}
-                  />
-                </div>
-              </div>
-            )}
           </div>
 
           <ProgramSections
             programId={selectedProgramId}
             sections={orderedSections}
             loading={sectionsLoading}
-            searchQuery={searchQuery}
+            loadFailed={sectionsLoadFailed}
+            onRetry={() => void refetchSections()}
+            searchQuery={deferredSearchQuery}
             statusFilter={statusFilter}
             boxStatusMap={boxStatusMap}
             canDelete={canDelete}
@@ -2447,7 +2641,9 @@ export default function AuditExecution() {
             onBulkDeleteSections={bulkDeleteSections}
             reviewNotes={reviewNotes}
             selectionSlot={selectionSlot}
-            onSelectingChange={setSelecting}
+            onExpandedChange={setAnyExpanded}
+            readOnly={closed}
+            canUnlock={canUnlock}
           />
         </>
       ) : null}
@@ -2455,7 +2651,7 @@ export default function AuditExecution() {
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="vera-page flex max-h-[92vh] max-w-2xl flex-col gap-3">
           <DialogHeader>
-            <DialogTitle>New Execution</DialogTitle>
+            <DialogTitle>New execution</DialogTitle>
             <DialogDescription>
               The execution starts with the standard line items, each with its boxes.
             </DialogDescription>
@@ -2540,6 +2736,8 @@ export default function AuditExecution() {
                           type="checkbox"
                           checked={isSelected}
                           readOnly
+                          // Fix rounds 4-5 (10, R4-m9): the tick box is named after the person.
+                          aria-label={member.full_name}
                           className="h-4 w-4 accent-primary"
                         />
                       </div>
@@ -2563,7 +2761,7 @@ export default function AuditExecution() {
               Cancel
             </Button>
             <Button size="sm" onClick={handleCreateProgram} disabled={creatingProgram}>
-              Create Execution
+              Create execution
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2583,7 +2781,7 @@ export default function AuditExecution() {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Edit Execution</DialogTitle>
+            <DialogTitle>Edit execution</DialogTitle>
             <DialogDescription>Change the name, reference, description or team of this execution.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -2652,6 +2850,7 @@ export default function AuditExecution() {
                           type="checkbox"
                           checked={isSelected}
                           readOnly
+                          aria-label={member.full_name}
                           className="h-4 w-4"
                         />
                       </div>
@@ -2716,42 +2915,26 @@ export default function AuditExecution() {
           }
         }}
       >
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Attach evidence</DialogTitle>
+        {/* P1-5: the footer stays pinned (only the middle scrolls), so Attach is always in view, also at 1280 x 704. */}
+        <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-4 overflow-hidden">
+          <DialogHeader className="shrink-0 pr-6">
+            <DialogTitle className="leading-7">{attachDialogTitle(evidenceTarget?.name)}</DialogTitle>
             <DialogDescription>
-              Choose files from the Evidence Vault, or add new files, to attach to this{' '}
-              {evidenceAttachmentLevel === 'box' ? 'box' : evidenceAttachmentLevel === 'section' ? 'line item' : 'execution'}.
+              {evidenceTarget?.context ||
+                `Choose files from the Evidence Vault, or add new files, to attach to this ${
+                  evidenceAttachmentLevel === 'box' ? 'box' : evidenceAttachmentLevel === 'section' ? 'line item' : 'execution'
+                }.`}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            {/* Upload New Evidence */}
-            <div className="border rounded-lg p-4 bg-muted/30">
-              <div className="flex items-center justify-between mb-2">
-                <Label className="font-medium">Add new files</Label>
-              </div>
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    type="file"
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
-                    multiple
-                    onChange={(e) => {
-                      handleQueueEvidence(e.target.files);
-                      e.currentTarget.value = '';
-                    }}
-                    className="flex-1"
-                    disabled={evidenceUploading}
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={() => navigate('/evidence')}
-                    disabled={evidenceUploading}
-                  >
-                    <ExternalLink className="h-4 w-4 mr-2" />
-                    Open Evidence Vault
-                  </Button>
-                </div>
+          <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-1">
+            {/* Upload New Evidence: the app's own drop area and button, not the browser's file input. */}
+            <div className="space-y-3">
+              <EvidenceDropArea
+                disabled={evidenceUploading}
+                onFiles={handleQueueEvidence}
+              />
+              {/* Asked only once new files are chosen, so the first view has one decision. */}
+              {pendingEvidenceFiles.length > 0 && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Evidence type</Label>
@@ -2778,15 +2961,18 @@ export default function AuditExecution() {
                     />
                   </div>
                 </div>
+              )}
                 {pendingEvidenceFiles.length > 0 && (
-                  <div className="rounded-md border bg-background/70 p-2 text-xs">
-                    <div className="mb-1 text-muted-foreground">
+                  <div className="rounded-[10px] border p-2 text-xs">
+                    <div className="mb-1 px-1 text-muted-foreground">
                       {fileCount(pendingEvidenceFiles.length)} to upload when you attach
                     </div>
-                    <div className="space-y-1 max-h-24 overflow-y-auto">
+                    <div className="space-y-0.5">
                       {pendingEvidenceFiles.map((file, index) => (
-                        <div key={`${file.name}-${index}`} className="flex items-center justify-between gap-2">
-                          <span className="truncate">{file.name}</span>
+                        <div key={`${file.name}-${index}`} className="flex items-center gap-2 px-1">
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                          <span className="shrink-0 tabular-nums text-muted-foreground">{fileSizeText(file.size)}</span>
                           <Button
                             type="button"
                             variant="ghost"
@@ -2808,15 +2994,14 @@ export default function AuditExecution() {
                 )}
                 {evidenceUploading && (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                     Uploading and attaching files…
                   </div>
                 )}
-              </div>
             </div>
             {evidenceLoading ? (
               <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground motion-reduce:animate-none" />
               </div>
             ) : evidenceFiles.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
@@ -2826,87 +3011,102 @@ export default function AuditExecution() {
               </div>
             ) : (
               <div className="space-y-2">
-              {/* T-140 step 3: a small filter for a long Vault list. */}
-              <Input
-                value={evidenceFilter}
-                onChange={(e) => setEvidenceFilter(e.target.value)}
-                placeholder="Filter files by name"
-                aria-label="Filter files by name"
-                className="h-8"
-              />
-              <div className="border rounded-lg divide-y max-h-[400px] overflow-y-auto">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="flex-1 text-xs font-semibold text-muted-foreground">From the Evidence Vault</p>
+                {/* T-140 step 3: a small filter for a long Vault list. */}
+                <div className="relative w-full sm:w-56">
+                  <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    value={evidenceFilter}
+                    onChange={(e) => setEvidenceFilter(e.target.value)}
+                    placeholder="Filter files by name"
+                    aria-label="Filter files by name"
+                    className="h-8 pl-8"
+                  />
+                </div>
+              </div>
+              {/* One bordered list; each row is a label, so a click anywhere on it ticks its box (also by keyboard). */}
+              <div className="divide-y overflow-hidden rounded-[10px] border">
                 {evidenceFiles
                   .filter((file) => !evidenceFilter.trim() || file.name.toLowerCase().includes(evidenceFilter.trim().toLowerCase()))
                   .map((file) => {
                   const isSelected = selectedEvidenceIds.includes(file.id);
                   const alreadyAttached = attachmentPathsForTarget.has(file.file_path);
+                  const checkboxId = `attach-evidence-${file.id}`;
                   return (
-                    <div
+                    <label
                       key={file.id}
+                      htmlFor={checkboxId}
                       className={cn(
-                        'flex items-center justify-between p-3',
-                        alreadyAttached ? 'opacity-60 cursor-not-allowed' : 'hover:bg-muted/50 cursor-pointer'
+                        'flex min-h-11 items-center gap-3 px-3 py-2 text-sm transition-colors duration-150 motion-reduce:transition-none',
+                        alreadyAttached ? 'cursor-not-allowed' : isSelected ? 'cursor-pointer bg-accent/50' : 'cursor-pointer hover:bg-accent/40'
                       )}
-                      aria-disabled={alreadyAttached}
-                      onClick={() => {
-                        // T-140 (finding 20): a file already attached here cannot be attached again.
-                        if (alreadyAttached) return;
-                        setSelectedEvidenceIds(prev =>
-                          isSelected
-                            ? prev.filter(id => id !== file.id)
-                            : [...prev, file.id]
-                        );
-                      }}
                     >
-                      <div className="flex items-center gap-3 flex-1">
-                        <FileText className="h-5 w-5 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium truncate">{file.name}</p>
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            <span>{file.file_type}</span>
-                            <span>{(file.file_size / 1024).toFixed(1)} KB</span>
-                            {file.workpaper_ref && <span>WP: {file.workpaper_ref}</span>}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {alreadyAttached && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Attached
-                          </Badge>
+                      <Checkbox
+                        id={checkboxId}
+                        checked={isSelected || alreadyAttached}
+                        disabled={alreadyAttached}
+                        onCheckedChange={() => {
+                          // T-140 (finding 20): a file already attached here cannot be attached again.
+                          if (alreadyAttached) return;
+                          setSelectedEvidenceIds(prev =>
+                            isSelected
+                              ? prev.filter(id => id !== file.id)
+                              : [...prev, file.id]
+                          );
+                        }}
+                      />
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className={cn('block truncate', alreadyAttached ? 'text-muted-foreground' : 'font-medium text-foreground')}>
+                          {file.name}
+                        </span>
+                        {file.workpaper_ref && (
+                          <span className="block text-xs text-muted-foreground">WP: {file.workpaper_ref}</span>
                         )}
-                        <input
-                          type="checkbox"
-                          checked={isSelected || alreadyAttached}
-                          disabled={alreadyAttached}
-                          readOnly
-                          className="h-4 w-4"
-                        />
-                      </div>
-                    </div>
+                      </span>
+                      {alreadyAttached ? (
+                        <Badge variant="success" className="shrink-0 text-xs">Attached</Badge>
+                      ) : (
+                        <Badge variant="neutral" className="shrink-0 text-xs font-medium">
+                          {fileTypeLabel(file.name, file.file_path)}
+                        </Badge>
+                      )}
+                      <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                        {fileSizeText(file.file_size)}
+                      </span>
+                    </label>
                   );
                 })}
               </div>
               </div>
             )}
           </div>
-          <DialogFooter>
-            <div className="flex items-center justify-between w-full">
-              <p className="text-sm text-muted-foreground">
+          <DialogFooter className="-mx-6 shrink-0 border-t px-6 pt-4">
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <p className="mr-auto text-sm text-muted-foreground">
                 {fileCount(selectedEvidenceIds.length + pendingEvidenceFiles.length)} ready to attach
               </p>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setEvidenceDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleAttachEvidence}
-                  disabled={(selectedEvidenceIds.length === 0 && pendingEvidenceFiles.length === 0) || evidenceUploading}
-                >
-                  <Paperclip className="h-4 w-4 mr-2" />
-                  Attach {(selectedEvidenceIds.length + pendingEvidenceFiles.length) > 0 && `(${selectedEvidenceIds.length + pendingEvidenceFiles.length})`}
-                </Button>
-              </div>
+              <Button
+                variant="ghost"
+                className="h-9 text-muted-foreground hover:text-foreground"
+                onClick={() => navigate('/evidence')}
+                disabled={evidenceUploading}
+              >
+                <ExternalLink className="h-4 w-4 mr-2" />
+                Open Evidence Vault
+              </Button>
+              <Button variant="outline" className="h-9" onClick={() => setEvidenceDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                className="h-9"
+                onClick={handleAttachEvidence}
+                disabled={(selectedEvidenceIds.length === 0 && pendingEvidenceFiles.length === 0) || evidenceUploading}
+              >
+                <Paperclip className="h-4 w-4 mr-2" />
+                {attachButtonText(selectedEvidenceIds.length + pendingEvidenceFiles.length)}
+              </Button>
             </div>
           </DialogFooter>
         </DialogContent>
@@ -2914,7 +3114,17 @@ export default function AuditExecution() {
 
       {/* Comment Dialog */}
       <Dialog open={commentDialogOpen} onOpenChange={setCommentDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent
+          className="max-w-2xl"
+          onCloseAutoFocus={(event) => {
+            const opener = commentOpenerRef.current;
+            commentOpenerRef.current = null;
+            if (opener?.isConnected) {
+              event.preventDefault();
+              opener.focus();
+            }
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Comments</DialogTitle>
             <DialogDescription>Comments on this box. They also appear in Review Notes.</DialogDescription>
@@ -2947,6 +3157,7 @@ export default function AuditExecution() {
                               </div>
                             )}
                           </div>
+                          {!closed && (
                           <div className="flex items-center gap-2">
                             <Button
                               size="sm"
@@ -2966,6 +3177,7 @@ export default function AuditExecution() {
                             </Button>
                             )}
                           </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -2973,7 +3185,8 @@ export default function AuditExecution() {
               </div>
             )}
             
-            {/* New Comment Input */}
+            {/* New Comment Input (none on a closed assignment: fix round 4, 7) */}
+            {!closed && (
             <div className="space-y-2">
               <Label htmlFor="box-comment">Add a comment</Label>
               <Textarea
@@ -2984,21 +3197,32 @@ export default function AuditExecution() {
                 className="min-h-[100px]"
               />
             </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCommentDialogOpen(false)}>
-              Cancel
+              {closed ? 'Close' : 'Cancel'}
             </Button>
+            {!closed && (
             <Button onClick={handleAddComment} disabled={!newCommentText.trim() || savingComment}>
               <MessageSquare className="h-4 w-4 mr-2" />
               Add comment
             </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
   );
 }
+
+/** Opens the Attach evidence dialog; `target` names the box or line item for its title (P1-5). */
+type AttachEvidenceHandler = (
+  level: 'program' | 'section' | 'box',
+  id: string,
+  sectionId?: string,
+  target?: { name: string; lineItem?: string }
+) => void;
 
 // Program Sections Component
 interface ProgramSectionsProps {
@@ -3010,14 +3234,15 @@ interface ProgramSectionsProps {
   boxStatusMap: Record<string, SectionBoxMetrics>;
   /** Whether the user may delete here (partners and admins); otherwise no delete control is shown. */
   canDelete: boolean;
-  onAttachEvidence: (level: 'program' | 'section' | 'box', id: string, sectionId?: string) => void;
+  onAttachEvidence: AttachEvidenceHandler;
   onUploadBoxEvidence?: (boxId: string, sectionId: string, files: FileList | null) => void;
   attachments: any[];
   onDeleteEvidence: (attachment: { id: string; file_path: string }) => void;
   onOpenEvidence: (attachment: { file_path: string; file_name: string }) => void;
   onBoxStatusUpdate: (sectionId: string, metrics: SectionBoxMetrics) => void;
   onExportBox?: (box: AuditExecutionBox, sectionName: string, format: 'excel' | 'word') => void;
-  updateSectionName: (sectionId: string, newName: string) => void;
+  /** Resolves false when the name was not saved. */
+  updateSectionName: (sectionId: string, newName: string) => Promise<boolean> | void;
   toggleSectionApplicability: (sectionId: string) => void;
   onSwapSectionOrder: (firstSectionId: string, secondSectionId: string) => void;
   onDeleteSection: (sectionId: string) => void;
@@ -3025,8 +3250,15 @@ interface ProgramSectionsProps {
   reviewNotes: any[];
   /** Where the multi-select bar is shown (the page's sticky toolbar); without it the bar sits above the list. */
   selectionSlot?: HTMLElement | null;
-  /** Told when line items are ticked or no longer ticked, so the page can hide its counts line meanwhile. */
-  onSelectingChange?: (selecting: boolean) => void;
+  /** Told whether any line item is open, so the toolbar's one button can say "Collapse all" or "Expand all". */
+  onExpandedChange?: (anyExpanded: boolean) => void;
+  /** The line items could not be read: "Could not load. Try again." with this as the retry. */
+  loadFailed?: boolean;
+  onRetry?: () => void;
+  /** Fix round 4 (7): the assignment is closed; nothing here can be changed. */
+  readOnly?: boolean;
+  /** Fix round 4 (8): whether this user may unlock a locked box. */
+  canUnlock?: boolean;
 }
 
 function ProgramSections({ 
@@ -3051,12 +3283,40 @@ function ProgramSections({
   onBulkDeleteSections,
   reviewNotes,
   selectionSlot,
-  onSelectingChange,
+  onExpandedChange,
+  loadFailed,
+  onRetry,
+  readOnly = false,
+  canUnlock = false,
 }: ProgramSectionsProps) {
   const deleteAsk = useAskQuestion();
+  // Fix round 1 (A2): the page's handlers change on every page render; the line items get stable ones that call the
+  // latest, so an open line item (memo) is not redrawn by unrelated changes.
+  const latestHandlers = useRef({ onAttachEvidence, onUploadBoxEvidence, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox });
+  latestHandlers.current = { onAttachEvidence, onUploadBoxEvidence, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox };
+  const stable = useMemo(
+    () => ({
+      onAttachEvidence: ((...args: Parameters<AttachEvidenceHandler>) =>
+        latestHandlers.current.onAttachEvidence(...args)) as AttachEvidenceHandler,
+      onUploadBoxEvidence: (boxId: string, sectionId: string, files: FileList | null) =>
+        latestHandlers.current.onUploadBoxEvidence?.(boxId, sectionId, files),
+      onDeleteEvidence: (attachment: { id: string; file_path: string }) => latestHandlers.current.onDeleteEvidence(attachment),
+      onOpenEvidence: (attachment: { file_path: string; file_name: string }) => latestHandlers.current.onOpenEvidence(attachment),
+      onBoxStatusUpdate: (sectionId: string, metrics: SectionBoxMetrics) =>
+        latestHandlers.current.onBoxStatusUpdate(sectionId, metrics),
+      onExportBox: (box: AuditExecutionBox, sectionName: string, format: 'excel' | 'word') =>
+        latestHandlers.current.onExportBox?.(box, sectionName, format),
+    }),
+    []
+  );
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [editedSectionName, setEditedSectionName] = useState('');
+  // The rename open now, for a save that fails later (R2-I1).
+  const editingSectionRef = useRef<string | null>(null);
+  useEffect(() => {
+    editingSectionRef.current = editingSectionId;
+  }, [editingSectionId]);
   const [selectedSectionIds, setSelectedSectionIds] = useState<string[]>([]);
   const [pendingDeletionIds, setPendingDeletionIds] = useState<string[]>([]);
   const renamingRef = useRef(false);
@@ -3113,8 +3373,22 @@ function ProgramSections({
       return;
     }
 
-    updateSectionName(sectionId, nextName);
     setEditingSectionId(null);
+    // Fix rounds 2-3 (m-1, R2-I1): a save that fails opens the name field again with the typed name in it, but never
+    // over a rename the user has started meanwhile; then the typed name is shown in a message that stays.
+    void Promise.resolve(updateSectionName(sectionId, nextName)).then((saved) => {
+      if (saved !== false) return;
+      if (failedRenameAction(editingSectionRef.current) === 'reopen') {
+        setEditedSectionName(nextName);
+        setEditingSectionId(sectionId);
+      } else {
+        toast.error(`The new name "${nextName}" was not saved.`, {
+          description: 'Rename the line item again when you have finished the one that is open.',
+          duration: Infinity,
+          closeButton: true,
+        });
+      }
+    });
   };
 
   const handleCancelEdit = () => {
@@ -3132,6 +3406,10 @@ function ProgramSections({
   const filteredSections = sections.filter((section) => {
     if (pendingDeletionSet.has(section.id)) {
       return false;
+    }
+    // Fix round 4 (3): a line item holding unsaved text stays in view (marked "Unsaved") while a search or filter is on.
+    if (draftSectionIds.has(section.id)) {
+      return true;
     }
     const displayName = DEFAULT_SECTION_NAMES.includes(
       normalizeSectionName(section.name)
@@ -3165,14 +3443,22 @@ function ProgramSections({
     return metrics.filteredCount > 0;
   });
 
-  const selecting = canDelete && selectedSectionIds.length > 0 && filteredSections.length > 0;
+  const selecting = canDelete && !readOnly && selectedSectionIds.length > 0 && filteredSections.length > 0;
+  // M10: only line items that are shown count as open, so the toolbar never says "Collapse all" with nothing open.
+  const anyExpanded = filteredSections.some((section) => expandedSections.includes(section.id));
   useEffect(() => {
-    onSelectingChange?.(selecting);
-  }, [selecting, onSelectingChange]);
-  useEffect(() => () => onSelectingChange?.(false), [onSelectingChange]);
+    onExpandedChange?.(anyExpanded);
+  }, [anyExpanded, onExpandedChange]);
+  useEffect(() => () => onExpandedChange?.(false), [onExpandedChange]);
+  // Fix round 1 (13): a line item keeps its own number when a filter hides others.
+  const positionOf = useMemo(() => new Map(sections.map((section, index) => [section.id, index + 1])), [sections]);
 
   if (loading) {
-    return <Skeleton className="h-40 w-full" />;
+    return <LineItemsSkeleton />;
+  }
+
+  if (loadFailed) {
+    return <LoadFailed onRetry={() => onRetry?.()} />;
   }
 
   const visibleSectionIds = filteredSections.map((section) => section.id);
@@ -3278,6 +3564,9 @@ function ProgramSections({
     <div className="space-y-2">
       {deleteAsk.dialog}
       {selectionSlot ? selectionBar && createPortal(selectionBar, selectionSlot) : selectionBar}
+      {/* P1-1: the list sits in a card. "overflow: clip" keeps the rows inside its rounded corners without making it a
+          scroll area, so the open line item's header can still stick under the toolbar (P1-6). */}
+      <Panel className="overflow-clip">
       <Accordion type="multiple" value={expandedSections} onValueChange={setExpandedSections}>
         {filteredSections.length === 0 ? (
           <div className="text-center py-6 text-sm text-muted-foreground">
@@ -3299,21 +3588,34 @@ function ProgramSections({
           );
           const metrics = boxStatusMap[section.id];
           const sectionLocked = isLockedValue(section.locked);
+          // P1-2: a boolean, so a line item marked not applicable (SQLite gives 0) never renders a stray "0". M9: the
+          // same rule as the totals (isApplicable).
+          const applicable = isApplicable(section.is_applicable);
+          const progress = rowProgress(metrics, applicable);
+          const isOpen = expandedSections.includes(section.id);
 
           return (
             <AccordionItem
               key={section.id}
               value={section.id}
-              className="border-b"
+              className="border-b last:border-b-0"
             >
               {/* T-140 step 3: the tick box and the "…" menu sit beside the row's open/close button, not inside it,
                   so no button is nested in another and a menu choice never opens or closes the line item. Fix round 1: the
-                  tick box shows on hover or focus of the row, and on every row once any line item is ticked. */}
-              <div className="group/row flex items-center gap-2">
-                {canDelete && (
+                  tick box shows on hover or focus of the row, and on every row once any line item is ticked.
+                  P1-6: the open line item's header stays in view just under the toolbar while its boxes scroll. */}
+              <div
+                className={cn(
+                  'group/row flex min-h-11 items-center gap-2 pl-3 pr-2 transition-colors duration-150 motion-reduce:transition-none',
+                  // Fix round 1 (B11): a hover tint that shows in both themes.
+                  isOpen ? 'sticky z-10 border-b bg-card' : 'hover:bg-accent/50'
+                )}
+                style={isOpen ? { top: 'calc(var(--ae-toolbar-h, 3.3125rem) - 1.5rem)' } : undefined}
+              >
+                {canDelete && !readOnly && (
                   <Checkbox
                     className={cn(
-                      'transition-opacity',
+                      'transition-opacity duration-150 motion-reduce:transition-none',
                       selectedSectionIds.length > 0
                         ? 'opacity-100'
                         : 'opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
@@ -3365,33 +3667,31 @@ function ProgramSections({
                   ) : (
                     <AccordionTrigger
                       className={cn(
-                        "text-sm font-semibold hover:no-underline py-1.5",
-                        !section.is_applicable && "cursor-not-allowed"
+                        // P1-2: a 44 px row; a 2 px focus ring inside the row; the chevron in muted ink.
+                        'h-11 rounded-md py-0 text-[15px] leading-6 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>svg]:text-muted-foreground',
+                        isOpen ? 'font-semibold' : 'font-medium',
+                        !applicable && "cursor-not-allowed"
                       )}
                       onClick={(e) => {
                         // A line item marked not applicable does not open.
-                        if (!section.is_applicable) {
+                        if (!applicable) {
                           e.preventDefault();
                         }
                       }}
                     >
-                      <div className="flex w-full min-w-0 items-center gap-2 pr-2">
-                        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-[10px] font-semibold flex-shrink-0">
-                          {index + 1}
+                      <div className="flex w-full min-w-0 items-center gap-3 pr-3">
+                        {/* P1-2: a muted figure instead of the blue pill. */}
+                        <span className="w-6 shrink-0 text-right text-[13px] font-normal tabular-nums text-muted-foreground">
+                          {positionOf.get(section.id) ?? index + 1}
                         </span>
                         <span
                           className={cn(
                             "min-w-0 truncate text-left",
-                            !section.is_applicable && "text-muted-foreground"
+                            !applicable && "font-normal text-muted-foreground"
                           )}
                         >
                           {displayName}
                         </span>
-                        {!section.is_applicable && (
-                          <Badge variant="neutral" className="flex-shrink-0 text-xs font-medium">
-                            Not applicable
-                          </Badge>
-                        )}
                         {sectionLocked && (
                           <Badge variant="neutral" className="flex-shrink-0 text-xs font-medium">
                             <Lock className="mr-1 h-3 w-3" />
@@ -3405,12 +3705,37 @@ function ProgramSections({
                         )}
                         <span className="ml-auto flex flex-shrink-0 items-center gap-3 pl-2 text-xs font-normal text-muted-foreground">
                           {sectionAttachments.length > 0 && <span>{fileCount(sectionAttachments.length)} attached</span>}
-                          {metrics && section.is_applicable && <span>{boxesDoneText(metrics.complete, metrics.total)}</span>}
+                          {/* P1-2: "Not applicable" without a count; "Done" when complete; else a small bar and "2 of 5". */}
+                          {progress?.kind === 'not-applicable' && (
+                            <Badge variant="neutral" className="text-xs font-semibold">
+                              Not applicable
+                            </Badge>
+                          )}
+                          {progress?.kind === 'done' && (
+                            <Badge variant="success" className="gap-1 text-xs font-semibold">
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              Done
+                            </Badge>
+                          )}
+                          {progress?.kind === 'count' && (
+                            // Fix round 1 (A1): "relative", so the sr-only words below are placed inside this row and
+                            // never make the page taller than the window (which moved the shell and closed menus).
+                            <span className="relative flex items-center gap-2.5 tabular-nums">
+                              <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border" aria-hidden="true">
+                                <span className="block h-full rounded-full bg-success" style={{ width: `${progress.percent}%` }} />
+                              </span>
+                              <span>
+                                {progress.text}
+                                <span className="sr-only"> boxes done</span>
+                              </span>
+                            </span>
+                          )}
                         </span>
                       </div>
                     </AccordionTrigger>
                   )}
                 </div>
+                {!readOnly && (
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -3421,7 +3746,8 @@ function ProgramSections({
                         if (node) rowMenuRefs.current.set(section.id, node);
                         else rowMenuRefs.current.delete(section.id);
                       }}
-                      className="h-7 w-7 flex-shrink-0"
+                      // P1-2: shown on hover or keyboard focus of the row (and while its menu is open); always reachable by Tab.
+                      className="h-8 w-8 flex-shrink-0 text-muted-foreground opacity-0 transition-opacity duration-150 hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100 motion-reduce:transition-none"
                       aria-label={`Actions for ${displayName}`}
                     >
                       <MoreHorizontal className="h-4 w-4" />
@@ -3447,14 +3773,14 @@ function ProgramSections({
                       Rename
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => toggleSectionApplicability(section.id)}>
-                      {section.is_applicable ? (
+                      {applicable ? (
                         <><X className="h-4 w-4 mr-2" />Mark as not applicable</>
                       ) : (
                         <><Check className="h-4 w-4 mr-2" />Mark as applicable</>
                       )}
                     </DropdownMenuItem>
-                    {section.is_applicable && (
-                      <DropdownMenuItem onClick={() => onAttachEvidence('section', section.id)}>
+                    {applicable && (
+                      <DropdownMenuItem onClick={() => onAttachEvidence('section', section.id, undefined, { name: displayName })}>
                         <Paperclip className="h-4 w-4 mr-2" />
                         Attach evidence
                       </DropdownMenuItem>
@@ -3494,23 +3820,28 @@ function ProgramSections({
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
+                )}
               </div>
-            <AccordionContent>
+            {/* P1-3: the boxes sit indented under their line item, on a faint tray. */}
+            <AccordionContent className="bg-muted/40 pb-4 pl-12 pr-4 pt-3">
               <SectionContent
                 sectionId={section.id}
                 sectionName={displayName}
                 canDelete={canDelete}
-                onAttachEvidence={onAttachEvidence}
-                onUploadBoxEvidence={onUploadBoxEvidence}
+                onAttachEvidence={stable.onAttachEvidence}
+                onUploadBoxEvidence={onUploadBoxEvidence ? stable.onUploadBoxEvidence : undefined}
                 attachments={attachments}
-                onDeleteEvidence={onDeleteEvidence}
-                onOpenEvidence={onOpenEvidence}
-                onBoxStatusUpdate={onBoxStatusUpdate}
-                onExportBox={onExportBox}
+                onDeleteEvidence={stable.onDeleteEvidence}
+                onOpenEvidence={stable.onOpenEvidence}
+                onBoxStatusUpdate={stable.onBoxStatusUpdate}
+                onExportBox={onExportBox ? stable.onExportBox : undefined}
                 searchQuery={searchQuery}
                 statusFilter={statusFilter}
                 sectionMatchesSearch={sectionMatchesSearch}
                 reviewNotes={reviewNotes}
+                expectedBoxes={metrics?.total}
+                readOnly={readOnly}
+                canUnlock={canUnlock}
               />
             </AccordionContent>
           </AccordionItem>
@@ -3518,6 +3849,7 @@ function ProgramSections({
         })
       )}
     </Accordion>
+      </Panel>
     </div>
   );
 }
@@ -3526,7 +3858,7 @@ interface SectionContentProps {
   sectionId: string;
   sectionName: string;
   canDelete: boolean;
-  onAttachEvidence: (level: 'program' | 'section' | 'box', id: string, sectionId?: string) => void;
+  onAttachEvidence: AttachEvidenceHandler;
   onUploadBoxEvidence?: (boxId: string, sectionId: string, files: FileList | null) => void;
   attachments: any[];
   onDeleteEvidence: (attachment: { id: string; file_path: string }) => void;
@@ -3537,30 +3869,46 @@ interface SectionContentProps {
   statusFilter: string;
   sectionMatchesSearch: boolean;
   reviewNotes: any[];
+  /** How many boxes the line item holds, when known: the loading placeholders match it. */
+  expectedBoxes?: number;
+  /** Fix round 4 (7): the assignment is closed; nothing here can be changed. */
+  readOnly?: boolean;
+  /** Fix round 4 (8): whether this user may unlock a locked box. */
+  canUnlock?: boolean;
 }
 
-function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, onUploadBoxEvidence, attachments, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox, searchQuery, statusFilter, sectionMatchesSearch, reviewNotes }: SectionContentProps) {
-  const { boxes, loading, updateBox, deleteBox, createBox, updateBoxStatus, toggleBoxLock, reorderBoxes, swapBoxes, refetch } = useWorkingSectionBoxes(sectionId);
+// Fix round 1 (A2): a line item redraws only when its own props change; the page passes it stable handlers.
+const SectionContent = memo(function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, onUploadBoxEvidence, attachments, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox, searchQuery, statusFilter, sectionMatchesSearch, reviewNotes, expectedBoxes, readOnly = false, canUnlock = false }: SectionContentProps) {
+  const { boxes, loading, loadFailed, updateBox, deleteBox, createBox, updateBoxStatus, toggleBoxLock, reorderBoxes, swapBoxes, readStoredBox, refreshKeepingUnsaved, refetch } = useWorkingSectionBoxes(sectionId);
+  // Fix round 4 (3): boxes with unsaved text stay in view while a search or filter is on (they show "Unsaved").
+  const draftKey = useSectionDraftKey(sectionId);
   const [addingBox, setAddingBox] = useState(false);
   const [newHeader, setNewHeader] = useState('');
   const [savingBox, setSavingBox] = useState(false);
   const [draggingBoxId, setDraggingBoxId] = useState<string | null>(null);
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
-  // Memoize box props to avoid recreating objects on every render
+  // Each box keeps the same object while its row and its comment count are unchanged, so the boxes that did not
+  // change are not redrawn (fix round 1, A2).
+  const boxCache = useRef(new Map<string, { source: AuditExecutionBox; count: number; value: AuditExecutionBox & { comment_count: number } }>());
   const getMemoizedBox = useMemo(() => {
-    const boxMap = new Map();
-    boxes.forEach(box => {
-      boxMap.set(box.id, { 
-        ...box, 
-        comment_count: reviewNotes.filter(note => note.title.includes(box.id)).length 
-      });
+    const next = new Map<string, { source: AuditExecutionBox; count: number; value: AuditExecutionBox & { comment_count: number } }>();
+    boxes.forEach((box) => {
+      const count = reviewNotes.filter((note) => note.title.includes(box.id)).length;
+      const cached = boxCache.current.get(box.id);
+      next.set(
+        box.id,
+        cached && cached.source === box && cached.count === count ? cached : { source: box, count, value: { ...box, comment_count: count } }
+      );
     });
-    return (boxId: string) => boxMap.get(boxId);
+    boxCache.current = next;
+    return (boxId: string) => next.get(boxId)?.value;
   }, [boxes, reviewNotes]);
 
-  const filteredBoxes = useMemo(() => (
-    boxes.filter((box) => {
+  // Fix rounds 4-5 (3, R4-m7): a box with unsaved text is shown even when it does not match; "matched" counts only
+  // the boxes that really match, for the "No boxes … match" line.
+  const { filteredBoxes, matchedCount } = useMemo(() => {
+    const matches = (box: AuditExecutionBox) => {
       const normalizedStatus = Object.prototype.hasOwnProperty.call(EMPTY_STATUS_COUNTS, box.status)
         ? box.status
         : 'not-commenced';
@@ -3579,8 +3927,16 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
       }
       
       return true;
-    })
-  ), [boxes, statusFilter, normalizedSearch, sectionMatchesSearch]);
+    };
+    let matched = 0;
+    const shown = boxes.filter((box) => {
+      const ok = matches(box);
+      if (ok) matched += 1;
+      return ok || boxDrafts.get(box.id) !== undefined;
+    });
+    return { filteredBoxes: shown, matchedCount: matched };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftKey: re-run when boxes gain or lose unsaved text
+  }, [boxes, statusFilter, normalizedSearch, sectionMatchesSearch, draftKey]);
 
   // Update parent component whenever box statuses change
   useEffect(() => {
@@ -3607,10 +3963,23 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
     return () => window.removeEventListener('refresh-audit-execution-boxes', handler);
   }, [refetch]);
 
-  const handleCommentClick = (boxId: string) => {
-    // This will be handled by parent component
-    window.dispatchEvent(new CustomEvent('open-comment-dialog', { detail: { boxId } }));
-  };
+  // Fix round 4 (1): a window that comes back into focus shows what is stored now (another window may have saved);
+  // boxes with unsaved text are left as they are, and their Save checks the stored text first.
+  // Fix round 5 (R4-m3): at most once every 5 s, and not for a line item that holds unsaved text.
+  const refreshRef = useRef(refreshKeepingUnsaved);
+  refreshRef.current = refreshKeepingUnsaved;
+  const lastRefresh = useRef(0);
+  useEffect(() => {
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastRefresh.current < 5000) return;
+      if (boxDrafts.list().some((draft) => draft.sectionId === sectionId)) return;
+      lastRefresh.current = now;
+      void refreshRef.current();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [sectionId]);
 
   // T-140 (findings 13, 21): Enter adds the box; a blank name is refused; on failure the form stays open (the hook
   // has said why).
@@ -3641,8 +4010,59 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
     if (neighbour) void swapBoxes(boxId, neighbour);
   };
 
+  // Fix round 1 (A2): the same handler functions for every box and every render; each reads the latest values here.
+  const latest = useRef({ boxes, updateBox, deleteBox, updateBoxStatus, toggleBoxLock, moveVisible, onAttachEvidence, onUploadBoxEvidence, onOpenEvidence, onDeleteEvidence, onExportBox, sectionId, sectionName, readStoredBox, refreshKeepingUnsaved });
+  latest.current = { boxes, updateBox, deleteBox, updateBoxStatus, toggleBoxLock, moveVisible, onAttachEvidence, onUploadBoxEvidence, onOpenEvidence, onDeleteEvidence, onExportBox, sectionId, sectionName, readStoredBox, refreshKeepingUnsaved };
+  const boxHandlers = useMemo(() => {
+    const find = (boxId: string) => latest.current.boxes.find((item) => item.id === boxId);
+    return {
+      onUpdate: (boxId: string, updates: Partial<AuditExecutionBox>, failureMessage?: string) =>
+        latest.current.updateBox(boxId, updates, failureMessage),
+      nameProblem: (boxId: string, name: string) =>
+        boxNameProblem(
+          name,
+          latest.current.boxes.filter((other) => other.id !== boxId).map((other) => other.header),
+          normalizeHeader
+        ),
+      onDelete: (boxId: string) => void latest.current.deleteBox(boxId),
+      onAttach: (boxId: string) =>
+        latest.current.onAttachEvidence('box', boxId, latest.current.sectionId, {
+          name: normalizeHeader(find(boxId)?.header || ''),
+          lineItem: latest.current.sectionName,
+        }),
+      onUploadFiles: (boxId: string, files: FileList | null) =>
+        latest.current.onUploadBoxEvidence?.(boxId, latest.current.sectionId, files),
+      onStatusChange: (boxId: string, status: BoxStatus) => void latest.current.updateBoxStatus(boxId, status),
+      onToggleLock: (boxId: string) => void latest.current.toggleBoxLock(boxId),
+      onCommentClick: (boxId: string) =>
+        window.dispatchEvent(new CustomEvent('open-comment-dialog', { detail: { boxId } })),
+      onOpenAttachment: (attachment: { file_path: string; file_name: string }) => latest.current.onOpenEvidence(attachment),
+      onRemoveAttachment: (attachment: { id: string; file_path: string }) => latest.current.onDeleteEvidence(attachment),
+      onExport: (boxId: string, format: 'excel' | 'word') => {
+        const box = find(boxId);
+        if (box) latest.current.onExportBox?.(box, latest.current.sectionName, format);
+      },
+      onMoveUp: (boxId: string) => latest.current.moveVisible(boxId, 'up'),
+      onMoveDown: (boxId: string) => latest.current.moveVisible(boxId, 'down'),
+      readStored: (boxId: string) => latest.current.readStoredBox(boxId),
+      onReload: (boxId: string) => void latest.current.refreshKeepingUnsaved(boxId),
+    };
+  }, []);
+
   if (loading) {
-    return <Skeleton className="h-32 w-full" />;
+    // Fix round 1 (B12): box-shaped placeholders, as many as the line item holds (when known), so opening it does not
+    // jump from one grey slab to the boxes.
+    return (
+      <BoxesSkeleton
+        count={expectedBoxes}
+        readOnly={readOnly}
+        withFiles={attachments.some((attachment) => attachment.section_id === sectionId && !attachment.box_id)}
+      />
+    );
+  }
+
+  if (loadFailed) {
+    return <LoadFailed onRetry={() => void refetch()} />;
   }
 
   const sectionAttachments = attachments.filter(
@@ -3650,31 +4070,35 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
   );
 
   return (
-    <div className="space-y-1.5 pt-1">
+    // P1-3: 12 px between boxes (was 6 px), so they read as separate sheets.
+    <div className="space-y-3">
       {/* Line-item files, inside the line item (T-140 step 3): the name downloads the file. */}
       {sectionAttachments.length > 0 && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2">
           <span className="text-xs font-medium text-muted-foreground">Line item files:</span>
           <EvidenceChips
             attachments={sectionAttachments}
             onOpen={onOpenEvidence}
-            onRemove={canDelete ? onDeleteEvidence : undefined}
+            onRemove={canDelete && !readOnly ? onDeleteEvidence : undefined}
           />
+          {!readOnly && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => onAttachEvidence('section', sectionId)}
+            onClick={() => onAttachEvidence('section', sectionId, undefined, { name: sectionName })}
             className="ml-auto h-7 text-xs"
           >
             <Paperclip className="h-3 w-3 mr-1" />
             Attach more
           </Button>
+          )}
         </div>
       )}
 
-      {filteredBoxes.length === 0 && (statusFilter !== 'all' || normalizedSearch) && (
+      {matchedCount === 0 && (statusFilter !== 'all' || normalizedSearch) && (
         <div className="text-center py-4 text-sm text-muted-foreground">
           No boxes in this line item match your filters.
+          {filteredBoxes.length > 0 && ' Boxes with unsaved text are still shown.'}
         </div>
       )}
 
@@ -3684,8 +4108,9 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
           <div
             key={box.id}
             data-box-match={normalizedSearch && stripHtml(String(box.content || '')).toLowerCase().includes(normalizedSearch) ? 'true' : undefined}
-            // A Global Search landing scrolls the matching box to the top: leave room for the sticky toolbar above it.
-            style={{ scrollMarginTop: '5rem' }}
+            // A Global Search landing scrolls the matching box to the top: leave room for the sticky toolbar and, under
+            // it, the open line item's sticky header (44 px) plus a small gap.
+            style={{ scrollMarginTop: 'calc(var(--ae-toolbar-h, 3.3125rem) + 3.5rem)' }}
             onDragOver={(e) => {
               if (draggingBoxId && draggingBoxId !== box.id) {
                 e.preventDefault();
@@ -3702,7 +4127,7 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
             }}
             className="group relative"
           >
-            {!isLockedValue(box.locked) && (
+            {!isLockedValue(box.locked) && !readOnly && (
               <div
                 className="absolute -left-6 top-4 opacity-0 group-hover:opacity-100 transition-opacity cursor-grab"
                 draggable
@@ -3718,34 +4143,32 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
             )}
             <WorkingSectionBoxComponent
               box={getMemoizedBox(box.id)}
-              onUpdate={updateBox}
-              nameProblem={(name) =>
-                boxNameProblem(name, boxes.filter((other) => other.id !== box.id).map((other) => other.header), normalizeHeader)
-              }
-              onDelete={canDelete ? deleteBox : undefined}
-              onAttach={() => onAttachEvidence('box', box.id, sectionId)}
-              onUploadFiles={(files) => onUploadBoxEvidence?.(box.id, sectionId, files)}
-              onStatusChange={updateBoxStatus}
-              onToggleLock={toggleBoxLock}
-              onCommentClick={handleCommentClick}
+              onUpdate={boxHandlers.onUpdate}
+              nameProblem={boxHandlers.nameProblem}
+              onDelete={canDelete && !readOnly ? boxHandlers.onDelete : undefined}
+              onAttach={boxHandlers.onAttach}
+              onUploadFiles={onUploadBoxEvidence ? boxHandlers.onUploadFiles : undefined}
+              onStatusChange={boxHandlers.onStatusChange}
+              onToggleLock={boxHandlers.onToggleLock}
+              onCommentClick={boxHandlers.onCommentClick}
               attachments={boxAttachments}
-              onOpenAttachment={onOpenEvidence}
-              onRemoveAttachment={canDelete ? onDeleteEvidence : undefined}
-              onExport={
-                onExportBox
-                  ? (format) => onExportBox(box, sectionName, format)
-                  : undefined
-              }
-              onMoveUp={(id) => moveVisible(id, 'up')}
-              onMoveDown={(id) => moveVisible(id, 'down')}
+              onOpenAttachment={boxHandlers.onOpenAttachment}
+              onRemoveAttachment={canDelete && !readOnly ? boxHandlers.onRemoveAttachment : undefined}
+              onExport={onExportBox ? boxHandlers.onExport : undefined}
+              onMoveUp={boxHandlers.onMoveUp}
+              onMoveDown={boxHandlers.onMoveDown}
               isFirst={index === 0}
               isLast={index === filteredBoxes.length - 1}
+              readOnly={readOnly}
+              canUnlock={canUnlock}
+              readStored={boxHandlers.readStored}
+              onReload={boxHandlers.onReload}
             />
           </div>
         );
       })}
 
-      {addingBox ? (
+      {readOnly ? null : addingBox ? (
         <Card className="border-dashed">
           <CardContent className="pt-6 space-y-4">
             <div>
@@ -3786,6 +4209,88 @@ function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, o
         </Button>
       )}
     </div>
+  );
+});
+
+/** Fix round 1 (A3): a read that failed says so plainly and offers to try again (never "No executions yet"). */
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center gap-3 rounded-[10px] border border-border bg-card px-4 py-8 text-center"
+      data-testid="audit-execution-load-failed"
+    >
+      <p className="text-sm text-muted-foreground">Could not load. Try again.</p>
+      <Button variant="outline" size="sm" className="h-9" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+/** Fix round 1 (B12): the boxes' places while they load, shaped like a box (header, sheet, footer). */
+// Fix round 2 (7): each part has the height of the real one, so nothing moves when the boxes arrive: the line-item
+// files strip (46 px) when it has files, each box at rest (174 px: header 44, sheet 78, footer 50, border 2), and the
+// "Add box" button (36 px). Only a box whose long name wraps is taller than its placeholder.
+function BoxesSkeleton({ count, withFiles, readOnly }: { count?: number; withFiles?: boolean; readOnly?: boolean }) {
+  const shown = Math.min(Math.max(count ?? 3, 1), 20);
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading boxes">
+      {withFiles && (
+        <div className="flex items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2">
+          <Skeleton className="h-7 w-48" />
+        </div>
+      )}
+      {Array.from({ length: shown }, (_, index) => (
+        <div key={index} className="rounded-[10px] border border-border bg-card">
+          <div className="flex min-h-11 items-start justify-between gap-4 px-4 py-1.5">
+            <Skeleton className="mt-2 h-4 w-40" />
+            <Skeleton className="mt-0.5 h-7 w-[8.5rem] rounded-full" />
+          </div>
+          <div className="px-4">
+            <Skeleton className="h-[calc(4.75rem+2px)] w-full rounded-lg" />
+          </div>
+          <div className="flex justify-end gap-2 px-4 pb-2.5 pt-2">
+            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-8 w-24" />
+          </div>
+        </div>
+      ))}
+      {/* No "Add box" on a closed assignment (fix round 5, R4-m4). */}
+      {!readOnly && <Skeleton className="h-9 w-24" />}
+    </div>
+  );
+}
+
+/** Fix round 1 (B12): the summary strip, the toolbar and the line-item rows while an assignment's executions load. */
+function ExecutionSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-[1.6fr_repeat(4,minmax(0,1fr))]">
+        <Skeleton className="col-span-2 h-[5.25rem] sm:col-span-4 lg:col-span-1" />
+        {BOX_STATUS_KEYS.map((status) => (
+          <Skeleton key={status} className="h-[5.25rem]" />
+        ))}
+      </div>
+      <Skeleton className="h-9 w-full max-w-sm" />
+      <LineItemsSkeleton />
+    </div>
+  );
+}
+
+/** Fix round 1 (B12): 44 px rows like the line items, while they load. */
+function LineItemsSkeleton() {
+  return (
+    <Panel className="overflow-clip" aria-busy="true" aria-label="Loading line items">
+      {Array.from({ length: 6 }, (_, index) => (
+        <div key={index} className="flex h-11 items-center gap-3 border-b px-3 last:border-b-0">
+          <Skeleton className="h-3 w-5" />
+          <Skeleton className="h-4 w-56" />
+          <Skeleton className="ml-auto h-1.5 w-16" />
+          <Skeleton className="h-3 w-10" />
+        </div>
+      ))}
+    </Panel>
   );
 }
 

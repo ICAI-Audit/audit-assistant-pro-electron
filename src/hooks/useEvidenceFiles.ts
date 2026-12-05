@@ -38,6 +38,38 @@ export interface EvidenceFile {
   unlock_reason: string | null;
 }
 
+export interface UploadMetadata {
+  name: string;
+  file_type: string;
+  linked_procedure?: string;
+  workpaper_ref?: string;
+}
+
+/** The new Vault row, as the insert returns it. */
+export type UploadedEvidence = Record<string, unknown> & { id: string };
+
+/** With `{ quiet: true }`: what happened, in plain words (never a disk path), and no toast. */
+export type UploadOutcome = { ok: true; file: UploadedEvidence } | { ok: false; message: string };
+
+export interface UploadFileFn {
+  /** As on main: toasts, and the new row (untyped, as the callers have always had it) or null. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (file: File, metadata: UploadMetadata, options?: { quiet?: false }): Promise<any>;
+  (file: File, metadata: UploadMetadata, options: { quiet: true }): Promise<UploadOutcome>;
+}
+
+/** A failed upload in plain words: the error itself may name a disk path, so it goes to the console only. */
+function uploadFailureText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (/SQLITE_BUSY|SQLITE_LOCKED|database is (locked|busy)/i.test(message)) {
+    return 'The database is busy. Please try again in a moment.';
+  }
+  if (/Authentication required|outside the authenticated user|Only the evidence uploader|permission/i.test(message)) {
+    return 'You do not have permission to add files to this assignment.';
+  }
+  return 'The file could not be uploaded. Please try again.';
+}
+
 export function useEvidenceFiles(engagementId?: string) {
   const [files, setFiles] = useState<EvidenceFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -130,21 +162,20 @@ export function useEvidenceFiles(engagementId?: string) {
     }
   };
 
-  const uploadFile = async (
-    file: File,
-    metadata: {
-      name: string;
-      file_type: string;
-      linked_procedure?: string;
-      workpaper_ref?: string;
-    }
-  ) => {
+  /**
+   * Without options: toasts, and the new row or null, as before. With `{ quiet: true }`: no toast, and
+   * `{ ok: true, file }` or `{ ok: false, message }` in plain words, so a screen can show one toast of its own.
+   */
+  const uploadFile = (async (file: File, metadata: UploadMetadata, options?: { quiet?: boolean }) => {
+    const quiet = options?.quiet === true;
     if (!user) {
+      if (quiet) return { ok: false, message: 'Sign in first, then add files.' };
       toast.error('You must be logged in to upload files');
       return null;
     }
 
     if (!effectiveEngagementId) {
+      if (quiet) return { ok: false, message: 'Open an assignment first, then add files.' };
       toast.error('Please select an engagement first');
       return null;
     }
@@ -199,16 +230,17 @@ export function useEvidenceFiles(engagementId?: string) {
       // Log activity
       await logActivity('Uploaded', 'Evidence', `Uploaded file: ${metadata.name || file.name}`, newFile.id, effectiveEngagementId);
 
-      toast.success('File uploaded successfully');
+      if (!quiet) toast.success('File uploaded successfully');
       await fetchFiles();
       window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
-      return newFile;
+      return quiet ? { ok: true, file: newFile as UploadedEvidence } : newFile;
     } catch (error: any) {
       console.error('Error uploading file:', error);
+      if (quiet) return { ok: false, message: uploadFailureText(error) };
       toast.error(error.message || 'Failed to upload file');
       return null;
     }
-  };
+  }) as UploadFileFn;
 
   const updateFile = async (id: string, updates: Partial<EvidenceFile>) => {
     try {

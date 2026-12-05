@@ -24,6 +24,10 @@ Audit Execution (feature F-012, task T-140; no new feature ID), on `fix/audit-ex
 
 CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
 
+## F-012 Audit Execution premium look (T-142, 5 December 2026)
+
+Status: **Built** on `fix/audit-execution-hardening` (on `main` at `e3feb65`), not committed, not owner-accepted. New look in light and dark, typing about twelve times faster on large executions, saves that never overwrite another window's text, a read-only screen on a closed assignment, unlock for Manager and above. Checks in the [handoff](SESSION_HANDOFF.md#t-142-audit-execution-premium-look-5-december-2026).
+
 ## F-003 Assignments: Open / Closed status (T-125, 2 December 2026)
 
 Each active assignment is Open or Closed (`engagements.closed_at`, migration 5). The Assignments page filters Open / Closed / All (Open by default) and shows a badge; Close / Reopen is for manager, partner and admin, enforced in the main process. The sidebar count shows open assignments. Automated checks passed; desktop visual check and owner UAT pending.

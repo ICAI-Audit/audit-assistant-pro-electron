@@ -24,6 +24,20 @@ test('DOCX remains the default for existing Word exports', () => {
   );
 });
 
+test('Excel export: the save window is titled with the file name when one is given', () => {
+  assert.deepEqual(
+    resolveExportFileOptions(
+      { defaultFilename: 'Year_end_2026-12-05_export.xlsx', fileExtension: 'xlsx', title: 'Year_end_2026-12-05_export.xlsx' },
+      'C:\\Downloads'
+    ),
+    {
+      defaultPath: 'C:\\Downloads\\Year_end_2026-12-05_export.xlsx',
+      title: 'Year_end_2026-12-05_export.xlsx',
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }],
+    }
+  );
+});
+
 test('unsupported export extensions are rejected', () => {
   assert.throws(
     () => resolveExportFileOptions({ defaultFilename: 'unsafe.exe', fileExtension: 'exe' }, 'C:\\Downloads'),
