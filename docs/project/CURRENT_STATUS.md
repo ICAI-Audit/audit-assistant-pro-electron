@@ -1,5 +1,29 @@
 # Current status
 
+## Review branch publication preparation (5 December 2026)
+
+- Owner authorized a summary, clean commit and push of the IFC/Policy work on `review-amitesh`. See [review summary](REVIEW_AMITESH_REVIEW.txt) and [handoff](SESSION_HANDOFF.md#review-amitesh-publication-5-december-2026).
+- Fresh `origin/main` is `e3feb65`, the branch source; no incoming commits or unresolved Git conflicts. An unchanged export of that baseline reproduced the exact five integration failure names (458/463 versus this branch's 463/468) and both Form 26 TS2339 errors. These are pre-existing validation failures, distinct from merge conflicts. New IFC/Policy checks pass; owner UAT remains pending.
+
+## Policy upload preserves Financial Ratios and Related Parties (5 December 2026)
+
+- Owner clarified F-009 scope: template sequencing may change, but the disclosures must not. Policy uploads now retain the full saved Financial Ratios and Related Party points under Additional Regulatory Information, even if omitted from the file. Ordinary sections can still be replaced; protected figures, tables, comments and IDs are preserved. The existing ratio snapshot is retained with the note.
+- FSG unit tests 126/126 and workbook theme checks 26/26 passed. Full required-suite results: [handoff](SESSION_HANDOFF.md#policy-upload-preserves-linked-disclosures-5-december-2026). `review-amitesh`, base `e3feb65`; no professional-rule, database-schema or authorization changes. Owner UAT remains pending.
+
+## Policy Excel disclosure categories (5 December 2026)
+
+- F-009, `review-amitesh` from `e3feb65`: blank/filled Policy workbooks have a Disclosure category dropdown before Section heading. Significant Accounting Policy and Other Disclosure route to their respective tabs; Other Disclosure appears under Additional Regulatory Information. The upload stores the explicit split, retains table content and supports legacy three-column templates. The confirmation still replaces the whole note.
+- FSG unit tests 122/122; Excel theme checks 26/26 and 61/61; new authorized SQLite category checks passed. Full integration 462/467, with five lock-message/engagement-summary failures (same failure count recorded before this work). See [handoff](SESSION_HANDOFF.md#policy-excel-disclosure-categories-5-december-2026) for UI/build results and limits. No legal wording or database-schema change; owner UAT pending.
+
+## IFC save and preview follow-up (5 December 2026)
+
+- F-018, branch `review-amitesh`, base `e3feb65`: Preview now saves the visible IFC report fields before opening, including new-report defaults; a failed save retains the editor. Save failures show the underlying storage or lock reason and the Save button recovers. Existing manually saved preview HTML retains precedence.
+- Owner subsequently confirmed “ifc report contents saved”. The original generic save failure was not reproduced; no database, permission or legal-rule change was made. Isolated real IPC and editor tests pass; see [handoff](SESSION_HANDOFF.md#ifc-save-and-preview-follow-up-5-december-2026). Export pagination and owner preview acceptance remain unverified.
+
+## Local main synchronization (5 December 2026)
+
+- Requested `git pull origin main` succeeded: clean local `main` fast-forwarded from `be2774c` to `e3feb65`, level with fetched `origin/main`. Synchronization only; incoming feature acceptance and recorded failures remain open. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-5-december-2026).
+
 ## Closed and finalised locks, real completion screens, audit file export (5 December 2026)
 
 - Owner asked: run the outstanding checks; fully lock closed engagements and finalised reports; stop Risk Register mixing engagements; replace the demonstration Misstatements and Completion screens; keep an Export Audit File button that saves the working papers the user chooses, in their own formats. Branch `ui-redesign`, for pull request 167. Not owner-accepted. No backlog task ID.

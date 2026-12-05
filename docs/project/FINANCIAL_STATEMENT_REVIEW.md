@@ -1,5 +1,13 @@
 # Financial Statement Review (T-019)
 
+## Policy Excel disclosure categories (5 December 2026)
+
+Owner clarification, same day: **Financial Ratios and Related Party disclosures are preserved in full during Policy Excel uploads**. Their template rows determine sequencing under Additional Regulatory Information; existing wording, figures, tables, formatting, comments and point identifiers are retained. Omitted protected sections are retained at the end, with a confirmation warning. This applies to old and new templates. Their contents continue to be maintained through the existing ratio/related-party workflows. Ambiguous duplicate protected headings are refused. This exception supersedes the earlier whole-note-replacement description below for these two disclosures.
+
+The Policy blank and filled Excel downloads now put **Disclosure category** before **Section heading**, followed by **Type** and **Text**. Its dropdown has two choices: **Significant Accounting Policy** and **Other Disclosure**. Other Disclosure maps to the **Additional Regulatory Information** tab. Choose a category on each section's heading row; blank continuation rows inherit it. Upload groups sections by category, retaining their order within each tab and restarting the regulatory lettering at (a). The confirmation shows both counts and still replaces the whole year's Policy note after confirmation; it is not a merge of just one tab.
+
+Filled downloads retain the saved split even after headings are renamed. Table rows retain the matching existing table in their own tab; a uniquely named table can move between categories. Invalid or missing categories on heading rows are refused before replacement. Older three-column files continue using their previous heading-based split. Explicit all-policy and all-disclosure files are supported using the existing note JSON; no schema or accounting/legal wording changes. F-009, branch `review-amitesh`, base `e3feb65`; automated results and remaining limits are in the [handoff](SESSION_HANDOFF.md#policy-excel-disclosure-categories-5-december-2026). Owner UAT remains pending.
+
 ## Compact Trial Balance and screen dates (T-091, 1 December 2026)
 
 The owner's screenshot review and follow-up answers selected a compact default:

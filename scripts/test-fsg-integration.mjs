@@ -550,7 +550,7 @@ async function main() {
   await checkTbImport({ db, root, userData, check, staff: staffWithRoom, entityId, periodId, defaultRs })
   await checkQueue({ db, check, staff: staffWithRoom, entityId, periodId, defaultRs })
   await checkNaming({ db, root, check, staff, entityId, defaultRs })
-  await checkPolicyFormat({ root, userData, check })
+  await checkPolicyFormat({ root, userData, check, staff, entityId, periodId })
   await checkWorkings({ db, check, staff: staffWithRoom, partner, entityId, periodId, defaultRs })
   await checkAnalyseChange({ root, userData, check, staff: staffWithRoom, entityId, periodId, defaultRs })
   await checkInventoryNote({ db, root, userData, check, staff: staffWithRoom, entityId, periodId, defaultRs })
