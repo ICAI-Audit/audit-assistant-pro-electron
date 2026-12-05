@@ -46,12 +46,14 @@ check('Policy format opens on How to Fill', pbWb.SheetNames[0] === m.HOW_TO_SHEE
 check('Policy format has one guide sheet (the old "How to fill" is replaced)', pbWb.SheetNames.filter(n => n.toLowerCase() === 'how to fill').length === 1 && m.dataSheetNames(pbWb).join('|') === 'Policy', pbWb.SheetNames)
 const pbx = await exceljs(policyBlank); const pws = pbx.getWorksheet('Policy')
 check('Policy header is VERA blue with white bold text', pws.getCell('A1').fill?.fgColor?.argb === BLUE && pws.getCell('C1').font?.bold && pws.getCell('C1').font?.color?.argb === 'FFFFFFFF')
-check('Policy heading, type and text cells are yellow to fill in', ['A2', 'B2', 'C2'].every(a => pws.getCell(a).fill?.fgColor?.argb === INPUT))
+check('Policy category, heading, type and text cells are yellow to fill in', ['A2', 'B2', 'C2', 'D2'].every(a => pws.getCell(a).fill?.fgColor?.argb === INPUT))
 check('Policy has room below the example to add sections', pws.getCell('C40').fill?.fgColor?.argb === INPUT)
-const dv = pws.getCell('B2').dataValidation
+const dv = pws.getCell('C2').dataValidation
 check('Policy Type is a strict dropdown of Paragraph / Bullet / Table', dv?.type === 'list' && dv.formulae?.[0] === '"Paragraph,Bullet,Table"' && dv.showErrorMessage === true && dv.errorStyle === 'stop', dv)
-check('the Type dropdown also covers added rows', pws.getCell('B150').dataValidation?.type === 'list')
-check('no dropdown on Section heading or Text (free wording)', !pws.getCell('A2').dataValidation && !pws.getCell('C2').dataValidation)
+check('the Type dropdown also covers added rows', pws.getCell('C150').dataValidation?.type === 'list')
+check('Disclosure category has the two strict choices before Section heading, including added rows',
+  ['A2', 'A150'].every(a => pws.getCell(a).dataValidation?.formulae?.[0] === '"Significant Accounting Policy,Other Disclosure"' && pws.getCell(a).dataValidation?.errorStyle === 'stop') && pws.getCell('B1').value === 'Section heading')
+check('no dropdown on Section heading or Text (free wording)', !pws.getCell('B2').dataValidation && !pws.getCell('D2').dataValidation)
 check('Policy has no Excel filter (sorting would scramble sections)', !pws.autoFilter)
 check('Policy How to Fill explains steps, columns and the Type dropdown', guideHas(pbx.getWorksheet(m.HOW_TO_SHEET), ['How to fill it', 'Columns', 'Step 1', 'Type', 'Dropdown']))
 const pbParsed = m.parsePolicyWorkbook(pbWb, [])

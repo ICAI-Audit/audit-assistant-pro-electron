@@ -279,7 +279,7 @@ export function useIFCReportContent(engagementId: string | undefined) {
         return true;
       }
       console.error('Error saving IFC report content:', err);
-      toast.error('Failed to save IFC report content');
+      toast.error(`Failed to save IFC report content: ${err.message || 'Unknown storage error'}`);
       return false;
     }
   };

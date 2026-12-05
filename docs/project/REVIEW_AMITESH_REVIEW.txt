@@ -1,0 +1,94 @@
+REVIEW SUMMARY: review-amitesh
+Date: 5 December 2026
+Source baseline: e3feb65190dec6173b737331337ee0e251064d25 (origin/main)
+Features: F-018 (IFC report), F-009 (Policy Excel)
+Pull request: https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170
+Implementation commit: a26b60f9c562900c4bc4cb6a59c490d565a5b1c1
+
+CHANGES IN THIS BRANCH
+
+1. IFC report saving and preview
+   - Preview first saves the visible report fields, including new-report defaults.
+   - Failed saves retain the editor and restore the Save button.
+   - Save errors show the underlying storage or report-lock reason.
+   - Removed the duplicate success notification.
+   - Existing manually edited preview HTML retains precedence; Reset to Template
+     regenerates it from report fields.
+   - The original generic save failure did not reproduce on synthetic data.
+     The owner subsequently confirmed saving succeeds; its original cause is
+     not asserted as fixed by an unproven database or permission change.
+
+2. Policy Excel classification and import
+   - New Disclosure category column before Section heading, with two dropdown
+     choices: Significant Accounting Policy and Other Disclosure.
+   - Other Disclosure maps to Additional Regulatory Information.
+   - Blank/Filled downloads, upload validation and confirmation counts updated.
+   - Explicit tab split persists, including notes with only Other Disclosures.
+   - Older three-column files remain supported.
+
+3. Financial Ratios and Related Party disclosure preservation
+   - Policy uploads preserve the complete existing disclosure points: wording,
+     figures, tables, formatting, review comments and identifiers.
+   - Template sequence can change their positions under Additional Regulatory
+     Information. Existing note-level ratio snapshot metadata is retained.
+   - If omitted from the template, protected sections are retained at the end.
+   - Ambiguous duplicate protected headings refuse the upload.
+   - Ordinary policy/disclosure sections still use the replacement workflow.
+   - Dedicated ratio refresh/upload and Related Parties copy/post flows remain
+     available for intentional updates to those disclosures.
+
+MERGE STATUS
+
+Fresh fetch: origin/main and the branch source both equal e3feb65.
+No unresolved Git merge entries or source conflict markers were found.
+There are no incoming main commits to integrate at this pre-commit checkpoint.
+The branch will be pushed for review; main will not be pushed or merged here.
+Mergeability is a point-in-time result and is rechecked before publication.
+
+PRE-EXISTING VALIDATION FAILURES (NOT GIT MERGE CONFLICTS)
+
+An unchanged export of baseline e3feb65 was tested separately, using synthetic
+profiles and the same installed dependencies. Its versioned files do not
+include this branch's edits.
+
+- FSG integration: baseline 458/463; review branch 463/468. The exact same five
+  failure names occur in both runs. All five additional branch checks pass.
+  * Two T-035 locked/final-year assertions: mappedTB:override returns
+    "The requested record was not found" instead of the expected lock result.
+  * Engagement summary: trial-balance counts for the engagement year.
+  * Engagement summary: another engagement of the same client/year.
+  * Engagement summary: combined branch trial-balance counts/totals.
+- Typecheck: baseline and final review branch have the same two TS2339 errors
+  (includes on never) in untouched
+  src/lib/__fixtures__/taxAuditForm26/renderCheck.ts:53 and
+  src/lib/taxAuditForm26Word.test.ts:132.
+- FSG UI: review branch 237/238, failing "PI the order is saved".
+  The unchanged baseline also reproduced that exact failure. Its UI run
+  stopped later without a final summary; no baseline full-suite count is
+  claimed. Details are recorded in SESSION_HANDOFF.md.
+
+PASSED CHECKS
+
+- FSG unit tests: 14 files, 126 tests.
+- Policy/ratio workbook checks: 26/26; broader Excel theme checks: 61/61.
+- Isolated real IFC IPC/editor checks: save/update/read-back, engagement
+  separation, visible preview, preview HTML persistence and finalised lock.
+- New Policy IPC checks: explicit category boundaries survive SQLite
+  save/read; reordered stale template preserves both protected disclosures
+  and ratio snapshot metadata.
+- FSR UI lint, documentation/whitespace checks and documentation regression
+  tests (3/3).
+- Final renderer build: 5067 modules, successful. Publication checks:
+  SESSION_HANDOFF.md.
+
+BOUNDARIES
+
+No schema, dependency, main-process permission, financial/legal rule or source
+ledger-value change. No client data, database, credentials, local test profiles
+or generated workbook/build artifacts are included in the commit.
+PowerShell npm.ps1 is blocked by the machine's execution policy; npm.cmd run
+electron:dev starts successfully. No execution-policy change was made.
+Owner visual/template UAT, native Excel interaction, export pagination and
+packaged-app validation remain pending. Existing failures remain open and are
+not counted as passed checks. See SESSION_HANDOFF.md for exact commands and
+local synthetic evidence paths.

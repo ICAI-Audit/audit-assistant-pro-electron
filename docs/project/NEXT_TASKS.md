@@ -1,5 +1,17 @@
 # Next tasks
 
+Published for review, 5 December 2026: [PR #170](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170), `review-amitesh`, implementation `a26b60f`. Team review and owner IFC/Policy UAT are next; verified pre-existing failures are documented in the PR and [summary](REVIEW_AMITESH_REVIEW.txt). No merge to `main` performed.
+
+Review branch publication, 5 December 2026: owner authorized committing and pushing `review-amitesh` with the [change summary and baseline issue register](REVIEW_AMITESH_REVIEW.txt). Next review: IFC Preview plus Policy upload/reordering with Financial Ratios/RPT contents preserved. No merge to `main` or owner UAT acceptance is implied; see [publication handoff](SESSION_HANDOFF.md#review-amitesh-publication-5-december-2026).
+
+Policy disclosure preservation, 5 December 2026 (F-009): owner clarified that Financial Ratios and Related Party contents must survive template uploads, with only sequencing changing. Implemented on `review-amitesh`; review the protected sections after a reordered upload. Omitted protected sections are kept at the end of Additional Regulatory Information. This supersedes the earlier whole-note-replacement wording for these sections; see [handoff](SESSION_HANDOFF.md#policy-upload-preserves-linked-disclosures-5-december-2026).
+
+Policy Excel disclosure categories, 5 December 2026 (F-009; no new backlog ID): implemented on `review-amitesh` for owner review. Download the new Policy Blank/Filled template, classify each section, upload and confirm both tabs. The import replaces the whole note after confirmation. See [handoff](SESSION_HANDOFF.md#policy-excel-disclosure-categories-5-december-2026); existing full-suite failures remain open.
+
+IFC save/preview follow-up, 5 December 2026 (F-018, no new backlog ID): implemented on `review-amitesh`; owner confirms saving succeeds. Isolated persistence and editor-preview checks pass. Next: owner preview review; an older manually saved preview can be regenerated with Reset to Template. See [handoff](SESSION_HANDOFF.md#ifc-save-and-preview-follow-up-5-december-2026).
+
+Git synchronization, 5 December 2026: requested pull completed at `e3feb65`; no new task ID. Incoming work still needs its recorded checks and owner review; see [handoff](SESSION_HANDOFF.md#local-main-synchronization-5-december-2026).
+
 T-136, 4 December 2026: Permanent File steps 2.1 to 4 are written; automated checks pass. Next: finish the open items in `PRE_PUSH_CHECKS.md`, name the domain reviewer for the checklist and retention periods, then owner screen review. See [handoff](SESSION_HANDOFF.md#t-136-permanent-file-steps-21-to-4-built-and-checked-4-december-2026).
 
 These are recommended tasks derived from the review. They do not grant approval to expand product scope or change professional rules. A new user instruction may select a different task. Record active work here and retain completed task IDs with evidence.

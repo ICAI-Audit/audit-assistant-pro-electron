@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const require = createRequire(import.meta.url)
 
-export async function checkPolicyFormat({ root, userData, check }) {
+export async function checkPolicyFormat({ root, userData, check, staff, entityId, periodId }) {
   const XLSX = require(join(root, 'node_modules', 'xlsx'))
   const bundle = require('esbuild').buildSync({ stdin: { contents: `
     export * from './src/modules/fsg/utils/policyWorkbook.js';
@@ -53,4 +53,38 @@ export async function checkPolicyFormat({ root, userData, check }) {
   check('T-043 text without a section heading above it is refused', orphan.errors.length >= 1 && orphan.points.length === 0, orphan)
   const wrong = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wrong, XLSX.utils.aoa_to_sheet([['Ledger', 'Amount'], ['Cash', 10]]), 'Sheet1')
   check('T-043 a workbook that is not a Policy format is refused', parsePolicyWorkbook(reopen(wrong), []).errors.length === 1)
+
+  // The new explicit category survives the actual authorized SQLite save/read.
+  const old = await staff('generalNotes:get', entityId, periodId)
+  const mixed = { regulatoryStart: 1, points: [
+    { id: 'policy', header: 'Custom policy', contentHtml: '<p>Synthetic policy.</p>' },
+    { id: 'disclosure', header: 'Custom disclosure', contentHtml: '<p>Synthetic disclosure.</p>' },
+  ] }
+  const parsed = parsePolicyWorkbook(reopen(buildPolicyFilledWorkbook(mixed)), mixed)
+  check('Policy categories read from the filled workbook with the explicit tab boundary', parsed.errors.length === 0 && parsed.regulatoryStart === 1, parsed)
+  try {
+    for (const start of [1, 0, -1]) {
+      const save = await staff('generalNotes:save', entityId, periodId, { ...parsed, regulatoryStart: start })
+      const read = await staff('generalNotes:get', entityId, periodId)
+      check(`Policy category boundary ${start} survives authorized SQLite save/reopen`, save.ok && read.ok && read.result?.regulatoryStart === start && read.result.points?.length === 2, read)
+    }
+    const protectedNote = { regulatoryStart: 0, ratioAutoSnapshot: { current: { cy: 1.23 } }, points: [
+      { id: 'saved-ratio', header: 'Financial Ratios', contentHtml: '<p>Saved ratio disclosure 1.23</p>', comments: [{ html: '<p>Ratio review</p>' }] },
+      { id: 'saved-rpt', header: 'Related Party Disclosure', contentHtml: '<p>Saved related-party disclosure 150000</p>', comments: [{ html: '<p>RPT review</p>' }] },
+    ] }
+    await staff('generalNotes:save', entityId, periodId, protectedNote)
+    const before = (await staff('generalNotes:get', entityId, periodId)).result
+    const template = buildPolicyFilledWorkbook({ regulatoryStart: 0, points: [
+      { header: 'Related Party Disclosure', contentHtml: '<p>Template must not overwrite RPT</p>' },
+      { header: 'Financial Ratios', contentHtml: '<p>Template must not overwrite ratios</p>' },
+    ] })
+    const protectedImport = parsePolicyWorkbook(reopen(template), before)
+    await staff('generalNotes:save', entityId, periodId, { ...before, regulatoryStart: protectedImport.regulatoryStart, points: protectedImport.points })
+    const after = (await staff('generalNotes:get', entityId, periodId)).result
+    check('Policy upload reorders RPT and Financial Ratios without changing their saved disclosures or review metadata',
+      !protectedImport.errors.length && JSON.stringify(after.points) === JSON.stringify([before.points[1], before.points[0]]) &&
+      JSON.stringify(after.ratioAutoSnapshot) === JSON.stringify(before.ratioAutoSnapshot), after)
+  } finally {
+    if (old.ok) await staff('generalNotes:save', entityId, periodId, old.result)
+  }
 }

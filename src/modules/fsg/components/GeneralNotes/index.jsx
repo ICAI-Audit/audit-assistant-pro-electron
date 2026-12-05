@@ -39,7 +39,6 @@ import * as XLSX from 'xlsx-js-style'
 import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, ratioExcelSpec } from './ratioWorkbook'
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
-import { pointLabel } from '../../utils/pointLabel'
 import { noteLabel, regulatoryStart, REGULATORY_HEADING } from '../../utils/pointSections'
 import PolicyIndex from './PolicyIndex'
 import { useModalKeys } from '../../hooks/useModalKeys'
@@ -537,7 +536,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   // A Company's note has two sections in one list of points: Significant Accounting Policies, then Additional Regulatory
   // Information from `split` on (-1: one section only). An edit keeps the split where it belongs, and pins it on the note.
   const split = regulatoryStart(note)
-  const withSplit = (next, nextSplit) => (nextSplit >= 0 ? { ...next, regulatoryStart: nextSplit } : { ...next, regulatoryStart: undefined })
+  const withSplit = (next, nextSplit) => ({ ...next, regulatoryStart: nextSplit })
 
   const addPoint = () => {
     const blank = { id: newPointId(), header: '', contentHtml: '<p></p>' }
@@ -622,7 +621,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
   const downloadPolicyFormat = async (filled) => {
     try {
       const eName = (entity?.name || 'Entity').replace(/[^A-Za-z0-9]+/g, '_')
-      const wb = withoutLegacyPolicyGuide(filled ? buildPolicyFilledWorkbook(note.points) : buildPolicyBlankWorkbook())
+      const wb = withoutLegacyPolicyGuide(filled ? buildPolicyFilledWorkbook(note) : buildPolicyBlankWorkbook())
       const saved = await saveRatioWorkbook(wb, filled ? `${eName}_Policy.xlsx` : 'Policy_Format.xlsx', policyExcelSpec(filled ? 'filled' : 'template'))
       if (saved) { setSaveStatus('Saved'); setTimeout(() => setSaveStatus(''), 1500) }
     } catch (e) { tellDialog('Download failed', e?.message || '') }
@@ -634,17 +633,21 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       if (!filePath) return
       const bytes = await fsgApi?.readFile(filePath)
       const wb = XLSX.read(new Uint8Array(bytes), { type: 'array' })
-      const { points, warnings, errors } = parsePolicyWorkbook(wb, note.points)
+      const { points, warnings, errors, regulatoryStart: uploadedSplit } = parsePolicyWorkbook(wb, note)
       if (errors.length) { await tellDialog('The file could not be used', errors.slice(0, 8).join('\n')); return }
       const { ok } = await askDialog({
         title: 'Replace this year\'s policies?',
-        text: [`The file has ${points.length} section${points.length !== 1 ? 's' : ''}. ${points.length !== 1 ? 'They' : 'It'} will replace the current ${note.points.length}. To keep a copy, cancel and download "Policy Format (Filled)" first.`,
+        text: [`The resulting note has ${points.length} section${points.length !== 1 ? 's' : ''}, replacing ordinary sections in the current note of ${note.points.length}. To keep a copy, cancel and download "Policy Format (Filled)" first.`,
+          uploadedSplit !== undefined ? `${uploadedSplit < 0 ? points.length : uploadedSplit} Significant Accounting Policies; ${uploadedSplit < 0 ? 0 : points.length - uploadedSplit} Other Disclosures (Additional Regulatory Information).` : 'Older template: the existing heading-based split will be used.',
+          'Existing Financial Ratios and Related Party disclosures are retained unchanged. The template can change their sequence; omitted sections are kept at the end of Additional Regulatory Information.',
           warnings.length ? `Note:\n${warnings.slice(0, 5).join('\n')}` : ''],
-        list: [...points.slice(0, 12).map((p, i) => ({ label: `${pointLabel(i)} ${p.header}` })), ...(points.length > 12 ? [{ label: `and ${points.length - 12} more` }] : [])],
+        list: [...points.slice(0, 12).map((p, i) => ({ label: `${noteLabel({ points, regulatoryStart: uploadedSplit }, i)} ${p.header}` })), ...(points.length > 12 ? [{ label: `and ${points.length - 12} more` }] : [])],
         confirmLabel: 'Replace', cancelLabel: 'Cancel', tone: 'warning',
       })
       if (!ok) return
-      persist({ ...note, regulatoryStart: undefined, points: points.map(p => ({ ...p, id: newPointId() })) })
+      persist({ ...note, regulatoryStart: uploadedSplit, points: points.map(p => ({ ...p, id: p.id || newPointId() })) })
+      setSection(uploadedSplit === 0 ? 'regulatory' : 'policies')
+      setActivePointId(null)
     } catch (e) { tellDialog('Upload failed', e?.message || '') }
   }
 
