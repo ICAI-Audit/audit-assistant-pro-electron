@@ -23,7 +23,9 @@ declare global {
           buffer: ArrayBuffer;
           mimeType?: string;
           showSaveDialog?: boolean;
-          fileExtension?: 'docx' | 'csv' | 'zip';
+          fileExtension?: 'docx' | 'csv' | 'xlsx' | 'zip';
+          /** The save window's title; the kind of file when left out. */
+          title?: string;
         }) => Promise<string | null>;
       };
       gstzen: {

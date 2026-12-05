@@ -122,8 +122,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return true;
   },
   app: {
-    exportFile: async ({ defaultFilename, buffer, mimeType, showSaveDialog, fileExtension }) => {
-      const result = await ipcRenderer.invoke('app:exportFile', { defaultFilename, buffer, mimeType, showSaveDialog, fileExtension });
+    exportFile: async ({ defaultFilename, buffer, mimeType, showSaveDialog, fileExtension, title }) => {
+      const result = await ipcRenderer.invoke('app:exportFile', { defaultFilename, buffer, mimeType, showSaveDialog, fileExtension, title });
       if (!result?.success) {
         if (result?.canceled) return null;
         throw new Error(result?.error || 'File export failed');

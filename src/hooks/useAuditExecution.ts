@@ -4,14 +4,25 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { getUserFriendlyError as baseFriendlyError } from '@/utils/errorMessages';
 import { boxDrafts } from '@/components/audit/boxDrafts';
-import { BOX_GONE_MESSAGE, updateOutcome } from '@/lib/auditExecutionDrafts';
-import { PERMISSION_MESSAGE, auditExecutionErrorText, isLockedValue, isPermissionError, swapInOrder } from '@/lib/auditExecutionRules';
-
-const db = getSQLiteClient();
-// T-140 (finding 6): a refusal from the main process ("Access denied for delete on audit_programs_new.") is shown as
-// "You do not have permission to do this." and never names a table.
-const getUserFriendlyError = (error: unknown) => auditExecutionErrorText(error, baseFriendlyError);
-const REORDER_FAILED = 'The new order could not be saved.';
+import { BOX_GONE_MESSAGE, draftTextForCopy, updateOutcome } from '@/lib/auditExecutionDrafts';
+import { exportText } from '@/lib/auditExecutionImport';
+import {
+  ASSIGNMENT_CLOSED_EVENT,
+  CLOSED_MESSAGE,
+  PERMISSION_MESSAGE,
+  UNLOCK_REFUSED,
+  auditExecutionErrorText,
+  canUnlockBox,
+  isClosedAssignmentError,
+  isApplicable,
+  isLockedValue,
+  isPermissionError,
+  orderChanges,
+  refreshKeepingDrafts,
+  saveOrder,
+  swapInOrder,
+  type OrderWriter,
+} from '@/lib/auditExecutionRules';
 import {
   AuditExecutionAttachment,
   AuditExecutionBox,
@@ -22,9 +33,27 @@ import {
   DEFAULT_SECTION_NAMES,
 } from '@/types/auditExecution';
 
+const db = getSQLiteClient();
+// T-140 (finding 6): a refusal from the main process ("Access denied for delete on audit_programs_new.") is shown as
+// "You do not have permission to do this." and never names a table.
+// Fix round 6: a refusal because the assignment was closed meanwhile also makes the screen read the closed state again.
+const noticeClosed = (error: unknown) => {
+  if (isClosedAssignmentError(error)) window.dispatchEvent(new CustomEvent(ASSIGNMENT_CLOSED_EVENT));
+};
+const getUserFriendlyError = (error: unknown) => {
+  noticeClosed(error);
+  return auditExecutionErrorText(error, baseFriendlyError);
+};
+const REORDER_FAILED = 'The new order could not be saved. The old order is shown again.';
+// Fix round 2 (I-1): the old order could not be put back either, so the screen shows what the database now holds.
+const REORDER_UNKNOWN = 'The new order could not be saved.';
+const orderWriter = db as unknown as OrderWriter;
+
 export function useAuditExecution(engagementId?: string | null) {
   const [programs, setPrograms] = useState<AuditExecutionProgram[]>([]);
   const [loading, setLoading] = useState(true);
+  // Fix round 1 (A3): a failed read shows "Could not load. Try again.", never "No executions yet".
+  const [loadFailed, setLoadFailed] = useState(false);
   const { user } = useAuth();
   // T-140: the skeleton shows only on a list's first load; a refetch keeps what is on screen.
   const loadedFor = useRef<string | null>(null);
@@ -35,12 +64,16 @@ export function useAuditExecution(engagementId?: string | null) {
   const fetchPrograms = async () => {
     if (!engagementId) {
       setPrograms([]);
+      setLoadFailed(false);
       setLoading(false);
       return;
     }
 
     const isStale = () => wanted.current !== engagementId;
-    if (loadedFor.current !== engagementId) setLoading(true);
+    if (loadedFor.current !== engagementId) {
+      setLoading(true);
+      setLoadFailed(false);
+    }
     try {
       const { data, error } = await db
         .from('audit_programs_new')
@@ -52,11 +85,14 @@ export function useAuditExecution(engagementId?: string | null) {
       if (isStale()) return;
       if (error) throw error;
       setPrograms((data || []) as AuditExecutionProgram[]);
+      setLoadFailed(false);
       loadedFor.current = engagementId;
     } catch (error: any) {
       console.error('Error fetching audit executions:', error);
-      const friendlyMessage = getUserFriendlyError(error);
-      toast.error(friendlyMessage);
+      if (isStale()) return;
+      // Only the first read of an assignment fails to the "Could not load" state; a failed refetch keeps the list.
+      if (loadedFor.current !== engagementId) setLoadFailed(true);
+      else toast.error(getUserFriendlyError(error));
     } finally {
       if (!isStale()) setLoading(false);
     }
@@ -229,6 +265,7 @@ export function useAuditExecution(engagementId?: string | null) {
   return {
     programs,
     loading,
+    loadFailed,
     createProgram,
     updateProgram,
     deleteProgram,
@@ -248,17 +285,22 @@ export function useAuditExecutionSections(programId?: string | null) {
   // T-140 (round 2, C): the execution whose line items `sections` holds after a read that succeeded. After a failed
   // read it is not the open execution, so an empty or old list is never taken as this execution's line items.
   const [sectionsFor, setSectionsFor] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const fetchSections = async () => {
     if (!programId) {
       setSections([]);
       setSectionsFor(null);
+      setLoadFailed(false);
       setLoading(false);
       return;
     }
 
     const isStale = () => wanted.current !== programId;
-    if (loadedFor.current !== programId) setLoading(true);
+    if (loadedFor.current !== programId) {
+      setLoading(true);
+      setLoadFailed(false);
+    }
     try {
       const { data, error } = await db
         .from('audit_program_sections')
@@ -270,10 +312,13 @@ export function useAuditExecutionSections(programId?: string | null) {
       if (error) throw error;
       setSections((data || []) as AuditExecutionSection[]);
       setSectionsFor(programId);
+      setLoadFailed(false);
       loadedFor.current = programId;
     } catch (error) {
       console.error('Error fetching audit execution sections:', error);
-      if (!isStale()) toast.error('The line items could not be loaded. Please try again.');
+      if (isStale()) return;
+      if (loadedFor.current !== programId) setLoadFailed(true);
+      else toast.error('The line items could not be loaded. Please try again.');
     } finally {
       if (!isStale()) setLoading(false);
     }
@@ -328,6 +373,7 @@ export function useAuditExecutionSections(programId?: string | null) {
   };
 
   const updateSectionName = async (sectionId: string, newName: string) => {
+    const oldName = sections.find((section) => section.id === sectionId)?.name;
     setSections((prev) =>
       prev.map((section) =>
         section.id === sectionId ? { ...section, name: newName } : section
@@ -344,15 +390,23 @@ export function useAuditExecutionSections(programId?: string | null) {
       if (error) throw error;
     } catch (error: any) {
       console.error('Error updating section name:', error);
+      // Fix round 1 (A3): the old name comes back on screen without a reload, so a failing read cannot empty the list.
+      if (oldName !== undefined) {
+        setSections((prev) =>
+          prev.map((section) => (section.id === sectionId && section.name === newName ? { ...section, name: oldName } : section))
+        );
+      }
+      // Fix round 2 (m-1): the caller opens the name field again with the typed name in it.
       toast.error(getUserFriendlyError(error));
-      await fetchSections();
+      return false;
     }
+    return true;
   };
 
   const toggleSectionApplicability = async (sectionId: string) => {
     const section = sections.find((s) => s.id === sectionId);
     if (!section) return;
-    const nextApplicable = !section.is_applicable;
+    const nextApplicable = !isApplicable(section.is_applicable);
 
     setSections((prev) =>
       prev.map((item) =>
@@ -381,6 +435,7 @@ export function useAuditExecutionSections(programId?: string | null) {
     const second = sections.find((section) => section.id === secondId);
     if (!first || !second) return;
 
+    const previous = sections;
     setSections((prev) => {
       const next = prev.map((section) => {
         if (section.id === firstId) return { ...section, order: second.order };
@@ -390,21 +445,17 @@ export function useAuditExecutionSections(programId?: string | null) {
       return [...next].sort((a, b) => a.order - b.order);
     });
 
-    try {
-      const { error: firstError } = await db
-        .from('audit_program_sections')
-        .update({ order: second.order })
-        .eq('id', firstId);
-      if (firstError) throw firstError;
-
-      const { error: secondError } = await db
-        .from('audit_program_sections')
-        .update({ order: first.order })
-        .eq('id', secondId);
-      if (secondError) throw secondError;
-    } catch (error: any) {
-      console.error('Error swapping section order:', error);
+    // Fix rounds 1-2 (A4, I-1): both places are saved, or neither; when the old order could not be put back either,
+    // the line items are read again so the screen shows what the database holds.
+    const outcome = await saveOrder(orderWriter, 'audit_program_sections', [
+      { id: firstId, from: first.order, to: second.order },
+      { id: secondId, from: second.order, to: first.order },
+    ]);
+    if (outcome === 'reverted') {
+      setSections(previous);
       toast.error(REORDER_FAILED);
+    } else if (outcome === 'unknown') {
+      toast.error(REORDER_UNKNOWN);
       await fetchSections();
     }
   };
@@ -530,6 +581,7 @@ export function useAuditExecutionSections(programId?: string | null) {
     sections,
     sectionsFor,
     loading,
+    loadFailed,
     updateSectionStatus,
     toggleSectionLock,
     updateSectionName,
@@ -546,22 +598,27 @@ export function useAuditExecutionSections(programId?: string | null) {
 export function useWorkingSectionBoxes(sectionId?: string | null) {
   const [boxes, setBoxes] = useState<AuditExecutionBox[]>([]);
   const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   // T-140: the skeleton shows only on a list's first load; a refetch keeps the boxes mounted.
   const loadedFor = useRef<string | null>(null);
   // T-140 (finding 25): a late answer for a previous line item is dropped.
   const wanted = useRef(sectionId);
   wanted.current = sectionId;
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const fetchBoxes = async () => {
     if (!sectionId) {
       setBoxes([]);
+      setLoadFailed(false);
       setLoading(false);
       return;
     }
 
     const isStale = () => wanted.current !== sectionId;
-    if (loadedFor.current !== sectionId) setLoading(true);
+    if (loadedFor.current !== sectionId) {
+      setLoading(true);
+      setLoadFailed(false);
+    }
     try {
       const { data, error } = await db
         .from('audit_program_boxes')
@@ -572,10 +629,13 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
       if (isStale()) return;
       if (error) throw error;
       setBoxes((data || []) as AuditExecutionBox[]);
+      setLoadFailed(false);
       loadedFor.current = sectionId;
     } catch (error) {
       console.error('Error fetching section boxes:', error);
-      if (!isStale()) toast.error('The boxes could not be loaded. Please try again.');
+      if (isStale()) return;
+      if (loadedFor.current !== sectionId) setLoadFailed(true);
+      else toast.error('The boxes could not be loaded. Please try again.');
     } finally {
       if (!isStale()) setLoading(false);
     }
@@ -614,6 +674,7 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
 
   /** Resolves true when saved. `failureMessage` replaces the generic error toast (the box's Save says the text is kept). */
   const updateBox = async (boxId: string, updates: Partial<AuditExecutionBox>, failureMessage?: string) => {
+    const before = boxes.find((box) => box.id === boxId);
     setBoxes((prev) =>
       prev.map((box) => (box.id === boxId ? { ...box, ...updates } : box))
     );
@@ -637,8 +698,24 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
       return true;
     } catch (error: any) {
       console.error('Error updating box:', error);
-      toast.error(isPermissionError(error) ? PERMISSION_MESSAGE : failureMessage ?? getUserFriendlyError(error));
-      await fetchBoxes();
+      if (isClosedAssignmentError(error)) {
+        noticeClosed(error);
+        // The text typed is kept to copy (the screen turns read only).
+        const draft = boxDrafts.get(boxId);
+        const copy = draft ? draftTextForCopy(draft, exportText) : '';
+        toast.error(CLOSED_MESSAGE, copy ? { description: copy, duration: Infinity, closeButton: true } : undefined);
+      } else {
+        toast.error(isPermissionError(error) ? PERMISSION_MESSAGE : failureMessage ?? getUserFriendlyError(error));
+      }
+      // Fix round 1 (A3): the box shows what was saved before, without a reload, so a refused or failing read never
+      // empties the line item; the unsaved text stays in the box's draft.
+      if (before) {
+        const restore: Partial<AuditExecutionBox> = {};
+        for (const key of Object.keys(updates) as (keyof AuditExecutionBox)[]) {
+          (restore as Record<string, unknown>)[key] = before[key];
+        }
+        setBoxes((prev) => prev.map((box) => (box.id === boxId ? { ...box, ...restore } : box)));
+      }
       return false;
     }
   };
@@ -650,7 +727,56 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
   const toggleBoxLock = async (boxId: string) => {
     const box = boxes.find((b) => b.id === boxId);
     if (!box) return;
+    // Fix round 4 (8): anyone may lock; only a Manager, Partner or Admin unlocks (the screen offers no control
+    // otherwise; this stops any other way in).
+    if (isLockedValue(box.locked) && !canUnlockBox(role)) {
+      toast.error(UNLOCK_REFUSED);
+      return;
+    }
     await updateBox(boxId, { locked: !isLockedValue(box.locked) });
+  };
+
+  /**
+   * Fix round 4 (1): the box's text and name as the database holds them now, to tell before a save whether another
+   * window saved this box meanwhile. null when it cannot be read (the save then goes ahead as before).
+   */
+  const readStoredBox = async (boxId: string): Promise<{ content: unknown; header: unknown } | null> => {
+    try {
+      const { data, error } = await db.from('audit_program_boxes').select('content,header').eq('id', boxId);
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      return row ? { content: row.content, header: row.header } : null;
+    } catch (error) {
+      console.error('Error reading box before save:', error);
+      return null;
+    }
+  };
+
+  /** Fix round 4 (1): reads the boxes again (the window came back into focus); boxes with unsaved text are kept. */
+  // orceId: a box that must show what is stored ("Load the saved text"), even while its text has focus.
+  const refreshKeepingUnsaved = async (forceId?: string) => {
+    if (!sectionId || loadedFor.current !== sectionId) return;
+    try {
+      const { data, error } = await db
+        .from('audit_program_boxes')
+        .select('*')
+        .eq('section_id', sectionId)
+        .order('order', { ascending: true });
+      if (error || wanted.current !== sectionId) return;
+      // A box being written in keeps its row too, so its caret, selection and scroll stay put (review R4-m3).
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const focusedBoxId = active instanceof HTMLElement ? active.closest('[data-box-id]')?.getAttribute('data-box-id') : null;
+      setBoxes((prev) =>
+        refreshKeepingDrafts(
+          (data || []) as AuditExecutionBox[],
+          prev,
+          (id) => id !== forceId && (boxDrafts.get(id) !== undefined || id === focusedBoxId)
+        )
+      );
+    } catch (error) {
+      // Quiet: the boxes on screen stay as they are, and a later Save still checks the stored text.
+      console.error('Error refreshing boxes:', error);
+    }
   };
 
   /** Resolves true when the box was deleted. */
@@ -673,24 +799,19 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
   };
 
   // T-140 (finding 19): a failed save puts the old order back and says so.
+  // Fix round 1 (A4): only the boxes that moved are written, all or nothing (saveOrder); never a half-moved order.
   const persistOrder = async (orderedBoxes: AuditExecutionBox[]) => {
     const previous = boxes;
-    setBoxes(orderedBoxes);
-    try {
-      const results = await Promise.all(
-        orderedBoxes.map((box, index) =>
-          db
-            .from('audit_program_boxes')
-            .update({ order: index })
-            .eq('id', box.id)
-            .execute()
-        )
-      );
-      if (results.some((result) => result?.error)) throw new Error('reorder failed');
-    } catch (error) {
-      console.error('Error reordering boxes:', error);
+    const changes = orderChanges(orderedBoxes);
+    setBoxes(orderedBoxes.map((box, index) => (box.order === index ? box : { ...box, order: index })));
+    if (changes.length === 0) return;
+    const outcome = await saveOrder(orderWriter, 'audit_program_boxes', changes);
+    if (outcome === 'reverted') {
       setBoxes(previous);
       toast.error(REORDER_FAILED);
+    } else if (outcome === 'unknown') {
+      // Fix round 2 (I-1): the put-back failed too, so the boxes are read again from the database.
+      toast.error(REORDER_UNKNOWN);
       await fetchBoxes();
     }
   };
@@ -735,6 +856,7 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
   return {
     boxes,
     loading,
+    loadFailed,
     createBox,
     updateBox,
     deleteBox,
@@ -744,6 +866,8 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
     moveBoxUp,
     moveBoxDown,
     swapBoxes,
+    readStoredBox,
+    refreshKeepingUnsaved,
     refetch: fetchBoxes,
   };
 }
