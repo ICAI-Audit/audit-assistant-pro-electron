@@ -30,10 +30,10 @@ const SECTION_CONTENT: Record<SettingsSectionId, () => JSX.Element> = {
 };
 
 export default function Settings() {
-  const { role } = useAuth();
+  const { role, permissionOverrides } = useAuth();
   const [params] = useSearchParams();
-  const sections = visibleSections(role);
-  const current = resolveSection(params.get('section'), role);
+  const sections = visibleSections(role, permissionOverrides);
+  const current = resolveSection(params.get('section'), role, permissionOverrides);
   const Content = SECTION_CONTENT[current];
   const groups = [...new Set(sections.map((section) => section.group))];
 

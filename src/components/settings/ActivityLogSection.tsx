@@ -121,6 +121,7 @@ export function ActivityLogSection() {
                 <SelectItem value="user_created">User Created</SelectItem>
                 <SelectItem value="role_changed">Role Changed</SelectItem>
                 <SelectItem value="user_deactivated">User Deactivated</SelectItem>
+                <SelectItem value="permission_changed">Permission Changed</SelectItem>
                 <SelectItem value="user_activated">User Activated</SelectItem>
                 <SelectItem value="user_deleted">User Deleted</SelectItem>
               </SelectContent>

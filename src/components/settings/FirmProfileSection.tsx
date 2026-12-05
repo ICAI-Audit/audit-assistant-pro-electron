@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { isAllowed } from '@/lib/permissions';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,8 +23,8 @@ const EMPTY = {
 
 /** Firm > Firm profile: the one firm form. Every role reads it; only an Admin edits (enforced by the main process). */
 export function FirmProfileSection() {
-  const { role } = useAuth();
-  const canEdit = role === 'admin';
+  const { role, permissionOverrides } = useAuth();
+  const canEdit = isAllowed(role, permissionOverrides, 'firm_setup');
   const { firmSettings, loading, saveFirmSettings } = useFirmSettings();
   const [form, setForm] = useState(EMPTY);
   const [savingFirm, setSavingFirm] = useState(false);

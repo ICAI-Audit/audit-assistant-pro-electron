@@ -12,7 +12,7 @@ const USER_COLUMNS = new Set([
   'finalized_by', 'recorded_by', 'passed_by', 'reversed_by', 'deleted_by', 'closed_by', 'partner_id', 'manager_id', 'owner_id',
 ]);
 /** Rows that belong to the account itself rather than to the audit history. */
-const OWN_TABLES = new Set(['profiles', 'user_roles', 'app_session', 'notifications']);
+const OWN_TABLES = new Set(['profiles', 'user_roles', 'user_permissions', 'app_session', 'notifications']);
 /** activity_logs.entity of account entries: written here and in main.cjs only. */
 const ADMIN_LOG_ENTITY = 'user';
 

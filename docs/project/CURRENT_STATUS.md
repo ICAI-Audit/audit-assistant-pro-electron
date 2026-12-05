@@ -1,5 +1,13 @@
 # Current status
 
+## Settings and data-safety fixes (5 December 2026)
+
+- Owner asked: restore bulk team import; let an Admin allow or refuse permissions per person; tell a deactivated person so and keep them out until reactivated; stop Materiality saving one client's figures into another's file; protect password data and locked or approved evidence; remove unused spreadsheets under `ref/`; find why the owner could not sign in. Branch `ui-redesign`, for pull request 167. Not owner-accepted. No backlog task ID.
+- **Done:** bulk import (creates local accounts, result per row); per-person permissions (new table `user_permissions`, enforced in the main process, key icon in Team and access); deactivated message and sign-out; Materiality and Compliance Applicability keep their state per engagement; locked or approved evidence cannot be changed or removed except by a Manager or above unlocking it with a reason; sign-in accepts capitals in the email address.
+- **Unchanged on purpose:** Delete of a user still answers "deactivate it instead" (DB-11).
+- **`ref/` spreadsheets:** no code used them; removed from the tree. They remain in the repository history.
+- Checks and limits: [handoff](SESSION_HANDOFF.md#settings-and-data-safety-fixes-5-december-2026).
+
 ## Theme and Settings brought up to date with `main` (5 December 2026)
 
 - Owner asked to complete the pending work, merge the latest `main`, and raise a pull request for review. Theme and Settings are committed (`ab4c015`) and `main` at `878594c` is merged into `ui-redesign`. The "uncommitted" wording in the two entries below records the state when they were written. Not owner-accepted.

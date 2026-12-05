@@ -3,8 +3,11 @@ import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { pickPrimaryRole } from '@/contexts/primaryRole';
 import { creatableRolesFor } from '@/hooks/useTeamMembers';
+import { isAllowed } from '@/lib/permissions';
+import { PermissionsDialog } from './PermissionsDialog';
 import { useDesignations } from '@/hooks/useDesignations';
 import { DesignationSelect } from '@/components/admin/DesignationSelect';
+import { BulkTeamImportDialog } from '@/components/admin/BulkTeamImportDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,7 +21,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Loader2, Mail, MessageCircle, Plus, Trash2, UserCheck, UserX, Users } from 'lucide-react';
+import { KeyRound, Loader2, Mail, MessageCircle, Plus, Trash2, UserCheck, UserX, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
 const db = getSQLiteClient();
@@ -39,9 +42,14 @@ interface TeamMember {
   role: string | null;
 }
 
-/** People > Team and access: Admin. One list of accounts with role, designation, activation and deletion. */
+/** People > Team and access. An Admin manages everything; a person an Admin has allowed can only add accounts. */
 export function TeamSection() {
-  const { user } = useAuth();
+  const { user, role: myRole, permissionOverrides } = useAuth();
+  const isAdmin = myRole === 'admin';
+  // Roles this person may give a new account; an Admin may give any.
+  const grantable: string[] = creatableRolesFor(myRole, permissionOverrides);
+  const canSetDesignation = isAllowed(myRole, permissionOverrides, 'designations');
+  const [permissionsFor, setPermissionsFor] = useState<TeamMember | null>(null);
   const { designations } = useDesignations();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
@@ -159,6 +167,8 @@ export function TeamSection() {
           <CardTitle>Team and access</CardTitle>
           <CardDescription>Accounts, roles and sign-in access. A deactivated account cannot sign in.</CardDescription>
         </div>
+        <div className="flex items-center gap-2">
+        {grantable.length > 0 && <BulkTeamImportDialog temporaryPassword={DEFAULT_PASSWORD} onSuccess={fetchMembers} />}
         <Dialog open={teamDialogOpen} onOpenChange={setTeamDialogOpen}>
           <DialogTrigger asChild>
             <Button onClick={() => setTeamForm(EMPTY_FORM)}>
@@ -198,7 +208,7 @@ export function TeamSection() {
                 <Select value={teamForm.role} onValueChange={(value) => setTeamForm((f) => ({ ...f, role: value }))}>
                   <SelectTrigger aria-label="Role"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {SUPPORTED_ROLES.map((role) => (
+                    {grantable.map((role) => (
                       <SelectItem key={role} value={role} className="capitalize">{role}</SelectItem>
                     ))}
                   </SelectContent>
@@ -214,6 +224,7 @@ export function TeamSection() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        </div>
       </CardHeader>
       <CardContent>
         <div className="overflow-x-auto">
@@ -275,7 +286,7 @@ export function TeamSection() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Select value={member.designation || 'none'} onValueChange={(value) => handleSetDesignation(member, value === 'none' ? null : value)}>
+                        <Select disabled={!canSetDesignation} value={member.designation || 'none'} onValueChange={(value) => handleSetDesignation(member, value === 'none' ? null : value)}>
                           <SelectTrigger className="h-8 w-40" aria-label={`Designation of ${member.full_name}`}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Not set</SelectItem>
@@ -286,8 +297,8 @@ export function TeamSection() {
                         </Select>
                       </TableCell>
                       <TableCell>
-                        {isSelf ? (
-                          <Badge variant="outline" className="capitalize">{member.role}</Badge>
+                        {isSelf || !isAdmin ? (
+                          <Badge variant="outline" className="capitalize">{member.role || 'Awaiting role'}</Badge>
                         ) : (
                           <div className="space-y-1">
                             <Select value={supported ? member.role! : ''} onValueChange={(value) => handleRoleChange(member, value)}>
@@ -312,10 +323,16 @@ export function TeamSection() {
                         <Badge variant={member.is_active ? 'outline' : 'destructive'}>{member.is_active ? 'Active' : 'Deactivated'}</Badge>
                       </TableCell>
                       <TableCell>
-                        {isSelf ? (
-                          <span className="text-xs text-muted-foreground">Cannot edit</span>
+                        {isSelf || !isAdmin ? (
+                          <span className="text-xs text-muted-foreground">{isSelf ? 'Cannot edit' : 'Admin only'}</span>
                         ) : (
                           <div className="flex items-center gap-1">
+                            {member.role !== 'admin' && (
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPermissionsFor(member)}
+                                title="Permissions" aria-label={`Permissions of ${member.full_name}`}>
+                                <KeyRound className="h-4 w-4" />
+                              </Button>
+                            )}
                             <Button variant="ghost" size="icon" className="h-8 w-8" disabled={busyId === member.user_id}
                               onClick={() => handleToggleActive(member)}
                               title={member.is_active ? 'Deactivate user' : 'Activate user'}>
@@ -336,6 +353,8 @@ export function TeamSection() {
           </Table>
         </div>
       </CardContent>
+
+      <PermissionsDialog member={permissionsFor} onClose={() => setPermissionsFor(null)} />
 
       <AlertDialog open={!!deletingMember} onOpenChange={(open) => !open && setDeletingMember(null)}>
         <AlertDialogContent>

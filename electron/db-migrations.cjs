@@ -556,6 +556,16 @@ function ensureSupportTables(db) {
     );
     INSERT OR IGNORE INTO app_session (id, user_id) VALUES (1, NULL);
 
+    -- Per-user permissions an Admin sets over the role rules (electron/permissions.cjs).
+    CREATE TABLE IF NOT EXISTS user_permissions (
+      user_id TEXT NOT NULL,
+      permission TEXT NOT NULL,
+      allowed INTEGER NOT NULL CHECK (allowed IN (0, 1)),
+      granted_by TEXT NOT NULL,
+      granted_at TEXT NOT NULL DEFAULT (${ISO_NOW}),
+      PRIMARY KEY (user_id, permission)
+    );
+
     -- DB-27: append-only change log written by triggers.
     CREATE TABLE IF NOT EXISTS audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

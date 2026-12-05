@@ -1,5 +1,14 @@
 # Latest session handoff
 
+## Settings and data-safety fixes (5 December 2026)
+
+- **Requested (owner):** the list in [CURRENT_STATUS](CURRENT_STATUS.md#settings-and-data-safety-fixes-5-december-2026), then fetch, merge `main`, commit, push and update the pull request. Merging into `main` is the owner's and reviewer's decision. Workflow files used: `AGENTS.md`, `workflows/session-continuity.md`, this file, `CURRENT_STATUS.md`.
+- **Behaviour:** the general rule stays the role rules; an Admin may allow or refuse one ability for one person; an Admin cannot be restricted. New evidence starts as an unlocked draft; review, approve and lock need Manager or above; approval locks. An uploader may still replace the file of their own draft evidence, and the old file is not kept.
+- **Checks:** type check has only the 2 earlier Form 26 test-file errors; T-003 36/36; admin-accounts passed; permanent-file 82/82; db-migrations 5/5; engagement-access and client-save passed; Vitest 5092/5092 (three `node:test` files run separately, passed); renderer build; `test:fsg` 458/463 (the five failures recorded before this work); `lint:fsr-ui`; `docs:check`; screen check on made-up data as Admin: bulk import, permissions dialog, Materiality switch between two clients (profit entered for one did not appear in or save to the other).
+- **Not verified:** screens as non-Admin roles, deactivated-account flow on screen, packaged build, UI suites, whole-project lint.
+- **Still open, not requested:** review locks, finalised reports and closed engagements are not all enforced in the main process; Risk Register can mix engagements; Misstatements and Completion screens are demonstrations; there is no limit on wrong passwords and no administrator password reset.
+- **First next step:** review pull request 167.
+
 ## Theme and Settings merged with `main` (5 December 2026)
 
 - **Requested (owner):** complete pending work, fetch, merge the latest `main`, commit, push and raise a pull request. Merging it into `main` is the owner's and reviewer's decision. Workflow files used: `AGENTS.md`, `workflows/session-continuity.md`, this file, `CURRENT_STATUS.md`. No backlog task ID.

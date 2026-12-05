@@ -42,7 +42,7 @@ interface NewEngagementTeamPickerProps {
  * new member here without leaving the form.
  */
 export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPickerProps) {
-  const { role: currentUserRole } = useAuth();
+  const { role: currentUserRole, permissionOverrides } = useAuth();
   const { members, loading, refetch } = useTeamMembers();
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedRole, setSelectedRole] = useState('staff');
@@ -51,7 +51,7 @@ export function NewEngagementTeamPicker({ value, onChange }: NewEngagementTeamPi
   const [creating, setCreating] = useState(false);
 
   // S-05: admin, partner and manager may create accounts, each limited to the roles the main process allows.
-  const newMemberRoles = NEW_MEMBER_ROLES.filter((r) => creatableRolesFor(currentUserRole).includes(r.value as any));
+  const newMemberRoles = NEW_MEMBER_ROLES.filter((r) => creatableRolesFor(currentUserRole, permissionOverrides).includes(r.value as any));
   const canCreateMember = newMemberRoles.length > 0;
   const chosenIds = value.map((m) => m.user_id);
   const available = members.filter((m) => !chosenIds.includes(m.user_id));

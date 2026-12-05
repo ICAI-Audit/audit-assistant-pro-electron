@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { isAllowed } from '@/lib/permissions';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,8 +35,8 @@ interface Client {
 
 /** Practice setup > Clients: Admin, Partner and Manager. Deleting a client stays Partner and above (main process). */
 export function ClientsSection() {
-  const { role } = useAuth();
-  const canDelete = role === 'admin' || role === 'partner';
+  const { role, permissionOverrides } = useAuth();
+  const canDelete = isAllowed(role, permissionOverrides, 'clients_delete');
   const { refreshEngagements } = useEngagement();
 
   // Clients state

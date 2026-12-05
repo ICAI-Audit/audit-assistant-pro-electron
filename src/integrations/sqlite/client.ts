@@ -22,6 +22,9 @@ export interface DatabaseManager {
   adminSetUserActive: (userId: string, active: boolean) => Promise<{ error: { message: string } | null }>;
   /** Admin only: delete an account that no record names; otherwise the main process asks for deactivation. */
   adminDeleteUser: (userId: string) => Promise<{ error: { message: string } | null }>;
+  myPermissions: () => Promise<{ data: Record<string, boolean> | null; error: any }>;
+  adminGetPermissions: (userId: string) => Promise<{ data: Record<string, boolean> | null; error: any }>;
+  adminSetPermission: (userId: string, permission: string, value: boolean | null) => Promise<{ data: Record<string, boolean> | null; error: any }>;
   adminSetRole: (userId: string, role: string) => Promise<{
     data: { user_id: string; role: string } | null;
     error: { message: string } | null;
@@ -326,6 +329,18 @@ function createIPCClient(electronAPI: any): DatabaseManager {
     adminDeleteUser: async (userId: string) => {
       const result = await electronAPI.sqliteAuth?.({ action: 'admin_delete_user', userId });
       return { error: result?.error || null };
+    },
+    myPermissions: async () => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'my_permissions' });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    adminGetPermissions: async (userId: string) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_get_permissions', userId });
+      return { data: result?.data || null, error: result?.error || null };
+    },
+    adminSetPermission: async (userId: string, permission: string, value: boolean | null) => {
+      const result = await electronAPI.sqliteAuth?.({ action: 'admin_set_permission', userId, permission, value });
+      return { data: result?.data || null, error: result?.error || null };
     },
     // Admin only: gives another user exactly one role.
     adminSetRole: async (userId: string, role: string) => {

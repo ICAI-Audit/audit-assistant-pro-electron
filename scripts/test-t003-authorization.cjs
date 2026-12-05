@@ -381,8 +381,8 @@ async function testHarness(t) {
     file_type: 'application/octet-stream',
     file_size: 4,
     uploaded_by: admin.user_id,
-    locked: 1,
   });
+  assert.equal((await query({ table: 'evidence_files', action: 'update', filters: [{ column: 'id', value: lockedEvidence.id }], data: { locked: 1 } })).error, null);
   const approvedEvidence = await insert('evidence_files', {
     id: 't003-evidence-approved',
     engagement_id: engagementA.id,
@@ -391,10 +391,8 @@ async function testHarness(t) {
     file_type: 'application/octet-stream',
     file_size: 4,
     uploaded_by: admin.user_id,
-    approval_stage: 'approved',
-    approved_by: admin.user_id,
-    approved_at: '2026-10-29T00:00:00.000Z',
   });
+  assert.equal((await query({ table: 'evidence_files', action: 'update', filters: [{ column: 'id', value: approvedEvidence.id }], data: { approval_stage: 'approved' } })).error, null);
   const foreignEvidence = await insert('evidence_files', {
     id: 't003-evidence-b',
     engagement_id: engagementB.id,
@@ -625,7 +623,7 @@ async function testHarness(t) {
     assert.equal(result.allowed, false, 'anonymous renderer deleted another engagement’s evidence');
   });
 
-  await t.test('writes to locked or approved evidence require a defined lock policy', async () => {
+  await t.test('approved or locked evidence cannot be changed, replaced or deleted until it is unlocked', async () => {
     await login(managerEmail, password);
     const lockedResult = await query({
       table: 'evidence_files',
@@ -639,9 +637,29 @@ async function testHarness(t) {
       filters: [{ column: 'id', value: approvedEvidence.id }],
       data: { name: 'Changed approved evidence' },
     });
-    console.log(`[T003 OBSERVED] evidence lock writes; helper has no locked/approval-stage check; locked=${lockedResult.error ? 'denied' : 'allowed'}; approved=${approvedResult.error ? 'denied' : 'allowed'}`);
-    assert.equal(lockedResult.error, null);
-    assert.equal(approvedResult.error, null);
+    assert.match(lockedResult.error?.message || '', /unlock/i);
+    assert.match(approvedResult.error?.message || '', /unlock/i);
+    const row = [{ column: 'id', value: approvedEvidence.id }];
+    assert.ok((await query({ table: 'evidence_files', action: 'delete', filters: row })).error);
+    const replaced = await evaluate(`globalThis.electronAPI.saveFile({ bucket: 'evidence', path: '${approvedEvidence.file_path}', buffer: Uint8Array.from([1]) }).then(() => 'saved', () => 'refused')`);
+    assert.equal(replaced, 'refused');
+    // Unlocking needs a reason and a Manager or above; then the record can be changed again.
+    assert.ok((await query({ table: 'evidence_files', action: 'update', filters: row, data: { locked: 0, approval_stage: 'reviewed' } })).error);
+    await login(staffEmail, password);
+    assert.ok((await query({ table: 'evidence_files', action: 'update', filters: row, data: { locked: 0, approval_stage: 'reviewed', unlock_reason: 'x' } })).error);
+    await login(managerEmail, password);
+    assert.equal((await query({ table: 'evidence_files', action: 'update', filters: row, data: { locked: 0, approval_stage: 'reviewed', unlock_reason: 'Synthetic correction' } })).error, null);
+    assert.equal((await query({ table: 'evidence_files', action: 'update', filters: row, data: { name: 'Changed after unlock' } })).error, null);
+    assert.equal((await query({ table: 'evidence_files', action: 'update', filters: row, data: { approval_stage: 'approved' } })).error, null);
+
+    const secrets = [
+      { table: 'profiles', action: 'select', columns: 'Password_Hash' },
+      { table: 'profiles', action: 'select', columns: 'user_id', filters: [{ column: 'PASSWORD_HASH', operator: 'gt', value: '' }] },
+      { table: 'profiles', action: 'select', columns: 'user_id', orderBy: { column: 'password_hash' } },
+    ];
+    await login(staffEmail, password);
+    for (const probe of secrets) assert.match((await query(probe)).error?.message || '', /password/i);
+    assert.ok((await query({ table: 'profiles', action: 'select' })).data.every((profile) => !('password_hash' in profile)));
   });
 
   await assertDenied(
@@ -1118,6 +1136,38 @@ async function testHarness(t) {
       const { entity, ...rest } = forged;
       assert.ok((await query({ table: 'activity_logs', action: 'insert', data: { ...rest, Entity: entity, engagement_id: null } })).error, 'a differently-cased column is refused');
     }
+  });
+
+  await t.test('settings: an Admin allows or refuses one ability for one person', async () => {
+    const set = (userId, permission, value) => authCall({ action: 'admin_set_permission', userId, permission, value });
+    const newClient = (id) => query({ table: 'clients', action: 'insert', data: { id, name: id, constitution: 'company', pan: 'AAACP0000A' } });
+    await login(adminEmail, password);
+    assert.equal((await set(staff.user_id, 'financial_years', true)).error, null);
+    assert.equal((await set(staff.user_id, 'team_accounts', true)).error, null);
+    await login(staffEmail, password);
+    assert.ok((await set(staff.user_id, 'firm_setup', true)).error, 'only an Admin grants permissions');
+    assert.ok((await query({ table: 'user_permissions', action: 'select' })).error, 'the table is not readable from the screen');
+    const year = { id: 't003-fy-granted', year_code: '2031-32', display_name: 'FY 2031-32' };
+    assert.equal((await query({ table: 'financial_years', action: 'insert', data: year })).error, null, 'granted ability must work');
+    const made = (email, role) => authCall({ action: 'admin_create_user', email, password, fullName: 'Synthetic Granted', role });
+    assert.ok((await made('t003-granted-admin@example.invalid', 'admin')).error);
+    assert.ok((await made('t003-granted-manager@example.invalid', 'manager')).error, 'never above their own role');
+    assert.equal((await made('t003-granted-staff@example.invalid', 'staff')).error, null);
+    await login(adminEmail, password);
+    const managerId = (await query({ table: 'profiles', action: 'select', filters: byId('email', managerEmail) })).data[0].user_id;
+    assert.equal((await set(managerId, 'clients', false)).error, null);
+    await login(managerEmail, password);
+    assert.match((await newClient('t003-client-refused')).error?.message || '', /denied/i, 'a refused ability must not work');
+    await login(adminEmail, password);
+    assert.equal((await set(managerId, 'clients', null)).error, null);
+    // A deactivated account is told why, only once its password is right.
+    await authCall({ action: 'admin_set_user_active', userId: managerId, active: false });
+    assert.match((await auth('login', managerEmail, password)).error?.message || '', /deactivated/i);
+    assert.doesNotMatch((await auth('login', managerEmail, 'wrong-password')).error?.message || '', /deactivated/i);
+    await login(adminEmail, password);
+    await authCall({ action: 'admin_set_user_active', userId: managerId, active: true });
+    assert.equal((await auth('login', managerEmail, password)).error, null);
+    assert.equal((await auth('login', ` ${managerEmail.toUpperCase()} `, password)).error, null, 'capitals in the email do not matter');
   });
 
   await t.test('test profile remains isolated', async () => {

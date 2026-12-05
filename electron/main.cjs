@@ -18,6 +18,9 @@ const {
   buildEngagementScope,
   canAccessTable,
   columnNameError,
+  SEALED_EVIDENCE_MESSAGE,
+  evidenceWrite,
+  isSealedEvidence,
   engagementClientChangeError,
   engagementCreateError,
   evidencePathError,
@@ -28,6 +31,7 @@ const {
   rowIsAuthorized,
   VALID_ROLES,
 } = require('./sqlite-authorization.cjs');
+const { can, loadOverrides, setPermission, writePermission } = require('./permissions.cjs');
 const { ADMIN_LOG_ENTITY, AccountRejection, deleteUser, recordAdminActivity, setUserActive } = require('./admin-accounts.cjs');
 const crypto = require('crypto');
 const { ensureFirmPlace } = require('./firm-place-migration.cjs');
@@ -830,6 +834,10 @@ function isTrustedRendererEvent(event) {
 
 function getAuthenticatedUserId(event) {
   if (!isTrustedRendererEvent(event)) return null;
+  if (currentAuthenticatedUserId && sqliteDb
+    && !sqliteDb.prepare('SELECT 1 FROM profiles WHERE user_id = ? AND is_active = 1').get(currentAuthenticatedUserId)) {
+    clearAuthenticatedUser();
+  }
   return currentAuthenticatedUserId;
 }
 
@@ -988,8 +996,8 @@ function registerIpcHandlers() {
       // their own: Managers create manager/senior/staff, Partners also partner, Admins all.
       if (action === 'admin_create_user') {
         const context = getAuthorizedSession(db, event);
-        if (!context.isManagerOrAbove) {
-          return { data: null, error: { message: 'Only an Admin, Partner or Manager can create user accounts.' } };
+        if (!can(context, 'team_accounts')) {
+          return { data: null, error: { message: 'You do not have permission to create user accounts.' } };
         }
         const newRole = payload.role;
         if (!['admin', 'partner', 'manager', 'senior', 'staff'].includes(newRole)) {
@@ -997,7 +1005,9 @@ function registerIpcHandlers() {
         }
         const grantable = context.isAdmin
           ? ['admin', 'partner', 'manager', 'senior', 'staff']
-          : context.isPartner ? ['partner', 'manager', 'senior', 'staff'] : ['manager', 'senior', 'staff'];
+          : context.isPartner ? ['partner', 'manager', 'senior', 'staff']
+            : context.isManagerOrAbove ? ['manager', 'senior', 'staff']
+              : context.roles.has('senior') ? ['senior', 'staff'] : ['staff'];
         if (!grantable.includes(newRole)) {
           return { data: null, error: { message: `You cannot create a user with the ${newRole} role.` } };
         }
@@ -1044,6 +1054,33 @@ function registerIpcHandlers() {
         };
       }
 
+      // What the signed-in user has been allowed or refused, for the screens.
+      if (action === 'my_permissions') {
+        const context = getAuthorizedSession(db, event);
+        return { data: context.isAdmin ? {} : context.overrides, error: null };
+      }
+
+      // Settings > Team and access: an Admin reads and sets one person's permissions.
+      if (action === 'admin_get_permissions' || action === 'admin_set_permission') {
+        const context = getAuthorizedSession(db, event);
+        if (!context.isAdmin) return { data: null, error: { message: 'Only an Admin can change permissions.' } };
+        if (action === 'admin_get_permissions') return { data: loadOverrides(db, payload.userId), error: null };
+        const checked = setPermission(db, context, payload);
+        if (checked.error) return { data: null, error: { message: checked.error } };
+        const { permission, value } = payload;
+        db.transaction(() => {
+          writePermission(db, context, payload);
+          const choice = value === null ? 'role default' : value ? 'allowed' : 'not allowed';
+          recordAdminActivity(db, context.userId, {
+            action: 'permission_changed',
+            targetId: checked.target.user_id,
+            details: `Set permission "${permission}" for ${checked.target.full_name || checked.target.email} to ${choice}`,
+            metadata: { target_email: checked.target.email, permission, value },
+          });
+        })();
+        return { data: loadOverrides(db, payload.userId), error: null };
+      }
+
       // An Admin gives another account exactly one role.
       if (action === 'admin_set_role') {
         const context = getAuthorizedSession(db, event);
@@ -1085,7 +1122,9 @@ function registerIpcHandlers() {
         }
 
         // The hidden support account signs in only through 'support_login'.
-        const row = db.prepare('SELECT * FROM profiles WHERE email = ? AND is_active = 1 AND is_hidden = 0').get(email);
+        const typed = String(email).trim();
+        const alike = db.prepare('SELECT * FROM profiles WHERE lower(email) = lower(?) AND is_hidden = 0').all(typed);
+        const row = alike.find((candidate) => candidate.email === typed) || (alike.length === 1 ? alike[0] : null);
         if (!row || !row.password_hash) {
           return { data: null, error: { message: 'Invalid login credentials' } };
         }
@@ -1093,6 +1132,9 @@ function registerIpcHandlers() {
         const ok = bcrypt.compareSync(password, row.password_hash);
         if (!ok) {
           return { data: null, error: { message: 'Invalid login credentials' } };
+        }
+        if (!row.is_active) {
+          return { data: null, error: { message: 'Your account has been deactivated. Ask an Admin to reactivate it.' } };
         }
 
         const hasRole = db.prepare(
@@ -1263,9 +1305,17 @@ function registerIpcHandlers() {
       if (!canAccessTable(context, table, action)) {
         return { data: null, error: { message: `Access denied for ${action} on ${table}.` } };
       }
-      if (table === 'profiles' && colList.split(',').some((column) => column.trim() === 'password_hash')) {
+      const readNames = [
+        ...(colList === '*' ? [] : colList.split(',').map((column) => column.trim())),
+        ...(Array.isArray(filters) ? filters.map((filter) => filter?.column).filter(Boolean) : []),
+        ...(orderBy?.column ? [orderBy.column] : []),
+      ];
+      const writtenNames = [data].flat().flatMap((row) => (row && typeof row === 'object' ? Object.keys(row) : []));
+      if ([...readNames, ...writtenNames].some((name) => String(name).toLowerCase() === 'password_hash')) {
         return { data: null, error: { message: 'Password hashes are not available through the query interface.' } };
       }
+      const readNameError = columnNameError(db, table, readNames);
+      if (readNameError) return { data: null, error: { message: readNameError } };
 
       const whereClauses = [];
       const params = [];
@@ -1446,9 +1496,12 @@ function registerIpcHandlers() {
               throw new QueryRejection('Cannot insert a row outside the authenticated user’s access.');
             }
 
-            const cleanRow = prepareRowForWrite(row, 'insert');
+            let cleanRow = prepareRowForWrite(row, 'insert');
             if ('created_by' in cleanRow) cleanRow.created_by = userId;
             if (table === 'evidence_files') {
+              const ruled = evidenceWrite(context, cleanRow, null);
+              if (ruled.error) throw new QueryRejection(ruled.error);
+              cleanRow = ruled.data;
               if (cleanRow.uploaded_by !== userId) {
                 throw new QueryRejection('Evidence must be uploaded by the authenticated user.');
               }
@@ -1502,7 +1555,13 @@ function registerIpcHandlers() {
             const lookupParams = conflictColumnNames.map((column) => toSqliteValue(row[column]));
             const existingRow = db.prepare(`SELECT * FROM ${safeTable} WHERE ${lookupWhere}`).get(...lookupParams) || null;
 
-            const cleanRow = prepareRowForWrite(row, existingRow ? 'update' : 'insert');
+            let cleanRow = prepareRowForWrite(row, existingRow ? 'update' : 'insert');
+            if (table === 'evidence_files') {
+              if (existingRow) throw new QueryRejection('Evidence records are changed by update, not upsert.');
+              const ruled = evidenceWrite(context, cleanRow, null);
+              if (ruled.error) throw new QueryRejection(ruled.error);
+              cleanRow = ruled.data;
+            }
             if ('created_by' in cleanRow) cleanRow.created_by = userId;
             if (existingRow) {
               delete cleanRow.created_by;
@@ -1559,7 +1618,7 @@ function registerIpcHandlers() {
         if (!data) {
           return { data: null, error: { message: 'No data to update.' } };
         }
-        const updateData = prepareRowForWrite(data, 'update');
+        let updateData = prepareRowForWrite(data, 'update');
         const updatedRows = db.transaction(() => {
           const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
           if (table === 'engagements') {
@@ -1570,6 +1629,14 @@ function registerIpcHandlers() {
             || isProtectedUpdate(table, context, updateData, row)
             || !rowIsAuthorized(db, context, table, { ...row, ...updateData }))) {
             throw new QueryRejection('Update includes a protected or inaccessible row or field.');
+          }
+          if (table === 'evidence_files') {
+            if (targetRows.length > 1) throw new QueryRejection('Change one evidence record at a time.');
+            if (targetRows.length === 1) {
+              const ruled = evidenceWrite(context, updateData, targetRows[0]);
+              if (ruled.error) throw new QueryRejection(ruled.error);
+              updateData = ruled.data;
+            }
           }
           // Read before the write: only the rows the scoped update reaches are recorded as changed.
           const changedRoles = table === 'user_roles' && 'role' in updateData
@@ -1595,6 +1662,9 @@ function registerIpcHandlers() {
         const targetRows = db.prepare(`SELECT * FROM ${safeTable}${whereSql}`).all(...params);
         if (targetRows.some((row) => !rowIsAuthorized(db, context, table, row))) {
           return { data: null, error: { message: 'Cannot delete an inaccessible row.' } };
+        }
+        if (table === 'evidence_files' && targetRows.some(isSealedEvidence)) {
+          return { data: null, error: { message: SEALED_EVIDENCE_MESSAGE } };
         }
         const removedRoles = table === 'user_roles'
           ? db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams)
@@ -1692,6 +1762,10 @@ function registerIpcHandlers() {
         throw new Error('Only the evidence uploader can replace this file.');
       }
       const { storageRoot, resolved } = resolveStoragePath(bucket, relativePath);
+      if (isSealedEvidence(evidence)) throw new Error(SEALED_EVIDENCE_MESSAGE);
+      if (evidence.approval_stage !== 'draft' && fs.existsSync(resolved)) {
+        throw new Error('The file of prepared or reviewed evidence cannot be replaced. Upload it as new evidence.');
+      }
       fs.mkdirSync(path.dirname(resolved), { recursive: true });
       fs.mkdirSync(storageRoot, { recursive: true });
       fs.writeFileSync(resolved, Buffer.from(buffer));
@@ -1783,7 +1857,8 @@ function registerIpcHandlers() {
       }
       const db = getSqliteDb();
       const context = getAuthorizationContext(db, userId);
-      resolveEvidenceFile(db, bucket, relativePath, context);
+      const evidence = resolveEvidenceFile(db, bucket, relativePath, context);
+      if (isSealedEvidence(evidence)) throw new Error(SEALED_EVIDENCE_MESSAGE);
       if (!context.isManagerOrAbove) {
         throw new Error('Deleting evidence files requires manager-level access.');
       }

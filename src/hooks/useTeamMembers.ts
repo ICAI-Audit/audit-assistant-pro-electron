@@ -1,3 +1,4 @@
+import { isAllowed, type PermissionOverrides } from '@/lib/permissions';
 import { useState, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -12,8 +13,14 @@ type AppRole = 'partner' | 'manager' | 'senior' | 'staff' | 'viewer' | 'admin' |
  * 'admin_create_user'): a manager creates manager, senior or staff; a partner may also create partners;
  * only an admin creates admins. Others create nobody. ('viewer' is not a server role.)
  */
-export function creatableRolesFor(role: string | null | undefined): AppRole[] {
+export function creatableRolesFor(role: string | null | undefined, overrides: PermissionOverrides = {}): AppRole[] {
+  if (!isAllowed(role, overrides, 'team_accounts')) return [];
   switch (role) {
+    // Allowed by an Admin for this person: their own level or below.
+    case 'senior':
+      return ['senior', 'staff'];
+    case 'staff':
+      return ['staff'];
     case 'admin':
       return ['admin', 'partner', 'manager', 'senior', 'staff'];
     case 'partner':

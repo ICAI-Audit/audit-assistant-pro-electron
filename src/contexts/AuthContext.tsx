@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import type { AuthUser as User, AuthSession as Session } from '@/integrations/sqlite/authTypes';
 import { getSQLiteClient, auth as sqliteAuth } from '@/integrations/sqlite/client';
 import { loadPrimaryRole, type RoleLookupClient } from './primaryRole';
+import { toast } from 'sonner';
+import type { PermissionOverrides } from '@/lib/permissions';
 
 const db = getSQLiteClient();
 
@@ -19,6 +21,8 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   role: string | null;
+  /** What an Admin has allowed or refused for this person (src/lib/permissions.ts). */
+  permissionOverrides: PermissionOverrides;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   /** Hidden super-admin ("support") login; proceeds exactly like signIn. */
@@ -41,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  const [permissionOverrides, setPermissionOverrides] = useState<PermissionOverrides>({});
   const [loading, setLoading] = useState(true);
 
   const fetchUserData = async (userId: string) => {
@@ -61,6 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.log('✅ Profile loaded:', profileData.full_name);
         setProfile(profileData);
       }
+
+      const permissions = await (db as { myPermissions?: () => Promise<{ data: unknown }> }).myPermissions?.();
+      setPermissionOverrides((permissions?.data || {}) as PermissionOverrides);
 
       // Fetch role: every row of the user, then the highest-ranking one (a user can hold more than one row).
       const { role: primaryRole, error: roleError } = await loadPrimaryRole(db as unknown as RoleLookupClient, userId);
@@ -134,6 +142,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => subscription?.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const checkStillActive = async () => {
+      const api = (window as unknown as { electronAPI?: { sqliteGetCurrentUser?: () => Promise<unknown> } }).electronAPI;
+      if (!api?.sqliteGetCurrentUser || await api.sqliteGetCurrentUser()) return;
+      toast.error('Your account has been deactivated. Ask an Admin to reactivate it.');
+      await signOut();
+    };
+    window.addEventListener('focus', checkStillActive);
+    return () => window.removeEventListener('focus', checkStillActive);
+  }, [user]);
 
   const signIn = async (email: string, password: string) => {
     const result = await sqliteAuth.signInWithPassword({
@@ -228,6 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setProfile(null);
     setRole(null);
+    setPermissionOverrides({});
   };
 
   return (
@@ -237,6 +258,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         profile,
         role,
+        permissionOverrides,
         loading,
         signIn,
         signInSupport,

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { getSQLiteClient } from '@/integrations/sqlite/client'
 import { useAuth } from '@/contexts/AuthContext'
+import { isAllowed } from '@/lib/permissions'
 import { fsgApi } from '../../api.js'
 import { Pencil } from 'lucide-react'
 import { Label } from '@/components/ui/label'
@@ -170,8 +171,8 @@ export default function FirmPartnerPicker({ onPick }) {
 // signatory of a Global Auditor list firm is saved to that list.
 function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
   const db = getSQLiteClient()
-  const { role } = useAuth()
-  const readOnly = firm.own && role !== 'admin'
+  const { role, permissionOverrides } = useAuth()
+  const readOnly = firm.own && !isAllowed(role, permissionOverrides, 'firm_setup')
   const raw = person.raw || {}
   const [form, setForm] = useState(firm.own
     ? { name: raw.name || '', membership_number: raw.membership_number || '', phone: raw.phone || '', email: raw.email || '', pan: raw.pan || '' }
@@ -246,8 +247,8 @@ function PartnerEditDialog({ open, firm, person, onClose, onSaved }) {
 // a firm from the Global Auditor list is saved to that list.
 function FirmEditDialog({ open, firm, onClose, onSaved }) {
   const db = getSQLiteClient()
-  const { role } = useAuth()
-  const readOnly = firm.own && role !== 'admin'
+  const { role, permissionOverrides } = useAuth()
+  const readOnly = firm.own && !isAllowed(role, permissionOverrides, 'firm_setup')
   const raw = firm.raw || {}
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
