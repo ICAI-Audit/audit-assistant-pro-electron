@@ -1,5 +1,7 @@
 T-145 / F-009: Company defaults and two-section policy notes
 Review branch: review-amitesh-company-defaults
+Pull request: https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/175
+Implementation commit: da691abbf2ca08261fe405d178916361d9ea72e6
 Base/source: ad8bbac (origin/main checked 6 December 2026)
 
 CHANGES FOR THE REVIEWER
@@ -77,8 +79,9 @@ PRE-EXISTING VALIDATION FAILURES (NOT GIT MERGE CONFLICTS)
 MERGE AND REVIEW NOTES
 
 - Fresh origin/main equals the source base at publication preflight; no
-  incoming commits or unresolved merge entries. The final GitHub PR must
-  also report mergeable before publication is called conflict-free.
+  incoming commits or unresolved merge entries. GitHub PR #175 reported
+  mergeable=true at publication. Final head/CI are verified after the
+  documentation-only publication commit; later upstream changes can alter it.
 - Do not treat passing new tests as an all-green full suite or owner UAT.
   Native Excel interaction, clean manual visual review, exported pagination
   and packaged validation remain pending. Conditional MAT/SMC wording,

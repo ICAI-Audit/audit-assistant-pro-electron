@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## T-145 published for review: PR 175 (6 December 2026)
+
+- Owner-authorized policy changes committed as `da691abbf2ca08261fe405d178916361d9ea72e6` and pushed to `origin/review-amitesh-company-defaults`. [PR #175](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/175) is open against main, not merged. [Team review note](COMPANY_POLICY_REVIEW.txt) and PR description explain the changes, recognition/preservation rules, validation, exact pre-existing failures and pending manual review.
+- Fresh origin/main remained `ad8bbac`; ancestry check passed, with no incoming changes or unresolved index entries. GitHub reported `mergeable: true`, base `ad8bbac`, PR head `da691ab`. Local HEAD, remote tracking and `git ls-remote` matched, divergence 0/0 and clean worktree before this documentation closeout. No force push, history rewrite or push to main.
+- Fresh publication checks: FSG units 267/267, docs check, documentation regression 3/3, staged whitespace and exact 21-file scope passed. Earlier integration 476/481 and UI 250/251 retain only the separately documented pre-existing failures; no all-green/UAT claim. No source changes after final source validation.
+- Connector PR creation returned 403 (integration permissions); the authorized fallback used Git-configured credentials only in memory to create PR #175. No credentials were printed or committed. GitHub Project documentation CI passed for the implementation commit (run 196); final PR head/mergeability/CI are checked after the documentation-only publication commit.
+- This closeout changes CURRENT_STATUS, NEXT_TASKS, SESSION_HANDOFF and COMPANY_POLICY_REVIEW.txt, committed/pushed in the same PR. All implementation, tests and docs are published; ignored synthetic build evidence/local diagnostic helpers remain local. First next step: team leader reads the review note and PR diff, performs owner review, then decides whether to merge. Owner UAT and native/packaged/export review remain pending.
+
 ## T-145 publication preparation (6 December 2026)
 
 Owner authorized committing, pushing and opening a PR for the complete policy-default changes on `review-amitesh-company-defaults` (F-009, source `ad8bbac`). Fresh `git fetch origin --prune` succeeded; HEAD and origin/main have divergence 0/0, and no incoming changes need integration. The [team review note](COMPANY_POLICY_REVIEW.txt) separates behaviour, passed checks, exact pre-existing failures and manual review limits. All 21 substantive changed/new files are in scope; generated build evidence and read-only local diagnostic helpers remain ignored. Final staged whitespace/scope, commit, push and GitHub mergeability will be verified before reporting publication. No merge or push to main is requested.
