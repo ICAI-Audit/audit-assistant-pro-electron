@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { WorkingFile } from '@/lib/pdf-tools/types';
-import { vaultName, type BatchOptions, type BatchResult, type EvidenceType, type SummaryToast, type VaultForm } from '../destinations';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { BatchOptions, BatchResult, SummaryToast } from '../destinations';
 import { BatchRunner, type BatchView } from './batchRunner';
 
 export type { BatchProgress } from './batchRunner';
@@ -33,30 +32,3 @@ export function useBatchRun() {
 }
 
 export type BatchRun = ReturnType<typeof useBatchRun>;
-
-/** Form state for the vault fields: names typed per file, the evidence type and the reference. */
-export function useVaultForm(files: readonly WorkingFile[], initialRef = '') {
-  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(files.map((f) => [f.id, vaultName(f)])));
-  const [fileType, setFileType] = useState<EvidenceType>('document');
-  const [workpaperRef, setWorkpaperRef] = useState(initialRef);
-  const refTouched = useRef(false);
-  const form: VaultForm = useMemo(() => ({ names, fileType, workpaperRef }), [names, fileType, workpaperRef]);
-  const suggestRef = useCallback((value: string) => {
-    if (!refTouched.current) setWorkpaperRef(value);
-  }, []);
-  return {
-    form,
-    setName: (id: string, value: string) => setNames((current) => ({ ...current, [id]: value })),
-    /** Cleans a name when its field is left, as the vault will store it. */
-    commitName: (file: WorkingFile) => setNames((current) => ({ ...current, [file.id]: vaultName(file, current[file.id]) })),
-    setFileType,
-    setWorkpaperRef: (value: string) => {
-      refTouched.current = true;
-      setWorkpaperRef(value);
-    },
-    /** A suggested reference (the programme's) replaces the field only while the user has not typed in it. */
-    suggestRef,
-  };
-}
-
-export type VaultFormState = ReturnType<typeof useVaultForm>;

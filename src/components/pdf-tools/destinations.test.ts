@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '@/lib/pdf-tools/hash';
 import { createWorkingListStore } from '@/lib/pdf-tools/workingList';
-import type { VaultRecord, WorkingFile } from '@/lib/pdf-tools/types';
+import { PdfToolsError, type VaultRecord, type WorkingFile } from '@/lib/pdf-tools/types';
+import type { EvidencePlace } from '@/components/evidence/evidenceLinksApi';
 import {
   addToVault,
   attachSummary,
@@ -22,14 +25,25 @@ import {
   programmesFor,
   recordComputerSave,
   resultsOf,
-  sameNameInVault,
   sectionOptions,
   shouldCloseAfter,
   targetText,
   vaultName,
-  vaultSummary,
+  ALREADY_ATTACHED,
+  attachPlace,
+  COPY_FORM,
+  saveCopySummary,
+  alreadyInVaultMessage,
+  savingCopiesMessage,
+  summaryToastOptions,
+  vaultCopyAnswer,
+  vaultCopyToastOptions,
+  destinationHints,
+  ASSIGNMENT_CLOSED_HINT,
+  NO_PROGRAMME,
+  NOT_RESULTS_ATTACH,
+  NOT_RESULTS_VAULT,
   type ActivityParams,
-  type AttachmentInput,
   type AttachTarget,
   type BatchResult,
   type DestinationDeps,
@@ -68,6 +82,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** The service's answer when every file was linked. */
+type LinkAnswer = Awaited<ReturnType<DestinationDeps['linkFiles']>>;
+const linked = (fileIds: string[]): LinkAnswer => ({ ok: true as const, added: fileIds, already: [] as string[], refused: [] as { fileId: string; message: string }[] });
+
 interface Uploaded {
   name: string;
   type: string;
@@ -83,7 +101,8 @@ function setup(files: WorkingFile[], engagement = 'E1') {
   store.addResults(`u1:${engagement}`, files, store.getState().session);
   const scope: DestinationScope = { contextKey: `u1:${engagement}`, session: store.getState().session, engagementId: engagement, userId: 'u1' };
   const uploads: Uploaded[] = [];
-  const attachments: AttachmentInput[] = [];
+  // T-143: what the Evidence Vault's linking service was asked to link, and where.
+  const attachments: { place: EvidencePlace; fileId: string }[] = [];
   const logs: ActivityParams[] = [];
   let seq = 0;
   // The engagement an upload is written to is fixed when the dialog was confirmed, as useEvidenceFiles' closure is.
@@ -97,9 +116,9 @@ function setup(files: WorkingFile[], engagement = 'E1') {
     store,
     hash: sha256Hex,
     uploadFile: uploadFor(engagement),
-    createAttachment: vi.fn(async (input: AttachmentInput) => {
-      attachments.push(input);
-      return { id: `att-${attachments.length}`, ...input };
+    linkFiles: vi.fn(async (place: EvidencePlace, fileIds: string[]) => {
+      for (const fileId of fileIds) attachments.push({ place, fileId });
+      return linked(fileIds);
     }),
     logActivity: vi.fn(async (params: ActivityParams) => {
       logs.push(params);
@@ -429,20 +448,8 @@ describe('attachToWorkingPaper', () => {
     const outcome = await attachToWorkingPaper(files, null, TARGET, scope, deps);
     expect(outcome).toMatchObject({ status: 'done', addedToVault: [], logFailures: 0 });
     expect(deps.uploadFile).not.toHaveBeenCalled();
-    expect(attachments).toEqual([
-      {
-        audit_program_id: 'p1',
-        section_id: 's1',
-        box_id: 'b1',
-        file_name: 'A_merged.pdf',
-        file_type: 'analysis',
-        file_size: 41,
-        file_path: 'E1/u1/1700-A_merged.pdf',
-        uploaded_by: 'u1',
-        description: null,
-        is_evidence: true,
-      },
-    ]);
+    // T-143: through the one linking service, by the Vault record's id, at the box.
+    expect(attachments).toEqual([{ place: { kind: 'ae-box', id: 'b1' }, fileId: 'ev-9' }]);
     expect(current('r1').sentTo).toEqual(['vault', 'working-paper']);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ action: 'Attached to working paper', entity: 'PDF Tools', entityId: 'ev-9', engagementId: 'E1' });
@@ -455,7 +462,7 @@ describe('attachToWorkingPaper', () => {
     const files = [result('r1', 'A.pdf', { sentTo: ['vault'], vaultRecord: record })];
     const { scope, deps, attachments, logs } = setup(files);
     await attachToWorkingPaper(files, null, { programId: 'p1', programName: 'P' }, scope, deps);
-    expect(attachments[0]).toMatchObject({ section_id: null, box_id: null });
+    expect(attachments[0]).toEqual({ place: { kind: 'ae-program', id: 'p1' }, fileId: 'ev-9' });
     expect(logs[0].details.endsWith('Destination: Working paper P.')).toBe(true);
   });
 
@@ -466,7 +473,7 @@ describe('attachToWorkingPaper', () => {
     expect(outcome).toMatchObject({ status: 'done', addedToVault: ['r1'] });
     expect(uploads).toHaveLength(1);
     expect(uploads[0].meta).toEqual({ name: 'Receivables support.pdf', file_type: 'analysis', workpaper_ref: 'B.2' });
-    expect(attachments[0]).toMatchObject({ file_name: 'Receivables support.pdf', file_path: 'E1/u1/1700000000001-Receivables support.pdf', file_type: 'analysis' });
+    expect(attachments[0]).toEqual({ place: { kind: 'ae-box', id: 'b1' }, fileId: 'ev-1' });
     expect(current('r1').sentTo).toEqual(['vault', 'working-paper']);
     expect(logs.map((l) => [l.action, l.entityId, l.engagementId])).toEqual([
       ['Added to Evidence Vault', 'ev-1', 'E1'],
@@ -482,13 +489,14 @@ describe('attachToWorkingPaper', () => {
     await attachToWorkingPaper([current('r1')], FORM, TARGET, scope, deps);
     await attachToWorkingPaper([current('r1')], FORM, { ...TARGET, boxId: 'b2', boxHeader: 'Conclusion' }, scope, deps);
     expect(uploads).toHaveLength(1);
-    expect(attachments.map((a) => a.file_path)).toEqual([current('r1').vaultRecord!.file_path, current('r1').vaultRecord!.file_path]);
+    expect(attachments.map((a) => a.fileId)).toEqual([current('r1').vaultRecord!.id, current('r1').vaultRecord!.id]);
+    expect(attachments.map((a) => a.place)).toEqual([{ kind: 'ae-box', id: 'b1' }, { kind: 'ae-box', id: 'b2' }]);
   });
 
   it('keeps the vault mark and says the attachment failed when the attachment is refused', async () => {
     const files = [result('r1', 'A.pdf')];
     const { scope, deps, logs, current } = setup(files);
-    deps.createAttachment = vi.fn(async () => null);
+    deps.linkFiles = vi.fn(async () => ({ ok: false as const, reason: 'failed', message: '' }));
     const outcome = await attachToWorkingPaper(files, FORM, TARGET, scope, deps);
     expect(outcome.failed).toEqual([{ id: 'r1', name: 'A.pdf', stage: 'attach', reason: ATTACH_FAILED }]);
     expect(outcome.addedToVault).toEqual(['r1']);
@@ -499,13 +507,58 @@ describe('attachToWorkingPaper', () => {
     expect(shouldCloseAfter(outcome)).toBe(true);
   });
 
+  it('T-143: shows the service’s own words for a refusal (locked, closed, other assignment, already there); the file stays in the vault', async () => {
+    const record = (id: string): VaultRecord => ({ id, name: `${id}.pdf`, file_path: `E1/u1/1-${id}.pdf`, file_type: 'document', file_size: 1 });
+    const files = [
+      result('r1', 'r1.pdf', { vaultRecord: record('ev-a'), sentTo: ['vault'] }),
+      result('r2', 'r2.pdf', { vaultRecord: record('ev-b'), sentTo: ['vault'] }),
+      result('r3', 'r3.pdf', { vaultRecord: record('ev-c'), sentTo: ['vault'] }),
+    ];
+    const { scope, deps, current, logs } = setup(files);
+    const LOCKED = 'This box is locked. Unlock it to change its files.';
+    const OTHER = 'This file belongs to another assignment.';
+    deps.linkFiles = vi.fn(async (_place: EvidencePlace, fileIds: string[]) => {
+      if (fileIds[0] === 'ev-a') return { ok: false as const, reason: 'locked', message: LOCKED };
+      if (fileIds[0] === 'ev-b') return { ok: true as const, added: [], already: [], refused: [{ fileId: 'ev-b', message: OTHER }] };
+      return { ok: true as const, added: [], already: ['ev-c'], refused: [] };
+    });
+    const outcome = await attachToWorkingPaper(files, null, TARGET, scope, deps);
+    expect(outcome.failed).toEqual([
+      { id: 'r1', name: 'ev-a.pdf', stage: 'attach', reason: LOCKED },
+      { id: 'r2', name: 'ev-b.pdf', stage: 'attach', reason: OTHER },
+      { id: 'r3', name: 'ev-c.pdf', stage: 'attach', reason: ALREADY_ATTACHED },
+    ]);
+    expect(files.map((f) => current(f.id).sentTo)).toEqual([['vault'], ['vault'], ['vault']]);
+    expect(logs).toEqual([]);
+    const summary = attachSummary(outcome, TARGET);
+    expect(summary).toMatchObject({ tone: 'error', title: 'Not attached' });
+    expect(summary?.description).toContain(`ev-a.pdf is in the Evidence Vault but was not attached: ${LOCKED}`);
+    // One refusal alone keeps its own words too (not the generic "retry").
+    const one = attachSummary({ ...outcome, failed: [outcome.failed[0]] }, TARGET);
+    expect(one).toEqual({ tone: 'error', title: 'Not attached', description: `ev-a.pdf is in the Evidence Vault but was not attached: ${LOCKED}` });
+  });
+
+  it("T-143: the 'already attached' words are the service's own (electron/evidence-links.cjs MESSAGES.alreadyHere)", () => {
+    const source = readFileSync(resolve(process.cwd(), 'electron/evidence-links.cjs'), 'utf8');
+    const words = /\balreadyHere:\s*'([^']*)'/.exec(source)?.[1];
+    expect(words).toBe(ALREADY_ATTACHED);
+  });
+
+  it('T-143: links at the box, the line item or the execution, as chosen', () => {
+    expect(attachPlace(TARGET)).toEqual({ kind: 'ae-box', id: 'b1' });
+    expect(attachPlace({ ...TARGET, boxId: null })).toEqual({ kind: 'ae-section', id: 's1' });
+    expect(attachPlace({ programId: 'p1', programName: 'P' })).toEqual({ kind: 'ae-program', id: 'p1' });
+    // A box without its line item is never used (the dialog never offers one).
+    expect(attachPlace({ programId: 'p1', programName: 'P', sectionId: null, boxId: 'b1' })).toEqual({ kind: 'ae-program', id: 'p1' });
+  });
+
   it('treats a throwing attachment like a refusal and goes on with the others', async () => {
     const record = (id: string): VaultRecord => ({ id, name: `${id}.pdf`, file_path: `E1/u1/1-${id}.pdf`, file_type: 'document', file_size: 1 });
     const files = [result('r1', 'r1.pdf', { vaultRecord: record('ev-a'), sentTo: ['vault'] }), result('r2', 'r2.pdf', { vaultRecord: record('ev-b'), sentTo: ['vault'] })];
     const { scope, deps, current } = setup(files);
-    deps.createAttachment = vi.fn(async (input: AttachmentInput) => {
-      if (input.file_name === 'ev-a.pdf') throw new Error('FOREIGN KEY constraint failed');
-      return { id: 'att' };
+    deps.linkFiles = vi.fn(async (_place: EvidencePlace, fileIds: string[]) => {
+      if (fileIds.includes('ev-a')) throw new Error('FOREIGN KEY constraint failed');
+      return linked(fileIds);
     });
     const outcome = await attachToWorkingPaper(files, null, TARGET, scope, deps);
     expect(outcome.failed.map((f) => [f.id, f.stage])).toEqual([['r1', 'attach']]);
@@ -519,7 +572,7 @@ describe('attachToWorkingPaper', () => {
     deps.uploadFile = vi.fn(async () => null);
     const outcome = await attachToWorkingPaper(files, FORM, TARGET, scope, deps);
     expect(outcome.failed).toEqual([{ id: 'r1', name: 'A.pdf', stage: 'vault', reason: expect.any(String) }]);
-    expect(deps.createAttachment).not.toHaveBeenCalled();
+    expect(deps.linkFiles).not.toHaveBeenCalled();
     expect(current('r1').sentTo).toEqual([]);
     expect(shouldCloseAfter(outcome)).toBe(false);
   });
@@ -528,15 +581,15 @@ describe('attachToWorkingPaper', () => {
     const record: VaultRecord = { id: 'ev-9', name: 'A.pdf', file_path: 'E1/u1/1-A.pdf', file_type: 'document', file_size: 1 };
     const files = [result('r1', 'A.pdf', { vaultRecord: record, sentTo: ['vault'] }), result('r2', 'B.pdf', { vaultRecord: record, sentTo: ['vault'] })];
     const { store, scope, deps, logs } = setup(files);
-    const gate = deferred<unknown>();
-    deps.createAttachment = vi.fn(() => gate.promise);
+    const gate = deferred<LinkAnswer>();
+    deps.linkFiles = vi.fn(() => gate.promise);
     const marks = vi.spyOn(store, 'markSent');
     const running = attachToWorkingPaper(files, null, TARGET, scope, deps);
-    await vi.waitFor(() => expect(deps.createAttachment).toHaveBeenCalled());
+    await vi.waitFor(() => expect(deps.linkFiles).toHaveBeenCalled());
     store.setContext('u1:E2');
-    gate.resolve({ id: 'att' });
+    gate.resolve(linked(['ev-9']));
     expect((await running).status).toBe('stale');
-    expect(deps.createAttachment).toHaveBeenCalledTimes(1);
+    expect(deps.linkFiles).toHaveBeenCalledTimes(1);
     expect(marks).not.toHaveBeenCalled();
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ action: 'Attached to working paper', engagementId: 'E1', entityId: 'ev-9' });
@@ -546,15 +599,15 @@ describe('attachToWorkingPaper', () => {
   it('writes no late attach entry when another user is signed in, and none when the attachment failed', async () => {
     const record: VaultRecord = { id: 'ev-9', name: 'A.pdf', file_path: 'E1/u1/1-A.pdf', file_type: 'document', file_size: 1 };
     for (const [next, answer] of [
-      ['u2:E1', { id: 'att' }],
-      ['u1:E2', null],
-    ] as const) {
+      ['u2:E1', linked(['ev-9'])],
+      ['u1:E2', { ok: false, reason: 'locked', message: 'Locked.' }],
+    ] as [string, LinkAnswer][]) {
       const files = [result('r1', 'A.pdf', { vaultRecord: record, sentTo: ['vault'] })];
       const { store, scope, deps, logs } = setup(files);
-      const gate = deferred<unknown>();
-      deps.createAttachment = vi.fn(() => gate.promise);
+      const gate = deferred<LinkAnswer>();
+      deps.linkFiles = vi.fn(() => gate.promise);
       const running = attachToWorkingPaper(files, null, TARGET, scope, deps);
-      await vi.waitFor(() => expect(deps.createAttachment).toHaveBeenCalled());
+      await vi.waitFor(() => expect(deps.linkFiles).toHaveBeenCalled());
       store.setContext(next);
       gate.resolve(answer);
       expect((await running).status).toBe('stale');
@@ -573,7 +626,7 @@ describe('attachToWorkingPaper', () => {
       });
       expect((await attachToWorkingPaper(files, FORM, TARGET, scope, deps)).status).toBe('stale');
       expect(deps.uploadFile).toHaveBeenCalledTimes(1);
-      expect(deps.createAttachment).not.toHaveBeenCalled();
+      expect(deps.linkFiles).not.toHaveBeenCalled();
     }
     // A change while file 1's attach entry is being written: file 2 is not even fingerprinted.
     {
@@ -586,7 +639,7 @@ describe('attachToWorkingPaper', () => {
         return true;
       });
       expect((await attachToWorkingPaper(files, null, TARGET, scope, deps)).status).toBe('stale');
-      expect(deps.createAttachment).toHaveBeenCalledTimes(1);
+      expect(deps.linkFiles).toHaveBeenCalledTimes(1);
       expect(deps.hash).toHaveBeenCalledTimes(1);
     }
   });
@@ -606,7 +659,7 @@ describe('attachToWorkingPaper', () => {
     store.setContext('u1:E2');
     gate.resolve();
     expect((await running).status).toBe('stale');
-    expect(deps.createAttachment).not.toHaveBeenCalled();
+    expect(deps.linkFiles).not.toHaveBeenCalled();
   });
 });
 
@@ -664,7 +717,7 @@ describe('vault records that may have been deleted', () => {
     const { scope, deps, attachments, logs, current } = setup(files);
     deps.vaultRecordState = vi.fn(async (r: VaultRecord) => (r.id === 'ev-9' ? 'missing' : 'present'));
     const outcome = await attachToWorkingPaper(files, null, TARGET, scope, deps);
-    expect(attachments.map((a) => a.file_path)).toEqual(['E1/u1/2-B.pdf']);
+    expect(attachments.map((a) => a.fileId)).toEqual(['ev-2']);
     expect(deps.uploadFile).not.toHaveBeenCalled();
     expect(outcome.failed).toEqual([{ id: 'r1', name: 'A.pdf', stage: 'check', reason: NOT_IN_VAULT }]);
     expect(outcome.droppedFromVault).toEqual(['r1']);
@@ -680,7 +733,7 @@ describe('vault records that may have been deleted', () => {
     const { scope, deps, current } = setup(files);
     deps.vaultRecordState = vi.fn(async () => 'unknown' as const);
     const outcome = await attachToWorkingPaper(files, null, TARGET, scope, deps);
-    expect(deps.createAttachment).not.toHaveBeenCalled();
+    expect(deps.linkFiles).not.toHaveBeenCalled();
     expect(outcome.failed).toEqual([{ id: 'r1', name: 'A.pdf', stage: 'check', reason: VAULT_UNCHECKED }]);
     expect(current('r1').vaultRecord?.id).toBe('ev-9');
     expect(shouldCloseAfter(outcome)).toBe(false);
@@ -698,7 +751,7 @@ describe('vault records that may have been deleted', () => {
     gate.resolve('missing');
     expect((await running).status).toBe('stale');
     expect(unmark).not.toHaveBeenCalled();
-    expect(deps.createAttachment).not.toHaveBeenCalled();
+    expect(deps.linkFiles).not.toHaveBeenCalled();
   });
 });
 
@@ -752,7 +805,7 @@ describe('downloads, the engagement of a check, and checks that never answer', (
       await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
       const outcome = await running;
       expect(outcome.failed).toEqual([{ id: 'r1', name: 'A.pdf', stage: 'check', reason: VAULT_UNCHECKED }]);
-      expect(deps.createAttachment).not.toHaveBeenCalled();
+      expect(deps.linkFiles).not.toHaveBeenCalled();
       expect(current('r1').vaultRecord?.id).toBe('ev-9');
     } finally {
       vi.useRealTimers();
@@ -936,28 +989,6 @@ describe('recordComputerSave', () => {
 const batch = (over: Partial<BatchResult>): BatchResult => ({ status: 'done', succeeded: [], failed: [], addedToVault: [], droppedFromVault: [], logFailures: 0, notStarted: 0, ...over });
 
 describe('summaries', () => {
-  it('words the vault outcome', () => {
-    expect(vaultSummary(batch({ succeeded: [{ id: 'a', name: 'A.pdf' }] }))).toEqual({ tone: 'success', title: 'Added to the Evidence Vault', description: 'A.pdf' });
-    expect(vaultSummary(batch({ succeeded: [{ id: 'a', name: 'A.pdf' }, { id: 'b', name: 'B.pdf' }, { id: 'c', name: 'C.pdf' }] }))).toMatchObject({
-      tone: 'success',
-      title: 'Added 3 files to the Evidence Vault',
-    });
-    const mixed = vaultSummary(
-      batch({
-        succeeded: [
-          { id: 'a', name: 'A.pdf' },
-          { id: 'b', name: 'B.pdf' },
-          { id: 'c', name: 'C.pdf' },
-        ],
-        failed: [{ id: 'd', name: 'D.pdf', stage: 'vault', reason: 'The Evidence Vault did not accept it.' }],
-      }),
-    );
-    expect(mixed).toMatchObject({ tone: 'warning', title: '3 added, 1 failed: D.pdf' });
-    expect(vaultSummary(batch({ failed: [{ id: 'd', name: 'D.pdf', stage: 'vault', reason: 'x' }] }))).toMatchObject({ tone: 'error', title: 'Not added to the Evidence Vault' });
-    expect(vaultSummary(batch({ status: 'stopped', succeeded: [{ id: 'a', name: 'A.pdf' }], notStarted: 2 }))).toMatchObject({ tone: 'warning', title: 'Stopped: 1 added, 2 not added' });
-    expect(vaultSummary(batch({ status: 'stale', succeeded: [{ id: 'a', name: 'A.pdf' }] }))).toBeNull();
-  });
-
   it('words the working-paper outcome', () => {
     expect(attachSummary(batch({ succeeded: [{ id: 'a', name: 'A.pdf' }] }), TARGET)).toEqual({
       tone: 'success',
@@ -1003,6 +1034,88 @@ describe('summaries', () => {
     expect(ATTACH_FAILED).toBe('Attachment failed. The file is in the Evidence Vault; you can retry.');
     expect(LOG_FAILED).toBe('Saved, but this step could not be recorded in the Audit Trail.');
   });
+
+  it('T-143: "Save a copy to the Evidence Vault" names the file, or says "n files saved" with each refusal named', () => {
+    expect(saveCopySummary(batch({ succeeded: [{ id: 'a', name: 'A_merged.pdf' }] }))).toEqual({
+      tone: 'success',
+      title: 'Saved a copy to the Evidence Vault',
+      description: 'A_merged.pdf',
+    });
+    expect(
+      saveCopySummary(
+        batch({
+          succeeded: [{ id: 'a', name: 'A.pdf' }, { id: 'b', name: 'B.pdf' }],
+          failed: [{ id: 'c', name: 'C.pdf', stage: 'vault', reason: 'C.pdf is larger than 50 MB and cannot be added.' }],
+        }),
+      ),
+    ).toEqual({ tone: 'warning', title: '2 files saved to the Evidence Vault, 1 not saved', description: 'C.pdf is larger than 50 MB and cannot be added.' });
+    expect(saveCopySummary(batch({ status: 'stale', succeeded: [{ id: 'a', name: 'A.pdf' }] }))).toBeNull();
+  });
+
+  it('T-143 I-3: a protected copy says reviewers need the password, and never names it', () => {
+    const locked = [result('a', 'A_protected.pdf', { protectedOutput: true }), result('b', 'B.pdf'), result('c', 'C_protected.pdf', { protectedOutput: true })];
+    expect(saveCopySummary(batch({ succeeded: [{ id: 'a', name: 'A_protected.pdf' }] }), locked)).toEqual({
+      tone: 'success',
+      title: 'Saved a copy to the Evidence Vault',
+      description: 'A_protected.pdf. Reviewers will need the password to open it. VERA does not keep passwords.',
+    });
+    expect(
+      saveCopySummary(batch({ succeeded: [{ id: 'a', name: 'A_protected.pdf' }, { id: 'c', name: 'C_protected.pdf' }] }), locked)?.description,
+    ).toBe('A_protected.pdf, C_protected.pdf. Reviewers will need the passwords to open them. VERA does not keep passwords.');
+    expect(saveCopySummary(batch({ succeeded: [{ id: 'b', name: 'B.pdf' }] }), locked)?.description).toBe('B.pdf');
+  });
+
+  it('closing wave D-1 to D-3: every "Save a copy" message is whole, built only from its own action, and the answer stays', () => {
+    // "Saving…" shows only that: no earlier description or buttons (D-3).
+    expect(savingCopiesMessage(3)).toEqual({ tone: 'loading', title: 'Saving 3 copies to the Evidence Vault…', description: null });
+    expect(savingCopiesMessage(1).title).toBe('Saving a copy to the Evidence Vault…');
+    // "Already in the Evidence Vault" names nothing and adds no password note (D-2).
+    expect(alreadyInVaultMessage(1)).toEqual({ tone: 'info', title: 'Already in the Evidence Vault', description: null });
+    expect(alreadyInVaultMessage(3)).toEqual({ tone: 'info', title: 'All of these are in the Evidence Vault already', description: null });
+    // The answer to one save comes from that save's files only: an earlier protected save leaves nothing behind.
+    const earlier = [result('a', 'A_protected.pdf', { protectedOutput: true })];
+    expect(vaultCopyAnswer(batch({ succeeded: [{ id: 'a', name: 'A_protected.pdf' }] }), earlier)?.description).toMatch(/password/);
+    expect(vaultCopyAnswer(batch({ succeeded: [{ id: 'b', name: 'B_compressed.pdf' }] }), [result('b', 'B_compressed.pdf')])).toEqual({
+      tone: 'success', title: 'Saved a copy to the Evidence Vault', description: 'B_compressed.pdf',
+    });
+    expect(vaultCopyAnswer(batch({ status: 'stale' }), [])).toBeNull();
+    // Every option is set, so the message shown under the result message's id keeps none of its text, buttons or time,
+    // and the answer stays until put away (D-1); "Saving…" has no close button.
+    const answer = vaultCopyToastOptions(alreadyInVaultMessage(1), 'pdf-tools-result');
+    expect(answer).toEqual({ id: 'pdf-tools-result', description: null, duration: Number.POSITIVE_INFINITY, closeButton: true });
+    expect(Object.prototype.hasOwnProperty.call(answer, 'description')).toBe(true);
+    expect(vaultCopyToastOptions(savingCopiesMessage(2), 'x').closeButton).toBe(false);
+    // T-143 last fixes (Minor 2): a summary shown later under the same id sets its own time and close button, so it
+    // does not stay for ever like the "Save a copy" answer before it.
+    const later = summaryToastOptions({ tone: 'success', title: 'Attached 1 file' }, 'pdf-tools-result', 10_000);
+    expect(later).toEqual({ id: 'pdf-tools-result', description: null, duration: 10_000, closeButton: true });
+    expect(Number.isFinite(later.duration)).toBe(true);
+    expect(summaryToastOptions({ tone: 'warning', title: 't', description: 'd' }, 'x', 5).description).toBe('d');
+    const source = readFileSync(resolve(__dirname, 'PdfTools.tsx'), 'utf8');
+    expect(source).toMatch(/summaryToastOptions\(summary, RESULT_TOAST, RESULT_TOAST_MS\)/);
+    expect(source).toMatch(/\{ id: RESULT_TOAST, description, duration: RESULT_TOAST_MS, closeButton: false \}/);
+  });
+
+  it('closing wave D-1: the result message\'s Vault button does not dismiss the message its answer replaces', () => {
+    const source = readFileSync(resolve(__dirname, 'PdfTools.tsx'), 'utf8');
+    expect(source).toMatch(/if \(what === 'save'\) toast\.dismiss\(RESULT_TOAST\);/);
+    expect(source).not.toMatch(/toast\.(info|loading)\([^)]*Evidence Vault[^)]*\{ id: RESULT_TOAST \}/);
+  });
+
+  it('T-143: a copy goes under its own name as a Document, with no reference, and a refusal keeps the upload’s own words', async () => {
+    const files = [result('r1', 'A_merged.pdf'), result('r2', 'Big.pdf')];
+    const { scope, deps, uploads } = setup(files);
+    const real = deps.uploadFile;
+    const TOO_BIG = 'Big.pdf is larger than 50 MB and cannot be added.';
+    deps.uploadFile = vi.fn(async (file, meta) => {
+      if (meta.name === 'Big.pdf') throw new PdfToolsError('vault-refused', TOO_BIG);
+      return real(file, meta);
+    });
+    const outcome = await addToVault(files, COPY_FORM, scope, deps);
+    expect(uploads.map((u) => u.meta)).toEqual([{ name: 'A_merged.pdf', file_type: 'document' }]);
+    expect(outcome.failed).toEqual([{ id: 'r2', name: 'Big.pdf', stage: 'vault', reason: TOO_BIG }]);
+    expect(saveCopySummary(outcome)).toEqual({ tone: 'warning', title: '1 file saved to the Evidence Vault, 1 not saved', description: TOO_BIG });
+  });
 });
 
 describe('working-paper choices', () => {
@@ -1040,14 +1153,18 @@ describe('working-paper choices', () => {
     expect(targetText(TARGET)).toBe('Synthetic Sales programme › Trade Receivables › Procedure');
     expect(targetText({ programId: 'p', programName: 'P' })).toBe('P');
   });
+});
 
-  it("finds a same-named vault file in this engagement only, ignoring case", () => {
-    const rows = [
-      { name: 'Bank.PDF', engagement_id: 'E1' },
-      { name: 'Ledger.pdf', engagement_id: 'E2' },
-    ];
-    expect(sameNameInVault(rows, 'E1', 'bank.pdf')).toBe(true);
-    expect(sameNameInVault(rows, 'E1', 'Ledger.pdf')).toBe(false);
-    expect(sameNameInVault(rows, null, 'bank.pdf')).toBe(false);
+describe('closing wave (item 18): the list bar on a closed assignment', () => {
+  const base = { closed: false, programmesLoading: false, programmeCount: 1, selectedCount: 1, resultCount: 1 };
+  it('says the assignment is closed for both actions, before any other reason (not "no execution yet")', () => {
+    expect(destinationHints({ ...base, closed: true, programmeCount: 0 })).toEqual({ vault: ASSIGNMENT_CLOSED_HINT, attach: ASSIGNMENT_CLOSED_HINT });
+    expect(ASSIGNMENT_CLOSED_HINT).toBe('This assignment is closed. A Manager, Partner or Admin must reopen it before anything can be changed.');
+  });
+  it('keeps the other reasons on an open assignment', () => {
+    expect(destinationHints(base)).toEqual({ vault: null, attach: null });
+    expect(destinationHints({ ...base, programmeCount: 0 }).attach).toBe(NO_PROGRAMME);
+    expect(destinationHints({ ...base, programmesLoading: true }).attach).toBe('Loading the executions…');
+    expect(destinationHints({ ...base, resultCount: 0 })).toEqual({ vault: NOT_RESULTS_VAULT, attach: NOT_RESULTS_ATTACH });
   });
 });

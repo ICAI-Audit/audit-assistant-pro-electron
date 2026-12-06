@@ -36,6 +36,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { SAVE_COPY_LABEL } from '@/lib/vaultCopy';
 import { LIST_MAX_BYTES, LIST_WARN_BYTES, listHeldBytes, viewableFile } from '@/lib/pdf-tools/workingList';
 import type { Destination, FileOrigin, WorkingFile } from '@/lib/pdf-tools/types';
 import { focusAfterRemove, groupTitle, listUnits, movesToOrder, orderAfterMove, unitIds, visibleRows, type ListUnit, type VisibleRow } from './fileGroups';
@@ -826,7 +827,8 @@ export default function FileList({
   const downloadOnlyInConfirm = confirming ? files.filter((f) => confirming.includes(f.id) && isUnsavedResult(f) && f.sentTo.length > 0).length : 0;
   // Why each destination is unavailable, or null. A reason from the screen (no programme) comes first.
   const CHECKING = 'Checking the Evidence Vault…';
-  const vaultBlock = checking === 'vault' ? CHECKING : (vaultHint ?? (nothingSelected ? 'Select the results to add.' : null));
+  // T-143: "Save a copy to the Evidence Vault" for every ticked result, in one click.
+  const vaultBlock = checking === 'vault' ? 'Saving a copy…' : (vaultHint ?? (nothingSelected ? 'Select the results to save.' : null));
   const attachBlock = checking === 'attach' ? CHECKING : (attachHint ?? (nothingSelected ? 'Select the results to attach.' : null));
 
   return (
@@ -936,12 +938,12 @@ export default function FileList({
             data-testid="pdf-tools-dest-vault"
             className={BAR_BUTTON}
             enabled={vaultBlock === null}
-            hint={vaultBlock ?? 'Select the results to add.'}
+            hint={vaultBlock ?? 'Select the results to save.'}
             aria-busy={checking === 'vault' || undefined}
             onClick={onSendToVault}
           >
             {checking === 'vault' ? <Loader2 className="animate-spin" /> : <Archive />}
-            Add to Evidence Vault
+            {SAVE_COPY_LABEL}
           </HintButton>
           <HintButton
             type="button"

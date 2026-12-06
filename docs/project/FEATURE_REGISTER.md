@@ -36,6 +36,10 @@ Status: **In progress** on `feat/evidence-linking`, committed, pull request open
 
 CAAT Tools takes data either from a browsed / dropped file (unchanged) or from **Fetch from Tally**, which reuses the read-only Ledger Analysis Tally fetch and loads a Day Book, Sales register, Purchase register, Cash book or Bank book as a source file saved with the engagement. Automated checks with synthetic data passed; not run against a live Tally; owner UAT pending. See [CAAT Tools](CAAT_TOOLS.md#fetch-from-tally-t-124-2-december-2026).
 
+## F-013 Evidence Vault linking completed (T-143, 6 December 2026)
+
+Status: **Built** on `feat/evidencevault-auditexecution-pdftools-finalchecks`, committed, pull request open, not owner-accepted. Audit Execution and PDF Tools now link Evidence Vault files through the one mechanism, so every module does. Also: "Save a copy to the Evidence Vault" in PDF Tools (F-030), "Edit details" in the Evidence Vault, approving a review note locks it, and a reload no longer closes the window in Audit Execution (F-012) or Form No. 26. Rules and coverage: [EVIDENCE_LINKING.md](EVIDENCE_LINKING.md). See the [handoff](SESSION_HANDOFF.md#t-143-evidence-vault-linking-completed-6-december-2026).
+
 ## F-012 Audit Execution premium look (T-142, 5 December 2026)
 
 Status: **Built** on `fix/audit-execution-hardening` (on `main` at `e3feb65`), committed as `b8be3b1`, pull request #171 open, not owner-accepted. New look in light and dark, typing about twelve times faster on large executions, saves that never overwrite another window's text, a read-only screen on a closed assignment, unlock for Manager and above. Checks in the [handoff](SESSION_HANDOFF.md#t-142-audit-execution-premium-look-5-december-2026).

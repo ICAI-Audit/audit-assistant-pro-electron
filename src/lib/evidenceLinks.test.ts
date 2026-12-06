@@ -22,7 +22,7 @@ import {
   placeText,
   UPLOAD_ACCEPT,
   usedInText,
-  type PickableFile, filesUsedInModule } from './evidenceLinks';
+  type PickableFile, filesUsedInModule, removeQuestionText, removedText } from './evidenceLinks';
 
 const MB = 1024 * 1024;
 
@@ -376,5 +376,18 @@ describe('filesUsedInModule (fix round 8: the Dashboard counts Appointment files
     expect(filesUsedInModule(uses, 'Appointment & Engagement')).toBe(2);
     expect(filesUsedInModule(uses, 'Review Notes')).toBe(0);
     expect(filesUsedInModule({}, 'Appointment & Engagement')).toBe(0);
+  });
+});
+
+describe('Remove from here: words for a file no longer in the Vault (T-143 closing wave D-3)', () => {
+  it('says a missing file is not in the Vault, and that only its mention here goes', () => {
+    expect(removeQuestionText({ name: 'Delete me linked.pdf', missing: true })).toBe('Delete me linked.pdf is no longer in the Evidence Vault. Only its mention here is removed.');
+    expect(removedText(true)).toBe('Removed from here.');
+  });
+
+  it('keeps the words for a file still in the Vault', () => {
+    expect(removeQuestionText({ name: 'Bank.pdf', missing: false })).toBe('Bank.pdf stays in the Evidence Vault.');
+    expect(removeQuestionText(null)).toBe('The file stays in the Evidence Vault.');
+    expect(removedText(false)).toBe('Removed from here. The file stays in the Evidence Vault.');
   });
 });

@@ -42,7 +42,7 @@ export function UnlockDialog({ open, onOpenChange, itemName, onConfirm }: Unlock
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-warning" />
-            Unlock Record
+            Unlock record
           </DialogTitle>
           <DialogDescription>
             You are about to unlock <strong>"{itemName}"</strong>. This action will be logged in the audit trail.

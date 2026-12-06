@@ -186,11 +186,14 @@ export function form26Tabs(slots: { whatChanged: boolean; reviewSummary: boolean
  * When the window is closed (F6), after the focused answer has been committed: nothing waiting → close;
  * something waiting that a save can finish → hold the close and save (see `form26HeldCloseOutcome`); while
  * that save is still out → keep holding, no second save; a failed save or a clash waiting for the user's
- * choice → one plain warning, after which the user may leave.
+ * choice → the question, every time (T-143 last fixes, D-C1: it once let the next close or reload through
+ * unasked). While the question shows (`asking`) every close and reload is held and the same question stays; only the
+ * user's "without saving" (`allowed`) lets one through.
  */
-export function form26CloseDecision(input: { allowed: boolean; pending: boolean; unresolved: boolean; warned: boolean; holding?: boolean }): 'allow' | 'hold' | 'wait' | 'warn' {
+export function form26CloseDecision(input: { allowed: boolean; pending: boolean; unresolved: boolean; holding?: boolean; asking?: boolean }): 'allow' | 'hold' | 'wait' | 'warn' {
   if (input.allowed) return 'allow';
-  if (input.unresolved) return input.warned ? 'allow' : 'warn';
+  if (input.asking) return 'wait';
+  if (input.unresolved) return 'warn';
   if (input.holding) return 'wait';
   return input.pending ? 'hold' : 'allow';
 }
@@ -199,11 +202,13 @@ export function form26CloseDecision(input: { allowed: boolean; pending: boolean;
 export const FORM26_CLOSE_SAVED = 'All changes are saved. You can close the window now.';
 
 /**
- * What follows the save of a held close. The workspace never closes the window itself: a reload from the
- * application's menu cannot be told from a close, so closing it would turn a reload into a close.
+ * What follows the save of a held close. The workspace never closes the window itself; the user is told and closes
+ * again. T-143 last fixes (D-C3): a held reload (the app says it was not a close) reloads once everything is saved,
+ * with no "close the window" message.
  */
-export function form26HeldCloseOutcome(saved: boolean): { kind: 'saved'; message: string } | { kind: 'warn' } {
-  return saved ? { kind: 'saved', message: FORM26_CLOSE_SAVED } : { kind: 'warn' };
+export function form26HeldCloseOutcome(saved: boolean, closing = true): { kind: 'saved'; message: string } | { kind: 'reload' } | { kind: 'warn' } {
+  if (!saved) return { kind: 'warn' };
+  return closing ? { kind: 'saved', message: FORM26_CLOSE_SAVED } : { kind: 'reload' };
 }
 
 export const FORM26_CLOSE_WARNING = {
@@ -213,9 +218,46 @@ export const FORM26_CLOSE_WARNING = {
   close: 'Close without saving',
 } as const;
 
-/** What the question before a change of engagement says (null: nothing would be lost, no question). */
-export function form26LeaveGuardText(unresolved: boolean): string | null {
-  return unresolved ? 'Some Form No. 26 changes could not be saved and will be lost.' : null;
+/** T-143 closing wave (D-9): the same question when the user pressed Reload, so it says what is happening. */
+export const FORM26_RELOAD_WARNING = {
+  title: 'Reload without saving?',
+  text: 'Some changes are not saved: a save failed, or someone else changed the same answer. If you reload now, they are lost.',
+  stay: 'Stay',
+  close: 'Reload without saving',
+} as const;
+
+/** The words of the question for what was held: a close of the window, or a reload. */
+export function form26CloseWarning(closing: boolean): typeof FORM26_CLOSE_WARNING | typeof FORM26_RELOAD_WARNING {
+  return closing ? FORM26_CLOSE_WARNING : FORM26_RELOAD_WARNING;
+}
+
+/**
+ * T-143 (F-1, F-2): the same question when the user leaves Form No. 26 inside the app (a link, a shortcut, Global
+ * Search, back, another engagement, Log Out) and the save tried first did not work (src/lib/screenLeave.ts).
+ */
+export const FORM26_LEAVE_WARNING = {
+  title: 'Leave without saving?',
+  text: 'Some changes are not saved: a save failed, or someone else changed the same answer. If you leave now, they are lost.',
+  stay: 'Stay',
+  close: 'Leave without saving',
+} as const;
+
+/** T-143 leave guard round 2: the same question when the move is Log Out, so it says what is happening. */
+export const FORM26_LOGOUT_WARNING = {
+  title: 'Log out without saving?',
+  text: 'Some changes are not saved: a save failed, or someone else changed the same answer. If you log out now, they are lost.',
+  stay: 'Stay',
+  close: 'Log out without saving',
+} as const;
+
+/** The words of the leave question for its purpose: a move inside the app, or Log Out. */
+export function form26LeaveWarning(purpose: 'move' | 'sign-out'): typeof FORM26_LEAVE_WARNING | typeof FORM26_LOGOUT_WARNING {
+  return purpose === 'sign-out' ? FORM26_LOGOUT_WARNING : FORM26_LEAVE_WARNING;
+}
+
+/** T-143 (F-3): the hidden spoken message once a later save worked: a "Could not save" said earlier is taken away. */
+export function form26LiveAfterSave(live: string, saidFailure: string): string {
+  return saidFailure && live === saidFailure ? '' : live;
 }
 
 /** The room the clause editor gives its rows: its scrolling body's width less its side padding (2 × 12 px). */

@@ -204,6 +204,19 @@ export function addResultSummary(result: AddResultCounts): string {
 /** True when nothing was refused: the attach dialog may close. */
 export const addFullySucceeded = (result: AddResultCounts) => result.refused.length === 0;
 
+/**
+ * T-143 closing wave (D-3): what "Remove from here" says, before and after. A file no longer in the Evidence Vault does
+ * not "stay" there: only its mention here goes.
+ */
+export function removeQuestionText(link: { name: string; missing?: boolean } | null): string {
+  if (!link) return 'The file stays in the Evidence Vault.';
+  return link.missing ? `${link.name} is no longer in the Evidence Vault. Only its mention here is removed.` : `${link.name} stays in the Evidence Vault.`;
+}
+
+export function removedText(missing: boolean): string {
+  return missing ? 'Removed from here.' : 'Removed from here. The file stays in the Evidence Vault.';
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Where a file is used
 

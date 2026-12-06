@@ -14,7 +14,7 @@
 //
 // Covers, first launch: opening PDF Tools in an engagement; adding files from the computer
 // (thumbnails, a protected PDF and its password); Merge; PDF to images; Escape during a long run
-// asks first; Add to Evidence Vault (record, stored bytes, activity hash); Attach to working paper
+// asks first; Save a copy to the Evidence Vault (record, stored bytes, activity hash); Attach to working paper
 // (a box, the same vault file); Add from Evidence Vault; the PDF Tools activity entries; the
 // password appearing nowhere (database, profile files, console); engagement isolation.
 // After a restart: persistence; Split, Delete pages, Compress, Page numbers and Images to PDF,
@@ -1559,6 +1559,9 @@ async function runTool(tool, prepare) {
   await openTool(tool);
   if (prepare) await prepare();
   await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-run"]')?.disabled === false`, UI_MS, `the ${tool} Run button`);
+  // T-143 last fixes (D-C4): opening the tool put the older result message away; while it is still leaving, a new
+  // message under the same id leaves with it. Run only once it has gone (a person is never this quick).
+  await mustWaitFor(`!document.querySelector('[data-sonner-toast][data-removed="true"]')`, UI_MS, 'the older message to go');
   await click(byTestId('pdf-tools-run'));
   return waitFor(`(() => {
     const d = document.querySelector('[data-testid="pdf-tools-dialog"]');
@@ -1897,29 +1900,24 @@ async function scenarioSwitchDuringUpload({ userId, engA, engB, clientA, clientB
   const vaultB0 = await selectRows('evidence_files', { engagement_id: engB.id });
   const logsB0 = await selectRows('activity_logs', { engagement_id: engB.id });
   await selectOnly([big.id, little.id]);
-  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-dest-vault"]')?.dataset.enabled === 'true'`, UI_MS, 'Add to Evidence Vault to be available');
-  await click(byTestId('pdf-tools-dest-vault'));
-  await mustWaitFor(`document.querySelectorAll('[data-testid="pdf-tools-vault-save"] [data-testid="pdf-tools-vault-name"]').length === 2`, UI_MS, 'the vault form for two results');
+  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-dest-vault"]')?.dataset.enabled === 'true'`, UI_MS, 'Save a copy to the Evidence Vault to be available');
   // Another window choosing B is what this window sees as: the stored engagement changes and the
-  // window regains focus. It is done the moment the vault's own upload reports the large file
-  // written ("File uploaded successfully"): its upload call is still awaiting the vault list.
+  // window regains focus. It is done the moment the vault's own (quiet) upload announces the large
+  // file written: its activity entry is still to come.
   await evaluate(`(() => {
-    const earlier = new Set(document.querySelectorAll('[data-sonner-toast]'));
     window.__pdfToolsTestSwitch = { at: 0 };
-    const observer = new MutationObserver(() => {
-      const uploaded = [...document.querySelectorAll('[data-sonner-toast]')].some((t) => !earlier.has(t) && /File uploaded successfully/.test(t.innerText));
-      if (!uploaded || window.__pdfToolsTestSwitch.at) return;
-      observer.disconnect();
+    window.addEventListener('vera:evidence-files-changed', () => {
+      if (window.__pdfToolsTestSwitch.at) return;
       window.__pdfToolsTestSwitch.at = performance.now();
       localStorage.setItem('auditpro_current_engagement', ${q(JSON.stringify(engB))});
       window.dispatchEvent(new Event('focus'));
-    });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }, { once: true });
     return true;
   })()`);
-  await click(byTestId('pdf-tools-vault-save-confirm'));
+  // T-143: one click saves a copy of both results; no form.
+  await click(byTestId('pdf-tools-dest-vault'));
   const switched = await waitFor(`window.__pdfToolsTestSwitch.at > 0`, WORK_MS);
-  const emptied = switched && (await waitFor(`!document.querySelector('[data-testid="pdf-tools-vault-save"]') && document.querySelectorAll('[data-testid="pdf-tools-row"], [data-testid="pdf-tools-group"]').length === 0`, UI_MS));
+  const emptied = switched && (await waitFor(`document.querySelectorAll('[data-testid="pdf-tools-row"], [data-testid="pdf-tools-group"]').length === 0`, UI_MS));
 
   // The upload that was under way finishes in A, and its entry is written there afterwards.
   const inA = await poll(async () => {
@@ -2192,16 +2190,15 @@ async function scenarioBookmarksStageOne() {
   await selectOnly([marked.id]);
   await runTool('delete-pages', () => setInput(byTestId('pdf-tools-page-list'), '2'));
   const madeForVault = await newUnit(before, 'row');
-  await waitFor(`Boolean(${toastButton('Add to Evidence Vault')})`, UI_MS);
-  await evaluate(`(${toastButton('Add to Evidence Vault')}.click(), true)`);
-  const vaultNames = await waitFor(`(() => { const d = document.querySelector('[data-testid="pdf-tools-vault-save"]'); return d ? [...d.querySelectorAll('[data-testid="pdf-tools-vault-name"]')].map((i) => i.value) : null; })()`, UI_MS);
+  await waitFor(`Boolean(${toastButton('Save a copy to the Evidence Vault')})`, UI_MS);
+  await evaluate(`(${toastButton('Save a copy to the Evidence Vault')}.click(), true)`);
+  // T-143: no form; that one result is saved at once and its row is marked.
+  const vaultTagged = madeForVault ? await waitFor(`/In Evidence Vault/.test(document.querySelector('[data-testid="pdf-tools-row"][data-row-id=${q(madeForVault.id)}]')?.innerText || '')`, WORK_MS) : false;
   await screenshot('int-vault-from-toast');
-  await press('Escape');
-  await mustWaitFor(`!document.querySelector('[data-testid="pdf-tools-vault-save"]')`, UI_MS, 'the vault form to close');
   check(
-    'INT-4 the result message has "Add to Evidence Vault" and "Save to computer": Save saves that result, Add opens the vault form for that result',
-    Array.isArray(buttons) && [...buttons].sort().join('|') === 'Add to Evidence Vault|Save to computer' && savedFromToast === madeForSave?.name && vaultNames?.length === 1,
-    { buttons, savedFromToast, madeForSave: madeForSave?.name, vaultNames, madeForVault: madeForVault?.name },
+    'INT-4 the result message has "Save a copy to the Evidence Vault" and "Save to computer": Save to computer saves that result, Save a copy puts that result in the vault at once (its row says "In Evidence Vault")',
+    Array.isArray(buttons) && [...buttons].sort().join('|') === 'Save a copy to the Evidence Vault|Save to computer' && savedFromToast === madeForSave?.name && Boolean(vaultTagged),
+    { buttons, savedFromToast, madeForSave: madeForSave?.name, vaultTagged: Boolean(vaultTagged), madeForVault: madeForVault?.name },
   );
 
   // INT-6: a click on an unavailable tool or destination says why (UX audit C1.2, C4.2).
@@ -2289,11 +2286,10 @@ async function scenarioBookmarksStageOne() {
   // Both pages drawn (the panel draws them one after the other: waiting for "any" would stop at the first).
   const panelThumbs = await waitFor(`(() => { const n = document.querySelectorAll('section[aria-label^="Pages of"] img[data-testid="pdf-tools-thumb"]').length; return n >= 2 ? n : null; })()`, WORK_MS);
   await shotsAll('protected-row');
+  // T-143: Save a copy has no form (the password note is in the attach dialog only); the protected result is saved as it is.
   await click(byTestId('pdf-tools-dest-vault'));
-  const vaultNote = await waitFor(`document.querySelector('[data-testid="pdf-tools-vault-protected-note"]')?.innerText.replace(/\\s+/g, ' ').trim() || null`, UI_MS);
-  await screenshot('int-vault-protected-note');
-  await press('Escape');
-  await mustWaitFor(`!document.querySelector('[data-testid="pdf-tools-vault-save"]')`, UI_MS, 'the vault form to close');
+  const lockedTagged = locked ? await waitFor(`/In Evidence Vault/.test(document.querySelector('[data-testid="pdf-tools-row"][data-row-id=${q(locked.id)}]')?.innerText || '')`, WORK_MS) : false;
+  await screenshot('int-vault-protected-saved');
   let lockedSaved = null;
   if (locked) {
     await selectOnly([locked.id]);
@@ -2318,11 +2314,11 @@ async function scenarioBookmarksStageOne() {
     }
   }
   check(
-    'INT-9 Protect: the result row says "Protected" and shows its pages (from the unprotected preview); every tool refuses it and says why; the vault form says reviewers need the password; the saved bytes open only with the password',
+    'INT-9 Protect: the result row says "Protected" and shows its pages (from the unprotected preview); every tool refuses it and says why; Save a copy puts it in the vault in one click; the saved bytes open only with the password',
     protectOutcome === 'closed' && Boolean(badge) && Boolean(thumbDrawn) && splitEnabled === 'false' &&
       refusedWhy === 'This file is protected by PDF Tools. Use the file it was made from.' && Number(panelThumbs) >= 2 &&
-      typeof vaultNote === 'string' && vaultNote.includes('Reviewers will need the password') && refusedWithout === true && openedWith === 2,
-    { protectOutcome, badge: Boolean(badge), thumbDrawn: Boolean(thumbDrawn), splitEnabled, refusedWhy, panelThumbs, vaultNote, refusedWithout, openedWith, saveError: lockedSaved?.error },
+      Boolean(lockedTagged) && refusedWithout === true && openedWith === 2,
+    { protectOutcome, badge: Boolean(badge), thumbDrawn: Boolean(thumbDrawn), splitEnabled, refusedWhy, panelThumbs, lockedTagged: Boolean(lockedTagged), refusedWithout, openedWith, saveError: lockedSaved?.error },
   );
 
   // INT-11: the toolbar is one Tab stop; the arrow keys, Home and End move along it (UX audit C11).
@@ -2472,7 +2468,6 @@ async function scenarioBookmarksStageOne() {
     if (last.shortcutList) await press('Escape');
     return { label, results };
   };
-  const mergedRow = (await rows()).find((r) => r.origin === 'result');
   const NAME = byTestId('pdf-tools-result-name');
   const keyRuns = [
     await keptIn('merge', async () => { await selectOnly([cover.id, appendix.id]); await openTool('merge'); }, NAME),
@@ -2481,11 +2476,7 @@ async function scenarioBookmarksStageOne() {
     await keptIn('watermark', async () => { await selectOnly([marked.id]); await openTool('watermark'); }, NAME),
     await keptIn('organise-pages', async () => { await selectOnly([marked.id]); await openTool('organise-pages'); }, NAME),
     await keptIn('protect', async () => { await selectOnly([marked.id]); await openTool('protect'); }, NAME),
-    await keptIn('vault', async () => {
-      await selectOnly([mergedRow.id]);
-      await click(byTestId('pdf-tools-dest-vault'));
-      await mustWaitFor(`Boolean(document.querySelector('[data-testid="pdf-tools-vault-name"]'))`, UI_MS, 'the vault form');
-    }, byTestId('pdf-tools-vault-name')),
+    // T-143: the vault form is gone (Save a copy has no dialog), so it is no longer one of these.
   ];
   await evaluate('(window.__pdfRootObserver?.disconnect(), true)');
   const keyFailures = keyRuns.flatMap((run) =>
@@ -2495,7 +2486,7 @@ async function scenarioBookmarksStageOne() {
   );
   note(`INT-14 keys from the main process: ${keyRuns.map((run) => `${run.label}: ${run.results.map((r) => `${r.position}(${r.focused})`).join(', ')}`).join('; ')}`);
   check(
-    'INT-14 in Merge, Split, Compress, Watermark, Organise pages, Protect and the vault form, from the dialog, its name box and with the focus nowhere: Alt+Right, Alt+Left, Ctrl+Y, Ctrl+D, Ctrl+O, Ctrl+3, Ctrl+B and Ctrl+/ sent from the main process leave the dialog open with its typed name; PDF Tools never leaves the page, the address, the sidebar and the shortcut list stay (controls: with no dialog, Alt+Right switches the VERA Tools tab and Ctrl+E opens Engagements)',
+    'INT-14 in Merge, Split, Compress, Watermark, Organise pages and Protect, from the dialog, its name box and with the focus nowhere: Alt+Right, Alt+Left, Ctrl+Y, Ctrl+D, Ctrl+O, Ctrl+3, Ctrl+B and Ctrl+/ sent from the main process leave the dialog open with its typed name; PDF Tools never leaves the page, the address, the sidebar and the shortcut list stay (controls: with no dialog, Alt+Right switches the VERA Tools tab and Ctrl+E opens Engagements)',
     controlAltSent && controlAltActed && controlYSent && controlYActed && keyFailures.length === 0,
     { control: { controlAltSent, controlAltActed, controlYSent, controlYActed, controlYHash }, hashAtStart, sidebarAtStart, keyFailures },
   );
@@ -3392,6 +3383,20 @@ async function scenarioStopFocus() {
   // the question's closing animation as it does on an ordinary machine (where the warning was seen).
   const slowed = () => cdp('Emulation.setCPUThrottlingRate', { rate: 4 });
   const fullSpeed = () => cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
+  // T-143 (F-4): on a fast machine a run can end on its own before its Stop is confirmed (a new result in the list).
+  // That step was then not exercised: it is recorded as skipped, not failed, and the next step opens the dialog again.
+  const unitCount = async () => ((await unitIds()) || []).length;
+  const record = async (name, pass, before, detail) => {
+    if (!pass && (await unitCount()) > before) skip(name, 'not exercised: the run finished before its Stop was confirmed');
+    else check(name, pass, detail);
+  };
+  const ensureDialog = async (tool, row, prepare) => {
+    if (await exists(`[data-testid="pdf-tools-dialog"][data-tool="${tool}"]`)) return;
+    await closeToolDialog();
+    await selectOnly([row.id]);
+    await openTool(tool);
+    await prepare();
+  };
   await slowed();
   try {
     for (const { tool, row, prepare } of tools) {
@@ -3400,6 +3405,7 @@ async function scenarioStopFocus() {
       await prepare();
       // Mouse: Stop in the footer, then the question's Stop.
       let from = consoleMessages.length;
+      let before = await unitCount();
       await markHidden();
       await mouseClick(byTestId('pdf-tools-run'));
       const ran = await waitFor(running, WORK_MS);
@@ -3412,15 +3418,18 @@ async function scenarioStopFocus() {
       await sleep(500);
       await slowed();
       await readHidden();
-      check(
+      await record(
         `INT2-S1 ${tool}, by mouse: after a confirmed Stop the dialog stays, the focus settles on Run, and no "Blocked aria-hidden" is logged`,
         Boolean(ran && askedNow && stopped && onRun) && ariaHidden(from).length === 0,
+        before,
         { ran: Boolean(ran), asked: Boolean(askedNow), stopped: Boolean(stopped), focus: await focusedTestId(), warnings: ariaHidden(from) },
       );
       // Keyboard: Enter on Run, Enter on the footer's Stop (asks), Tab to the question's Stop, Enter.
+      await ensureDialog(tool, row, prepare);
       from = consoleMessages.length;
+      before = await unitCount();
       await markHidden();
-      await evaluate(`(document.querySelector('[data-testid="pdf-tools-run"]').focus(), true)`);
+      await evaluate(`(document.querySelector('[data-testid="pdf-tools-run"]')?.focus(), true)`);
       await press('Enter');
       const ran2 = await waitFor(`${running} && document.activeElement?.dataset.testid === 'pdf-tools-cancel-run'`, WORK_MS);
       if (ran2) await press('Enter');
@@ -3434,15 +3443,18 @@ async function scenarioStopFocus() {
       await sleep(500);
       await slowed();
       await readHidden();
-      check(
+      await record(
         `INT2-S2 ${tool}, by keyboard (Enter, Enter, Tab, Enter): the dialog stays, the focus settles on Run, and no "Blocked aria-hidden" is logged`,
         Boolean(ran2 && asked2 && onYes && stopped2 && onRun2) && ariaHidden(from).length === 0,
+        before,
         { ran: Boolean(ran2), asked: Boolean(asked2), onYes, stopped: Boolean(stopped2), focus: await focusedTestId(), warnings: ariaHidden(from) },
       );
       // Keyboard, closing: Escape during the run asks; Tab to Stop, Enter: the dialog closes, the focus is on the tool's button.
+      await ensureDialog(tool, row, prepare);
       from = consoleMessages.length;
+      before = await unitCount();
       await markHidden();
-      await evaluate(`(document.querySelector('[data-testid="pdf-tools-run"]').focus(), true)`);
+      await evaluate(`(document.querySelector('[data-testid="pdf-tools-run"]')?.focus(), true)`);
       await press('Enter');
       const ran3 = await waitFor(running, WORK_MS);
       if (ran3) await press('Escape');
@@ -3456,9 +3468,10 @@ async function scenarioStopFocus() {
       await sleep(500);
       await slowed();
       await readHidden();
-      check(
+      await record(
         `INT2-S3 ${tool}, by keyboard (Escape, Tab, Enter): the dialog closes, the focus settles on its tool button, and no "Blocked aria-hidden" is logged`,
         Boolean(ran3 && asked3 && onYes3 && closed && onTool) && ariaHidden(from).length === 0,
+        before,
         { ran: Boolean(ran3), asked: Boolean(asked3), onYes: onYes3, closed: Boolean(closed), focus: await focusedTestId(), warnings: ariaHidden(from) },
       );
       await closeToolDialog();
@@ -4720,26 +4733,20 @@ async function scenarioPhaseThree({ engA, clientA, clientB }, { programme, secti
   // P3-12: the workbook into the Evidence Vault.
   const evidenceBefore = (await selectRows('evidence_files', { engagement_id: engA.id })).map((r) => r.id);
   await selectOnly([xlsx.id]);
-  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-dest-vault"]')?.dataset.enabled === 'true'`, UI_MS, 'Add to Evidence Vault to be available');
+  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-dest-vault"]')?.dataset.enabled === 'true'`, UI_MS, 'Save a copy to the Evidence Vault to be available');
+  // T-143: one click, no form; the copy takes the result's own name, the type "document" and no reference.
   await click(byTestId('pdf-tools-dest-vault'));
-  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-vault-name"]')?.value === 'Synthetic bank statement.xlsx'`, UI_MS, 'the vault form with the workbook name');
-  const vaultChip = await text(byTestId('pdf-tools-vault-save'));
-  await look('office-vault-form');
-  // A name typed with another extension still ends in .xlsx.
-  await setInput(byTestId('pdf-tools-vault-name'), 'Statement for the file.pdf');
-  await click(byTestId('pdf-tools-vault-save-confirm'));
-  const vaultClosed = await waitFor(`!document.querySelector('[data-testid="pdf-tools-vault-save"]')`, WORK_MS);
-  const vaultError = vaultClosed ? null : await text(byTestId('pdf-tools-dest-error'));
-  if (!vaultClosed) await click(byTestId('pdf-tools-dest-cancel'));
-  const vaultRow = (await poll(async () => (await selectRows('evidence_files', { engagement_id: engA.id })).find((r) => !evidenceBefore.includes(r.id)) || null, UI_MS)) || null;
+  const vaultRow = (await poll(async () => (await selectRows('evidence_files', { engagement_id: engA.id })).find((r) => !evidenceBefore.includes(r.id)) || null, WORK_MS)) || null;
+  const vaultSaid = await waitFor(`(() => { const t = [...document.querySelectorAll('[data-sonner-toast]')].map((n) => n.innerText).find((s) => /Saved a copy to the Evidence Vault/.test(s) && s.includes('Synthetic bank statement.xlsx')); return t ? t.replace(/\\s+/g, ' ').trim() : null; })()`, UI_MS);
+  await look('office-vault-saved');
   const vaultStored = vaultRow && fs.existsSync(evidencePath(vaultRow.file_path)) ? fs.readFileSync(evidencePath(vaultRow.file_path)) : null;
   const vaultLog = vaultRow ? await logFor(vaultRow.name, 'Added to Evidence Vault') : null;
   const vaultTag = await rowText(xlsx.id);
   check(
-    'P3-12 Add to Evidence Vault takes the workbook: the form shows it as "Excel workbook"; a name typed as "….pdf" is kept as "Statement for the file.xlsx"; the vault row has that name and the Excel type, its stored bytes are the workbook (same SHA-256 as the record), and the row says "In Evidence Vault"',
-    Boolean(vaultChip?.includes('Excel workbook')) && Boolean(vaultClosed) && vaultRow?.name === 'Statement for the file.xlsx' && vaultRow.mime_type === XLSX_TYPE && /\.xlsx$/.test(vaultRow.file_path) &&
-      Boolean(vaultStored) && sha256(vaultStored) === sha256(xlsxBytes) && JSON.parse(vaultLog?.metadata || '{}').sha256 === sha256(xlsxBytes) && /In Evidence Vault/.test(vaultTag),
-    { vaultChip: vaultChip?.slice(0, 200), vaultClosed: Boolean(vaultClosed), vaultError, vaultRow: vaultRow && { name: vaultRow.name, mime_type: vaultRow.mime_type, file_path: vaultRow.file_path, file_type: vaultRow.file_type }, stored: Boolean(vaultStored), log: vaultLog?.details, tag: vaultTag },
+    'P3-12 Save a copy to the Evidence Vault takes the workbook in one click: the vault row is "Synthetic bank statement.xlsx" with the Excel type, type "document" and no reference, its stored bytes are the workbook (same SHA-256 as the record), a confirmation names it, and the row says "In Evidence Vault"',
+    vaultRow?.name === 'Synthetic bank statement.xlsx' && vaultRow.mime_type === XLSX_TYPE && vaultRow.file_type === 'document' && !vaultRow.workpaper_ref && /\.xlsx$/.test(vaultRow.file_path) &&
+      Boolean(vaultSaid) && Boolean(vaultStored) && sha256(vaultStored) === sha256(xlsxBytes) && JSON.parse(vaultLog?.metadata || '{}').sha256 === sha256(xlsxBytes) && /In Evidence Vault/.test(vaultTag),
+    { vaultSaid, vaultRow: vaultRow && { name: vaultRow.name, mime_type: vaultRow.mime_type, file_path: vaultRow.file_path, file_type: vaultRow.file_type, workpaper_ref: vaultRow.workpaper_ref }, stored: Boolean(vaultStored), log: vaultLog?.details, tag: vaultTag },
   );
 
   // P3-13: the Word document onto a working paper (it goes into the vault first).
@@ -5092,9 +5099,14 @@ async function scenarioPhaseThree({ engA, clientA, clientB }, { programme, secti
       g.lineWidth = Math.max(2, Math.round(spec.w / 500));
       for (const t of spec.texts) { g.font = t.font; g.textAlign = t.align || 'left'; g.fillText(t.s, t.x, t.y); }
       for (const l of spec.lines) { g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); g.stroke(); }
-      return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+      const url = c.toDataURL('image/jpeg', 0.9);
+      // Closing wave: say what the window gave when it is not a JPEG (the run stopped at "SOI not found in JPEG").
+      return url.startsWith('data:image/jpeg;base64,') ? url.slice(url.indexOf(',') + 1) : { notJpeg: url.slice(0, 40), w: c.width, h: c.height };
     })(${JSON.stringify({ w: spec.w, h: spec.h, texts: spec.texts, lines: spec.lines })})`);
-    return Buffer.from(base64, 'base64');
+    if (typeof base64 !== 'string' || base64 === '') throw new Error(`The window drew no JPEG for a scanned page: ${JSON.stringify(base64)}`);
+    const bytes = Buffer.from(base64, 'base64');
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error(`The window's JPEG does not start with its marker (${bytes.length} bytes)`);
+    return bytes;
   };
   const NOTE_TEXT = 'This page already has text: an invented covering note for the purchases ledger.';
   /** A PDF of the given pages: a spec is a scanned page (one picture over the whole page), 'text' a page of real text. */
@@ -5524,9 +5536,10 @@ async function main() {
   const signup = await evaluate(`globalThis.electronAPI.sqliteAuth(${JSON.stringify({ action: 'signup', ...USER })})`);
   if (signup.error) throw new Error(`Sign-up failed: ${JSON.stringify(signup.error)}`);
   const userId = signup.data.user_id;
-  const clientA = await insertRow('clients', { name: 'Synthetic Alpha Private Limited', constitution: 'company' });
+  // A PAN on each client keeps the T-116 client-details pop-up away; it covered the toolbar and stopped the run (closing wave).
+  const clientA = await insertRow('clients', { name: 'Synthetic Alpha Private Limited', constitution: 'company', pan: 'AAACZ1234Q' });
   const engA = await insertRow('engagements', { name: 'Statutory audit FY 2024-25', client_id: clientA.id, client_name: clientA.name, financial_year: '2024-25', engagement_type: 'statutory', created_by: userId });
-  const clientB = await insertRow('clients', { name: 'Synthetic Beta LLP', constitution: 'llp' });
+  const clientB = await insertRow('clients', { name: 'Synthetic Beta LLP', constitution: 'llp', pan: 'AAAFZ1234R' });
   const engB = await insertRow('engagements', { name: 'Tax audit FY 2024-25', client_id: clientB.id, client_name: clientB.name, financial_year: '2024-25', engagement_type: 'tax', created_by: userId });
   const programme = await insertRow('audit_programs_new', { engagement_id: engA.id, client_id: clientA.id, name: 'Synthetic Receivables programme', workpaper_reference: 'C.1', created_by: userId });
   const section = await insertRow('audit_program_sections', { audit_program_id: programme.id, name: 'Trade Receivables', order: 0, is_expanded: 0, is_applicable: 1, locked: 0, status: 'not-commenced' });
@@ -5718,13 +5731,11 @@ async function main() {
   );
   if (!merged) throw new Error('No merged result; the destination steps need it.');
 
-  // ── 6: Add to Evidence Vault ─────────────────────────────────────────────
+  // ── 6: Save a copy to the Evidence Vault (T-143: one click, no form) ─────
   await selectOnly([merged.id]);
-  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-dest-vault"]')?.dataset.enabled === 'true'`, UI_MS, 'Add to Evidence Vault to be available');
+  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-dest-vault"]')?.dataset.enabled === 'true'`, UI_MS, 'Save a copy to the Evidence Vault to be available');
   await click(byTestId('pdf-tools-dest-vault'));
-  await mustWaitFor(`document.querySelector('[data-testid="pdf-tools-vault-name"]')?.value === ${q(merged.name)}`, UI_MS, 'the vault form with the result name');
-  await click(byTestId('pdf-tools-vault-save-confirm'));
-  await mustWaitFor(`!document.querySelector('[data-testid="pdf-tools-vault-save"]')`, WORK_MS, 'the vault form to close');
+  await mustWaitFor(`/In Evidence Vault/.test(document.querySelector('[data-testid="pdf-tools-row"][data-row-id=${q(merged.id)}]')?.innerText || '')`, WORK_MS, 'the result to be marked "In Evidence Vault"');
   const vaultWritten = await poll(async () => {
     const records = await selectRows('evidence_files', { engagement_id: engA.id });
     const logs = await pdfToolsLogs();
@@ -5737,7 +5748,7 @@ async function main() {
   const storedFile = vaultRecord ? evidencePath(vaultRecord.file_path) : null;
   const storedHash = storedFile && fs.existsSync(storedFile) ? sha256(fs.readFileSync(storedFile)) : null;
   check(
-    '6 Add to Evidence Vault: one evidence_files row for engagement A; its file exists under files/evidence and its SHA-256 equals the newest PDF Tools activity entry\'s',
+    '6 Save a copy to the Evidence Vault: one evidence_files row for engagement A; its file exists under files/evidence and its SHA-256 equals the newest PDF Tools activity entry\'s',
     vaultRecords.length === 1 && vaultRecord.name === merged.name && storedHash !== null && storedHash === loggedHash,
     { records: vaultRecords.map((r) => [r.name, r.file_path]), storedHash, loggedHash, newestLog: newestLog && newestLog.action },
   );

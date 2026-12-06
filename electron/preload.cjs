@@ -89,6 +89,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // T-141: Evidence Vault files linked at places of every module (rules in electron/evidence-links.cjs).
   evidenceLinks: {
     list: (payload) => ipcRenderer.invoke('evidence-links:list', payload),
+    listExecution: (payload) => ipcRenderer.invoke('evidence-links:list-execution', payload),
     usage: (payload) => ipcRenderer.invoke('evidence-links:usage', payload),
     usageOf: (payload) => ipcRenderer.invoke('evidence-links:usage-of', payload),
     add: (payload) => ipcRenderer.invoke('evidence-links:add', payload),
@@ -150,6 +151,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       }
       return result.path;
     },
+    // T-143 (lane A): true when the unload held by Audit Execution's question was a close (else it was a reload).
+    takeCloseIntent: () => ipcRenderer.invoke('app:takeCloseIntent'),
   },
   gstzen: {
     login: (credentials) => ipcRenderer.invoke('gstzen-login', credentials),

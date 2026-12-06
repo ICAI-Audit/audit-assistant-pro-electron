@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { getUserFriendlyError as baseFriendlyError } from '@/utils/errorMessages';
 import { boxDrafts } from '@/components/audit/boxDrafts';
+import { announceLinksChanged } from '@/components/evidence/evidenceLinksApi';
 import { BOX_GONE_MESSAGE, draftTextForCopy, updateOutcome } from '@/lib/auditExecutionDrafts';
 import { exportText } from '@/lib/auditExecutionImport';
 import {
@@ -24,7 +25,6 @@ import {
   type OrderWriter,
 } from '@/lib/auditExecutionRules';
 import {
-  AuditExecutionAttachment,
   AuditExecutionBox,
   AuditExecutionProgram,
   AuditExecutionSection,
@@ -365,6 +365,8 @@ export function useAuditExecutionSections(programId?: string | null) {
         .execute();
 
       if (error) throw error;
+      // T-143 I-2: the file areas read the lock from the evidence service; read them again.
+      announceLinksChanged(null);
     } catch (error: any) {
       console.error('Error toggling section lock:', error);
       toast.error(getUserFriendlyError(error));
@@ -529,35 +531,9 @@ export function useAuditExecutionSections(programId?: string | null) {
 
   const deleteSection = async (sectionId: string) => {
     try {
-      const { data: boxes, error: boxFetchError } = await db
-        .from('audit_program_boxes')
-        .select('id')
-        .eq('section_id', sectionId);
-
-      if (boxFetchError) throw boxFetchError;
-
-      const boxIds = (boxes || []).map((box) => box.id);
-
-      if (boxIds.length > 0) {
-        const { error: boxAttachmentError } = await db
-          .from('audit_program_attachments')
-          .delete()
-          .in('box_id', boxIds);
-        if (boxAttachmentError) throw boxAttachmentError;
-      }
-
-      const { error: sectionAttachmentError } = await db
-        .from('audit_program_attachments')
-        .delete()
-        .eq('section_id', sectionId);
-      if (sectionAttachmentError) throw sectionAttachmentError;
-
-      const { error: boxDeleteError } = await db
-        .from('audit_program_boxes')
-        .delete()
-        .eq('section_id', sectionId);
-      if (boxDeleteError) throw boxDeleteError;
-
+      // T-143: the line item's and its boxes' links go with them by their foreign keys; the Vault files stay.
+      // Closing wave (fix round 1 Minor-5): one delete, of the line item only. Its boxes go with it by their foreign key
+      // (ON DELETE CASCADE) in the same statement, so a refusal (a lock set meanwhile) leaves every box in place.
       const { error: sectionDeleteError } = await db
         .from('audit_program_sections')
         .delete()
@@ -733,7 +709,8 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
       toast.error(UNLOCK_REFUSED);
       return;
     }
-    await updateBox(boxId, { locked: !isLockedValue(box.locked) });
+    // T-143 I-2: the file areas read the lock from the evidence service; read them again.
+    if (await updateBox(boxId, { locked: !isLockedValue(box.locked) })) announceLinksChanged(null);
   };
 
   /**
@@ -869,84 +846,5 @@ export function useWorkingSectionBoxes(sectionId?: string | null) {
     readStoredBox,
     refreshKeepingUnsaved,
     refetch: fetchBoxes,
-  };
-}
-
-export function useAuditExecutionAttachments(programId?: string | null) {
-  const [attachments, setAttachments] = useState<AuditExecutionAttachment[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchAttachments = async () => {
-    if (!programId) {
-      setAttachments([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const { data, error } = await db
-        .from('audit_program_attachments')
-        .select('*')
-        .eq('audit_program_id', programId)
-        .order('uploaded_at', { ascending: false });
-
-      if (error) throw error;
-      setAttachments((data || []) as AuditExecutionAttachment[]);
-    } catch (error) {
-      console.error('Error fetching audit execution attachments:', error);
-      toast.error('The attachments could not be loaded. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const createAttachment = async (
-    attachment: Omit<AuditExecutionAttachment, 'id' | 'uploaded_at'>,
-    /** `quiet`: the caller reports the outcome of several attachments in one message. */
-    options: { quiet?: boolean } = {}
-  ) => {
-    try {
-      const { data, error } = await db
-        .from('audit_program_attachments')
-        .insert(attachment)
-        .select()
-        .single();
-
-      if (error) throw error;
-      await fetchAttachments();
-      return data;
-    } catch (error: any) {
-      console.error('Error creating attachment:', error);
-      if (!options.quiet) toast.error(getUserFriendlyError(error));
-      return null;
-    }
-  };
-
-  const deleteAttachment = async (attachmentId: string) => {
-    try {
-      const { error } = await db
-        .from('audit_program_attachments')
-        .delete()
-        .eq('id', attachmentId);
-
-      if (error) throw error;
-      await fetchAttachments();
-    } catch (error: any) {
-      console.error('Error deleting attachment:', error);
-      toast.error(getUserFriendlyError(error));
-    }
-  };
-
-  useEffect(() => {
-    fetchAttachments();
-  }, [programId]);
-
-  return {
-    attachments,
-    loading,
-    createAttachment,
-    deleteAttachment,
-    refetch: fetchAttachments,
   };
 }

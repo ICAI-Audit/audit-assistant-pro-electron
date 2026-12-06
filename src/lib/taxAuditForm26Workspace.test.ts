@@ -14,7 +14,9 @@ import {
   form26FieldKeyOfElement,
   form26HeaderModel,
   form26KeyCommand,
-  form26LeaveGuardText,
+  FORM26_LEAVE_WARNING,
+  form26LeaveWarning,
+  form26LiveAfterSave,
   form26SaveStateLocked,
   form26ObservationAction,
   form26Tabs,
@@ -203,12 +205,11 @@ describe('states, tabs and leaving', () => {
     expect(form26Tabs({ whatChanged: false, reviewSummary: true }).map((tab) => tab.id)).toEqual(['clauses', 'summary']);
   });
 
-  it('closing the window (F6): nothing waiting closes; something waiting is held and saved; a clash or a failure warns once, then lets the user go', () => {
-    expect(form26CloseDecision({ allowed: false, pending: false, unresolved: false, warned: false })).toBe('allow');
-    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: false, warned: false })).toBe('hold');
-    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: true, warned: false })).toBe('warn');
-    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: true, warned: true })).toBe('allow');
-    expect(form26CloseDecision({ allowed: true, pending: true, unresolved: true, warned: false })).toBe('allow');
+  it('closing the window (F6): nothing waiting closes; something waiting is held and saved; a clash or a failure asks every time; only "without saving" lets the user go', () => {
+    expect(form26CloseDecision({ allowed: false, pending: false, unresolved: false })).toBe('allow');
+    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: false })).toBe('hold');
+    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: true })).toBe('warn');
+    expect(form26CloseDecision({ allowed: true, pending: true, unresolved: true })).toBe('allow');
     expect(FORM26_CLOSE_WARNING).toEqual({
       title: 'Close without saving?',
       text: 'Some changes are not saved: a save failed, or someone else changed the same answer. If you close now, they are lost.',
@@ -224,18 +225,58 @@ describe('states, tabs and leaving', () => {
     // A save that fails while the close is held keeps the one existing warning.
     expect(form26HeldCloseOutcome(false)).toEqual({ kind: 'warn' });
     // While the held save is still out, a further close stays held and starts no second save.
-    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: false, warned: false, holding: true })).toBe('wait');
-    expect(form26CloseDecision({ allowed: false, pending: false, unresolved: false, warned: false, holding: true })).toBe('wait');
+    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: false, holding: true })).toBe('wait');
+    expect(form26CloseDecision({ allowed: false, pending: false, unresolved: false, holding: true })).toBe('wait');
     // A clash met while holding still warns once.
-    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: true, warned: false, holding: true })).toBe('warn');
+    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: true, holding: true })).toBe('warn');
     // After the announcement: the second close goes through; an answer changed since is held (and saved) again.
-    expect(form26CloseDecision({ allowed: false, pending: false, unresolved: false, warned: false, holding: false })).toBe('allow');
-    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: false, warned: false, holding: false })).toBe('hold');
+    expect(form26CloseDecision({ allowed: false, pending: false, unresolved: false, holding: false })).toBe('allow');
+    expect(form26CloseDecision({ allowed: false, pending: true, unresolved: false, holding: false })).toBe('hold');
   });
 
-  it('changing the engagement asks first only when changes could not be saved', () => {
-    expect(form26LeaveGuardText(false)).toBeNull();
-    expect(form26LeaveGuardText(true)).toBe('Some Form No. 26 changes could not be saved and will be lost.');
+  it('T-143 last fixes (D-C1): failed save, X, the question put away (outside click, Escape or Stay), then Ctrl+R: asked again', () => {
+    const failed = { allowed: false, pending: false, unresolved: true, holding: false };
+    // X: the question shows.
+    expect(form26CloseDecision({ ...failed, asking: false })).toBe('warn');
+    // While it shows, X or Ctrl+R again: held, the same question stays.
+    expect(form26CloseDecision({ ...failed, asking: true })).toBe('wait');
+    expect(form26CloseDecision({ ...failed, pending: true, asking: true })).toBe('wait');
+    // Put away (not answered): not asking any more and still unsaved, so Ctrl+R asks again.
+    expect(form26CloseDecision({ ...failed, asking: false })).toBe('warn');
+    // "Close (or Reload) without saving": that one close or reload goes through.
+    expect(form26CloseDecision({ ...failed, allowed: true, asking: false })).toBe('allow');
+  });
+
+  it('T-143 last fixes (D-C3): a held reload reloads once saved; only a held close says "close the window"', () => {
+    expect(form26HeldCloseOutcome(true, false)).toEqual({ kind: 'reload' });
+    expect(form26HeldCloseOutcome(true, true)).toEqual({ kind: 'saved', message: FORM26_CLOSE_SAVED });
+    expect(form26HeldCloseOutcome(false, false)).toEqual({ kind: 'warn' });
+  });
+
+  it('T-143 (F-1, F-2): leaving inside the app asks in the same words, saying the changes are lost', () => {
+    expect(FORM26_LEAVE_WARNING).toEqual({
+      title: 'Leave without saving?',
+      text: 'Some changes are not saved: a save failed, or someone else changed the same answer. If you leave now, they are lost.',
+      stay: 'Stay',
+      close: 'Leave without saving',
+    });
+    expect(form26LeaveWarning('move')).toBe(FORM26_LEAVE_WARNING);
+  });
+
+  it('T-143 leave guard round 2: Log Out asks in words that say it is logging out', () => {
+    expect(form26LeaveWarning('sign-out')).toEqual({
+      title: 'Log out without saving?',
+      text: 'Some changes are not saved: a save failed, or someone else changed the same answer. If you log out now, they are lost.',
+      stay: 'Stay',
+      close: 'Log out without saving',
+    });
+  });
+
+  it('T-143 (F-3): a later good save takes the hidden "Could not save" away, and nothing else', () => {
+    const failed = 'Could not save. Your entry is still on screen. Try again.';
+    expect(form26LiveAfterSave(failed, failed)).toBe('');
+    expect(form26LiveAfterSave('Form 3CD notes are shown.', failed)).toBe('Form 3CD notes are shown.');
+    expect(form26LiveAfterSave('', '')).toBe('');
   });
 
   it('the editor\'s room for its rows: the body\'s width less its 24 px of side padding', () => {

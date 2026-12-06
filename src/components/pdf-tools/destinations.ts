@@ -11,8 +11,10 @@
 // render the user confirmed in). It is not marked or shown, but its activity entry, which holds the
 // only record of its SHA-256, is still written, silently and with the captured engagement id, as
 // long as the same user is signed in (never under another user's name).
+import type { AddLinksAnswer, EvidenceLinkResult, EvidencePlace } from '@/components/evidence/evidenceLinksApi';
 import { buildActivityEntry, type ActivityEntry } from '@/lib/pdf-tools/activity';
 import { forgetMatchedText } from '@/lib/pdf-tools/matchedText';
+import { vaultCopyMessage } from '@/lib/vaultCopy';
 import type { WorkingListStore } from '@/lib/pdf-tools/workingList';
 import type { Destination, SourceRef, VaultRecord, WorkingFile } from '@/lib/pdf-tools/types';
 import { plainMessage } from './format';
@@ -114,19 +116,15 @@ export interface UploadedRow {
   file_size: number;
 }
 
-/** What useAuditExecutionAttachments().createAttachment inserts. */
-export interface AttachmentInput {
-  audit_program_id: string;
-  section_id: string | null;
-  box_id: string | null;
-  file_name: string;
-  file_type: string;
-  file_size: number;
-  file_path: string;
-  uploaded_by: string;
-  description: string | null;
-  is_evidence: boolean;
+/** T-143: the Audit Execution place a working-paper target is (the Evidence Vault's one linking service). */
+export function attachPlace(target: AttachTarget): EvidencePlace {
+  if (target.sectionId && target.boxId) return { kind: 'ae-box', id: target.boxId };
+  if (target.sectionId) return { kind: 'ae-section', id: target.sectionId };
+  return { kind: 'ae-program', id: target.programId };
 }
+
+/** The service's words for a file already linked there (it answers `already` for it, with no message). */
+export const ALREADY_ATTACHED = 'This file is already attached here.';
 
 /** What useActivityLogs().logActivity takes; the engagement is always the scope's. */
 export interface ActivityParams {
@@ -143,8 +141,11 @@ export interface DestinationDeps {
   hash(bytes: Uint8Array): Promise<string>;
   /** Returns the inserted row, or null when it failed (the hook has already said why). */
   uploadFile(file: File, meta: { name: string; file_type: string; workpaper_ref?: string }): Promise<UploadedRow | null>;
-  /** Returns the inserted attachment, or null when it failed (the hook has already said why). */
-  createAttachment(input: AttachmentInput): Promise<unknown>;
+  /**
+   * T-143: links Vault files to a place through the Evidence Vault's one service (evidenceLinks.add). Its refusals
+   * (locked, closed, other assignment) come back in its own words.
+   */
+  linkFiles(place: EvidencePlace, fileIds: string[]): Promise<EvidenceLinkResult<AddLinksAnswer>>;
   logActivity(params: ActivityParams): Promise<boolean>;
   /** Checks, before an attachment reuses a row's vault record, that the record still exists. */
   vaultRecordState?(record: VaultRecord, engagementId: string): Promise<VaultRecordState>;
@@ -465,22 +466,17 @@ export function attachToWorkingPaper(
       return buildActivityEntry({ file: { ...file, name: record!.name }, destination: 'working-paper', sha256: hash, vaultRecordId: record!.id, workingPaper });
     };
 
-    let created: unknown;
+    // T-143: through the Evidence Vault's one service, never the general query channel. A refusal keeps its words.
+    let created = false;
+    let refusal = ATTACH_FAILED;
     try {
-      created = await deps.createAttachment({
-        audit_program_id: target.programId,
-        section_id: target.sectionId ?? null,
-        box_id: target.boxId ?? null,
-        file_name: record.name,
-        file_type: record.file_type,
-        file_size: record.file_size,
-        file_path: record.file_path,
-        uploaded_by: scope.userId,
-        description: null,
-        is_evidence: true,
-      });
+      const answer = await deps.linkFiles(attachPlace(target), [record.id]);
+      if (answer.ok === false) refusal = answer.message || ATTACH_FAILED;
+      else if ((answer.added ?? []).includes(record.id)) created = true;
+      else if ((answer.already ?? []).includes(record.id)) refusal = ALREADY_ATTACHED;
+      else refusal = (answer.refused ?? []).find((r) => r.fileId === record!.id)?.message || ATTACH_FAILED;
     } catch {
-      created = null;
+      created = false;
     }
     if (!isLive(scope, deps.store)) {
       // Attached in the engagement it was started for: recorded there, silently; not marked or shown.
@@ -488,7 +484,7 @@ export function attachToWorkingPaper(
       return 'stale';
     }
     if (!created) {
-      result.failed.push({ id: file.id, name: record.name, stage: 'attach', reason: ATTACH_FAILED });
+      result.failed.push({ id: file.id, name: record.name, stage: 'attach', reason: refusal });
       return;
     }
 
@@ -567,24 +563,81 @@ export function targetText(target: AttachTarget): string {
   return [target.programName, target.sectionId ? target.sectionName : null, target.sectionId && target.boxId ? target.boxHeader : null].filter(Boolean).join(' › ');
 }
 
-function reasons(failed: BatchFailure[]): string {
-  return failed.map((f) => `${f.name}: ${f.reason}`).join(' ');
+/** T-143: what "Save a copy to the Evidence Vault" sends: each result under its own name, as a Document, no reference. */
+export const COPY_FORM: VaultForm = { names: {}, fileType: 'document', workpaperRef: '' };
+
+/**
+ * T-143: the one message of "Save a copy to the Evidence Vault", in the shared wording (src/lib/vaultCopy.ts). A
+ * protected copy is filed with its password (design 5.18): the message says reviewers will need it (I-3).
+ */
+export function saveCopySummary(result: BatchResult, sent: readonly WorkingFile[] = []): SummaryToast | null {
+  if (result.status === 'stale') return null;
+  const message = vaultCopyMessage({ saved: result.succeeded, refused: result.failed.map((f) => ({ name: f.name, message: f.reason })) });
+  const locked = result.succeeded.filter((s) => sent.some((f) => f.id === s.id && f.protectedOutput)).length;
+  if (!message || locked === 0) return message;
+  const note = `${locked === 1 ? 'Reviewers will need the password to open it.' : 'Reviewers will need the passwords to open them.'} VERA does not keep passwords.`;
+  const head = message.description ?? '';
+  return { ...message, description: head ? `${head}${/[.!?]$/.test(head) ? '' : '.'} ${note}` : note };
 }
 
-export function vaultSummary(result: BatchResult): SummaryToast | null {
-  if (result.status === 'stale') return null;
-  const ok = result.succeeded.length;
-  const bad = result.failed.length;
-  if (result.status === 'stopped') {
-    return { tone: 'warning', title: `Stopped: ${ok} added, ${bad + result.notStarted} not added`, description: bad > 0 ? reasons(result.failed) : undefined };
-  }
-  if (bad === 0) {
-    return ok === 1
-      ? { tone: 'success', title: 'Added to the Evidence Vault', description: result.succeeded[0].name }
-      : { tone: 'success', title: `Added ${files(ok)} to the Evidence Vault`, description: names(result.succeeded) };
-  }
-  if (ok === 0) return { tone: 'error', title: 'Not added to the Evidence Vault', description: reasons(result.failed) };
-  return { tone: 'warning', title: `${ok} added, ${bad} failed: ${names(result.failed)}`, description: reasons(result.failed) };
+/** The main process's words for a closed assignment (electron/engagement-locks.cjs CLOSED_MESSAGE). */
+export const ASSIGNMENT_CLOSED_HINT = 'This assignment is closed. A Manager, Partner or Admin must reopen it before anything can be changed.';
+export const NOT_RESULTS_VAULT = 'Only results can be saved to the Evidence Vault from here. Upload originals in the Evidence Vault itself.';
+export const NOT_RESULTS_ATTACH = 'Only results can be attached from here. Select a file made by a tool.';
+export const NO_PROGRAMME = 'This assignment has no execution yet. Create one in Audit Execution (New execution).';
+
+/**
+ * Why the list bar's "Save a copy" and "Attach" cannot be used now, or null. T-143 closing wave (item 18): a closed
+ * assignment says so first (on a closed tax audit the Attach hint said "no execution yet"), and both wait for it to be
+ * reopened instead of refusing only after the click.
+ */
+export function destinationHints(input: { closed: boolean; programmesLoading: boolean; programmeCount: number; selectedCount: number; resultCount: number }): { vault: string | null; attach: string | null } {
+  if (input.closed) return { vault: ASSIGNMENT_CLOSED_HINT, attach: ASSIGNMENT_CLOSED_HINT };
+  const onlyOriginals = input.selectedCount > 0 && input.resultCount === 0;
+  const attach = input.programmesLoading ? 'Loading the executions…' : input.programmeCount === 0 ? NO_PROGRAMME : onlyOriginals ? NOT_RESULTS_ATTACH : null;
+  return { vault: onlyOriginals ? NOT_RESULTS_VAULT : null, attach };
+}
+
+/** A message of "Save a copy to the Evidence Vault", whole: nothing in it comes from an earlier message (closing wave D-2, D-3). */
+export interface VaultCopyMessage {
+  tone: 'success' | 'warning' | 'error' | 'info' | 'loading';
+  title: string;
+  /** Null: the message has no second line (an earlier message's text or buttons are not kept). */
+  description: string | null;
+}
+
+/** While the copies are being saved: only that (closing wave D-3). */
+export function savingCopiesMessage(count: number): VaultCopyMessage {
+  return { tone: 'loading', title: count === 1 ? 'Saving a copy to the Evidence Vault…' : `Saving ${count} copies to the Evidence Vault…`, description: null };
+}
+
+/** Every chosen result is in the Vault already: said with no names and no password note (closing wave D-2). */
+export function alreadyInVaultMessage(count: number): VaultCopyMessage {
+  return { tone: 'info', title: count === 1 ? 'Already in the Evidence Vault' : 'All of these are in the Evidence Vault already', description: null };
+}
+
+/** The answer to a save, built only from this save's results and files. */
+export function vaultCopyAnswer(result: BatchResult, sent: readonly WorkingFile[]): VaultCopyMessage | null {
+  const summary = saveCopySummary(result, sent);
+  return summary ? { tone: summary.tone, title: summary.title, description: summary.description ?? null } : null;
+}
+
+/**
+ * The toast options of such a message (closing wave D-1, D-2, D-3): every field is set, so a message shown under the
+ * same id as an earlier one (the result message) keeps none of its text, buttons or time. The answer stays until the
+ * user puts it away or starts another action (which dismisses it); only "Saving…" has no close button.
+ */
+export function vaultCopyToastOptions(message: VaultCopyMessage, id: string): { id: string; description: string | null; duration: number; closeButton: boolean } {
+  return { id, description: message.description, duration: Number.POSITIVE_INFINITY, closeButton: message.tone !== 'loading' };
+}
+
+/**
+ * T-143 last fixes (Minor 2): the toast options of an attach or save summary shown under the same id. Every field is
+ * set, so it takes neither the never-ending time nor anything else of a "Save a copy" message shown there before; it
+ * goes after `duration` and has a close button (Sonner names it "Close toast").
+ */
+export function summaryToastOptions(summary: SummaryToast, id: string, duration: number): { id: string; description: string | null; duration: number; closeButton: boolean } {
+  return { id, description: summary.description ?? null, duration, closeButton: true };
 }
 
 export function attachSummary(result: BatchResult, target: AttachTarget): SummaryToast | null {
@@ -596,7 +649,9 @@ export function attachSummary(result: BatchResult, target: AttachTarget): Summar
     failed
       .map((f) =>
         f.stage === 'attach'
-          ? `${f.name} is in the Evidence Vault; you can retry.`
+          ? f.reason === ATTACH_FAILED
+            ? `${f.name} is in the Evidence Vault; you can retry.`
+            : `${f.name} is in the Evidence Vault but was not attached: ${f.reason}`
           : f.stage === 'check'
             ? `${f.name}: ${f.reason}`
             : `${f.name} was not added to the Evidence Vault: ${f.reason}`,
@@ -610,7 +665,7 @@ export function attachSummary(result: BatchResult, target: AttachTarget): Summar
       ? { tone: 'success', title: 'Attached to the working paper', description: `${result.succeeded[0].name} → ${where}` }
       : { tone: 'success', title: `Attached ${files(ok)} to the working paper`, description: `${names(result.succeeded)} → ${where}` };
   }
-  if (ok === 0 && bad === 1 && result.failed[0].stage === 'attach') return { tone: 'error', title: ATTACH_FAILED };
+  if (ok === 0 && bad === 1 && result.failed[0].stage === 'attach' && result.failed[0].reason === ATTACH_FAILED) return { tone: 'error', title: ATTACH_FAILED };
   if (ok === 0) return { tone: 'error', title: 'Not attached', description: explain(result.failed) };
   return { tone: 'warning', title: `${ok} attached, ${bad} failed: ${names(result.failed)}`, description: explain(result.failed) };
 }
@@ -652,11 +707,4 @@ export function boxOptions(boxes: readonly { id: string; header: string; order?:
     const locked = isLockedFlag(b.locked);
     return { id: b.id, name: b.header, label: `${b.header}${locked ? ' (locked)' : ''}`, locked };
   });
-}
-
-/** Whether this engagement's vault already holds a file of this name (compared without case, as Windows does). */
-export function sameNameInVault(rows: readonly { name: string; engagement_id: string | null }[], engagementId: string | null, name: string): boolean {
-  if (!engagementId) return false;
-  const wanted = name.trim().toLowerCase();
-  return rows.some((r) => r.engagement_id === engagementId && r.name.trim().toLowerCase() === wanted);
 }

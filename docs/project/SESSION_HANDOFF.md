@@ -1,5 +1,29 @@
 # Latest session handoff
 
+## T-143 Evidence Vault linking completed (6 December 2026)
+
+- **Requested (owner, 6 December 2026):** see [CURRENT_STATUS](CURRENT_STATUS.md#t-143-evidence-vault-linking-completed-audit-execution-and-pdf-tools-on-the-one-mechanism-6-december-2026). Agent: Claude Code (a coordinator with separate agents for each build lane, each code review and each real-window test).
+- **Branch/base:** `feat/evidencevault-auditexecution-pdftools-finalchecks`, from `feat/evidence-linking` at `82f9bbe` (pull request #172, which holds #171) with `origin/review-amitesh` (#170, `59c632b`) merged in: `b36f029`. T-143 is committed and pushed, with a pull request open. It assumes #170, #171 and #172 merge; on `main` before they do, this branch shows their changes too.
+- **Changed paths (code):** `electron/{evidence-links,main,preload,sqlite-authorization}.cjs`; `src/pages/{AuditExecution,EvidenceVault,ReviewNotes}.tsx`; `src/components/audit/` (new `ExecutionEvidence.tsx`; `WorkingSectionBox.tsx`, `boxDrafts.ts`, `useUnsavedTextGuard.tsx`); `src/components/evidence/` (new `EditEvidenceDetailsDialog.tsx`); `src/components/pdf-tools/` (`PdfTools.tsx`, `FileList.tsx`, `destinations.ts`, `useDestinationServices.ts`, dialogs); `src/components/tax-audit/` (Form No. 26 workspace, its header style); `src/hooks/{useAuditExecution,useEvidenceFiles,useReviewNotes,useEngagements}.ts`; new `src/lib/{auditExecutionPlaces,engagementErrors,evidenceDetails,heldUnload,screenLeave,vaultCopy}.ts` with tests; `src/contexts/EngagementContext.tsx` (the leave gate: a shared file, about 40 lines); `scripts/{test-evidence-links,test-pdf-tools-ui}.cjs`. Deleted: the three files named in the status.
+- **Checks (Windows 11, Node.js 24.22.3, Electron 40.9.1; invented data only):**
+  - Three build lanes, one whole-build review (4 important findings, all fixed), a fix round, a closing wave of 18 items and three small rounds, each reviewed by an agent that did not write the code. The last reviews found nothing critical or important. The in-app leave gate was reviewed on its own: with no screen registered, navigation is unchanged.
+  - Final run by the coordinator with no agent editing: `npm run test:evidence-links` 135 of 135; `npm run test:global-search` 69 of 69; `npm run test:db-migrations` 6 of 6; `npx vitest run` 5,554 tests passed (vitest also lists the three files written for Node's own runner, as on `main`); `npx tsc --noEmit -p tsconfig.app.json` no errors.
+  - On the closing-wave build: `test:t003-authorization` 39 of 39; Tax Audit UI script 302 of 302; `test:permanent-file` 82 of 82 (on the first build).
+  - Real-window user tests as Staff, Manager, Partner and Admin: Audit Execution, Review Notes, reload and close; PDF Tools, "Edit details", duplicate assignment and one pass through every other module that links files; a confirming test of the 18 closing items (14 fixed, 4 partly, then fixed in the small rounds); the leave gate (in-app routes asked 27 of 27 and 18 of 18; Back and Forward with nothing unsaved 36 of 36 unchanged).
+  - Hand checks done by an agent with the real Windows windows and programs: file picker, save windows, viewers (read-only copies marked as downloaded), Protected View in Word and Excel. A file drop was delivered with real files; the mouse movement was simulated.
+  - First key in a box of a 120-box execution, 12 runs each: about 90 ms typical before and after; the change made for it is kept but gave no measurable gain.
+- **Left open:**
+  - **Form No. 26: the window's own Back and Forward are not held.** With a failed save, the mouse Back or Forward button, or a history step, leaves with no question and the entry is lost. Two attempts to hold them failed in the real window (React Router handles the step first) and were removed; holding them needs a listener added before the router starts, in the app's entry file.
+  - **Form 3CD** (`src/pages/TaxAudit.tsx`) writes on every change; a failed write says nothing and the text is lost on leaving. Not changed.
+  - A Partner or Admin can delete a whole execution that holds locked boxes (the screen allows it).
+  - No lock control for a line item exists on screen.
+  - A second app window (the app never opens one itself) shares the signed-in user and assignment; a change in one can drop the other's unsaved text.
+  - `IFCNavigator`, its component and hook are in the code but not shown (unused before this work; not removed).
+  - `npm run test:pdf-tools-ui`: 156 of 158 on the last run. One failure is the test reading a message while older ones are still stacked (the result itself is right); then the run stops at "SOI not found in JPEG" in a later step, cause not found (it also stopped on the build before T-143, earlier). The stock script could not get past a PAN pop-up before this task; that is fixed.
+  - Found on the way, on `main` already, not changed: Ctrl+Y opens a "page not found" screen; a garbled bullet in the header menu; the GSTR1 page's demo sign-in can sign the user out; in PDF Tools the window's X closes at once with an unsaved result.
+- **Not verified:** the owner's own look at the screens; a true mouse drag from Explorer; a real monitor and a screen reader; a packaged build.
+- **First executable next step:** merge #171, #172 and #170, then this pull request; after that the owner's own look at the screens.
+
 ## review-amitesh publication (5 December 2026)
 
 - **Published:** implementation commit `a26b60f9c562900c4bc4cb6a59c490d565a5b1c1` (19 files) pushed to `origin/review-amitesh`; [PR #170](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170) opened against `main`. Its description includes the change summary, passed checks, reproduced baseline failures and UAT limits. The follow-up documentation commit containing this update records the PR number and publication evidence; identify its final hash with `git log -1`. Main was not merged or pushed.

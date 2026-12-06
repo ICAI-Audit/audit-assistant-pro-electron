@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { UNSAFE_NavigationContext } from 'react-router-dom';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { createLeaveGate, guardNavigator, type GuardableNavigator, type LeaveCheck, type ScreenLeavePurpose } from '@/lib/screenLeave';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -101,6 +103,23 @@ export function changeAfterAsking(purpose: LeavePurpose, apply: () => void, ask:
     if (ok) apply();
     return ok;
   });
+}
+
+/**
+ * T-143 (F-1, F-2): a screen whose unsaved text leaving it would lose (Form No. 26) registers a check. Every move
+ * inside the app asks first: the router's navigator (links, shortcuts, Global Search, back) and a change of engagement
+ * or Log Out (before their own question above). See src/lib/screenLeave.ts.
+ */
+const screenLeaveGate = createLeaveGate();
+export function registerScreenLeaveCheck(check: LeaveCheck): () => void {
+  return screenLeaveGate.register(check);
+}
+
+/** Runs `change` once the open screen lets the user leave (at once when it has nothing to lose); false when he stays. */
+function afterLeavingScreen(change: () => Promise<boolean>, purpose: ScreenLeavePurpose = 'move'): Promise<boolean> {
+  const left = screenLeaveGate.request(() => undefined, purpose);
+  if (left === true) return change();
+  return Promise.resolve(left).then((ok) => (ok ? change() : false));
 }
 
 export function EngagementProvider({ children }: { children: ReactNode }) {
@@ -213,6 +232,23 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
   // Another user, or none: a question still open is about work that is already gone.
   useEffect(() => () => answer(false), [user?.id]);
 
+  // Every move through the router asks the open screen first (T-143 F-1, F-2). Outside a router there is none.
+  const navigator = useContext(UNSAFE_NavigationContext)?.navigator as (GuardableNavigator & { location?: { pathname: string; search: string; hash: string } }) | undefined;
+  useEffect(() => {
+    if (!navigator) return undefined;
+    const path = () => {
+      const place = navigator.location;
+      return place ? `${place.pathname}${place.search}${place.hash}` : window.location.hash.slice(1) || '/';
+    };
+    try {
+      return guardNavigator(navigator, screenLeaveGate, { path });
+    } catch (error) {
+      // A router whose navigator cannot be wrapped: moves go unasked, as before, rather than the app failing.
+      console.error('The leave question could not be installed:', error);
+      return undefined;
+    }
+  }, [navigator]);
+
   const setCurrentEngagement = (engagement: Engagement | null) => {
     const apply = () => {
       setCurrentEngagementState(engagement);
@@ -226,7 +262,7 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
       apply();
       return Promise.resolve(true);
     }
-    return changeAfterAsking('change', apply, ask);
+    return afterLeavingScreen(() => changeAfterAsking('change', apply, ask));
   };
 
   const clearEngagement = (purpose: LeavePurpose = 'change') => {
@@ -238,7 +274,7 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
       apply();
       return Promise.resolve(true);
     }
-    return changeAfterAsking(purpose, apply, ask);
+    return afterLeavingScreen(() => changeAfterAsking(purpose, apply, ask), purpose === 'sign-out' ? 'sign-out' : 'move');
   };
 
   const refreshEngagements = async () => {

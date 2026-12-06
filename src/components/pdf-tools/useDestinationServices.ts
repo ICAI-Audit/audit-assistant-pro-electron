@@ -2,13 +2,14 @@ import { useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useActivityLogs } from '@/hooks/useActivityLogs';
-import { useAuditExecution, useAuditExecutionAttachments } from '@/hooks/useAuditExecution';
+import { announceLinksChanged, evidenceLinksApi, isLinkFailure } from '@/components/evidence/evidenceLinksApi';
+import { useAuditExecution } from '@/hooks/useAuditExecution';
 import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { sha256Hex } from '@/lib/pdf-tools/hash';
 import { workingListStore } from '@/lib/pdf-tools/workingList';
-import type { VaultRecord } from '@/lib/pdf-tools/types';
-import { programmesFor, vaultRecordState, type DestinationDeps, type VaultRecordState } from './destinations';
+import { PdfToolsError, type VaultRecord } from '@/lib/pdf-tools/types';
+import { programmesFor, vaultRecordState, type DestinationDeps, type UploadedRow, type VaultRecordState } from './destinations';
 import type { VaultFileRow } from './vaultBytes';
 
 const db = getSQLiteClient();
@@ -36,7 +37,7 @@ async function lookupVaultRecord(id: string, engagementId: string): Promise<Vaul
 
 /**
  * The existing hooks the destinations use, unchanged: the Evidence Vault's list and upload, the
- * engagement's audit programmes, the attachment insert and the activity log. Each render gives
+ * engagement's audit programmes, the Evidence Vault's linking service (T-143) and the activity log. Each render gives
  * functions tied to that render's user and engagement; the screen takes them at the click that
  * confirms a destination, together with the scope, so a batch never switches engagement midway.
  */
@@ -46,8 +47,6 @@ export function useDestinationServices() {
   const engagementId = currentEngagement?.id ?? null;
   const evidence = useEvidenceFiles(engagementId ?? undefined);
   const audit = useAuditExecution(engagementId);
-  // No programme: nothing is fetched; only its insert is used.
-  const { createAttachment } = useAuditExecutionAttachments(null);
   const { logActivity } = useActivityLogs();
 
   const vaultRows = evidence.files as unknown as VaultFileRow[];
@@ -62,8 +61,18 @@ export function useDestinationServices() {
   const deps: DestinationDeps = {
     store: workingListStore,
     hash: sha256Hex,
-    uploadFile: evidence.uploadFile,
-    createAttachment,
+    uploadFile: async (file, meta) => {
+      // T-143: quietly (no toast per file); a refusal (50 MB, type, a closed assignment) keeps the upload's own words.
+      const outcome = await evidence.uploadFile(file, meta, { quiet: true });
+      if (outcome.ok === true) return outcome.file as unknown as UploadedRow;
+      throw new PdfToolsError('vault-refused', (outcome as { message: string }).message);
+    },
+    // T-143: links through the Evidence Vault's one service (main-process rules), then lists on screen refresh.
+    linkFiles: async (place, fileIds) => {
+      const answer = await evidenceLinksApi.add(place, fileIds);
+      if (!isLinkFailure(answer) && (answer.added ?? []).length > 0) announceLinksChanged(engagementId);
+      return answer;
+    },
     logActivity,
     // Right before an attachment reuses a record: always asked by id, since the list on screen may
     // be older than a deletion made elsewhere. An attachment never points at a record that is gone.
@@ -83,6 +92,8 @@ export function useDestinationServices() {
     refreshVault: evidence.refetch,
     programmes,
     programmesLoading: audit.loading,
+    /** T-143 closing wave (item 18): the open assignment is closed; nothing can be saved or attached to it. */
+    closed: Boolean(currentEngagement?.closed_at),
   };
 }
 
