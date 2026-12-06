@@ -11,8 +11,10 @@ export type Form26ConversionNoticeProps = { text: string; onView(): void; onDism
 export function Form26ConversionNotice({ text, onView, onDismiss }: Form26ConversionNoticeProps): JSX.Element {
   return (
     // Compact (task 27): at 1280 x 720 every pixel above the panes is taken from the list and the editor, so small
-    // type, small padding and half the column's gaps; the whole text stays on screen.
-    <section aria-label="Form 3CD draft brought across" className="-my-2 flex shrink-0 items-start gap-2 rounded-md border border-info/30 bg-info-soft px-2.5 py-1 text-xs leading-4 text-info-ink" data-f26-conversion-notice="">
+    // type, small padding and a small gap; the whole text stays on screen. The workspace column has no gap of its
+    // own (taxAuditRound2.css) and the active view's 12 px top padding is the space below, so only 6 px above: the
+    // notice sits in its own row, never over the header or the panes (6 + 41 + 12 = 59 px of the 60 px budget).
+    <section aria-label="Form 3CD draft brought across" className="mt-1.5 flex shrink-0 items-start gap-2 rounded-md border border-info/30 bg-info-soft px-2.5 py-1 text-xs leading-4 text-info-ink" data-f26-conversion-notice="">
       <FileStack aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
       <p className="min-w-0 flex-1">
         {text}{' '}

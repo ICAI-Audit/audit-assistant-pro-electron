@@ -540,6 +540,15 @@ export function Form26WorkspaceBody(props: {
   // From 1280 px the clause view takes the height the header leaves; each pane scrolls inside itself.
   const clauses = (
     <div className="flex min-h-0 flex-col gap-3 xl:flex-1">
+      {form26.evidenceError && (
+        // T-141 fix round 6: the form stays; only its evidence part says it could not be read.
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 px-2.5 py-1 text-xs text-destructive" data-f26-evidence-error="">
+          <span>{form26.evidenceError}</span>
+          <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => form26.retryEvidence?.()}>
+            Try again
+          </Button>
+        </div>
+      )}
       <Form26ConflictBanner lines={conflictLines} onResolve={(tableId, keep) => void form26.resolveTableConflict(tableId, keep)} />
       <div className={cn(FORM26_PANES_GRID, paneOpen ? FORM26_PANES_OPEN : FORM26_PANES_FOLDED)} data-f26-panes="">
         <Form26ClauseList
@@ -620,8 +629,6 @@ export function Form26WorkspaceBody(props: {
                 evidence={evidence}
                 open={paneOpen}
                 onOpenChange={setPaneOpen}
-                onLink={(fileId) => form26.linkEvidence(unit.key, fileId)}
-                onUnlink={form26.unlinkEvidence}
                 tab={shownPaneTab}
                 onTabChange={setPaneTab}
                 threeCdDraft={

@@ -124,3 +124,40 @@ CREATE TABLE IF NOT EXISTS ifc_report_content (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ifc_report_content_engagement_id ON ifc_report_content(engagement_id);
+
+-- ============================================================================
+-- T-141 batch A: a deleted review note, risk, materiality record, compliance record or misstatement takes its
+-- Evidence Vault links (evidence_file_links, written by electron/evidence-links.cjs) with it; the Vault files stay.
+-- Kept here, after every table they name (02_audit_workflow_tables.sql and engagement_records above).
+-- ============================================================================
+CREATE TRIGGER IF NOT EXISTS review_notes_remove_evidence_links
+AFTER DELETE ON review_notes
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'review-note' AND place_id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS risks_remove_evidence_links
+AFTER DELETE ON risks
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'audit-risk' AND place_id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS materiality_risk_assessment_remove_evidence_links
+AFTER DELETE ON materiality_risk_assessment
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'materiality' AND place_id = OLD.id;
+END;
+
+-- A compliance check's place is "<compliance_applicability.id>:<check>".
+CREATE TRIGGER IF NOT EXISTS compliance_applicability_remove_evidence_links
+AFTER DELETE ON compliance_applicability
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'compliance-item' AND substr(place_id, 1, length(OLD.id) + 1) = OLD.id || ':';
+END;
+
+CREATE TRIGGER IF NOT EXISTS misstatements_remove_evidence_links
+AFTER DELETE ON engagement_records
+WHEN OLD.record_type = 'misstatement'
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'misstatement' AND place_id = OLD.id;
+END;

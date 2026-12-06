@@ -14,6 +14,8 @@ vi.mock('@/hooks/useKeyAuditMatters', () => ({ useKeyAuditMatters: () => ({ kams
 vi.mock('@/contexts/EngagementContext', () => ({ useEngagement: () => ({ currentEngagement: { client_name: 'Synthetic Client', financial_year: '2025-26' } }) }));
 vi.mock('@/hooks/useAuditReportContent', () => ({ useAuditReportContent: () => ({ content: null }) }));
 vi.mock('@/hooks/useIFCReportContent', () => ({ useIFCReportContent: () => ({ content: null }) }));
+// T-141: the signed-report field has no part in the letterhead (and its Vault list needs a window).
+vi.mock('@/components/evidence/EvidenceLinksField', () => ({ EvidenceLinksField: () => null }));
 vi.mock('@/hooks/useAuditReportDocument', () => ({ useAuditReportDocument: () => ({ document: { content_html: '<p>Synthetic report text</p>' } }) }));
 vi.mock('@/utils/auditReportPreviewHtml', () => ({
   reportSignatureLines: () => [],

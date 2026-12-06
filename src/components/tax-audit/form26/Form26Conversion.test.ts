@@ -84,7 +84,7 @@ function result(options: { conversion?: Record<string, unknown>; brought?: boole
     saveState: { kind: 'idle' }, unconfirmed, fieldConflicts: {}, tableConflicts: {},
     setField: () => undefined, fieldFocused: () => undefined, fieldBlurred: () => undefined, setTable: () => undefined, tableLeft: () => undefined,
     setCategory: nothing, setShowAllSchedules: nothing, setStatus: async () => true, updateRow: async () => true, confirmBrought: nothing,
-    resolveConflict: nothing, resolveTableConflict: nothing, linkEvidence: nothing, unlinkEvidence: nothing,
+    resolveConflict: nothing, resolveTableConflict: nothing,
     applyImport: async () => ({ ok: false, written: 0, message: 'Not in this test.' }), flush: async () => true, reload: nothing,
     hasPending: () => false, hasUnresolved: () => false, unfilledNow: () => unfilled,
   };
@@ -105,11 +105,13 @@ describe('task 26: the conversion notice', () => {
     expect(visibleText(markup)).not.toMatch(/our reading|to be verified|mock-up|sic\b|editor's note/i);
   });
 
-  it('is compact (task 27: at 1280 x 720 it took 110 px between header and panes): small type, small padding, half the column gaps; the whole text kept, no hover text', () => {
+  it('is compact (task 27: at 1280 x 720 it took 110 px between header and panes): small type, small padding, a small gap above; the whole text kept, no hover text', () => {
     const text = conversionNoticeText({ waiting: 3, brought: 3, beside: 5 });
     const markup = html(createElement(Form26ConversionNotice, { text, onView: () => undefined, onDismiss: () => undefined }));
     const box = /<section aria-label="Form 3CD draft brought across" class="([^"]*)"/.exec(markup)?.[1] ?? '';
-    for (const cls of ['shrink-0', 'py-1', 'text-xs', 'leading-4', '-my-2']) expect(box.split(' ')).toContain(cls);
+    for (const cls of ['shrink-0', 'py-1', 'text-xs', 'leading-4', 'mt-1.5']) expect(box.split(' ')).toContain(cls);
+    // The workspace column has no gap (taxAuditRound2.css): a negative margin would put it over the header or the panes.
+    expect(box.split(' ').some((cls) => cls.startsWith('-m'))).toBe(false);
     // The words and the link: small type (the dismiss button holds an icon only).
     const link = /<button[^>]*class="([^"]*)"[^>]*data-f26-view-3cd-draft=""/.exec(markup)?.[1].split(' ') ?? [];
     const words = /<p class="([^"]*)"/.exec(markup)?.[1].split(' ') ?? [];

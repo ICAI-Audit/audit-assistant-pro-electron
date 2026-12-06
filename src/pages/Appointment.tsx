@@ -1,23 +1,24 @@
 import {
-  Chip, EmptyUploads, HeaderActions, HeaderSlot, PageHeader, Panel, PanelBody, PanelHeader, VeraPage,
+  Chip, HeaderActions, HeaderSlot, PageHeader, Panel, PanelBody, PanelHeader, VeraPage,
   fillContent, segmentedList, segmentedTrigger,
 } from '@/components/vera/layout';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ChevronLeft, ClipboardCheck, FileSignature, UploadCloud, FileDown, Eye, Trash2 } from 'lucide-react';
+import { ChevronLeft, ClipboardCheck, FileSignature, FileDown } from 'lucide-react';
 import { useEngagement } from '@/contexts/EngagementContext';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { toast } from 'sonner';
-import { useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import { LettersPage } from '@/components/appointment/Letters';
 import { EngagementAcceptanceChecklist } from '@/components/appointment/EngagementAcceptanceChecklist';
 import { ConfidentialityDeclaration } from '@/components/appointment/ConfidentialityDeclaration';
 import { IndependenceDeclaration } from '@/components/appointment/IndependenceDeclaration';
-import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
+import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { PreviousAuditorCommunication } from '@/components/appointment/PreviousAuditorCommunication';
 import { EligibilityCertificate } from '@/components/appointment/EligibilityCertificate';
-import { formatDisplayDate } from '@/utils/displayDate.js';
+import { AppointmentSlotField, SlotEvidenceField } from '@/components/appointment/SlotEvidenceField';
+import { ENGAGEMENT_LETTER_FILE_TYPE, ENGAGEMENT_LETTER_TEXT, engagementLetterPlace } from '@/lib/reportEvidence';
+import { useSlotAttached } from '@/components/appointment/useSlotAttached';
 import { APPOINTMENT_TABS } from '@/lib/evidenceSource';
 import { useAcceptanceDecision } from '@/hooks/useAcceptanceDecision';
 import { useEngagementRecordSaved } from '@/hooks/useEngagementRecordSaved';
@@ -34,185 +35,34 @@ export default function Appointment() {
     (APPOINTMENT_TABS as readonly string[]).includes(requestedTab) ? requestedTab : 'eligibility',
   );
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
-  const appointmentLetterInputRef = useRef<HTMLInputElement>(null);
-  const adt1InputRef = useRef<HTMLInputElement>(null);
-  const challanInputRef = useRef<HTMLInputElement>(null);
-  const { files, uploadFile, downloadFile, getFileUrl, deleteFile } = useEvidenceFiles(currentEngagement?.id);
-
-  const handleFileUpload = (label: string, fileType: string) => {
-    return async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const selected = Array.from(event.target.files || []);
-      if (selected.length === 0) return;
-
-      // Validate file type
-      const validExtensions = ['pdf', 'jpg', 'jpeg', 'doc', 'docx'];
-      const invalidFiles = selected.filter((file) => {
-        const fileExtension = file.name.split('.').pop()?.toLowerCase();
-        return !fileExtension || !validExtensions.includes(fileExtension);
-      });
-
-      if (invalidFiles.length) {
-        toast.error('Invalid file format. Only PDF, JPEG, or DOC/DOCX files are allowed.');
-      }
-
-      if (!currentEngagement) {
-        toast.error('Please select an engagement before uploading.');
-        event.target.value = '';
-        return;
-      }
-
-      for (const file of selected) {
-        const fileExtension = file.name.split('.').pop()?.toLowerCase();
-        if (!fileExtension || !validExtensions.includes(fileExtension)) {
-          continue;
-        }
-
-        const uploaded = await uploadFile(file, {
-          name: file.name,
-          file_type: fileType,
-        });
-
-        if (uploaded) {
-          toast.success(`${label} uploaded successfully.`);
-        }
-      }
-      
-      // Reset input
-      event.target.value = '';
-    };
-  };
+  // T-141: this assignment's Vault files, for the slots' "not attached here" lines.
+  const { files } = useEvidenceFiles(currentEngagement?.id);
+  // A link naming a tab while this screen is already open (the Evidence Vault's "Used in") moves to it, also when
+  // the URL already names that tab but the user has since moved to another one by hand (each visit has a new key).
+  const { key: visitKey } = useLocation();
+  useEffect(() => {
+    if ((APPOINTMENT_TABS as readonly string[]).includes(requestedTab)) setTab(requestedTab);
+  }, [requestedTab, visitKey]);
 
   const handleGenerateEngagementLetter = () => {
     navigate('/appointment/engagement-letter');
   };
 
-  const handleAppointmentLetterUpload = () => {
-    return async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const selected = Array.from(event.target.files || []);
-      if (selected.length === 0) {
-        return;
-      }
-
-      const validExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
-      const invalidFiles = selected.filter((file) => {
-        const fileExtension = file.name.split('.').pop()?.toLowerCase();
-        return !fileExtension || !validExtensions.includes(fileExtension);
-      });
-
-      if (invalidFiles.length) {
-        toast.error('Invalid file format. Only PDF, JPG, JPEG, or PNG files are allowed.');
-      }
-
-      if (!currentEngagement) {
-        toast.error('Please select an engagement before uploading.');
-        event.target.value = '';
-        return;
-      }
-
-      for (const file of selected) {
-        const fileExtension = file.name.split('.').pop()?.toLowerCase();
-        if (!fileExtension || !validExtensions.includes(fileExtension)) {
-          continue;
-        }
-
-        await uploadFile(file, {
-          name: file.name,
-          file_type: 'appointment_letter',
-        });
-      }
-
-      event.target.value = '';
-    };
-  };
-
-
-  const openFilePreview = async (file: EvidenceFile) => {
-    const url = await getFileUrl(file);
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-      toast.error('Unable to preview this file.');
-    }
-  };
-
-  const renderFileList = (items: EvidenceFile[]) => {
-    if (items.length === 0) {
-      return (
-        <EmptyUploads formats="PDF, JPG/JPEG, DOC/DOCX" />
-      );
-    }
-
-    return (
-      <div className="space-y-2">
-        {items.map((item) => (
-          <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
-              <p className="text-xs text-muted-foreground">{formatDisplayDate(item.created_at)}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" onClick={() => openFilePreview(item)}>
-                <Eye className="h-4 w-4 mr-2" />
-                Preview
-              </Button>
-              <Button size="sm" onClick={() => downloadFile(item)}>
-                <FileDown className="h-4 w-4 mr-2" />
-                Download
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  const renderAppointmentLetterList = (items: EvidenceFile[]) => {
-    if (items.length === 0) {
-      return (
-        <EmptyUploads formats="Supported formats: PDF, JPG/JPEG, PNG" />
-      );
-    }
-
-    return (
-      <div className="space-y-2">
-        {items.map((item) => (
-          <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
-              <p className="text-xs text-muted-foreground">{formatDisplayDate(item.created_at)}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => openFilePreview(item)}>
-                <Eye className="h-4 w-4 mr-2" />
-                View
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => deleteFile(item)}>
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  const appointmentFiles = files.filter((file) => file.file_type === 'appointment_letter');
-  const adt1Files = files.filter((file) => file.file_type === 'adt1');
-  const challanFiles = files.filter((file) => file.file_type === 'challan');
-
   const letterOpen = tab === 'engagement-letter' && showLettersPage;
 
-  // Every tab is light red until it is filled and green once it is.
-  const hasUpload = (fileType: string) => files.some((file) => file.file_type === fileType);
-  // Eligibility Cert: a certificate is uploaded.
-  const eligibilityDone = hasUpload('eligibility_certificate');
-  // Appointment: the appointment letter is uploaded.
-  const appointmentDone = hasUpload('appointment_letter');
+  // Every tab is light red until it is filled and green once it is. A document counts once a file is attached to
+  // its slot and is still in the Evidence Vault (T-141).
+  const engagementId = currentEngagement?.id;
+  // Eligibility Cert: a certificate is attached.
+  const eligibilityDone = useSlotAttached(engagementId, 'eligibility_certificate');
+  // Appointment: the appointment letter is attached.
+  const appointmentDone = useSlotAttached(engagementId, 'appointment_letter');
   // Engagement Letter: a letter was generated or its draft saved.
   const engagementLetterDone = useEngagementRecordSaved(currentEngagement?.id, 'engagement_letter_draft');
-  // Independence & Confidentiality: both signed declarations are uploaded.
-  const declarationsDone = hasUpload('independence_confirmation') && hasUpload('confidentiality_undertaking');
+  // Independence & Confidentiality: both signed declarations are attached.
+  const independenceDone = useSlotAttached(engagementId, 'independence_confirmation');
+  const confidentialityDone = useSlotAttached(engagementId, 'confidentiality_undertaking');
+  const declarationsDone = independenceDone && confidentialityDone;
   // Acceptance / Continuation Checklist: green when accepted, red when rejected, light red while undecided.
   const acceptanceDecision = useAcceptanceDecision(currentEngagement?.id);
   const statusTab = (state: 'done' | 'rejected' | 'pending') =>
@@ -234,7 +84,7 @@ export default function Appointment() {
       <HeaderSlot.Provider value={headerSlot}>
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-4">
           <TabsList className={cn(segmentedList, 'w-full max-w-full shrink-0 justify-start overflow-x-auto', letterOpen && 'hidden')}>
-            <TabsTrigger value="eligibility" className={statusTab(eligibilityDone ? 'done' : 'pending')} title={eligibilityDone ? 'Certificate uploaded' : 'Certificate not uploaded yet'}>Eligibility Cert</TabsTrigger>
+            <TabsTrigger value="eligibility" className={statusTab(eligibilityDone ? 'done' : 'pending')} title={eligibilityDone ? 'Certificate attached' : 'Certificate not attached yet'}>Eligibility Cert</TabsTrigger>
             <TabsTrigger
               value="decision"
               className={statusTab(acceptanceDecision === 'accept' ? 'done' : acceptanceDecision === 'reject' ? 'rejected' : 'pending')}
@@ -242,9 +92,9 @@ export default function Appointment() {
             >
               Acceptance / Continuation Checklist
             </TabsTrigger>
-            <TabsTrigger value="appointment" className={statusTab(appointmentDone ? 'done' : 'pending')} title={appointmentDone ? 'Appointment letter uploaded' : 'Appointment letter not uploaded yet'}>Appointment</TabsTrigger>
+            <TabsTrigger value="appointment" className={statusTab(appointmentDone ? 'done' : 'pending')} title={appointmentDone ? 'Appointment letter attached' : 'Appointment letter not attached yet'}>Appointment</TabsTrigger>
             <TabsTrigger value="engagement-letter" className={statusTab(engagementLetterDone ? 'done' : 'pending')} title={engagementLetterDone ? 'Engagement letter generated' : 'Engagement letter not generated yet'}>Engagement Letter</TabsTrigger>
-            <TabsTrigger value="declaration" className={statusTab(declarationsDone ? 'done' : 'pending')} title={declarationsDone ? 'Both signed declarations uploaded' : 'Signed independence and confidentiality declarations not both uploaded yet'}>Independence &amp; Confidentiality</TabsTrigger>
+            <TabsTrigger value="declaration" className={statusTab(declarationsDone ? 'done' : 'pending')} title={declarationsDone ? 'Both signed declarations attached' : 'Signed independence and confidentiality declarations not both attached yet'}>Independence &amp; Confidentiality</TabsTrigger>
           </TabsList>
 
           <TabsContent value="eligibility" className={fillContent}>
@@ -269,20 +119,7 @@ export default function Appointment() {
                 <Panel className="lg:min-h-0">
                   <PanelHeader icon={FileSignature} tone="primary" title="Appointment Letter" />
                   <PanelBody className="space-y-3">
-                    <p className="text-sm leading-6 text-muted-foreground">Upload the Signed Appointment Letter</p>
-                <input
-                  ref={appointmentLetterInputRef}
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  multiple
-                  onChange={handleAppointmentLetterUpload()}
-                  className="hidden"
-                />
-                    <Button size="sm" onClick={() => appointmentLetterInputRef.current?.click()}>
-                      <UploadCloud className="h-4 w-4 mr-2" />
-                      Upload appointment letter
-                    </Button>
-                    {renderAppointmentLetterList(appointmentFiles)}
+                    <AppointmentSlotField slot="appointment_letter" vaultFiles={files} />
                   </PanelBody>
                 </Panel>
               )}
@@ -297,40 +134,8 @@ export default function Appointment() {
                   />
                   <PanelBody className="space-y-3">
                     <p className="text-sm leading-6 text-muted-foreground">Capture ADT-1 filing and challan proof.</p>
-                  <input
-                    ref={adt1InputRef}
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.doc,.docx"
-                    multiple
-                    onChange={handleFileUpload('ADT-1', 'adt1')}
-                    className="hidden"
-                  />
-                  <input
-                    ref={challanInputRef}
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.doc,.docx"
-                    multiple
-                    onChange={handleFileUpload('Challan', 'challan')}
-                    className="hidden"
-                  />
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" onClick={() => adt1InputRef.current?.click()}>
-                        <UploadCloud className="h-4 w-4 mr-2" />
-                        Upload ADT-1
-                      </Button>
-                      <Button size="sm" onClick={() => challanInputRef.current?.click()}>
-                        <UploadCloud className="h-4 w-4 mr-2" />
-                        Upload Challan
-                      </Button>
-                    </div>
-                    <div>
-                      <p className="mb-1 text-[13px] font-semibold text-foreground/80">ADT-1 uploads</p>
-                      {renderFileList(adt1Files)}
-                    </div>
-                    <div>
-                      <p className="mb-1 text-[13px] font-semibold text-foreground/80">Challan uploads</p>
-                      {renderFileList(challanFiles)}
-                    </div>
+                    <AppointmentSlotField slot="adt1" vaultFiles={files} />
+                    <AppointmentSlotField slot="challan" vaultFiles={files} />
                   </PanelBody>
                 </Panel>
               )}
@@ -347,11 +152,19 @@ export default function Appointment() {
                   title="Engagement Letter Generator"
                   subtitle="Generate professional engagement letters for different audit types"
                 />
-                <div className="px-5 py-4">
+                <div className="space-y-4 px-5 py-4">
                   <Button size="sm" onClick={() => setShowLettersPage(true)} className="gap-2">
                     <FileDown className="h-4 w-4" />
                     Generate Engagement Letter
                   </Button>
+                  {/* T-141: the letter signed by the client and received back. */}
+                  <SlotEvidenceField
+                    place={engagementLetterPlace(engagementId)}
+                    engagementId={engagementId}
+                    fileType={ENGAGEMENT_LETTER_FILE_TYPE}
+                    text={ENGAGEMENT_LETTER_TEXT}
+                    vaultFiles={files}
+                  />
                 </div>
               </Panel>
             ) : (

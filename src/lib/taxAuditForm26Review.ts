@@ -65,13 +65,16 @@ export function isTableLocked(def: Form26Definition, tableId: string, rowsByKey:
 }
 
 /**
- * Who may approve or unlock a Form No. 26 clause: every user assigned to the engagement, as on a Form 3CD
- * clause today (decision A6; the lock is kept on screen only, recorded as a gap). One line to change.
+ * Who may approve, lock or unlock a tax audit clause (Form No. 26 and Form 3CD): a Manager, Partner or Admin
+ * (T-141 fix round 6, owner's ruling; the main process refuses the same below Manager, evidence-links.cjs
+ * taxClauseSealRefusal). Main has no permission key for it, so this is the role rule.
  */
 export function canApproveForm26(role: string | null | undefined): boolean {
-  void role;
-  return true;
+  return ['admin', 'partner', 'manager'].includes(String(role ?? '').toLowerCase());
 }
+
+/** Why the approval controls are not offered. */
+export const CLAUSE_SIGN_OFF_TEXT = 'Only a Manager, Partner or Admin can approve or reopen a clause.';
 
 /**
  * The row that "Add to the report's observations" puts into the observations table of the report (A5 for

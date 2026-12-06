@@ -93,6 +93,72 @@ describe('audit file export', () => {
     expect(Object.keys(zip.files).filter((name) => name.endsWith('.xlsx') && name.includes('/'))).toHaveLength(AUDIT_FILE_SECTIONS.length);
   });
 
+  it('lists where each file is attached, every module and store, in words from the service (T-141, fix round 6)', async () => {
+    const folder = '01 Evidence files and their sign-off trail';
+    const placesOf = async (withUses: AuditFileSource) => {
+      const zip = await JSZip.loadAsync((await buildAuditFile(
+        { engagement, sections: ['evidence'], names: { u1: 'Asha Sample' }, exportedBy: 'Asha Sample', now: new Date('2026-04-30T09:00:00Z') },
+        withUses,
+      )).zip);
+      const sheet = await sheetOf(zip, `${folder}/Evidence files and their sign-off trail.xlsx`, 'Where files are attached');
+      const header = sheet.getRow(1).values as string[];
+      expect(header).not.toContain('Place kind');
+      expect(header).not.toContain('Place id');
+      const rows: string[][] = [];
+      for (let n = 2; n <= sheet.rowCount; n += 1) {
+        rows.push(['File name', 'Module', 'Place'].map((name) => String(sheet.getRow(n).getCell(header.indexOf(name)).value ?? '')));
+      }
+      return rows;
+    };
+    // Every kind the service names, Tax Audit's and a kind this export has never heard of included; a file of another
+    // assignment (fx) is never listed.
+    const uses = async (engagementId: string) => (engagementId === 'e1'
+      ? {
+        f1: [
+          { kind: 'caro-clause', id: 'cr1', module: 'Audit Report', label: 'CARO 2020 · Clause 3(i)(a)(A)' },
+          { kind: 'tax-clause', id: 'r21', module: 'Tax Audit', label: 'Clause 21' },
+          { kind: 'some-new-kind', id: 'x1', module: 'Misstatements', label: 'Cut-off error' },
+        ],
+        f2: [{ kind: 'ae-box', id: 'b1', module: 'Audit Execution', label: 'Trade receivables · Test of details' }],
+        fx: [{ kind: 'caro-clause', id: 'cr9', module: 'Audit Report', label: 'Another' }],
+      }
+      : {});
+    expect(await placesOf({ ...source, uses })).toEqual([
+      ['Bank confirmation', 'Audit Report', 'CARO 2020 · Clause 3(i)(a)(A)'],
+      ['Bank confirmation', 'Tax Audit', 'Clause 21'],
+      ['Bank confirmation', 'Misstatements', 'Cut-off error'],
+      ['Missing.xlsx', 'Audit Execution', 'Trade receivables · Test of details'],
+    ]);
+    // When the uses could not be read, the sheet says so in words, never a raw kind or id.
+    expect(await placesOf({ ...source, uses: async () => null })).toEqual([
+      ['Where the files are attached could not be read. Export again to include it.', '', ''],
+    ]);
+  });
+
+  it('names the tax audit clause and the file of each clause evidence link, not their ids (fix round 6)', async () => {
+    tables.tax_audit_engagements = [{ id: 'ta1', engagement_id: 'e1' }];
+    tables.tax_audit_clause_responses = [{ id: 'r21', tax_audit_id: 'ta1', clause_no: '21', clause_key: 'clause_21' }];
+    tables.tax_audit_clause_evidence = [
+      { id: 'k1', tax_audit_id: 'ta1', clause_response_id: 'r21', clause_key: 'clause_21', evidence_file_id: 'f1', workpaper_ref: 'TA-3CD-21', linked_by: 'u1' },
+    ];
+    try {
+      const zip = await JSZip.loadAsync((await buildAuditFile(
+        { engagement, sections: ['tax'], names: { u1: 'Asha Sample' }, exportedBy: 'Asha Sample', now: new Date('2026-04-30T09:00:00Z') },
+        { ...source, uses: async () => null },
+      )).zip);
+      const sheet = await sheetOf(zip, '01 Tax audit/Tax audit.xlsx', 'Clause evidence links');
+      const header = sheet.getRow(1).values as string[];
+      const cell = (name: string) => sheet.getRow(2).getCell(header.indexOf(name)).value;
+      expect(header).not.toContain('Clause response id');
+      expect(header).not.toContain('Evidence file id');
+      expect([cell('Clause'), cell('File name'), cell('Workpaper ref'), cell('Linked by')]).toEqual(['Clause 21', 'Bank confirmation', 'TA-3CD-21', 'Asha Sample']);
+    } finally {
+      delete tables.tax_audit_engagements;
+      delete tables.tax_audit_clause_responses;
+      delete tables.tax_audit_clause_evidence;
+    }
+  });
+
   it('never overwrites a file of the same name', () => {
     const used = new Set<string>();
     expect([uniqueName(used, 'a.pdf'), uniqueName(used, 'A.pdf'), uniqueName(used, 'a.pdf')]).toEqual(['a.pdf', 'A (2).pdf', 'a (3).pdf']);

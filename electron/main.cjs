@@ -921,6 +921,9 @@ function registerIpcHandlers() {
   ipcMain.handle('clients:save', createClientSaveHandler({ getDb: getSqliteDb, getContext: getAuthorizedSession }));
   // T-139: Global Search, read-only; names of files and assignments the signed-in user may open.
   ipcMain.handle('search:global', require('./global-search.cjs').createGlobalSearchHandler({ getDb: getSqliteDb, getContext: getAuthorizedSession }));
+  // T-141: Evidence Vault files linked in every module; the rules live in electron/evidence-links.cjs.
+  require('./evidence-links.cjs').register(ipcMain, { getDb: getSqliteDb, getContext: getAuthorizedSession, resolveStoragePath: (bucket, relativePath) => resolveStoragePath(bucket, relativePath), openPath: (fullPath) => shell.openPath(fullPath),
+    tempDir: path.join(app.getPath('userData'), 'open-copies'), app, getWindows: () => BrowserWindow.getAllWindows() });
 
   // --- SQLite AUTH & QUERY HANDLERS ---
   ipcMain.handle('sqlite-auth', async (event, payload) => {
@@ -1371,6 +1374,9 @@ function registerIpcHandlers() {
         && (!Array.isArray(filters) || filters.length === 0 || !whereClauses.length)) {
         return { data: null, error: { message: 'Filtered update and delete requests are required.' } };
       }
+      // T-141: the Evidence Vault link rules this channel must keep (electron/evidence-links.cjs).
+      const linkRefusal = require('./evidence-links.cjs').queryChannelRefusal(db, context, { table, action, data, whereSql, params, onConflict });
+      if (linkRefusal) return { data: null, error: { message: linkRefusal } };
 
       const engagementScope = buildEngagementScope(db, context, table);
       // S-17: the hidden support profile is invisible to everyone but itself.
@@ -1424,7 +1430,9 @@ function registerIpcHandlers() {
 
       // Shared preparation for every write (DB-21 rounding, DB-22 ISO timestamps,
       // DB-27 acting user from the session, never from the renderer).
-      const tableColumns = new Set(db.prepare(`PRAGMA table_info(${safeTable})`).all().map((c) => c.name));
+      const tableInfo = db.prepare(`PRAGMA table_info(${safeTable})`).all();
+      const tableColumns = new Set(tableInfo.map((c) => c.name));
+      const createdByRequired = tableInfo.some((c) => c.name === 'created_by' && c.notnull);
       const prepareRowForWrite = (row, mode) => {
         const out = roundMoneyFields(table, { ...row });
         const nowIso = new Date().toISOString();
@@ -1607,6 +1615,8 @@ function registerIpcHandlers() {
             }
 
             if (existingRow || table !== 'engagements') cleanRow = unlocked(existingRow, cleanRow);
+            // T-141 C-1: SQLite checks NOT NULL on the proposed row before ON CONFLICT, so a required created_by is kept as stored.
+            if (existingRow && existingRow.created_by != null && createdByRequired) cleanRow.created_by = existingRow.created_by;
             const keys = Object.keys(cleanRow);
             const safeKeys = keys.map(safeIdentifier);
             const placeholders = keys.map(() => '?').join(', ');
@@ -1750,6 +1760,8 @@ function registerIpcHandlers() {
       db.transaction(() => {
         const hasPfLinks = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'permanent_file_engagements'").get();
         if (hasPfLinks) db.prepare('DELETE FROM permanent_file_engagements WHERE engagement_id = ?').run(engagementId);
+        // T-141: links first, so the cascade never meets a file still in use (evidence_file_links RESTRICT).
+        db.prepare('DELETE FROM evidence_file_links WHERE engagement_id = ?').run(engagementId);
         db.prepare('DELETE FROM engagements WHERE id = ?').run(engagementId);
       })();
 
@@ -1782,9 +1794,15 @@ function registerIpcHandlers() {
       if (evidence.approval_stage !== 'draft' && fs.existsSync(resolved)) {
         throw new Error('The file of prepared or reviewed evidence cannot be replaced. Upload it as new evidence.');
       }
+      // T-141 final fix wave (I-1, M-5): bytes are written once, by the upload; never over a Vault file's bytes, a
+      // sealed or linked file, or over 50 MB. A new version is a new file.
+      const bytes = Buffer.from(buffer);
+      const saveRefusal = require('./evidence-links.cjs').fileSaveRefusal(getSqliteDb(), bucket, relativePath,
+        { exists: fs.existsSync(resolved), size: bytes.length });
+      if (saveRefusal) throw new Error(saveRefusal);
       fs.mkdirSync(path.dirname(resolved), { recursive: true });
       fs.mkdirSync(storageRoot, { recursive: true });
-      fs.writeFileSync(resolved, Buffer.from(buffer));
+      fs.writeFileSync(resolved, bytes, { flag: 'wx' });
       return { success: true, path: relativePath };
     } catch (error) {
       safeLog('File save error:', error.message);
@@ -1871,6 +1889,10 @@ function registerIpcHandlers() {
       if (!userId || !isTrustedRendererEvent(event)) {
         throw new Error('Authentication required.');
       }
+      // T-141 final fix wave (I-2): a Vault file's bytes never go alone. Its row, links, bytes and the activity log
+      // go together through the Evidence Vault's delete (evidence-links:delete-file); an upload that failed is undone
+      // by evidence-upload-rollback. No screen calls this channel for the evidence bucket.
+      if (bucket === 'evidence') throw new Error(require('./evidence-links.cjs').MESSAGES.deleteInVault);
       const db = getSqliteDb();
       const context = getAuthorizationContext(db, userId);
       const evidence = resolveEvidenceFile(db, bucket, relativePath, context);
@@ -1880,6 +1902,9 @@ function registerIpcHandlers() {
         throw new Error('Deleting evidence files requires manager-level access.');
       }
       const { resolved } = resolveStoragePath(bucket, relativePath);
+      // T-141: the bytes of a file still linked anywhere stay; its row cannot be deleted either (evidence-links.cjs).
+      const linkRefusal = require('./evidence-links.cjs').fileDeleteRefusal(db, bucket, relativePath);
+      if (linkRefusal) throw new Error(linkRefusal);
       if (fs.existsSync(resolved)) {
         fs.unlinkSync(resolved);
       }
@@ -1918,7 +1943,8 @@ function registerIpcHandlers() {
       const hasEvidenceLinks = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence_links'").get();
       const referenced = (hasEvidenceLinks && db.prepare('SELECT 1 FROM evidence_links WHERE evidence_id = ?').get(record.id))
         || db.prepare('SELECT 1 FROM tax_audit_clause_evidence WHERE evidence_file_id = ?').get(record.id)
-        || db.prepare('SELECT 1 FROM audit_program_attachments WHERE file_path = ?').get(record.file_path);
+        || db.prepare('SELECT 1 FROM audit_program_attachments WHERE file_path = ?').get(record.file_path)
+        || db.prepare('SELECT 1 FROM evidence_file_links WHERE evidence_file_id = ?').get(record.id);
       if (referenced) {
         throw new Error('Evidence that is already linked cannot be rolled back.');
       }

@@ -19,7 +19,7 @@ const hit: SearchHit = {
 
 const engagements = [{ id: 'e1', name: 'one' }, { id: 'e2', name: 'two' }];
 
-const setup = (over: { hit?: SearchHit; currentEngagementId?: string | null; accept?: boolean; list?: typeof engagements } = {}) => {
+const setup = (over: { hit?: SearchHit; currentEngagementId?: string | null; accept?: boolean; list?: typeof engagements; route?: string } = {}) => {
   const setCurrentEngagement = vi.fn(async () => over.accept ?? true);
   const navigate = vi.fn();
   const run = () =>
@@ -31,6 +31,7 @@ const setup = (over: { hit?: SearchHit; currentEngagementId?: string | null; acc
       currentClientId: 'c1',
       setCurrentEngagement,
       navigate,
+      route: over.route,
     });
   return { run, setCurrentEngagement, navigate };
 };
@@ -81,5 +82,14 @@ describe('chooseResult', () => {
     const t = setup({ hit: { ...hit, engagementId: null }, currentEngagementId: 'e2' });
     expect(await t.run()).toBe('unavailable');
     expect(t.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('chooseResult: a place a Vault file is used (T-141 step 15)', () => {
+  it('opens the place, switching to its assignment first', async () => {
+    const t = setup({ currentEngagementId: 'e2', route: '/review-notes?search=Bank' });
+    expect(await t.run()).toBe('opened');
+    expect(t.setCurrentEngagement).toHaveBeenCalledWith(engagements[0]);
+    expect(t.navigate).toHaveBeenCalledWith('/review-notes?search=Bank');
   });
 });

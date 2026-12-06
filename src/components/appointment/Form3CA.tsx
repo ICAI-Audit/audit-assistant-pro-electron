@@ -9,17 +9,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { toast } from 'sonner';
-import { Eye, Plus, Trash2, UploadCloud, FileText, PenLine } from 'lucide-react';
+import { Plus, Trash2, FileText, PenLine } from 'lucide-react';
 import { AlignmentType, BorderStyle, Document, Paragraph, Packer, Table, TableCell, TableRow, TextRun, UnderlineType, WidthType } from 'docx';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
-import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { SlotEvidenceField } from '@/components/appointment/SlotEvidenceField';
+import { FORM_3CA_TEXT, form3caPlace } from '@/lib/appointmentEvidence';
 import { useForm3CADocument } from '@/hooks/useForm3CADocument';
 import { FORM_3CA_TEMPLATE_VERSION, form3caTemplate } from '@/data/form3caTemplate';
 import type { TaxAuditReportObservation } from '@/types/taxAuditReportObservation';
-import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const FIELD_PLACEHOLDERS = {
   i_or_we: 'I/We',
@@ -547,7 +548,8 @@ export function Form3CA({
   const { firmSettings } = useFirmSettings();
   const { partners } = usePartners();
   const { document: savedDocument, loading, saving, saveDocument } = useForm3CADocument(currentEngagement?.id);
-  const { files: evidenceFiles, uploadFile: uploadEvidenceFile, deleteFile, getFileUrl } = useEvidenceFiles(currentEngagement?.id || undefined);
+  // T-141: this assignment's Vault files, for the signed Form 3CA slot's "not attached here" line.
+  const { files: evidenceFiles } = useEvidenceFiles(currentEngagement?.id || undefined);
 
   const [editorHtml, setEditorHtml] = useState('');
   const [reportDate, setReportDate] = useState(new Date().toISOString().split('T')[0]);
@@ -569,7 +571,6 @@ export function Form3CA({
   const [isDirty, setIsDirty] = useState(false);
   const [prefillOpen, setPrefillOpen] = useState(true);
   const initializedRef = useRef<string | null>(null);
-  const certificateInputRef = useRef<HTMLInputElement>(null);
 
   const period = useMemo(() => parseFinancialYearRange(currentEngagement?.financial_year), [currentEngagement?.financial_year]);
 
@@ -689,11 +690,6 @@ export function Form3CA({
   ]);
 
   const templateHtml = useMemo(() => populateTemplate(templateValues), [templateValues]);
-
-  const certificateFiles = useMemo(
-    () => evidenceFiles.filter((file) => file.file_type === CERTIFICATE_FILE_TYPE),
-    [evidenceFiles]
-  );
 
   const handleEditorChange = (value: string) => {
     setEditorHtml(value);
@@ -950,69 +946,6 @@ export function Form3CA({
     }
   };
 
-  const handleCertificateUpload = () => {
-    return async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(event.target.files || []);
-      if (files.length === 0) return;
-      const validExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
-      const invalidFiles = files.filter((item) => {
-        const fileExtension = item.name.split('.').pop()?.toLowerCase();
-        return !fileExtension || !validExtensions.includes(fileExtension);
-      });
-      if (invalidFiles.length) {
-        toast.error('Invalid file format. Only PDF, JPG, JPEG, or PNG files are allowed.');
-        event.target.value = '';
-        return;
-      }
-      if (!currentEngagement) {
-        toast.error('Please select an engagement before uploading.');
-        event.target.value = '';
-        return;
-      }
-      for (const file of files) {
-        await uploadEvidenceFile(file, { name: file.name, file_type: CERTIFICATE_FILE_TYPE });
-      }
-      event.target.value = '';
-    };
-  };
-
-  const openCertificatePreview = async (file: EvidenceFile) => {
-    const url = await getFileUrl(file);
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-      toast.error('Unable to preview this file.');
-    }
-  };
-
-  const renderCertificateFiles = () => {
-    if (certificateFiles.length === 0) {
-      return <p className="text-xs text-muted-foreground">No uploads yet.</p>;
-    }
-    return (
-      <div className="space-y-2">
-        {certificateFiles.map((file) => (
-          <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
-              <p className="text-xs text-muted-foreground">{formatDisplayDate(file.created_at)}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => openCertificatePreview(file)}>
-                <Eye className="h-4 w-4 mr-2" />
-                View
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => deleteFile(file)}>
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
   if (!currentEngagement) {
     return (
       <Panel className="self-start">
@@ -1030,21 +963,14 @@ export function Form3CA({
           <SavedDraftNotice document={savedDocument} onOpen={() => setShowEditor(true)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={handleOpenPreview}>Generate Form 3CA</Button>
-            <Button variant="outline" size="sm" onClick={() => certificateInputRef.current?.click()}>
-              <UploadCloud className="h-4 w-4 mr-2" />
-              Upload 3CA File
-            </Button>
           </div>
-          <input
-            ref={certificateInputRef}
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
-            multiple
-            onChange={handleCertificateUpload()}
-            className="hidden"
+          <SlotEvidenceField
+            place={form3caPlace(currentEngagement.id)}
+            engagementId={currentEngagement.id}
+            fileType={CERTIFICATE_FILE_TYPE}
+            text={FORM_3CA_TEXT}
+            vaultFiles={evidenceFiles}
           />
-          <p className="text-xs text-muted-foreground">Supported formats: PDF, JPG/JPEG, PNG</p>
-          {renderCertificateFiles()}
         </div>
       </Panel>
     );

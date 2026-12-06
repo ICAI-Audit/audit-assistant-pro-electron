@@ -21,7 +21,8 @@ type ApprovalStage = 'draft' | 'prepared' | 'reviewed' | 'approved';
 
 interface ApprovalActionsProps {
   stage: ApprovalStage;
-  locked: boolean;
+  /** SQLite gives 0 or 1. */
+  locked: boolean | number | null;
   canPrepare?: boolean;
   canReview?: boolean;
   canApprove?: boolean;
@@ -52,17 +53,19 @@ export function ApprovalActions({
   onEdit,
   onDelete,
 }: ApprovalActionsProps) {
-  const showPrepare = stage === 'draft' && canPrepare && onMarkPrepared;
-  const showReview = stage === 'prepared' && canReview && onMarkReviewed;
-  const showApprove = stage === 'reviewed' && canApprove && onApprove;
-  const showUnlock = locked && canUnlock && onUnlock;
-  const showEdit = !locked && canEdit && onEdit;
-  const showDelete = canDelete && onDelete;
+  // Real booleans: `locked` arrives from SQLite as 0 or 1, and `{0 && …}` would print "0".
+  const isLocked = Boolean(Number(locked));
+  const showPrepare = stage === 'draft' && Boolean(canPrepare && onMarkPrepared);
+  const showReview = stage === 'prepared' && Boolean(canReview && onMarkReviewed);
+  const showApprove = stage === 'reviewed' && Boolean(canApprove && onApprove);
+  const showUnlock = isLocked && Boolean(canUnlock && onUnlock);
+  const showEdit = !isLocked && Boolean(canEdit && onEdit);
+  const showDelete = Boolean(canDelete && onDelete);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8">
+        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="More actions">
           <MoreVertical className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
@@ -70,13 +73,13 @@ export function ApprovalActions({
         {showPrepare && (
           <DropdownMenuItem onClick={onMarkPrepared} className="gap-2">
             <FilePenLine className="h-4 w-4" />
-            Mark Prepared
+            Mark prepared
           </DropdownMenuItem>
         )}
         {showReview && (
           <DropdownMenuItem onClick={onMarkReviewed} className="gap-2">
             <FileCheck className="h-4 w-4" />
-            Mark Reviewed
+            Mark reviewed
           </DropdownMenuItem>
         )}
         {showApprove && (
@@ -109,10 +112,10 @@ export function ApprovalActions({
           </DropdownMenuItem>
         )}
 
-        {Boolean(locked) && !showUnlock && (
+        {isLocked && !showUnlock && (
           <DropdownMenuItem disabled className="gap-2 text-muted-foreground">
             <Lock className="h-4 w-4" />
-            Locked (Approved)
+            Locked (approved)
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

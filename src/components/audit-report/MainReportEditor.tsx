@@ -44,6 +44,8 @@ interface MainReportEditorProps {
   clientName: string;
   financialYear: string;
   onSetupRefresh?: () => void;
+  /** T-141: the report is finalised or the assignment closed, so key audit matters and their files are read only. */
+  kamLocked?: boolean;
 }
 
 const statusItems = STATUS_OPTIONS;
@@ -78,7 +80,7 @@ function StatusSelect({
   );
 }
 
-export function MainReportEditor({ engagementId, clientName, financialYear, onSetupRefresh }: MainReportEditorProps) {
+export function MainReportEditor({ engagementId, clientName, financialYear, onSetupRefresh, kamLocked = false }: MainReportEditorProps) {
   const [activeTab, setActiveTab] = useState('configuration');
   const [previewMode, setPreviewMode] = useState(false);
   const [previewHtml, setPreviewHtml] = useState('');
@@ -761,7 +763,7 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                     <Label className="font-normal">Include KAM section</Label>
                   </div>
                 </div>
-                {draft.include_kam && <KeyAuditMattersEditor engagementId={engagementId} />}
+                {draft.include_kam && <KeyAuditMattersEditor engagementId={engagementId} locked={kamLocked} />}
 
                 <Separator />
               </>

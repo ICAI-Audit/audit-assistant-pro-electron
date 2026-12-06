@@ -50,7 +50,8 @@ export function expectFinished(html: string): void {
  * draws a hidden native radio beside each option for forms; it is aria-hidden and not a control here.)
  */
 export function expectControlsNamed(html: string): void {
-  const controls = (html.match(/<(input|select|textarea)\b[^>]*>/g) ?? []).filter((control) => !control.includes('aria-hidden="true"'));
+  const found: string[] = html.match(/<(input|select|textarea)\b[^>]*>/g) ?? [];
+  const controls = found.filter((control) => !control.includes('aria-hidden="true"'));
   const labelled = new Set(attributeValues(html, 'for'));
   for (const control of controls) {
     const id = /\sid="([^"]*)"/.exec(control)?.[1];

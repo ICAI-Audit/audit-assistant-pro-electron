@@ -13,6 +13,19 @@ export type SearchHit = {
   snippet: string;
   programId: string | null;
   clauseKey: string | null;
+  /** T-141: a Vault file's places, as the evidence-links service names them and opens them. Absent when used nowhere. */
+  uses?: SearchUse[];
+};
+
+export type SearchUse = {
+  kind: string;
+  id: string;
+  /** "Tax Audit". */
+  module: string;
+  /** "Clause 21(a)". */
+  label: string;
+  /** Opens the place: "/tax-audit?clause=clause_21a". */
+  route: string;
 };
 
 export type SearchData = {

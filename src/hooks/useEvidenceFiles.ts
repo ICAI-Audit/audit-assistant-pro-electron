@@ -1,13 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { getSQLiteClient, storage } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { toast } from 'sonner';
+import { checkUpload, filesOfAssignment, uploadFailureText } from '@/lib/evidenceLinks';
+import { EVIDENCE_FILES_CHANGED_EVENT, EVIDENCE_LINKS_CHANGED_EVENT, evidenceLinksApi } from '@/components/evidence/evidenceLinksApi';
 
 const db = getSQLiteClient();
 
 /** Raised after an upload or delete, so every file list on screen (e.g. the Appointment tab colours) refreshes. */
-const EVIDENCE_CHANGED_EVENT = 'vera:evidence-files-changed';
+const EVIDENCE_CHANGED_EVENT = EVIDENCE_FILES_CHANGED_EVENT;
 
 export interface EvidenceFile {
   id: string;
@@ -52,23 +54,14 @@ export type UploadedEvidence = Record<string, unknown> & { id: string };
 export type UploadOutcome = { ok: true; file: UploadedEvidence } | { ok: false; message: string };
 
 export interface UploadFileFn {
-  /** As on main: toasts, and the new row (untyped, as the callers have always had it) or null. */
+  /** As before T-141: toasts, and the new row (untyped, as the callers have always had it) or null. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (file: File, metadata: UploadMetadata, options?: { quiet?: false }): Promise<any>;
   (file: File, metadata: UploadMetadata, options: { quiet: true }): Promise<UploadOutcome>;
 }
 
-/** A failed upload in plain words: the error itself may name a disk path, so it goes to the console only. */
-function uploadFailureText(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error ?? '');
-  if (/SQLITE_BUSY|SQLITE_LOCKED|database is (locked|busy)/i.test(message)) {
-    return 'The database is busy. Please try again in a moment.';
-  }
-  if (/Authentication required|outside the authenticated user|Only the evidence uploader|permission/i.test(message)) {
-    return 'You do not have permission to add files to this assignment.';
-  }
-  return 'The file could not be uploaded. Please try again.';
-}
+/** Shown in place of the list when it could not be read (not "no files"). */
+export const EVIDENCE_LOAD_ERROR = 'The Evidence Vault could not be loaded. Try again.';
 
 export function useEvidenceFiles(engagementId?: string) {
   const [files, setFiles] = useState<EvidenceFile[]>([]);
@@ -112,13 +105,37 @@ export function useEvidenceFiles(engagementId?: string) {
     }).execute();
   };
 
+  // T-141: a list that failed to load is told apart from an empty one.
+  const [error, setError] = useState<string | null>(null);
+  // T-141 (review I-3): the assignment the rows in `files` were read for, and the newest request; an answer for an
+  // assignment no longer on screen is dropped, and rows of another assignment are never returned.
+  const [filesFor, setFilesFor] = useState<string | null>(null);
+  const latestFetch = useRef(0);
+  const setFilesState = setFiles;
+  const visibleFiles = useMemo(
+    () => filesOfAssignment(files, filesFor, effectiveEngagementId),
+    [files, filesFor, effectiveEngagementId],
+  );
+
   const fetchFiles = async () => {
+    const askedFor = effectiveEngagementId ?? null;
+    const ticket = ++latestFetch.current;
+    const isLatest = () => ticket === latestFetch.current;
+    // Every write of the list below goes through this guard (the same name on purpose: the lines that set the list
+    // stay as they were).
+    const setFiles = (rows: EvidenceFile[]) => {
+      if (!isLatest()) return;
+      setFilesState(rows);
+      setFilesFor(askedFor);
+    };
     if (!effectiveEngagementId) {
       setFiles([]);
+      setError(null);
       setLoading(false);
       return;
     }
 
+    setError(null);
     try {
       const { data, error } = await db
         .from('evidence_files')
@@ -156,29 +173,37 @@ export function useEvidenceFiles(engagementId?: string) {
       setFiles(filesWithNames as EvidenceFile[]);
     } catch (error) {
       console.error('Error fetching evidence files:', error);
-      toast.error('Failed to load evidence files');
+      if (isLatest()) {
+        // Shown in place by the screen (no toast as well). Rows of another assignment never stay on screen.
+        setError(EVIDENCE_LOAD_ERROR);
+        if (filesFor !== askedFor) setFiles([]);
+      }
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
   /**
-   * Without options: toasts, and the new row or null, as before. With `{ quiet: true }`: no toast, and
-   * `{ ok: true, file }` or `{ ok: false, message }` in plain words, so a screen can show one toast of its own.
+   * Puts one file into the Evidence Vault. Every upload of every module comes here, so the limits are kept here
+   * (checkUpload: type, 50 MB, a usable file name). Without options: toasts and the new row or null, as before.
+   * With `{ quiet: true }`: no toast; `{ ok, file }` or `{ ok: false, message }` in plain words.
    */
   const uploadFile = (async (file: File, metadata: UploadMetadata, options?: { quiet?: boolean }) => {
-    const quiet = options?.quiet === true;
-    if (!user) {
-      if (quiet) return { ok: false, message: 'Sign in first, then add files.' };
-      toast.error('You must be logged in to upload files');
+    const outcome = await uploadOne(file, metadata);
+    if (options?.quiet) return outcome;
+    if ('message' in outcome) {
+      toast.error(outcome.message);
       return null;
     }
+    toast.success('File uploaded successfully');
+    return outcome.file;
+  }) as UploadFileFn;
 
-    if (!effectiveEngagementId) {
-      if (quiet) return { ok: false, message: 'Open an assignment first, then add files.' };
-      toast.error('Please select an engagement first');
-      return null;
-    }
+  const uploadOne = async (file: File, metadata: UploadMetadata): Promise<UploadOutcome> => {
+    if (!user) return { ok: false, message: 'Sign in first, then add files.' };
+    if (!effectiveEngagementId) return { ok: false, message: 'Open an assignment first, then add files.' };
+    const refusal = checkUpload(file);
+    if (refusal) return { ok: false, message: refusal };
 
     try {
       const filePath = `${effectiveEngagementId}/${user.id}/${Date.now()}-${file.name}`;
@@ -230,17 +255,16 @@ export function useEvidenceFiles(engagementId?: string) {
       // Log activity
       await logActivity('Uploaded', 'Evidence', `Uploaded file: ${metadata.name || file.name}`, newFile.id, effectiveEngagementId);
 
-      if (!quiet) toast.success('File uploaded successfully');
       await fetchFiles();
       window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
-      return quiet ? { ok: true, file: newFile as UploadedEvidence } : newFile;
+      void evidenceLinksApi.filesAdded(); // the app's other windows refresh their lists too
+      return { ok: true, file: newFile as UploadedEvidence };
     } catch (error: any) {
+      // The technical detail (it may name a disk path) goes to the console only.
       console.error('Error uploading file:', error);
-      if (quiet) return { ok: false, message: uploadFailureText(error) };
-      toast.error(error.message || 'Failed to upload file');
-      return null;
+      return { ok: false, message: uploadFailureText(error) };
     }
-  }) as UploadFileFn;
+  };
 
   const updateFile = async (id: string, updates: Partial<EvidenceFile>) => {
     try {
@@ -254,44 +278,12 @@ export function useEvidenceFiles(engagementId?: string) {
       
       toast.success('File updated');
       await fetchFiles();
+      // Its type may now belong to another screen's slot (Appointment): every list here and in other windows reads again.
+      window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
+      void evidenceLinksApi.filesAdded();
     } catch (error: any) {
       console.error('Error updating file:', error);
       toast.error(error.message || 'Failed to update file');
-    }
-  };
-
-  const deleteFile = async (file: EvidenceFile) => {
-    if (file.locked) {
-      toast.error('Cannot delete locked file');
-      return;
-    }
-
-    try {
-      // Delete from storage
-      const { error: storageError } = await storage
-        .from('evidence')
-        .remove([file.file_path]);
-
-      if (storageError) throw storageError;
-
-      // Delete from database
-      const { error: dbError } = await db
-        .from('evidence_files')
-        .delete()
-        .eq('id', file.id)
-        .execute();
-
-      if (dbError) throw dbError;
-
-      // Log activity
-      await logActivity('Deleted', 'Evidence', `Deleted file: ${file.name}`, file.id, file.engagement_id || undefined);
-
-      toast.success('File deleted successfully');
-      await fetchFiles();
-      window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
-    } catch (error: any) {
-      console.error('Error deleting file:', error);
-      toast.error(error.message || 'Failed to delete file');
     }
   };
 
@@ -317,11 +309,10 @@ export function useEvidenceFiles(engagementId?: string) {
     }
   };
 
-  const getFileUrl = async (file: EvidenceFile) => {
-    const { data } = await storage
-      .from('evidence')
-      .getPublicUrl(file.file_path);
-    return data?.publicUrl || null;
+  /** After a write: every list in this window and in the app's other windows reads again (re-check item f). */
+  const announceFilesChanged = () => {
+    window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
+    void evidenceLinksApi.filesAdded();
   };
 
   // Approval workflow actions
@@ -343,6 +334,7 @@ export function useEvidenceFiles(engagementId?: string) {
       
       toast.success('File marked as prepared');
       await fetchFiles();
+      announceFilesChanged();
     } catch (error: any) {
       console.error('Error marking prepared:', error);
       toast.error(error.message || 'Failed to mark as prepared');
@@ -372,6 +364,7 @@ export function useEvidenceFiles(engagementId?: string) {
       
       toast.success('File marked as reviewed');
       await fetchFiles();
+      announceFilesChanged();
     } catch (error: any) {
       console.error('Error marking reviewed:', error);
       toast.error(error.message || 'Failed to mark as reviewed');
@@ -401,6 +394,7 @@ export function useEvidenceFiles(engagementId?: string) {
       
       toast.success('File approved and locked');
       await fetchFiles();
+      announceFilesChanged();
     } catch (error: any) {
       console.error('Error approving:', error);
       toast.error(error.message || 'Failed to approve');
@@ -439,6 +433,7 @@ export function useEvidenceFiles(engagementId?: string) {
       
       toast.success('File unlocked');
       await fetchFiles();
+      announceFilesChanged();
     } catch (error: any) {
       console.error('Error unlocking:', error);
       toast.error(error.message || 'Failed to unlock');
@@ -452,17 +447,22 @@ export function useEvidenceFiles(engagementId?: string) {
   useEffect(() => {
     const onChanged = () => { void fetchFiles(); };
     window.addEventListener(EVIDENCE_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(EVIDENCE_CHANGED_EVENT, onChanged);
+    // A link added or removed can change what a screen offers from this list (Appointment's "not attached here").
+    window.addEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onChanged);
+    return () => {
+      window.removeEventListener(EVIDENCE_CHANGED_EVENT, onChanged);
+      window.removeEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onChanged);
+    };
   }, [effectiveEngagementId]);
 
   return {
-    files,
-    loading,
+    // Only rows read for the assignment asked about now; until they arrive, loading (review I-3).
+    files: visibleFiles,
+    loading: loading || filesFor !== (effectiveEngagementId ?? null),
+    error,
     uploadFile,
     updateFile,
-    deleteFile,
     downloadFile,
-    getFileUrl,
     markPrepared,
     markReviewed,
     approveFile,

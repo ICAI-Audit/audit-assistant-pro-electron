@@ -8,7 +8,7 @@ export interface EvidenceSource {
 }
 
 const VAULT: EvidenceSource = { module: 'Evidence Vault', href: null };
-const appointment = (tab: string): EvidenceSource => ({ module: 'Appointment', href: `/appointment?tab=${tab}` });
+const appointment = (tab: string): EvidenceSource => ({ module: 'Appointment & Engagement', href: `/appointment?tab=${tab}` });
 
 /** Appointment page tab ids; the page reads ?tab= to open one. */
 export const APPOINTMENT_TABS = ['eligibility', 'decision', 'appointment', 'engagement-letter', 'declaration'] as const;
@@ -22,6 +22,7 @@ const SOURCE_BY_FILE_TYPE: Record<string, EvidenceSource> = {
   previous_auditor_communication: appointment('appointment'),
   independence_confirmation: appointment('declaration'),
   confidentiality_undertaking: appointment('declaration'),
+  engagement_letter_signed: appointment('engagement-letter'),
   form_3ca_certificate: { module: 'Tax Audit', href: '/tax-audit' },
 };
 
@@ -44,6 +45,7 @@ const TYPE_LABELS: Record<string, string> = {
   previous_auditor_communication: 'Previous Auditor Communication',
   independence_confirmation: 'Independence Confirmation',
   confidentiality_undertaking: 'Confidentiality Undertaking',
+  engagement_letter_signed: 'Signed Engagement Letter',
   form_3ca_certificate: 'Form 3CA Certificate',
 };
 
@@ -72,6 +74,7 @@ export function evidenceFileKind(name: string, mimeType?: string | null): string
   const byExt: Record<string, string> = {
     pdf: 'PDF', doc: 'Word', docx: 'Word', xls: 'Excel', xlsx: 'Excel', xlsm: 'Excel', csv: 'CSV',
     jpg: 'JPEG', jpeg: 'JPEG', png: 'PNG', gif: 'GIF', txt: 'Text', zip: 'ZIP', json: 'JSON',
+    msg: 'E-mail', eml: 'E-mail', ppt: 'PowerPoint', pptx: 'PowerPoint',
   };
   if (name.includes('.') && byExt[ext]) return byExt[ext];
   const mime = (mimeType || '').toLowerCase();

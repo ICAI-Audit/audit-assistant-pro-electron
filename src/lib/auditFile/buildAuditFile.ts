@@ -34,6 +34,11 @@ export interface AuditFileSource {
   rows(table: string, column: string, values: string[]): Promise<Row[]>;
   /** The original bytes of a stored evidence file. */
   file(path: string): Promise<Blob | Uint8Array | ArrayBuffer>;
+  /**
+   * Where each file of the engagement is used, by file id, with the module and label "Used in" shows (the evidence
+   * links service's usage). Null when it could not be read; the places are then not named.
+   */
+  uses?(engagementId: string): Promise<Record<string, Array<{ kind: string; id: string; module: string; label: string }>> | null>;
 }
 
 export interface AuditFileRequest {
@@ -155,7 +160,16 @@ export async function buildAuditFile(request: AuditFileRequest, source: AuditFil
       sheet('Attachments', await files(await children('audit_program_attachments', 'audit_program_id', programmes), 'file_name'));
       sheet('Procedure assignments', await records(['procedure_assignments']));
     } else if (section.id === 'evidence') {
-      sheet('Evidence register', await files(await of('evidence_files'), 'name'));
+      const register = await of('evidence_files');
+      sheet('Evidence register', await files(register, 'name'));
+      // T-141: where each file is attached, in every module and every link store, in words: the evidence-links
+      // service's own answer ("Used in"), so a module added later appears without a change here (fix round 6).
+      const fileName = new Map(register.map((row) => [String(row.id), row.name]));
+      const usesByFile = (await source.uses?.(engagement.id)) ?? null;
+      sheet('Where files are attached', usesByFile
+        ? Object.keys(usesByFile).filter((fileId) => fileName.has(fileId)).sort((a, b) => String(fileName.get(a)).localeCompare(String(fileName.get(b))))
+          .flatMap((fileId) => (usesByFile[fileId] || []).map((use) => ({ file_name: fileName.get(fileId), module: use.module, place: use.label })))
+        : [{ file_name: 'Where the files are attached could not be read. Export again to include it.', module: '', place: '' }]);
     } else if (section.id === 'notes') {
       sheet('Review notes', await of('review_notes'));
     } else if (section.id === 'completion') {
@@ -174,7 +188,21 @@ export async function buildAuditFile(request: AuditFileRequest, source: AuditFil
       sheet('Tax audit', audits);
       sheet('Clause responses', await children('tax_audit_clause_responses', 'tax_audit_id', audits));
       sheet('Acceptance checks', await children('tax_audit_acceptance_checks', 'tax_audit_id', audits));
-      sheet('Clause evidence links', await children('tax_audit_clause_evidence', 'tax_audit_id', audits));
+      // In words (fix round 6): the clause as "Used in" names it and the file's name, not their ids.
+      const clauseRows: Row[] = await children('tax_audit_clause_responses', 'tax_audit_id', audits);
+      const clauseNo = new Map(clauseRows.map((row) => [String(row.id), row.clause_no]));
+      const taxFileName = new Map((await of('evidence_files')).map((row) => [String(row.id), row.name]));
+      const taxUses = (await source.uses?.(engagement.id)) ?? null;
+      const clauseLabel = (row: Row) => taxUses?.[String(row.evidence_file_id)]
+        ?.find((use) => use.kind === 'tax-clause' && use.id === String(row.clause_response_id))?.label
+        ?? (clauseNo.has(String(row.clause_response_id)) ? `Clause ${clauseNo.get(String(row.clause_response_id))}` : 'A clause that no longer exists');
+      sheet('Clause evidence links', (await children('tax_audit_clause_evidence', 'tax_audit_id', audits)).map((row) => ({
+        clause: clauseLabel(row),
+        file_name: taxFileName.get(String(row.evidence_file_id)) ?? 'A file no longer in the Evidence Vault',
+        workpaper_ref: row.workpaper_ref,
+        linked_by: row.linked_by,
+        linked_at: row.linked_at,
+      })));
       documentSheet('Form 3CA and 3CB', await documents((name) => TAX_DOCUMENTS.includes(name)));
     } else if (section.id === 'trial-balance') {
       sheet('Trial balance', await of('trial_balance_lines'));

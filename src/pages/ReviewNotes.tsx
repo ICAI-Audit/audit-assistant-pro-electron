@@ -47,6 +47,8 @@ import type { ReviewNote } from '@/hooks/useReviewNotes';
 import { ApprovalBadge } from '@/components/audit/ApprovalBadge';
 import { ApprovalActions } from '@/components/audit/ApprovalActions';
 import { UnlockDialog } from '@/components/audit/UnlockDialog';
+import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
+import { reviewNoteEvidenceLock, reviewNotePlace } from '@/lib/recordEvidence';
 
 export default function ReviewNotes() {
   const { currentEngagement } = useEngagement();
@@ -159,6 +161,8 @@ export default function ReviewNotes() {
     await unlockNote(unlockDialogNote.id, reason);
     setUnlockDialogNote(null);
   };
+
+  const selectedNoteLock = reviewNoteEvidenceLock(selectedNote ?? {}, Boolean(currentEngagement?.closed_at));
 
   const NoteCard = ({ note }: { note: ReviewNote }) => (
     <div
@@ -515,6 +519,18 @@ export default function ReviewNotes() {
                   </p>
                 </div>
               )}
+
+              {/* T-141: the note's files from the Evidence Vault (for example the working paper it is about). */}
+              <div className="space-y-1">
+                <EvidenceLinksField
+                  place={reviewNotePlace(selectedNote.id)}
+                  engagementId={selectedNote.engagement_id}
+                  readOnly={selectedNoteLock.readOnly}
+                  lockReasonShown={Boolean(selectedNote.locked) || Boolean(selectedNoteLock.reason)}
+                  dialogTitle="Attach files to this review note"
+                />
+                {selectedNoteLock.reason && <p className="text-xs text-muted-foreground">{selectedNoteLock.reason}</p>}
+              </div>
 
               {selectedNote.status === 'open' && !selectedNote.locked && (
                 <div className="space-y-2">

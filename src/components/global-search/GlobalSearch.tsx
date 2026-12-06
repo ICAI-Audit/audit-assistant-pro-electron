@@ -5,9 +5,9 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useToast } from '@/hooks/use-toast';
 import { chooseResult } from './chooseResult';
-import { hitValue, renderedValues, screenValue } from './listModel';
+import { hitValue, renderedValues, screenValue, placeRowText, placeRowValue } from './listModel';
 import { hitDetail, matchScreens } from './searchModel';
-import type { SearchHit } from './types';
+import type { SearchHit, SearchUse } from './types';
 import { useGlobalSearch } from './useGlobalSearch';
 import { useGlobalSearchShortcut } from './useGlobalSearchShortcut';
 
@@ -19,9 +19,9 @@ const NOT_IN_LIST = 'This assignment is not in your list. Open Assignments to ch
 
 const Line = ({ name, detail, snippet = '' }: { name: string; detail: string; snippet?: string }) => (
   <div className="flex min-w-0 flex-col">
-    <span className="truncate text-sm font-medium">{name}</span>
-    {snippet && <span className="truncate text-sm">{snippet}</span>}
-    {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
+    <span className="truncate text-sm font-medium" title={name}>{name}</span>
+    {snippet && <span className="truncate text-sm" title={snippet}>{snippet}</span>}
+    {detail && <span className="truncate text-xs text-muted-foreground" title={detail}>{detail}</span>}
   </div>
 );
 
@@ -57,7 +57,7 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
   const searching = trimmed.length >= MIN_LETTERS && !error && !nothing && values.length === 0;
 
   const choosing = useRef(false);
-  const choose = async (hit: SearchHit) => {
+  const choose = async (hit: SearchHit, route?: string) => {
     if (choosing.current) return;
     choosing.current = true;
     onOpenChange(false);
@@ -71,6 +71,7 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
         currentClientId,
         setCurrentEngagement,
         navigate,
+        route,
       });
     } finally {
       choosing.current = false;
@@ -89,6 +90,14 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
     </CommandItem>
   );
 
+  // T-141 step 15: under a Vault file, one row per place it is used; choosing one opens that place.
+  const placeItem = (hit: SearchHit, use: SearchUse) => (
+    <CommandItem key={placeRowValue(hit, use)} value={placeRowValue(hit, use)} onSelect={() => void choose(hit, use.route)} className="pl-6">
+      <Line name={placeRowText(use)} detail="" />
+    </CommandItem>
+  );
+  const fileItems = (hit: SearchHit) => [hitItem(hit), ...(hit.uses ?? []).map((use) => placeItem(hit, use))];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined} className="top-[15%] translate-y-0 gap-0 overflow-hidden p-0 shadow-lg">
@@ -102,7 +111,7 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
             {nothing && <p className="py-6 text-center text-sm text-muted-foreground">{`Nothing found for “${trimmed}”.`}</p>}
             {files.length > 0 && (
               <CommandGroup heading="Files">
-                {files.map(hitItem)}
+                {files.flatMap(fileItems)}
                 {data?.filesMore && <p className="px-2 py-1.5 text-xs text-muted-foreground">{MORE}</p>}
               </CommandGroup>
             )}

@@ -776,3 +776,12 @@ test('the text cache is bounded by the characters it holds', (t) => {
   run('staff', 'zzzzqq');
   assert.equal(textCacheStats(db).entries, 20);
 });
+
+// T-141 step 15: a Vault file's places come from the evidence-links service (scripts/test-evidence-links.cjs covers
+// every registered kind on the full schema). Where the link tables cannot be read, the files are found as before.
+test('a Vault file whose places cannot be read is still found, without places', (t) => {
+  const { run } = fixture(t);
+  const file = run('staff', 'bank statement').files.find((hit) => hit.id === 'ev1');
+  assert.ok(file);
+  assert.equal(file.uses, undefined);
+});

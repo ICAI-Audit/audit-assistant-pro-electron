@@ -15,6 +15,8 @@ import LockBanner from '../shared/LockBanner'
 import { exportMappedRemarksExcel } from './remarksExport'
 import AJEDialog from './AJEDialog'
 import AJERegister from './AJERegister'
+import { useEngagement } from '@/contexts/EngagementContext'
+import { fsAdjustmentEngagementId } from '@/lib/reportEvidence'
 import { ajeApi } from '../../ajeApi.js'
 import { ledgerEffects, ajeTagText } from '../../utils/aje.js'
 import { tbDisplayName } from '../../utils/tbVersions'
@@ -257,6 +259,8 @@ function parseSlashOptions(val) {
 // ── Main component ────────────────────────────────────────────────────────────
 export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, activeRsId, numFormat: propNumFormat, onNumFormatChange, onOpenMappingRules,
   entityPeriods = [], currentEntityPeriodId = null, onPeriodChange, onOpenTB, onUseAsPrevious, initialView, branchBar }) {
+  // T-141: the open assignment, whose Evidence Vault holds the support of an adjustment entry.
+  const { currentEngagement } = useEngagement()
   const [rows, setRows]               = useState([])
   const [adjTick, setAdjTick]         = useState(0)   // bumps when an Adjustment is typed, to refresh the pinned totals
   const [adjSummary, setAdjSummary]   = useState(null) // what the Adjustments do to the Trial Balance (mappedTB:adjustmentSummary)
@@ -1514,6 +1518,7 @@ export default function MappedTB({ entity, activeTB, prevTB, onPrevTBChange, act
           tb={activeTB} tbLabel={tbDisplayName(activeTB)} period={ajePeriod}
           entries={ajeEntries} ledgers={ajeLedgers}
           mode={ajeDialog.mode} entry={ajeDialog.entry}
+          engagementId={fsAdjustmentEngagementId(currentEngagement, entity?.client_id, ajePeriod?.year_label)}
           onClose={() => setAjeDialog(null)}
           onSaved={async () => { await loadAje(); await loadRows(activeTB.id); await refreshAdjSummary() }}
         />

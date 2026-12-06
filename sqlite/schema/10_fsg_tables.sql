@@ -682,3 +682,11 @@ CREATE TABLE IF NOT EXISTS tb_aje_lines (
 );
 CREATE INDEX IF NOT EXISTS idx_tb_aje_lines_aje ON tb_aje_lines(aje_id);
 CREATE INDEX IF NOT EXISTS idx_tb_aje_lines_row ON tb_aje_lines(tb_row_id);
+
+-- T-141 batch B: a deleted adjustment entry (a draft, or its Trial Balance) takes its Evidence Vault links with it, in
+-- every assignment (place id "<engagementId>:<tb_aje.id>"); the Vault files stay.
+CREATE TRIGGER IF NOT EXISTS tb_aje_remove_evidence_links
+AFTER DELETE ON tb_aje
+BEGIN
+    DELETE FROM evidence_file_links WHERE place_kind = 'fs-adjustment' AND place_id LIKE '%:' || OLD.id;
+END;

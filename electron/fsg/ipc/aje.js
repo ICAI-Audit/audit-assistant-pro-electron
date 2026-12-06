@@ -6,10 +6,13 @@
 // tb_adjustment_log row is written, so the Balance Sheet, P&L and Notes need no change. A posted entry is never edited or
 // deleted: a reversal is a new, linked, posted entry on the opposite sides. A Draft changes no figure.
 import { ipcMain } from '../ipc-registry.js'
-import { query, runInTransaction } from '../db/client.js'
+import { createRequire } from 'node:module'
+import { query, runInTransaction, getDB } from '../db/client.js'
 import { currentUserId } from '../request-context.js'
 import { STOCK_TAB_NATURES, STOCK_TAB_ADJUSTED } from '../shared/stockLedgers.js'
 import { runMappingEngine, persistMappingResults } from '../services/mapping-engine.js'
+
+const { carryFsAdjustmentLinks } = createRequire(import.meta.url)('../../evidence-links.cjs')
 
 const REASONS = ['Accrual', 'Prepayment', 'Provision', 'Depreciation', 'Reclass', 'Error correction', 'Reversal']
 const LOCK_MSG = 'This Financial Period is locked. Unlock it from the Master tab to make changes.'
@@ -162,19 +165,26 @@ async function writeLines(ajeId, lines) {
   }
 }
 
+// T-141: support for an entry is an Evidence Vault file linked to it (place kind 'fs-adjustment'). A path on the user's
+// disk is no longer taken from the screen: a new entry has none, and a draft keeps the one it had (shown as "Earlier
+// reference", never opened).
 const header = (p) => ({
   date: isIso(p.date) ? p.date : null,
   narration: clean(p.narration, 500),
   reason: REASONS.includes(p.reason) ? p.reason : null,
-  attName: clean(p.attachment?.name, 255) || null,
-  attPath: clean(p.attachment?.path, 1000) || null,
+  attName: null,
+  attPath: null,
 })
 
 async function draftOf(id, tbId) {
-  const { rows: [cur] } = await query(`SELECT tb_id, status FROM tb_aje WHERE id = $1`, [id])
+  const { rows: [cur] } = await query(`SELECT tb_id, status, attachment_name, attachment_path FROM tb_aje WHERE id = $1`, [id])
   if (!cur || cur.tb_id !== Number(tbId)) throw new Error('Entry not found.')
   if (cur.status !== 'draft') throw new Error('A posted entry is never edited.')
+  return cur
 }
+
+/** The stored earlier reference of a draft, kept as it is (T-141). */
+const keepEarlier = (h, cur) => Object.assign(h, { attName: cur.attachment_name ?? null, attPath: cur.attachment_path ?? null })
 
 export function registerAjeHandlers() {
   ipcMain.handle('aje:list', async (_, tbId) => {
@@ -191,7 +201,7 @@ export function registerAjeHandlers() {
     if (h.date && !inPeriod(h.date, tb)) throw new Error('The date must fall inside the period of this Financial Year.')
     let id = p.id
     if (id) {
-      await draftOf(id, p.tb_id)
+      keepEarlier(h, await draftOf(id, p.tb_id))
       await query(`UPDATE tb_aje SET aje_date=$2, narration=$3, reason=$4, attachment_name=$5, attachment_path=$6 WHERE id=$1`,
         [id, h.date, h.narration, h.reason, h.attName, h.attPath])
       await query(`DELETE FROM tb_aje_lines WHERE aje_id = $1`, [id])
@@ -215,7 +225,7 @@ export function registerAjeHandlers() {
     const h = header(p)
     let id = p.id
     if (id) {
-      await draftOf(id, p.tb_id)
+      keepEarlier(h, await draftOf(id, p.tb_id))
       await query(
         `UPDATE tb_aje SET aje_date=$2, narration=$3, reason=$4, attachment_name=$5, attachment_path=$6,
                 status='posted', passed_by=$7, passed_at=${NOW} WHERE id=$1`,
@@ -311,9 +321,12 @@ export function registerAjeHandlers() {
       const r = await query(
         `INSERT INTO tb_aje (tb_id, seq, aje_no, aje_date, narration, reason, status, attachment_name, attachment_path, created_by, created_at, passed_by, passed_at, reversed_by, reversed_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-        [toTbId, o.seq, o.aje_no, o.aje_date, o.narration, o.reason, o.status, o.attachment_name, o.attachment_path, o.created_by, o.created_at, o.passed_by, o.passed_at, o.reversed_by, o.reversed_at])
+        // Fix round 7 (M-4): the earlier reference travels by its name only (what "Earlier reference" shows), never a disk path.
+        [toTbId, o.seq, o.aje_no, o.aje_date, o.narration, o.reason, o.status, o.attachment_name, null, o.created_by, o.created_at, o.passed_by, o.passed_at, o.reversed_by, o.reversed_at])
       idMap.set(o.id, r.rows[0].id)
       await writeLines(r.rows[0].id, e.lines)
+      // T-141: the carried entry keeps its Evidence Vault files (same connection, inside this transaction).
+      carryFsAdjustmentLinks(getDB(), o.id, r.rows[0].id)
     }
     for (const e of carried) {
       const o = e.o

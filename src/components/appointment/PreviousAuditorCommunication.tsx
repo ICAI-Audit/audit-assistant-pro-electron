@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatDisplayDate } from '@/utils/displayDate.js';
 import { Button } from '@/components/ui/button';
-import { Chip, EmptyUploads, HeaderActions, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
+import { Chip, HeaderActions, Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { toast } from 'sonner';
-import { ChevronLeft, Download, Eye, FileText, PenLine, Save, Trash2, UploadCloud } from 'lucide-react';
+import { ChevronLeft, Download, FileText, PenLine, Save } from 'lucide-react';
 import {
   AlignmentType,
   BorderStyle,
@@ -31,7 +30,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { usePartners } from '@/hooks/usePartners';
 import { SavedDraftNotice } from '@/components/appointment/SavedDraftNotice';
 import { SignatoryCombobox } from '@/components/appointment/SignatoryCombobox';
-import { EvidenceFile, useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
+import { AppointmentSlotField } from '@/components/appointment/SlotEvidenceField';
 import { usePreviousAuditorCommunication } from '@/hooks/usePreviousAuditorCommunication';
 import {
   PREVIOUS_AUDITOR_TEMPLATE_VERSION,
@@ -451,12 +451,8 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
   const { partners } = usePartners();
   const { document: savedDocument, loading, saving, saveDocument } =
     usePreviousAuditorCommunication(currentEngagement?.id);
-  const {
-    files: evidenceFiles,
-    uploadFile: uploadEvidenceFile,
-    deleteFile: deleteEvidenceFile,
-    getFileUrl: getEvidenceFileUrl,
-  } = useEvidenceFiles(currentEngagement?.id || undefined);
+  // T-141: this assignment's Vault files, for the communication slot's "not attached here" line.
+  const { files: evidenceFiles } = useEvidenceFiles(currentEngagement?.id || undefined);
 
   const [editorHtml, setEditorHtml] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
@@ -486,7 +482,6 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
   const [isDirty, setIsDirty] = useState(false);
   const [prefillOpen, setPrefillOpen] = useState(true);
   const initializedRef = useRef<string | null>(null);
-  const communicationInputRef = useRef<HTMLInputElement>(null);
   const setEditorOpen = useCallback(
     (open: boolean) => {
       setShowEditor(open);
@@ -589,10 +584,6 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
   ]);
 
   const templateHtml = useMemo(() => populateTemplate(templateValues), [templateValues]);
-  const communicationFiles = useMemo(
-    () => evidenceFiles.filter((file) => file.file_type === COMMUNICATION_FILE_TYPE),
-    [evidenceFiles]
-  );
 
   const handleEditorChange = (value: string) => {
     setEditorHtml(value);
@@ -739,89 +730,6 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
     }
   };
 
-  const handleCommunicationUpload = () => {
-    return async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(event.target.files || []);
-      if (files.length === 0) {
-        return;
-      }
-
-      const validExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
-      const invalidFiles = files.filter((item) => {
-        const fileExtension = item.name.split('.').pop()?.toLowerCase();
-        return !fileExtension || !validExtensions.includes(fileExtension);
-      });
-
-      if (invalidFiles.length) {
-        toast.error('Invalid file format. Only PDF, JPG, JPEG, or PNG files are allowed.');
-        event.target.value = '';
-      }
-
-      if (!currentEngagement) {
-        toast.error('Please select an engagement before uploading.');
-        event.target.value = '';
-        return;
-      }
-
-      for (const file of files) {
-        const fileExtension = file.name.split('.').pop()?.toLowerCase();
-        if (!fileExtension || !validExtensions.includes(fileExtension)) {
-          continue;
-        }
-
-        await uploadEvidenceFile(file, {
-          name: file.name,
-          file_type: COMMUNICATION_FILE_TYPE,
-        });
-      }
-
-      event.target.value = '';
-    };
-  };
-
-  const openCommunicationPreview = async (file: EvidenceFile) => {
-    const url = await getEvidenceFileUrl(file);
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-      toast.error('Unable to preview this file.');
-    }
-  };
-
-  const renderCommunicationFiles = () => {
-    if (communicationFiles.length === 0) {
-      return <EmptyUploads formats="Supported formats: PDF, JPG/JPEG, PNG" />;
-    }
-
-    return (
-      <div className="space-y-2">
-        {communicationFiles.map((file) => (
-          <div
-            key={file.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-          >
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {formatDisplayDate(file.created_at)}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => openCommunicationPreview(file)}>
-                <Eye className="h-4 w-4 mr-2" />
-                View
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => deleteEvidenceFile(file)}>
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
   if (!currentEngagement) {
     return (
       <Panel className="self-start">
@@ -860,20 +768,8 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
           <SavedDraftNotice document={savedDocument} onOpen={() => setEditorOpen(true)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setEditorOpen(true)}>Generate Communication</Button>
-            <Button variant="outline" size="sm" onClick={() => communicationInputRef.current?.click()}>
-              <UploadCloud className="h-4 w-4 mr-2" />
-              Upload Communication
-            </Button>
           </div>
-          <input
-            ref={communicationInputRef}
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
-            multiple
-            onChange={handleCommunicationUpload()}
-            className="hidden"
-          />
-          {renderCommunicationFiles()}
+          <AppointmentSlotField slot={COMMUNICATION_FILE_TYPE} vaultFiles={evidenceFiles} />
         </PanelBody>
       </Panel>
     );
