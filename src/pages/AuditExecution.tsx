@@ -59,7 +59,6 @@ import {
   Edit2,
   Trash2,
   Save,
-  ExternalLink,
   FileSpreadsheet,
   Info,
   Lock,
@@ -80,21 +79,17 @@ import {
 } from 'lucide-react';
 import { PageHeader, Panel } from '@/components/vera/layout';
 import { BOX_STATUS_META } from '@/components/audit/boxStatusMeta';
-import { EvidenceDropArea } from '@/components/audit/EvidenceDropArea';
-import {
-  EVIDENCE_ACCEPT,
-  attachButtonText,
-  attachDialogTitle,
-  fileSizeText,
-  fileTypeLabel,
-  rowProgress,
-} from '@/lib/auditExecutionView';
+import { attachDialogTitle, rowProgress } from '@/lib/auditExecutionView';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
-import { getSQLiteClient, storage } from '@/integrations/sqlite/client';
+import { getSQLiteClient } from '@/integrations/sqlite/client';
+import { AttachEvidenceDialog } from '@/components/evidence/AttachEvidenceDialog';
+import { evidenceLinksApi, isLinkFailure, type EvidencePlace } from '@/components/evidence/evidenceLinksApi';
+import { ExecutionFiles, ExecutionLinksProvider, LineItemFileCount, LineItemFiles, type UploadToVault } from '@/components/audit/ExecutionEvidence';
+import { boxSlotSelector, linkedPlacesOf, placeFromSearch, sectionSlotSelector } from '@/lib/auditExecutionPlaces';
 
 const db = getSQLiteClient();
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { bringIntoView, opensForSearch, paramFromLocation, searchFromLocation } from '@/components/global-search/landing';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -107,13 +102,11 @@ import {
   useAuditExecution, 
   useAuditExecutionSections, 
   useWorkingSectionBoxes,
-  useAuditExecutionAttachments 
 } from '@/hooks/useAuditExecution';
 import { WorkingSectionBoxComponent } from '@/components/audit/WorkingSectionBox';
-import { EvidenceChips } from '@/components/audit/EvidenceChips';
 import { engagementTypeLabel } from '@/components/engagements/engagementOptions';
-import { boxesDoneText, contextLine, fileCount, lineItemCount, sentenceCaseArea, yearLabel } from '@/lib/auditExecutionWording';
-import { boxDrafts, useDraftSectionKey, useSectionDraftKey } from '@/components/audit/boxDrafts';
+import { boxesDoneText, contextLine, lineItemCount, sentenceCaseArea, yearLabel } from '@/lib/auditExecutionWording';
+import { boxDrafts, draftSectionIdsNow, useDraftSectionKey, useSectionDraftKey } from '@/components/audit/boxDrafts';
 import { isSaveKey } from '@/lib/auditExecutionKeys';
 import { useAskQuestion, useUnsavedTextGuard } from '@/components/audit/useUnsavedTextGuard';
 import { ambiguousRowsMessage, importTargetFor, assignNewOrders, cellText, classifyImportWrite, exportText, htmlToPlainText, importResultMessage, isBlankHtml, isXlsxFileName, plainTextToHtml, replaceQuestion } from '@/lib/auditExecutionImport';
@@ -121,10 +114,7 @@ import { updateOutcome } from '@/lib/auditExecutionDrafts';
 import { boxForColumn, boxNameProblem, exportLayout, importColumns } from '@/lib/auditExecutionColumns';
 import {
   PERMISSION_MESSAGE,
-  attachProblemMessage,
-  attachedPathsAt,
   ASSIGNMENT_CLOSED_EVENT,
-  auditExecutionErrorText,
   boxChangedElsewhere,
   canUnlockBox,
   exportFileName,
@@ -148,7 +138,7 @@ import {
   type SyncAttachment,
   type SyncBox,
 } from '@/lib/auditExecutionRules';
-import { useEvidenceFiles, type EvidenceFile, type UploadMetadata } from '@/hooks/useEvidenceFiles';
+import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { AuditExecutionBox, AuditExecutionProgram, AuditExecutionSection, BoxStatus, DEFAULT_BOX_HEADERS, DEFAULT_SECTION_NAMES, LEGACY_BOX_HEADER_MAP, LEGACY_SECTION_NAME_MAP } from '@/types/auditExecution';
 import { cn } from '@/lib/utils';
 
@@ -245,11 +235,9 @@ export default function AuditExecution() {
   const [newProgramDescription, setNewProgramDescription] = useState('');
   const [newWorkpaperRef, setNewWorkpaperRef] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
-  const [evidenceDialogOpen, setEvidenceDialogOpen] = useState(false);
-  const [evidenceAttachmentLevel, setEvidenceAttachmentLevel] = useState<'program' | 'section' | 'box' | null>(null);
-  const [evidenceAttachmentId, setEvidenceAttachmentId] = useState<string | null>(null);
-  const [evidenceAttachmentSectionId, setEvidenceAttachmentSectionId] = useState<string | null>(null);
-  const [selectedEvidenceIds, setSelectedEvidenceIds] = useState<string[]>([]);
+  // T-143: one attach dialog of the Evidence Vault kit, for the execution, a line item or a box.
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachTarget, setAttachTarget] = useState<{ place: EvidencePlace; title: string } | null>(null);
   const [editProgramDialogOpen, setEditProgramDialogOpen] = useState(false);
   const [editingProgramId, setEditingProgramId] = useState<string | null>(null);
   const [editProgramName, setEditProgramName] = useState('');
@@ -270,6 +258,7 @@ export default function AuditExecution() {
   const landingApplied = useRef('');
   const [landingExpand, setLandingExpand] = useState<string | null>(null);
   const [landingProgram, setLandingProgram] = useState<string | null>(null);
+  const [landingPlace, setLandingPlace] = useState<{ programId: string; sectionId: string; boxId: string | null } | null>(null);
   const [metricsQuery, setMetricsQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showProgramDetails, setShowProgramDetails] = useState(false);
@@ -280,8 +269,6 @@ export default function AuditExecution() {
   const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
   // Whether any line item is open, so one toolbar button can say "Collapse all" or "Expand all".
   const [anyExpanded, setAnyExpanded] = useState(false);
-  // The Attach evidence dialog's title names its target (the box or line item) and its line names where that sits.
-  const [evidenceTarget, setEvidenceTarget] = useState<{ name: string; context: string } | null>(null);
   // P1-6: the sticky toolbar's height, as a CSS variable on the page, so the open line item's header sits just under it
   // and a Global Search landing leaves room for both. One observer for the page, no per-box work.
   const pageRef = useRef<HTMLDivElement | null>(null);
@@ -297,13 +284,8 @@ export default function AuditExecution() {
     toolbarObserver.current = observer;
   }, []);
   const [importing, setImporting] = useState(false);
-  const [evidenceUploadType, setEvidenceUploadType] = useState('document');
-  const [evidenceUploadRef, setEvidenceUploadRef] = useState('');
-  const [evidenceUploading, setEvidenceUploading] = useState(false);
-  const [pendingEvidenceFiles, setPendingEvidenceFiles] = useState<File[]>([]);
   const [addSectionDialogOpen, setAddSectionDialogOpen] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
-  const [evidenceFilter, setEvidenceFilter] = useState('');
   // T-140 (findings 13, 14, 12): each button is disabled while its call runs, so nothing is created twice.
   const [creatingProgram, setCreatingProgram] = useState(false);
   const [savingProgram, setSavingProgram] = useState(false);
@@ -317,7 +299,6 @@ export default function AuditExecution() {
   const openProgramRef = useRef<string | null>(null);
   openProgramRef.current = selectedProgramId;
   const importInputRef = useRef<HTMLInputElement | null>(null);
-  const navigate = useNavigate();
 
   const {
     sections: loadedSections,
@@ -399,23 +380,17 @@ export default function AuditExecution() {
   };
 
   const { notes: reviewNotes, createNote, updateNote, deleteNote } = useReviewNotes(currentEngagement?.id || undefined);
-  const {
-    files: evidenceFiles,
-    loading: evidenceLoading,
-    uploadFile,
-    refetch: refetchEvidence,
-  } = useEvidenceFiles(currentEngagement?.id);
-  const { attachments, loading: attachmentsLoading, createAttachment, deleteAttachment } = useAuditExecutionAttachments(selectedProgramId);
-  // Fix rounds 1-3 (13, 9, R2-I2): one message per attach. The Vault's upload is asked to stay quiet ({ quiet: true }:
-  // no toast of its own) and says what happened; this screen sums up the whole attach in one message, and a failure's
-  // reason, in plain words, goes into that message. No other toast is touched.
-  const uploadForAttach = async (file: File, metadata: UploadMetadata) => {
-    const outcome = await uploadFile(file, metadata, { quiet: true });
-    if ('message' in outcome) {
-      return { uploaded: null, reason: auditExecutionErrorText(outcome.message, () => outcome.message) };
-    }
-    return { uploaded: outcome.file as unknown as EvidenceFile, reason: null as string | null };
-  };
+  const { uploadFile } = useEvidenceFiles(currentEngagement?.id);
+  // T-143: a box's "Upload a file" puts the file into the Vault here (quiet: the box sums up in one message), then
+  // links it through the service. One function for every box, reading the latest execution.
+  const uploadLatest = useRef<UploadToVault>(async () => ({ ok: false, message: 'Open an assignment first, then add files.' }));
+  uploadLatest.current = (file: File) =>
+    uploadFile(file, {
+      name: file.name,
+      file_type: 'document',
+      workpaper_ref: programs.find((program) => program.id === selectedProgramId)?.workpaper_reference || undefined,
+    }, { quiet: true });
+  const uploadToVault = useCallback<UploadToVault>((file) => uploadLatest.current(file), []);
   // DB-29: procedure assignments are kept in engagement_records (moved once from the old localStorage key).
   const assignmentsRecord = useEngagementRecord<Record<string, string[]>>(
     currentEngagement?.id,
@@ -524,6 +499,9 @@ export default function AuditExecution() {
     const land = () => {
       if (found) setSelectedProgramId(landingProgramId);
       setLandingProgram(found ? landingProgramId : null);
+      // T-143: "Used in" and Review Notes open a line item or a box (?section=, ?box=).
+      const place = found ? placeFromSearch(location.search) : null;
+      setLandingPlace(place ? { programId: landingProgramId, ...place } : null);
       const wanted = searchFromLocation(location.search);
       if (wanted) setSearchQuery(wanted);
       setLandingExpand(wanted.trim().toLowerCase() || null);
@@ -632,11 +610,11 @@ export default function AuditExecution() {
               .select('id,section_id,content,locked,status,header')
               .in('section_id', ids);
             if (factBoxesError) throw factBoxesError;
-            const { data: factAttachments, error: factAttachmentsError } = await db
-              .from('audit_program_attachments')
-              .select('section_id,box_id')
-              .eq('audit_program_id', programId);
-            if (factAttachmentsError) throw factAttachmentsError;
+            // T-143: the links of this execution's line items and boxes, from the evidence-links service, in one call;
+            // a link whose Vault file is gone counts too (follow-up), so such a line item is kept.
+            const executionLists = await evidenceLinksApi.listExecution(programId);
+            if (isLinkFailure(executionLists)) throw new Error(executionLists.message);
+            const factAttachments: SyncAttachment[] = linkedPlacesOf(executionLists.lists ?? {});
             const boxIds = (factBoxes || []).map((box) => box.id as string);
             const commentedBoxIds = new Set<string>();
             if (boxIds.length > 0 && currentEngagement?.id) {
@@ -654,7 +632,7 @@ export default function AuditExecution() {
             return sectionsSafeToRemove({
               candidateSectionIds: ids,
               boxes: (factBoxes || []) as SyncBox[],
-              attachments: (factAttachments || []) as SyncAttachment[],
+              attachments: factAttachments,
               draftSectionIds: new Set(drafts.map((draft) => draft.sectionId).filter(Boolean) as string[]),
               draftBoxIds: new Set(drafts.map((draft) => draft.boxId)),
               lockedSectionIds: new Set((factSections || []).filter((section) => isLockedValue(section.locked)).map((section) => section.id as string)),
@@ -679,29 +657,7 @@ export default function AuditExecution() {
         const deleteSectionDirect = async (sectionId: string) => {
           // Checked again just before the delete (round 2, minor 3).
           if (!(await readRemovable([sectionId])).has(sectionId)) return;
-          const { data: boxes, error: boxFetchError } = await db
-            .from('audit_program_boxes')
-            .select('id')
-            .eq('section_id', sectionId);
-
-          if (boxFetchError) throw boxFetchError;
-
-          const boxIds = (boxes || []).map((box) => box.id);
-
-          if (boxIds.length > 0) {
-            const { error: boxAttachmentError } = await db
-              .from('audit_program_attachments')
-              .delete()
-              .in('box_id', boxIds);
-            if (boxAttachmentError) throw boxAttachmentError;
-          }
-
-          const { error: sectionAttachmentError } = await db
-            .from('audit_program_attachments')
-            .delete()
-            .eq('section_id', sectionId);
-          if (sectionAttachmentError) throw sectionAttachmentError;
-
+          // T-143: it holds no file (readRemovable); any link would go with it by its foreign keys, never the Vault file.
           const { error: boxDeleteError } = await db
             .from('audit_program_boxes')
             .delete()
@@ -1036,224 +992,17 @@ export default function AuditExecution() {
       setEditProgramDialogOpen(true);
     }
   };
+  // T-143: the kit's attach dialog for the execution, a line item or a box. Its title names the place (P1-5).
   const openEvidenceDialog = (
     level: 'program' | 'section' | 'box',
     id: string,
-    sectionId?: string,
+    _sectionId?: string,
     target?: { name: string; lineItem?: string }
   ) => {
-    // P1-5: the title names the box, line item or execution; the line under it says where that sits.
-    const programName = selectedProgram?.name ?? '';
-    setEvidenceTarget(
-      level === 'program'
-        ? { name: programName, context: '' }
-        : { name: target?.name ?? '', context: contextLine([target?.lineItem, programName]) }
-    );
-    setEvidenceAttachmentLevel(level);
-    setEvidenceAttachmentId(id);
-    setEvidenceAttachmentSectionId(
-      level === 'box' ? sectionId ?? null : level === 'section' ? id : null
-    );
-    setSelectedEvidenceIds([]);
-    setEvidenceUploadType('document');
-    setEvidenceUploadRef(selectedProgram?.workpaper_reference || '');
-    setPendingEvidenceFiles([]);
-    setEvidenceFilter('');
-    setEvidenceDialogOpen(true);
-  };
-  const handleAttachEvidence = async () => {
-    if (!user || !selectedProgramId) {
-      toast.error('Please sign in and choose an execution first.');
-      return;
-    }
-    if (!evidenceAttachmentId || !evidenceAttachmentLevel) return;
-    if (selectedEvidenceIds.length === 0 && pendingEvidenceFiles.length === 0) return;
-
-    if (evidenceAttachmentLevel === 'box' && !evidenceAttachmentSectionId) {
-      toast.error('The file could not be attached because the box was not found. Please try again.');
-      return;
-    }
-
-    const attachmentTarget =
-      evidenceAttachmentLevel === 'section'
-        ? { section_id: evidenceAttachmentId, box_id: null }
-        : evidenceAttachmentLevel === 'box'
-          ? { section_id: evidenceAttachmentSectionId, box_id: evidenceAttachmentId }
-          : { section_id: null, box_id: null };
-
-    setEvidenceUploading(true);
-    try {
-      const uploadedEvidence: typeof evidenceFiles = [];
-      const notUploaded: File[] = [];
-      let uploadReason: string | null = null;
-      for (const file of pendingEvidenceFiles) {
-        const { uploaded, reason } = await uploadForAttach(file, {
-          name: file.name,
-          file_type: evidenceUploadType,
-          workpaper_ref: evidenceUploadRef || undefined,
-        });
-        if (reason) uploadReason = reason;
-        if (uploaded?.id) {
-          uploadedEvidence.push(uploaded);
-        } else {
-          notUploaded.push(file);
-        }
-      }
-
-      if (uploadedEvidence.length > 0) {
-        await refetchEvidence();
-      }
-
-      // T-140 (finding 20): a file already attached here is not attached again.
-      const alreadyHere = attachedPathsAt(attachments, evidenceAttachmentLevel, evidenceAttachmentId);
-      const allEvidenceIds = Array.from(
-        new Set([...selectedEvidenceIds, ...uploadedEvidence.map((item) => item.id)])
-      );
-      const evidenceLookup = new Map(
-        [...evidenceFiles, ...uploadedEvidence].map((file) => [file.id, file])
-      );
-      const failedIds: string[] = [];
-      const created = await Promise.all(
-        allEvidenceIds.map(async (evidenceId) => {
-          const evidence = evidenceLookup.get(evidenceId);
-          if (!evidence) {
-            failedIds.push(evidenceId);
-            return null;
-          }
-          if (alreadyHere.has(evidence.file_path)) return null;
-          const made = await createAttachment({
-            audit_program_id: selectedProgramId,
-            file_name: evidence.name,
-            file_type: evidence.file_type,
-            file_size: evidence.file_size,
-            file_path: evidence.file_path,
-            uploaded_by: user.id,
-            is_evidence: true,
-            ...attachmentTarget,
-          }, { quiet: true });
-          if (!made) failedIds.push(evidenceId);
-          return made;
-        })
-      );
-
-      const attachedCount = created.filter(Boolean).length;
-      const problem = attachProblemMessage({ attached: attachedCount, failed: failedIds.length + notUploaded.length });
-      if (problem) {
-        // The dialog stays open with what is left to try again.
-        toast.error(problem, uploadReason ? { description: uploadReason } : undefined);
-        setSelectedEvidenceIds(failedIds);
-        setPendingEvidenceFiles(notUploaded);
-        return;
-      }
-      if (attachedCount > 0) {
-        const target = evidenceAttachmentLevel === 'box' ? 'the box' : evidenceAttachmentLevel === 'section' ? 'the line item' : 'the execution';
-        toast.success(`Attached ${fileCount(attachedCount)} to ${target}.`);
-      }
-      setEvidenceDialogOpen(false);
-      setSelectedEvidenceIds([]);
-      setPendingEvidenceFiles([]);
-    } finally {
-      setEvidenceUploading(false);
-    }
-  };
-
-  // T-140 (audit finding 7): removing an attachment only removes this link. The file stays in the Evidence Vault,
-  // where other screens may use it; deleting files is done in the Vault.
-  const handleDeleteEvidence = async (attachment: { id: string; file_path: string }) => {
-    if (!(await deleteAsk.ask(deleteQuestion('attachment')))) {
-      return;
-    }
-
-    await deleteAttachment(attachment.id);
-  };
-
-  // T-140 (finding 8): the eye button gets the file from the Evidence Vault's storage and downloads it, as the
-  // Vault's own Download does (useEvidenceFiles.downloadFile).
-  const handleOpenAttachment = async (attachment: { file_path: string; file_name: string }) => {
-    try {
-      const { data, error } = await storage.from('evidence').download(attachment.file_path);
-      if (error || !data) {
-        toast.error('This file is no longer in the Evidence Vault.');
-        return;
-      }
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = attachment.file_name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('Error opening evidence file:', error);
-      toast.error('This file is no longer in the Evidence Vault.');
-    }
-  };
-
-  const handleQueueEvidence = (files: FileList | File[] | null) => {
-    if (!files || files.length === 0) return;
-    setPendingEvidenceFiles((prev) => [...prev, ...Array.from(files)]);
-  };
-
-  const handleQuickAttachBoxEvidence = async (
-    boxId: string,
-    sectionId: string,
-    files: FileList | null
-  ) => {
-    if (!user || !selectedProgramId) {
-      toast.error('Please sign in and choose an execution first.');
-      return;
-    }
-    if (!files || files.length === 0) return;
-    if (!sectionId) {
-      toast.error('The file could not be attached because the box was not found. Please try again.');
-      return;
-    }
-
-    const uploadFiles = Array.from(files);
-    setEvidenceUploading(true);
-    try {
-      const uploadedEvidence = [];
-      let uploadReason: string | null = null;
-      for (const file of uploadFiles) {
-        const { uploaded, reason } = await uploadForAttach(file, {
-          name: file.name,
-          file_type: 'document',
-          workpaper_ref: selectedProgram?.workpaper_reference || undefined,
-        });
-        if (reason) uploadReason = reason;
-        if (uploaded?.id) {
-          uploadedEvidence.push(uploaded);
-        }
-      }
-
-      const created = await Promise.all(
-        uploadedEvidence.map((evidence) =>
-          createAttachment({
-            audit_program_id: selectedProgramId,
-            section_id: sectionId,
-            box_id: boxId,
-            file_name: evidence.name,
-            file_type: evidence.file_type,
-            file_size: evidence.file_size,
-            file_path: evidence.file_path,
-            uploaded_by: user.id,
-            is_evidence: true,
-          }, { quiet: true })
-        )
-      );
-
-      // T-140 (M6): one honest message for the whole upload, never a success next to a failure.
-      const attachedCount = created.filter(Boolean).length;
-      const problem = attachProblemMessage({ attached: attachedCount, failed: uploadFiles.length - attachedCount });
-      if (problem) toast.error(problem, uploadReason ? { description: uploadReason } : undefined);
-      else toast.success(`Attached ${fileCount(attachedCount)} to the box.`);
-    } catch (error) {
-      console.error('Error uploading evidence from box:', error);
-      toast.error('The files could not be uploaded. Please try again.');
-    } finally {
-      setEvidenceUploading(false);
-    }
+    const kind = level === 'program' ? 'ae-program' : level === 'section' ? 'ae-section' : 'ae-box';
+    const name = level === 'program' ? selectedProgram?.name ?? '' : target?.name ?? '';
+    setAttachTarget({ place: { kind, id }, title: attachDialogTitle(name) });
+    setAttachOpen(true);
   };
 
   const handleAddSection = async () => {
@@ -1332,31 +1081,8 @@ export default function AuditExecution() {
           toast.error(`Nothing was deleted.${skippedNote}`);
           return;
         }
-        const boxes = (allBoxes || []).filter((box) => sectionIds.includes(box.section_id as string));
-
-        const boxIds = boxes.map((box) => box.id);
-
-        const attachmentDeletes = [];
-        if (boxIds.length > 0) {
-          attachmentDeletes.push(
-            db
-              .from('audit_program_attachments')
-              .delete()
-              .in('box_id', boxIds)
-          );
-        }
-        attachmentDeletes.push(
-          db
-            .from('audit_program_attachments')
-            .delete()
-            .in('section_id', sectionIds)
-        );
-
-        const attachmentResults = await Promise.all(attachmentDeletes);
-        attachmentResults.forEach(({ error }) => {
-          if (error) throw error;
-        });
-
+        // T-143: their links go with them by their foreign keys (the Vault files stay); nothing is written to
+        // audit_program_attachments from here.
         const { error: boxDeleteError } = await db
           .from('audit_program_boxes')
           .delete()
@@ -2165,6 +1891,36 @@ export default function AuditExecution() {
     requestAnimationFrame(focusBox);
   }, [landingExpand, landingProgram, selectedProgramId, sections, sectionsLoading, boxStatusMap, metricsQuery]);
 
+  // T-143: landing on one line item or box ("Used in", Review Notes): once that execution's line items are read, open
+  // the line item, bring the box (or the line item) to the top under the toolbar, and put the cursor in the box.
+  useEffect(() => {
+    const wanted = landingPlace;
+    if (!wanted || sectionsLoading || selectedProgramId !== wanted.programId) return;
+    if (sections.length === 0 || sections[0]?.audit_program_id !== wanted.programId) return;
+    setLandingPlace(null);
+    if (!sections.some((section) => section.id === wanted.sectionId)) {
+      toast.info('That line item is no longer in this execution.');
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('expand-all-sections', { detail: { sectionIds: [wanted.sectionId] } }));
+    const target = () =>
+      (wanted.boxId ? document.querySelector(boxSlotSelector(wanted.boxId)) : null) ?? document.querySelector(sectionSlotSelector(wanted.sectionId));
+    bringIntoView(target, 2000, { toTop: true });
+    if (!wanted.boxId) return;
+    let tries = 0;
+    const focusBox = () => {
+      const box = document.querySelector(boxSlotSelector(wanted.boxId as string));
+      if (!box) {
+        if ((tries += 1) < 120) requestAnimationFrame(focusBox);
+        return;
+      }
+      const textbox = box.querySelector<HTMLElement>('[role="textbox"]');
+      textbox?.focus({ preventScroll: true });
+      if (document.activeElement !== textbox) box.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(focusBox);
+  }, [landingPlace, sectionsLoading, selectedProgramId, sections]);
+
   // T-140 (finding 16): a stable callback that leaves the map alone when nothing changed, so a line item reporting
   // the same counts does not redraw the whole screen (and report again).
   const updateBoxStatusForSection = useCallback((sectionId: string, metrics: SectionBoxMetrics) => {
@@ -2224,29 +1980,6 @@ export default function AuditExecution() {
       year.display_name === currentEngagement?.financial_year
   );
   const financialYearDisplay = selectedYear?.display_name || currentEngagement?.financial_year || 'N/A';
-  const programAttachments = attachments.filter(
-    (attachment) => !attachment.section_id && !attachment.box_id
-  );
-  const attachmentPathsForTarget = useMemo(() => {
-    if (!evidenceAttachmentLevel) {
-      return new Set<string>();
-    }
-    if (evidenceAttachmentLevel !== 'program' && !evidenceAttachmentId) {
-      return new Set<string>();
-    }
-
-    const scoped = attachments.filter((attachment) => {
-      if (evidenceAttachmentLevel === 'program') {
-        return !attachment.section_id && !attachment.box_id;
-      }
-      if (evidenceAttachmentLevel === 'section') {
-        return attachment.section_id === evidenceAttachmentId && !attachment.box_id;
-      }
-      return attachment.box_id === evidenceAttachmentId;
-    });
-
-    return new Set(scoped.map((attachment) => attachment.file_path));
-  }, [attachments, evidenceAttachmentId, evidenceAttachmentLevel]);
   const orderedSections = useMemo(() => {
     const sorted = [...sections].sort((a, b) => a.order - b.order);
     // T-140 (finding 17): the template sync now keeps a duplicate line item that holds the user's work, so every
@@ -2279,6 +2012,8 @@ export default function AuditExecution() {
   const noExecutions = !programsPending && !programsLoadFailed && programs.length === 0;
 
   return (
+    // T-143 follow-up: the files of the selected execution, its line items and its boxes, read in one call.
+    <ExecutionLinksProvider programId={selectedProgramId || null} engagementId={currentEngagement?.id ?? null}>
     <div ref={pageRef} className="ae-page mx-auto w-full max-w-6xl space-y-4">
       {unsavedText.dialog}
       {importQuestion.dialog}
@@ -2483,23 +2218,12 @@ export default function AuditExecution() {
                     )}
                     <dt className="text-xs text-muted-foreground">Files</dt>
                     <dd className="flex min-w-0 flex-wrap items-center gap-2">
-                      {programAttachments.length === 0 && <span className="text-muted-foreground">None.</span>}
-                      <EvidenceChips
-                        attachments={programAttachments}
-                        onOpen={handleOpenAttachment}
-                        onRemove={canDelete && !closed ? handleDeleteEvidence : undefined}
+                      <ExecutionFiles
+                        programId={selectedProgram.id}
+                        engagementId={currentEngagement.id}
+                        readOnly={closed}
+                        onAttach={() => openEvidenceDialog('program', selectedProgram.id)}
                       />
-                      {!closed && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-xs"
-                        onClick={() => openEvidenceDialog('program', selectedProgram.id)}
-                      >
-                        <Paperclip className="h-3 w-3 mr-1" />
-                        Attach evidence
-                      </Button>
-                      )}
                     </dd>
                   </dl>
                   <Button
@@ -2628,10 +2352,8 @@ export default function AuditExecution() {
             boxStatusMap={boxStatusMap}
             canDelete={canDelete}
             onAttachEvidence={openEvidenceDialog}
-            onUploadBoxEvidence={handleQuickAttachBoxEvidence}
-            attachments={attachments}
-            onDeleteEvidence={handleDeleteEvidence}
-            onOpenEvidence={handleOpenAttachment}
+            uploadToVault={uploadToVault}
+            engagementId={currentEngagement.id}
             onBoxStatusUpdate={updateBoxStatusForSection}
             onExportBox={handleExportBox}
             updateSectionName={updateSectionName}
@@ -2903,214 +2625,15 @@ export default function AuditExecution() {
         </DialogContent>
       </Dialog>
 
-      {/* Evidence Attachment Dialog */}
-      <Dialog
-        open={evidenceDialogOpen}
-        onOpenChange={(open) => {
-          setEvidenceDialogOpen(open);
-          if (!open) {
-            setSelectedEvidenceIds([]);
-            setPendingEvidenceFiles([]);
-            setEvidenceAttachmentSectionId(null);
-          }
-        }}
-      >
-        {/* P1-5: the footer stays pinned (only the middle scrolls), so Attach is always in view, also at 1280 x 704. */}
-        <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col gap-4 overflow-hidden">
-          <DialogHeader className="shrink-0 pr-6">
-            <DialogTitle className="leading-7">{attachDialogTitle(evidenceTarget?.name)}</DialogTitle>
-            <DialogDescription>
-              {evidenceTarget?.context ||
-                `Choose files from the Evidence Vault, or add new files, to attach to this ${
-                  evidenceAttachmentLevel === 'box' ? 'box' : evidenceAttachmentLevel === 'section' ? 'line item' : 'execution'
-                }.`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-1">
-            {/* Upload New Evidence: the app's own drop area and button, not the browser's file input. */}
-            <div className="space-y-3">
-              <EvidenceDropArea
-                disabled={evidenceUploading}
-                onFiles={handleQueueEvidence}
-              />
-              {/* Asked only once new files are chosen, so the first view has one decision. */}
-              {pendingEvidenceFiles.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Evidence type</Label>
-                    <Select value={evidenceUploadType} onValueChange={setEvidenceUploadType}>
-                      <SelectTrigger className="h-8">
-                        <SelectValue placeholder="Select type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="document">Document</SelectItem>
-                        <SelectItem value="screenshot">Screenshot</SelectItem>
-                        <SelectItem value="confirmation">Confirmation</SelectItem>
-                        <SelectItem value="analysis">Analysis</SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Workpaper reference</Label>
-                    <Input
-                      value={evidenceUploadRef}
-                      onChange={(e) => setEvidenceUploadRef(e.target.value)}
-                      placeholder="e.g., WP-001"
-                      className="h-8"
-                    />
-                  </div>
-                </div>
-              )}
-                {pendingEvidenceFiles.length > 0 && (
-                  <div className="rounded-[10px] border p-2 text-xs">
-                    <div className="mb-1 px-1 text-muted-foreground">
-                      {fileCount(pendingEvidenceFiles.length)} to upload when you attach
-                    </div>
-                    <div className="space-y-0.5">
-                      {pendingEvidenceFiles.map((file, index) => (
-                        <div key={`${file.name}-${index}`} className="flex items-center gap-2 px-1">
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                          <span className="shrink-0 tabular-nums text-muted-foreground">{fileSizeText(file.size)}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6"
-                            aria-label={`Remove ${file.name} from the list`}
-                            onClick={() => {
-                              setPendingEvidenceFiles((prev) =>
-                                prev.filter((_, idx) => idx !== index)
-                              );
-                            }}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {evidenceUploading && (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                    Uploading and attaching files…
-                  </div>
-                )}
-            </div>
-            {evidenceLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground motion-reduce:animate-none" />
-              </div>
-            ) : evidenceFiles.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <FileText className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                <p>No files in the Evidence Vault yet.</p>
-                <p className="text-sm mt-1">Add new files above, or upload them in the Evidence Vault.</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="flex-1 text-xs font-semibold text-muted-foreground">From the Evidence Vault</p>
-                {/* T-140 step 3: a small filter for a long Vault list. */}
-                <div className="relative w-full sm:w-56">
-                  <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                  <Input
-                    value={evidenceFilter}
-                    onChange={(e) => setEvidenceFilter(e.target.value)}
-                    placeholder="Filter files by name"
-                    aria-label="Filter files by name"
-                    className="h-8 pl-8"
-                  />
-                </div>
-              </div>
-              {/* One bordered list; each row is a label, so a click anywhere on it ticks its box (also by keyboard). */}
-              <div className="divide-y overflow-hidden rounded-[10px] border">
-                {evidenceFiles
-                  .filter((file) => !evidenceFilter.trim() || file.name.toLowerCase().includes(evidenceFilter.trim().toLowerCase()))
-                  .map((file) => {
-                  const isSelected = selectedEvidenceIds.includes(file.id);
-                  const alreadyAttached = attachmentPathsForTarget.has(file.file_path);
-                  const checkboxId = `attach-evidence-${file.id}`;
-                  return (
-                    <label
-                      key={file.id}
-                      htmlFor={checkboxId}
-                      className={cn(
-                        'flex min-h-11 items-center gap-3 px-3 py-2 text-sm transition-colors duration-150 motion-reduce:transition-none',
-                        alreadyAttached ? 'cursor-not-allowed' : isSelected ? 'cursor-pointer bg-accent/50' : 'cursor-pointer hover:bg-accent/40'
-                      )}
-                    >
-                      <Checkbox
-                        id={checkboxId}
-                        checked={isSelected || alreadyAttached}
-                        disabled={alreadyAttached}
-                        onCheckedChange={() => {
-                          // T-140 (finding 20): a file already attached here cannot be attached again.
-                          if (alreadyAttached) return;
-                          setSelectedEvidenceIds(prev =>
-                            isSelected
-                              ? prev.filter(id => id !== file.id)
-                              : [...prev, file.id]
-                          );
-                        }}
-                      />
-                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        <span className={cn('block truncate', alreadyAttached ? 'text-muted-foreground' : 'font-medium text-foreground')}>
-                          {file.name}
-                        </span>
-                        {file.workpaper_ref && (
-                          <span className="block text-xs text-muted-foreground">WP: {file.workpaper_ref}</span>
-                        )}
-                      </span>
-                      {alreadyAttached ? (
-                        <Badge variant="success" className="shrink-0 text-xs">Attached</Badge>
-                      ) : (
-                        <Badge variant="neutral" className="shrink-0 text-xs font-medium">
-                          {fileTypeLabel(file.name, file.file_path)}
-                        </Badge>
-                      )}
-                      <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                        {fileSizeText(file.file_size)}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              </div>
-            )}
-          </div>
-          <DialogFooter className="-mx-6 shrink-0 border-t px-6 pt-4">
-            <div className="flex w-full flex-wrap items-center gap-2">
-              <p className="mr-auto text-sm text-muted-foreground">
-                {fileCount(selectedEvidenceIds.length + pendingEvidenceFiles.length)} ready to attach
-              </p>
-              <Button
-                variant="ghost"
-                className="h-9 text-muted-foreground hover:text-foreground"
-                onClick={() => navigate('/evidence')}
-                disabled={evidenceUploading}
-              >
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Open Evidence Vault
-              </Button>
-              <Button variant="outline" className="h-9" onClick={() => setEvidenceDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                className="h-9"
-                onClick={handleAttachEvidence}
-                disabled={(selectedEvidenceIds.length === 0 && pendingEvidenceFiles.length === 0) || evidenceUploading}
-              >
-                <Paperclip className="h-4 w-4 mr-2" />
-                {attachButtonText(selectedEvidenceIds.length + pendingEvidenceFiles.length)}
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* T-143: the Evidence Vault kit's attach dialog (one for the execution, its line items and its boxes). */}
+      <AttachEvidenceDialog
+        open={attachOpen}
+        onOpenChange={setAttachOpen}
+        place={attachTarget?.place ?? null}
+        engagementId={currentEngagement?.id}
+        title={attachTarget?.title}
+        workpaperRef={selectedProgram?.workpaper_reference || undefined}
+      />
 
       {/* Comment Dialog */}
       <Dialog open={commentDialogOpen} onOpenChange={setCommentDialogOpen}>
@@ -3213,6 +2736,7 @@ export default function AuditExecution() {
         </DialogContent>
       </Dialog>
     </div>
+    </ExecutionLinksProvider>
   );
 }
 
@@ -3235,10 +2759,10 @@ interface ProgramSectionsProps {
   /** Whether the user may delete here (partners and admins); otherwise no delete control is shown. */
   canDelete: boolean;
   onAttachEvidence: AttachEvidenceHandler;
-  onUploadBoxEvidence?: (boxId: string, sectionId: string, files: FileList | null) => void;
-  attachments: any[];
-  onDeleteEvidence: (attachment: { id: string; file_path: string }) => void;
-  onOpenEvidence: (attachment: { file_path: string; file_name: string }) => void;
+  /** T-143: a box's "Upload a file" (into the Vault; the box links it through the service). */
+  uploadToVault?: UploadToVault;
+  /** T-143: the assignment whose Vault files the line items and boxes list. */
+  engagementId: string | null;
   onBoxStatusUpdate: (sectionId: string, metrics: SectionBoxMetrics) => void;
   onExportBox?: (box: AuditExecutionBox, sectionName: string, format: 'excel' | 'word') => void;
   /** Resolves false when the name was not saved. */
@@ -3270,10 +2794,8 @@ function ProgramSections({
   boxStatusMap,
   canDelete,
   onAttachEvidence,
-  onUploadBoxEvidence,
-  attachments,
-  onDeleteEvidence,
-  onOpenEvidence,
+  uploadToVault,
+  engagementId,
   onBoxStatusUpdate,
   onExportBox,
   updateSectionName,
@@ -3292,16 +2814,12 @@ function ProgramSections({
   const deleteAsk = useAskQuestion();
   // Fix round 1 (A2): the page's handlers change on every page render; the line items get stable ones that call the
   // latest, so an open line item (memo) is not redrawn by unrelated changes.
-  const latestHandlers = useRef({ onAttachEvidence, onUploadBoxEvidence, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox });
-  latestHandlers.current = { onAttachEvidence, onUploadBoxEvidence, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox };
+  const latestHandlers = useRef({ onAttachEvidence, onBoxStatusUpdate, onExportBox });
+  latestHandlers.current = { onAttachEvidence, onBoxStatusUpdate, onExportBox };
   const stable = useMemo(
     () => ({
       onAttachEvidence: ((...args: Parameters<AttachEvidenceHandler>) =>
         latestHandlers.current.onAttachEvidence(...args)) as AttachEvidenceHandler,
-      onUploadBoxEvidence: (boxId: string, sectionId: string, files: FileList | null) =>
-        latestHandlers.current.onUploadBoxEvidence?.(boxId, sectionId, files),
-      onDeleteEvidence: (attachment: { id: string; file_path: string }) => latestHandlers.current.onDeleteEvidence(attachment),
-      onOpenEvidence: (attachment: { file_path: string; file_name: string }) => latestHandlers.current.onOpenEvidence(attachment),
       onBoxStatusUpdate: (sectionId: string, metrics: SectionBoxMetrics) =>
         latestHandlers.current.onBoxStatusUpdate(sectionId, metrics),
       onExportBox: (box: AuditExecutionBox, sectionName: string, format: 'excel' | 'word') =>
@@ -3322,8 +2840,10 @@ function ProgramSections({
   const renamingRef = useRef(false);
   // Each row's "…" button, which the delete question gives focus back to (T-140 step 3, fix round 1).
   const rowMenuRefs = useRef(new Map<string, HTMLButtonElement>());
-  // T-140: line items holding unsaved box text are marked, so they can be found when collapsed.
-  const draftSectionKey = useDraftSectionKey();
+  // T-140: line items holding unsaved box text stay in view while a search or filter is on. T-143 (first keystroke):
+  // the list listens only then; each row's "Unsaved" mark listens to its own line item (UnsavedMark), and a delete
+  // reads the drafts when it asks.
+  const draftSectionKey = useDraftSectionKey(Boolean(searchQuery.trim()) || statusFilter !== 'all');
   const draftSectionIds = useMemo(() => new Set(draftSectionKey ? draftSectionKey.split('|') : []), [draftSectionKey]);
 
   useEffect(() => {
@@ -3507,7 +3027,8 @@ function ProgramSections({
       toast.error('Nothing was deleted: the selected line items are locked or hold a locked box.');
       return;
     }
-    const unsaved = toDelete.some((id) => draftSectionIds.has(id));
+    const drafted = draftSectionIdsNow();
+    const unsaved = toDelete.some((id) => drafted.has(id));
     const question = deleteQuestion('sections', { count: toDelete.length, unsaved, kept: locked.length });
     if (!(await deleteAsk.ask(question))) {
       return;
@@ -3533,7 +3054,7 @@ function ProgramSections({
 
   const askDeleteSection = async (sectionId: string) => {
     const ok = await deleteAsk.ask({
-      ...deleteQuestion('section', { unsaved: draftSectionIds.has(sectionId) }),
+      ...deleteQuestion('section', { unsaved: draftSectionIdsNow().has(sectionId) }),
       returnFocus: () => rowMenuRefs.current.get(sectionId),
     });
     if (ok) {
@@ -3583,9 +3104,6 @@ function ProgramSections({
             !normalizedSearch || displayName.toLowerCase().includes(normalizedSearch);
           const isFirst = index === 0;
           const isLast = index === filteredSections.length - 1;
-          const sectionAttachments = attachments.filter(
-            (attachment) => attachment.section_id === section.id && !attachment.box_id
-          );
           const metrics = boxStatusMap[section.id];
           const sectionLocked = isLockedValue(section.locked);
           // P1-2: a boolean, so a line item marked not applicable (SQLite gives 0) never renders a stray "0". M9: the
@@ -3599,6 +3117,9 @@ function ProgramSections({
               key={section.id}
               value={section.id}
               className="border-b last:border-b-0"
+              // T-143: a "Used in" landing on this line item scrolls here, under the sticky toolbar.
+              data-section-slot={section.id}
+              style={{ scrollMarginTop: 'calc(var(--ae-toolbar-h, 3.3125rem) - 1.5rem)' }}
             >
               {/* T-140 step 3: the tick box and the "…" menu sit beside the row's open/close button, not inside it,
                   so no button is nested in another and a menu choice never opens or closes the line item. Fix round 1: the
@@ -3698,13 +3219,9 @@ function ProgramSections({
                             Locked
                           </Badge>
                         )}
-                        {draftSectionIds.has(section.id) && (
-                          <Badge variant="warning" className="flex-shrink-0 text-xs font-medium" data-testid="line-item-unsaved">
-                            Unsaved
-                          </Badge>
-                        )}
+                        <UnsavedMark sectionId={section.id} />
                         <span className="ml-auto flex flex-shrink-0 items-center gap-3 pl-2 text-xs font-normal text-muted-foreground">
-                          {sectionAttachments.length > 0 && <span>{fileCount(sectionAttachments.length)} attached</span>}
+                          <LineItemFileCount sectionId={section.id} engagementId={engagementId} />
                           {/* P1-2: "Not applicable" without a count; "Done" when complete; else a small bar and "2 of 5". */}
                           {progress?.kind === 'not-applicable' && (
                             <Badge variant="neutral" className="text-xs font-semibold">
@@ -3829,10 +3346,8 @@ function ProgramSections({
                 sectionName={displayName}
                 canDelete={canDelete}
                 onAttachEvidence={stable.onAttachEvidence}
-                onUploadBoxEvidence={onUploadBoxEvidence ? stable.onUploadBoxEvidence : undefined}
-                attachments={attachments}
-                onDeleteEvidence={stable.onDeleteEvidence}
-                onOpenEvidence={stable.onOpenEvidence}
+                uploadToVault={uploadToVault}
+                engagementId={engagementId}
                 onBoxStatusUpdate={stable.onBoxStatusUpdate}
                 onExportBox={onExportBox ? stable.onExportBox : undefined}
                 searchQuery={searchQuery}
@@ -3859,10 +3374,8 @@ interface SectionContentProps {
   sectionName: string;
   canDelete: boolean;
   onAttachEvidence: AttachEvidenceHandler;
-  onUploadBoxEvidence?: (boxId: string, sectionId: string, files: FileList | null) => void;
-  attachments: any[];
-  onDeleteEvidence: (attachment: { id: string; file_path: string }) => void;
-  onOpenEvidence: (attachment: { file_path: string; file_name: string }) => void;
+  uploadToVault?: UploadToVault;
+  engagementId: string | null;
   onBoxStatusUpdate: (sectionId: string, metrics: SectionBoxMetrics) => void;
   onExportBox?: (box: AuditExecutionBox, sectionName: string, format: 'excel' | 'word') => void;
   searchQuery: string;
@@ -3878,7 +3391,7 @@ interface SectionContentProps {
 }
 
 // Fix round 1 (A2): a line item redraws only when its own props change; the page passes it stable handlers.
-const SectionContent = memo(function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, onUploadBoxEvidence, attachments, onDeleteEvidence, onOpenEvidence, onBoxStatusUpdate, onExportBox, searchQuery, statusFilter, sectionMatchesSearch, reviewNotes, expectedBoxes, readOnly = false, canUnlock = false }: SectionContentProps) {
+const SectionContent = memo(function SectionContent({ sectionId, sectionName, canDelete, onAttachEvidence, uploadToVault, engagementId, onBoxStatusUpdate, onExportBox, searchQuery, statusFilter, sectionMatchesSearch, reviewNotes, expectedBoxes, readOnly = false, canUnlock = false }: SectionContentProps) {
   const { boxes, loading, loadFailed, updateBox, deleteBox, createBox, updateBoxStatus, toggleBoxLock, reorderBoxes, swapBoxes, readStoredBox, refreshKeepingUnsaved, refetch } = useWorkingSectionBoxes(sectionId);
   // Fix round 4 (3): boxes with unsaved text stay in view while a search or filter is on (they show "Unsaved").
   const draftKey = useSectionDraftKey(sectionId);
@@ -4011,8 +3524,8 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
   };
 
   // Fix round 1 (A2): the same handler functions for every box and every render; each reads the latest values here.
-  const latest = useRef({ boxes, updateBox, deleteBox, updateBoxStatus, toggleBoxLock, moveVisible, onAttachEvidence, onUploadBoxEvidence, onOpenEvidence, onDeleteEvidence, onExportBox, sectionId, sectionName, readStoredBox, refreshKeepingUnsaved });
-  latest.current = { boxes, updateBox, deleteBox, updateBoxStatus, toggleBoxLock, moveVisible, onAttachEvidence, onUploadBoxEvidence, onOpenEvidence, onDeleteEvidence, onExportBox, sectionId, sectionName, readStoredBox, refreshKeepingUnsaved };
+  const latest = useRef({ boxes, updateBox, deleteBox, updateBoxStatus, toggleBoxLock, moveVisible, onAttachEvidence, onExportBox, sectionId, sectionName, readStoredBox, refreshKeepingUnsaved });
+  latest.current = { boxes, updateBox, deleteBox, updateBoxStatus, toggleBoxLock, moveVisible, onAttachEvidence, onExportBox, sectionId, sectionName, readStoredBox, refreshKeepingUnsaved };
   const boxHandlers = useMemo(() => {
     const find = (boxId: string) => latest.current.boxes.find((item) => item.id === boxId);
     return {
@@ -4030,14 +3543,10 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
           name: normalizeHeader(find(boxId)?.header || ''),
           lineItem: latest.current.sectionName,
         }),
-      onUploadFiles: (boxId: string, files: FileList | null) =>
-        latest.current.onUploadBoxEvidence?.(boxId, latest.current.sectionId, files),
       onStatusChange: (boxId: string, status: BoxStatus) => void latest.current.updateBoxStatus(boxId, status),
       onToggleLock: (boxId: string) => void latest.current.toggleBoxLock(boxId),
       onCommentClick: (boxId: string) =>
         window.dispatchEvent(new CustomEvent('open-comment-dialog', { detail: { boxId } })),
-      onOpenAttachment: (attachment: { file_path: string; file_name: string }) => latest.current.onOpenEvidence(attachment),
-      onRemoveAttachment: (attachment: { id: string; file_path: string }) => latest.current.onDeleteEvidence(attachment),
       onExport: (boxId: string, format: 'excel' | 'word') => {
         const box = find(boxId);
         if (box) latest.current.onExportBox?.(box, latest.current.sectionName, format);
@@ -4053,11 +3562,7 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
     // Fix round 1 (B12): box-shaped placeholders, as many as the line item holds (when known), so opening it does not
     // jump from one grey slab to the boxes.
     return (
-      <BoxesSkeleton
-        count={expectedBoxes}
-        readOnly={readOnly}
-        withFiles={attachments.some((attachment) => attachment.section_id === sectionId && !attachment.box_id)}
-      />
+      <BoxesSkeleton count={expectedBoxes} readOnly={readOnly} />
     );
   }
 
@@ -4065,35 +3570,16 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
     return <LoadFailed onRetry={() => void refetch()} />;
   }
 
-  const sectionAttachments = attachments.filter(
-    (attachment) => attachment.section_id === sectionId && !attachment.box_id
-  );
-
   return (
     // P1-3: 12 px between boxes (was 6 px), so they read as separate sheets.
     <div className="space-y-3">
-      {/* Line-item files, inside the line item (T-140 step 3): the name downloads the file. */}
-      {sectionAttachments.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2">
-          <span className="text-xs font-medium text-muted-foreground">Line item files:</span>
-          <EvidenceChips
-            attachments={sectionAttachments}
-            onOpen={onOpenEvidence}
-            onRemove={canDelete && !readOnly ? onDeleteEvidence : undefined}
-          />
-          {!readOnly && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onAttachEvidence('section', sectionId, undefined, { name: sectionName })}
-            className="ml-auto h-7 text-xs"
-          >
-            <Paperclip className="h-3 w-3 mr-1" />
-            Attach more
-          </Button>
-          )}
-        </div>
-      )}
+      {/* Line-item files, inside the line item (T-140 step 3); T-143: through the Evidence Vault kit. */}
+      <LineItemFiles
+        sectionId={sectionId}
+        engagementId={engagementId}
+        readOnly={readOnly}
+        onAttach={() => onAttachEvidence('section', sectionId, undefined, { name: sectionName })}
+      />
 
       {matchedCount === 0 && (statusFilter !== 'all' || normalizedSearch) && (
         <div className="text-center py-4 text-sm text-muted-foreground">
@@ -4103,10 +3589,11 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
       )}
 
       {filteredBoxes.map((box, index) => {
-        const boxAttachments = attachments.filter((attachment) => attachment.box_id === box.id);
         return (
           <div
             key={box.id}
+            // T-143: a "Used in" or Review Notes landing on this box scrolls here.
+            data-box-slot={box.id}
             data-box-match={normalizedSearch && stripHtml(String(box.content || '')).toLowerCase().includes(normalizedSearch) ? 'true' : undefined}
             // A Global Search landing scrolls the matching box to the top: leave room for the sticky toolbar and, under
             // it, the open line item's sticky header (44 px) plus a small gap.
@@ -4147,13 +3634,11 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
               nameProblem={boxHandlers.nameProblem}
               onDelete={canDelete && !readOnly ? boxHandlers.onDelete : undefined}
               onAttach={boxHandlers.onAttach}
-              onUploadFiles={onUploadBoxEvidence ? boxHandlers.onUploadFiles : undefined}
+              uploadToVault={uploadToVault}
+              engagementId={engagementId}
               onStatusChange={boxHandlers.onStatusChange}
               onToggleLock={boxHandlers.onToggleLock}
               onCommentClick={boxHandlers.onCommentClick}
-              attachments={boxAttachments}
-              onOpenAttachment={boxHandlers.onOpenAttachment}
-              onRemoveAttachment={canDelete && !readOnly ? boxHandlers.onRemoveAttachment : undefined}
               onExport={onExportBox ? boxHandlers.onExport : undefined}
               onMoveUp={boxHandlers.onMoveUp}
               onMoveDown={boxHandlers.onMoveDown}
@@ -4213,6 +3698,16 @@ const SectionContent = memo(function SectionContent({ sectionId, sectionName, ca
 });
 
 /** Fix round 1 (A3): a read that failed says so plainly and offers to try again (never "No executions yet"). */
+/** T-140: a line item holding unsaved box text is marked, so it can be found when collapsed. Listens to its own drafts. */
+function UnsavedMark({ sectionId }: { sectionId: string }) {
+  if (!useSectionDraftKey(sectionId)) return null;
+  return (
+    <Badge variant="warning" className="flex-shrink-0 text-xs font-medium" data-testid="line-item-unsaved">
+      Unsaved
+    </Badge>
+  );
+}
+
 function LoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <div
@@ -4232,15 +3727,11 @@ function LoadFailed({ onRetry }: { onRetry: () => void }) {
 // Fix round 2 (7): each part has the height of the real one, so nothing moves when the boxes arrive: the line-item
 // files strip (46 px) when it has files, each box at rest (174 px: header 44, sheet 78, footer 50, border 2), and the
 // "Add box" button (36 px). Only a box whose long name wraps is taller than its placeholder.
-function BoxesSkeleton({ count, withFiles, readOnly }: { count?: number; withFiles?: boolean; readOnly?: boolean }) {
+// T-143: the line-item files strip reads its own list (the kit), so it is not drawn here.
+function BoxesSkeleton({ count, readOnly }: { count?: number; readOnly?: boolean }) {
   const shown = Math.min(Math.max(count ?? 3, 1), 20);
   return (
     <div className="space-y-3" aria-busy="true" aria-label="Loading boxes">
-      {withFiles && (
-        <div className="flex items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2">
-          <Skeleton className="h-7 w-48" />
-        </div>
-      )}
       {Array.from({ length: shown }, (_, index) => (
         <div key={index} className="rounded-[10px] border border-border bg-card">
           <div className="flex min-h-11 items-start justify-between gap-4 px-4 py-1.5">

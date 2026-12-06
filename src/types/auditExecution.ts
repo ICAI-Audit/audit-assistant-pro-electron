@@ -46,21 +46,6 @@ export interface AuditExecutionBox {
   updated_at: string;
 }
 
-export interface AuditExecutionAttachment {
-  id: string;
-  audit_program_id: string;
-  section_id: string | null;
-  box_id: string | null;
-  file_name: string;
-  file_type: string;
-  file_size: number;
-  file_path: string;
-  uploaded_by: string;
-  uploaded_at: string;
-  description?: string | null;
-  is_evidence: boolean | null;
-}
-
 export const DEFAULT_SECTION_NAMES: string[] = [
   'Property, Plant and Equipment',
   'CWIP',

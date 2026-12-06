@@ -29,7 +29,7 @@ import {
 } from '@/lib/auditExecutionDrafts';
 import { exportText } from '@/lib/auditExecutionImport';
 import { CLOSED_MESSAGE } from '@/lib/auditExecutionRules';
-import { allowWindowClose, boxDrafts, registerCloseAsker, takePendingClose, useDraftCount } from './boxDrafts';
+import { boxDrafts, finishHeldUnload, forgetHeldUnload, registerCloseAsker, takePendingClose, useDraftCount } from './boxDrafts';
 
 interface UnsavedTextGuardOptions {
   /** Writes one box; 'missing' when the box no longer exists, 'locked' when it is locked (nothing written). */
@@ -75,13 +75,10 @@ export function useUnsavedTextGuard({ saveBox, describe, onSaved }: UnsavedTextG
     setOpen(true);
   }, []);
 
-  // Closing or reloading the window: asked here; afterwards the window is closed from here.
+  // Closing or reloading the window: asked here. After Save or Discard the window closes, or reloads when that was
+  // the request (T-143); Stay keeps the window and the text.
   useEffect(() => {
-    const askBeforeClose = () =>
-      requestLeave(() => {
-        allowWindowClose();
-        window.close();
-      });
+    const askBeforeClose = () => requestLeave(() => void finishHeldUnload(), forgetHeldUnload);
     const stop = registerCloseAsker(askBeforeClose);
     if (takePendingClose()) askBeforeClose();
     return stop;

@@ -1,27 +1,18 @@
-// The frame the three destination dialogs share (Add from Evidence Vault, Add to Evidence Vault,
-// Attach to working paper) and the vault form fields that the vault and working-paper dialogs both
-// show. Like ToolDialog: the dialog itself takes focus when it opens, focus goes back to the
+// The frame the destination dialogs share (Add from Evidence Vault, Attach to working paper) and the
+// note on password-protected results. Like ToolDialog: the dialog itself takes focus when it opens, focus goes back to the
 // control that opened it when it closes, and it cannot be closed while files are being sent (Stop
 // finishes the file being sent and leaves the rest). The hooks are in useDestinationDialog.ts.
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { AlertCircle, AlertTriangle, FileSpreadsheet, FileText, Image as ImageIcon, Loader2, Lock, type LucideIcon } from 'lucide-react';
+import { AlertCircle, Loader2, Lock, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { forgetMatchedText } from '@/lib/pdf-tools/matchedText';
 import type { WorkingFile } from '@/lib/pdf-tools/types';
-import { batchNames, EVIDENCE_TYPES, sameNameInVault, vaultName, type EvidenceType } from '../destinations';
-import { formatBytes } from '../format';
-import { isOfficeFile, officeInfo } from '../officeFiles';
-import type { VaultFileRow } from '../vaultBytes';
-import { Field, FileChip, IndeterminateBar, Notice } from './ToolDialog';
+import { IndeterminateBar, Notice } from './ToolDialog';
 import { ignoreHeldKey } from '../dialogKeys';
-import { describedBy } from './fieldProps';
-import type { BatchRun, VaultFormState } from './useDestinationDialog';
+import type { BatchRun } from './useDestinationDialog';
 import { useDialogKeys } from '../useDialogKeys';
 
 // ---- the frame ---------------------------------------------------------------------------------
@@ -209,13 +200,8 @@ export function DestinationFrame({
   );
 }
 
-// ---- the vault form ----------------------------------------------------------------------------
+// ---- notes -----------------------------------------------------------------------------------
 
-const KIND_ICON = { pdf: FileText, image: ImageIcon, office: FileSpreadsheet } as const;
-/** The small icon beside a name in a batch: a Word document is not shown as a spreadsheet. */
-const kindIcon = (file: WorkingFile): LucideIcon => (isOfficeFile(file) && officeInfo(file).type === 'word' ? FileText : KIND_ICON[file.kind]);
-
-/** Name(s), evidence type and working-paper reference, with a warning for names the vault already has. */
 /**
  * Design 5.18: a protected result goes to the vault and to a working paper as it is (with its password).
  * Said before it is sent, so nobody files it unaware; never names or hints at the password.
@@ -227,140 +213,5 @@ export function ProtectedNote({ files }: { files: readonly WorkingFile[] }) {
     <Notice tone="info" icon={Lock} title={locked < files.length ? `${locked} of these files are password-protected` : locked === 1 ? 'This file is password-protected' : 'These files are password-protected'} testId="pdf-tools-vault-protected-note">
       {locked === 1 ? 'Reviewers will need the password to open it.' : 'Reviewers will need the passwords to open them.'} VERA does not keep passwords.
     </Notice>
-  );
-}
-
-export function VaultFormFields({
-  files,
-  state,
-  vaultRows,
-  engagementId,
-  showAlreadyInVault = false,
-}: {
-  files: readonly WorkingFile[];
-  state: VaultFormState;
-  vaultRows: readonly VaultFileRow[];
-  engagementId: string | null;
-  /** In "Add to Evidence Vault": say so when a result is in the vault already (another copy is made). */
-  showAlreadyInVault?: boolean;
-}) {
-  const final = batchNames(files, state.form);
-  const one = files.length === 1;
-  // When every file of a batch is in the vault already, one notice says so instead of a line each.
-  const allInVault = showAlreadyInVault && files.length > 1 && files.every((f) => f.vaultRecord);
-
-  const warnings = (file: WorkingFile) => {
-    const name = final[file.id];
-    const lines: string[] = [];
-    if (showAlreadyInVault && file.vaultRecord) {
-      if (!allInVault) lines.push(`Already in the Evidence Vault as ${file.vaultRecord.name}. Adding it again keeps a second copy.`);
-    } else if (sameNameInVault(vaultRows, engagementId, name)) {
-      lines.push(`A file named ${name} is already in this engagement's Evidence Vault. Both will be kept.`);
-    }
-    if (name !== vaultName(file, state.form.names[file.id])) lines.push(`Another file in this batch has this name, so this one is saved as ${name}.`);
-    return lines;
-  };
-
-  const nameInput = (file: WorkingFile, id: string, label?: string) => {
-    const lines = warnings(file);
-    const typed = state.form.names[file.id] ?? '';
-    const cleaned = vaultName(file, typed);
-    const hint = lines.length === 0 && typed.trim() !== cleaned ? `Will be saved as ${cleaned}` : null;
-    return (
-      <div key={file.id} className="space-y-1">
-        <Input
-          {...describedBy(id, null, lines.length > 0 ? lines[0] : hint)}
-          aria-label={label}
-          data-testid="pdf-tools-vault-name"
-          data-file-id={file.id}
-          value={typed}
-          maxLength={200}
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(event) => state.setName(file.id, event.target.value)}
-          // After focus has landed on the next control (see useResultName's commit): the cleaning removes the hint line.
-          onBlur={() => window.setTimeout(() => state.commitName(file), 0)}
-        />
-        {/* Kept in place when empty: the name is cleaned when the field is left, and a node removed while
-            focus moves between fields makes the dialog's focus trap pull focus back (W2-OG's finding). */}
-        <div id={`${id}-message`} hidden={lines.length === 0 && !hint} className="space-y-0.5">
-          {lines.map((line) => (
-            <p key={line} data-testid="pdf-tools-vault-same-name" className="flex items-start gap-1.5 text-xs text-foreground">
-              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
-              {line}
-            </p>
-          ))}
-          <p hidden={!hint} className="text-xs text-muted-foreground">
-            {hint}
-          </p>
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="space-y-4">
-      {one ? (
-        <div className="space-y-1.5">
-          <FileChip file={files[0]} />
-          <Label htmlFor="pdf-tools-vault-name-0" className="block pt-2">
-            Name in the Evidence Vault
-          </Label>
-          {nameInput(files[0], 'pdf-tools-vault-name-0')}
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          {allInVault && (
-            <Notice tone="warning" icon={AlertTriangle} title="These results are in the Evidence Vault already">
-              Adding them again keeps a second copy of each.
-            </Notice>
-          )}
-          <p className="text-sm font-medium leading-none">Names in the Evidence Vault</p>
-          <ol className="max-h-64 space-y-2 overflow-y-auto rounded-md border bg-muted/20 p-2.5">
-            {files.map((file, index) => {
-              const Kind = kindIcon(file);
-              return (
-                <li key={file.id} className="flex items-start gap-2.5">
-                  <span className="mt-2.5 w-5 shrink-0 text-right text-xs tabular-nums text-muted-foreground" aria-hidden="true">
-                    {index + 1}
-                  </span>
-                  <Kind className="mt-3 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">{nameInput(file, `pdf-tools-vault-name-${index}`, `Name of file ${index + 1} in the Evidence Vault`)}</div>
-                  <span className="mt-2.5 w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatBytes(file.size)}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="pdf-tools-vault-type" label="Evidence type">
-          <Select value={state.form.fileType} onValueChange={(value) => state.setFileType(value as EvidenceType)}>
-            <SelectTrigger id="pdf-tools-vault-type" data-testid="pdf-tools-vault-type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {EVIDENCE_TYPES.map((type) => (
-                <SelectItem key={type.value} value={type.value} data-testid={`pdf-tools-vault-type-${type.value}`}>
-                  {type.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field id="pdf-tools-vault-ref" label="Workpaper reference" hint="Optional, for example A.1.1">
-          <Input
-            {...describedBy('pdf-tools-vault-ref', null, 'Optional')}
-            data-testid="pdf-tools-vault-ref"
-            value={state.form.workpaperRef}
-            maxLength={100}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => state.setWorkpaperRef(event.target.value)}
-          />
-        </Field>
-      </div>
-    </div>
   );
 }

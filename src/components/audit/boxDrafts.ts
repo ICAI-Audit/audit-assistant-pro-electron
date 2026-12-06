@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from 'react';
 import { registerEngagementLeaveGuard } from '@/contexts/EngagementContext';
 import { createDraftStore, draftSectionKey, unsavedTextLeaveFact, type BoxDraft } from '@/lib/auditExecutionDrafts';
+import { finishHeldUnload as finishHeld, forgetHeldClose } from '@/lib/heldUnload';
 
 export const boxDrafts = createDraftStore();
 
@@ -31,9 +32,21 @@ let closeAllowed = false;
 let closeAsker: (() => void) | null = null;
 let closePending = false;
 
-/** The window may now close without asking (the user saved or discarded). */
-export function allowWindowClose() {
-  closeAllowed = true;
+/**
+ * T-143 (lane A): after "Save and continue" or "Discard", do what the held unload was. The app says whether it was a
+ * close; otherwise it was a reload, which reloads (before, a reload closed the window). Without the app's answer (a
+ * plain browser) the window closes, as before. If the window is still here a moment later, the next close asks again.
+ */
+export async function finishHeldUnload(): Promise<void> {
+  await finishHeld({
+    allow: () => { closeAllowed = true; },
+    disallow: () => { closeAllowed = false; },
+  });
+}
+
+/** "Stay": the window and the text stay; the held close is forgotten, so a later reload is not taken for a close. */
+export function forgetHeldUnload(): void {
+  forgetHeldClose();
 }
 
 /** The screen registers how it asks before the window closes; returns the unregister. */
@@ -92,9 +105,18 @@ export function useDraftCount(): number {
   return useSyncExternalStore(boxDrafts.subscribe, () => boxDrafts.count());
 }
 
-/** The line items that hold unsaved text, as a stable "id1|id2" key (split it to test membership). */
-export function useDraftSectionKey(): string {
-  return useSyncExternalStore(boxDrafts.subscribe, () => draftSectionKey(boxDrafts.getState()));
+/**
+ * The line items that hold unsaved text, as a stable "id1|id2" key (split it to test membership). T-143: while `active`
+ * is false the key stays '' and the caller does not redraw, so the first key typed in a box does not redraw every
+ * line-item row (the list needs the key only while a search or filter is on).
+ */
+export function useDraftSectionKey(active = true): string {
+  return useSyncExternalStore(boxDrafts.subscribe, () => (active ? draftSectionKey(boxDrafts.getState()) : ''));
+}
+
+/** The line items that hold unsaved text now, read once (for a question asked on a click). */
+export function draftSectionIdsNow(): Set<string> {
+  return new Set(draftSectionKey(boxDrafts.getState()).split('|').filter(Boolean));
 }
 
 /**

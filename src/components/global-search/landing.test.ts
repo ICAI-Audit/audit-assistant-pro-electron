@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clauseToOpen, opensForSearch, paramFromLocation, remarkTarget, searchFromLocation, topIsVisible } from './landing';
+import { canGoHigherNow, clauseToOpen, mustBringToTop, opensForSearch, paramFromLocation, remarkTarget, scrolledToEnd, searchFromLocation, topIsVisible } from './landing';
 
 describe('landing parameters', () => {
   it('reads and decodes the search text', () => {
@@ -37,5 +37,31 @@ describe('landing parameters', () => {
     expect(topIsVisible(681, 100, 254)).toBe(false);
     expect(topIsVisible(60, 100, 254)).toBe(false);
     expect(topIsVisible(220, 100, 254)).toBe(false);
+  });
+});
+
+describe('mustBringToTop (T-143 closing wave D-2: "Used in" lands with the place at the top)', () => {
+  it('scrolls a place already in view near the bottom edge, because it has not been put at the top yet', () => {
+    expect(mustBringToTop(606, null)).toBe(true);
+  });
+
+  it('stays put once placed, and scrolls again only when the layout has moved the place', () => {
+    expect(mustBringToTop(161, 161)).toBe(false);
+    expect(mustBringToTop(162, 161)).toBe(false);
+    expect(mustBringToTop(590, 161)).toBe(true);
+  });
+
+  it('D-C2: a line item near the end, placed while the page could not scroll further, is placed again once it can', () => {
+    // 23 of 24: put at y=592 because the page was at its end; the rows below then grow, so it does not move.
+    expect(mustBringToTop(592, 592)).toBe(false);
+    const placedAtEnd = scrolledToEnd({ scrollTop: 1400, clientHeight: 760, scrollHeight: 2160 });
+    expect(placedAtEnd).toBe(true);
+    const nowAtEnd = scrolledToEnd({ scrollTop: 1400, clientHeight: 760, scrollHeight: 3100 });
+    expect(nowAtEnd).toBe(false);
+    expect(canGoHigherNow(placedAtEnd, nowAtEnd)).toBe(true);
+    // Still at the end: nothing more to do (it stays shown and marked).
+    expect(canGoHigherNow(placedAtEnd, true)).toBe(false);
+    // Placed at the top normally: never moved again for this reason.
+    expect(canGoHigherNow(false, false)).toBe(false);
   });
 });

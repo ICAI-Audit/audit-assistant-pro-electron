@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Archive, Lock, Paperclip } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuditExecutionSections, useWorkingSectionBoxes } from '@/hooks/useAuditExecution';
 import { cn } from '@/lib/utils';
 import type { WorkingFile } from '@/lib/pdf-tools/types';
-import { boxOptions, sectionOptions, type AttachTarget, type BatchOptions, type BatchResult, type SummaryToast, type TargetOption, type VaultForm } from '../destinations';
+import { boxOptions, COPY_FORM, sectionOptions, type AttachTarget, type BatchOptions, type BatchResult, type SummaryToast, type TargetOption, type VaultForm } from '../destinations';
 import { plural } from '../format';
-import type { VaultFileRow } from '../vaultBytes';
-import { DestinationFrame, ProtectedNote, VaultFormFields } from './DestinationFrame';
+import { DestinationFrame, ProtectedNote } from './DestinationFrame';
 import { FileChip, Notice } from './ToolDialog';
-import { useBatchRun, useVaultForm } from './useDestinationDialog';
+import { useBatchRun } from './useDestinationDialog';
 
 export interface ProgrammeChoice {
   id: string;
@@ -24,8 +23,6 @@ export interface WorkingPaperDialogProps {
   leftOut: number;
   /** This engagement's audit programmes (at least one: the button is unavailable otherwise). */
   programmes: ProgrammeChoice[];
-  vaultRows: readonly VaultFileRow[];
-  engagementId: string | null;
   /** Starts the batch from the confirm click (the scope is captured there); null when it may not run. */
   run: (form: VaultForm | null, target: AttachTarget, options: BatchOptions) => Promise<BatchResult> | null;
   onFinished: (result: BatchResult, target: AttachTarget) => SummaryToast | null;
@@ -98,14 +95,14 @@ function TargetSelect({
 
 /**
  * Attach to working paper: programme, then optionally a section, then optionally a box. Results not
- * yet in the Evidence Vault are added there first (an attachment always points at a vault file);
- * a result already in the vault is attached from its one record. Locked sections and boxes are
- * listed but cannot be chosen.
+ * yet in the Evidence Vault are saved there first as a copy (T-143: as "Save a copy to the Evidence
+ * Vault" does, under their own names, with the execution's working paper reference), since an
+ * attachment always points at a vault file; a result already in the vault is attached from its one
+ * record. Locked sections and boxes are listed but cannot be chosen.
  */
-export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRows, engagementId, run, onFinished, onClose, onReturnFocus }: WorkingPaperDialogProps) {
+export default function WorkingPaperDialog({ files, leftOut, programmes, run, onFinished, onClose, onReturnFocus }: WorkingPaperDialogProps) {
   const needVault = useMemo(() => files.filter((f) => !f.vaultRecord), [files]);
   const inVault = files.length - needVault.length;
-  const state = useVaultForm(needVault);
   const batch = useBatchRun();
   const [programId, setProgramId] = useState(programmes.length === 1 ? programmes[0].id : '');
   const [sectionId, setSectionId] = useState(WHOLE_PROGRAMME);
@@ -122,11 +119,8 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
   const realBox = boxId !== WHOLE_SECTION ? boxId : null;
   const box = boxChoices.find((b) => b.id === realBox) ?? null;
 
-  // The programme's own working-paper reference is a sensible default for the vault records.
-  const { suggestRef } = state;
-  useEffect(() => {
-    if (programme?.workpaper_reference) suggestRef(programme.workpaper_reference);
-  }, [programme, suggestRef]);
+  // The copies made first: their own names, a Document, and the execution's own working paper reference.
+  const copyForm: VaultForm = { ...COPY_FORM, workpaperRef: programme?.workpaper_reference ?? '' };
 
   const chooseProgramme = (id: string) => {
     setProgramId(id);
@@ -152,7 +146,7 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
     : null;
 
   const count = files.length;
-  const confirmLabel = needVault.length > 0 ? (count > 1 ? `Add to Evidence Vault and attach ${count}` : 'Add to Evidence Vault and attach') : count > 1 ? `Attach ${count} files` : 'Attach';
+  const confirmLabel = count > 1 ? `Attach ${count} files` : 'Attach';
 
   return (
     <DestinationFrame
@@ -173,7 +167,7 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
       confirmDisabled={blocked}
       onConfirm={() => {
         if (!target || blocked) return;
-        batch.start((options) => run(needVault.length > 0 ? state.form : null, target, options), (result) => onFinished(result, target));
+        batch.start((options) => run(needVault.length > 0 ? copyForm : null, target, options), (result) => onFinished(result, target));
       }}
       onClose={onClose}
       onReturnFocus={onReturnFocus}
@@ -186,21 +180,13 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
       )}
 
       {needVault.length > 0 && (
-        <section aria-labelledby="pdf-tools-wp-vault-heading" className="space-y-3">
-          <h3 id="pdf-tools-wp-vault-heading" className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground" aria-hidden="true">
-              1
-            </span>
-            Add to the Evidence Vault first
-          </h3>
-          {inVault > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {plural(inVault, 'other result')} {inVault === 1 ? 'is' : 'are'} in the Evidence Vault already and {inVault === 1 ? 'is' : 'are'} attached from there, with no
-              second copy.
-            </p>
-          )}
-          <VaultFormFields files={needVault} state={state} vaultRows={vaultRows} engagementId={engagementId} />
-        </section>
+        <div className="space-y-2.5">
+          {count === 1 && <FileChip file={files[0]} />}
+          <Notice tone="info" icon={Archive} title={needVault.length === 1 ? 'A copy is saved to the Evidence Vault first' : `Copies of ${plural(needVault.length, 'result')} are saved to the Evidence Vault first`} testId="pdf-tools-wp-copy-note">
+            Under {needVault.length === 1 ? 'its own name' : 'their own names'}. You can change a name, type or reference in the Evidence Vault with Edit details.
+            {inVault > 0 && ` ${plural(inVault, 'other result')} ${inVault === 1 ? 'is' : 'are'} in the Evidence Vault already and attached from there.`}
+          </Notice>
+        </div>
       )}
 
       {needVault.length === 0 && (
@@ -226,11 +212,6 @@ export default function WorkingPaperDialog({ files, leftOut, programmes, vaultRo
 
       <section aria-labelledby="pdf-tools-wp-target-heading" className="space-y-3">
         <h3 id="pdf-tools-wp-target-heading" className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          {needVault.length > 0 && (
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground" aria-hidden="true">
-              2
-            </span>
-          )}
           Where to attach
         </h3>
         <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">

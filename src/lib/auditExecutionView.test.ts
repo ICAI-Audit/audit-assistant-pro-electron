@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  EVIDENCE_ACCEPT,
-  attachButtonText,
-  attachDialogTitle,
-  fileSizeText,
-  fileTypeLabel,
-  percentDone,
-  rowProgress,
-} from './auditExecutionView';
+import { attachDialogTitle, percentDone, rowProgress } from './auditExecutionView';
 import { completionTotals, statusTotals, type SectionMetrics } from './auditExecutionRules';
 
 const metrics = (statusCounts: Record<string, number>): SectionMetrics => {
@@ -71,40 +63,9 @@ describe('audit execution line-item row', () => {
 });
 
 describe('audit execution attach dialog', () => {
-  it('writes sizes in KB and MB with one decimal', () => {
-    expect(fileSizeText(0)).toBe('0 B');
-    expect(fileSizeText(512)).toBe('512 B');
-    expect(fileSizeText(45056)).toBe('44 KB');
-    expect(fileSizeText(1203405)).toBe('1.1 MB');
-    expect(fileSizeText(230809)).toBe('225.4 KB');
-    expect(fileSizeText(1048575)).toBe('1 MB');
-    expect(fileSizeText(5 * 1024 * 1024 * 1024)).toBe('5 GB');
-    expect(fileSizeText(undefined)).toBe('');
-    expect(fileSizeText(-1)).toBe('');
-  });
-
-  it('names the file type plainly', () => {
-    expect(fileTypeLabel('Fixed asset register FY 2025-26.xlsx')).toBe('Excel');
-    expect(fileTypeLabel('Board resolution.PDF')).toBe('PDF');
-    expect(fileTypeLabel('Note.docx')).toBe('Word');
-    expect(fileTypeLabel('Stock photo.jpeg')).toBe('Picture');
-    expect(fileTypeLabel('archive.zip')).toBe('ZIP');
-    expect(fileTypeLabel('README')).toBe('File');
-    expect(fileTypeLabel('Debtors ageing', 'evidence/abc/Debtors ageing 31-03-2026.xlsx')).toBe('Excel');
-    expect(fileTypeLabel(undefined, null)).toBe('File');
-    expect(fileTypeLabel('Ageing 31.03.2026', 'vault/ageing.pdf')).toBe('PDF');
-  });
-
-  it('suggests the usual kinds in the file picker (nothing is refused: review I-1)', () => {
-    expect(EVIDENCE_ACCEPT).toBe('.pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg');
-  });
-
-  it('names the target in the title and the count on the button', () => {
+  it('names the target in the title', () => {
     expect(attachDialogTitle('Procedure')).toBe('Attach evidence to “Procedure”');
     expect(attachDialogTitle('  ')).toBe('Attach evidence');
     expect(attachDialogTitle(null)).toBe('Attach evidence');
-    expect(attachButtonText(0)).toBe('Attach');
-    expect(attachButtonText(1)).toBe('Attach 1 file');
-    expect(attachButtonText(2)).toBe('Attach 2 files');
   });
 });

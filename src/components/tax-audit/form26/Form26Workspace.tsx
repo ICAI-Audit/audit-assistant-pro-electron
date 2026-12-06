@@ -59,7 +59,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/AuthContext';
-import { registerEngagementLeaveGuard, useEngagement } from '@/contexts/EngagementContext';
+import { registerScreenLeaveCheck, useEngagement } from '@/contexts/EngagementContext';
 import { FORM26_CLAUSE_UNITS } from '@/data/taxAuditForm26Clauses';
 import { comparisonOnByDefault, form26ComparisonStorageKey, readComparisonSetting, writeComparisonSetting } from '@/lib/taxAuditForm26Compare';
 import {
@@ -88,16 +88,20 @@ import {
   form26EditorWidth,
   form26FieldKeyOfElement,
   form26HeaderModel,
-  form26LeaveGuardText,
+  form26LiveAfterSave,
   form26SaveStateLocked,
   form26TableConflictLine,
   form26Tabs,
   form26UnfilledStep,
+  form26CloseWarning,
   FORM26_CLOSE_WARNING,
+  form26LeaveWarning,
   listedClauseKeys,
   type Form26KeyCommand,
   type Form26TabId,
 } from '@/lib/taxAuditForm26Workspace';
+import { createHeldQuestion, finishHeldUnload, heldUnloadWasClose } from '@/lib/heldUnload';
+import { createUnsavedLeaveCheck } from '@/lib/screenLeave';
 import { cn } from '@/lib/utils';
 import type { TaxAuditReviewStatus } from '@/types/taxAudit';
 
@@ -207,7 +211,32 @@ export function Form26WorkspaceBody(props: {
   const [headerMessage, setHeaderMessage] = React.useState<string | null>(null);
   const [live, setLive] = React.useState('');
   const [editorWidth, setEditorWidth] = React.useState(600);
+  // The "without saving" question, in the words for what was held (a close or a reload; closing wave D-9), or null.
   const [closeWarning, setCloseWarning] = React.useState(false);
+  const [warningWords, setWarningWords] = React.useState<ReturnType<typeof form26CloseWarning> | ReturnType<typeof form26LeaveWarning>>(FORM26_CLOSE_WARNING);
+  const heldQuestion = React.useMemo(() => createHeldQuestion(), []);
+  // T-143 (F-1, F-2): the same dialog asks "Leave without saving?" when a move inside the app met a failed save.
+  // `leaveAsked` says which question shows; `leaveAnswer` answers it; `closeAnswered` holds moves made while the
+  // window's question shows.
+  const leaveAsked = React.useRef(false);
+  const leaveAnswer = React.useRef<((leave: boolean) => void) | null>(null);
+  const closeAnswered = React.useRef<(() => void)[]>([]);
+  const answerLeave = React.useCallback((leave: boolean) => {
+    const resolve = leaveAnswer.current;
+    leaveAnswer.current = null;
+    resolve?.(leave);
+  }, []);
+  const showCloseWarning = React.useCallback(() => {
+    // The window's close or reload takes over a "Leave without saving?" that shows: the move stays.
+    leaveAsked.current = false;
+    answerLeave(false);
+    // Already showing (a second X met a failed hold): the same question, with the words it was asked in, stays.
+    if (heldQuestion.asking()) return;
+    void heldQuestion.asked().then((closing) => {
+      setWarningWords(form26CloseWarning(closing));
+      setCloseWarning(true);
+    });
+  }, [heldQuestion, answerLeave]);
 
   const rootRef = React.useRef<HTMLDivElement>(null);
   // Presentation only: the page takes the shared Tax Audit theme (scoped to .tax-audit-ui). The classes are added on the
@@ -353,14 +382,52 @@ export function Form26WorkspaceBody(props: {
   const saveLocked = form26SaveStateLocked(def, form26.saveState, rowsByKey);
   const saveAnnouncement =
     saveKind === 'failed' || saveKind === 'changed-elsewhere' ? form26SaveStatus(form26.saveState, clock, { locked: saveLocked }).text : '';
+  const saidFailure = React.useRef('');
   React.useEffect(() => {
-    if (saveAnnouncement) announce(saveAnnouncement);
-  }, [saveAnnouncement, announce]);
+    if (saveAnnouncement) {
+      saidFailure.current = saveAnnouncement;
+      announce(saveAnnouncement);
+      return;
+    }
+    // T-143 (F-3): a later good save takes the hidden "Could not save" away.
+    if (saveKind !== 'saved' || !saidFailure.current) return;
+    const said = saidFailure.current;
+    saidFailure.current = '';
+    setLive((current) => form26LiveAfterSave(current, said));
+  }, [saveAnnouncement, saveKind, announce]);
 
-  // ---- leaving: the engagement (asks only when changes could not be saved) and the window (F6).
-  React.useEffect(() => registerEngagementLeaveGuard(() => form26LeaveGuardText(latest.current.hasUnresolved())), []);
+  // ---- leaving inside the app (T-143 F-1, F-2: a link, a shortcut, Global Search, back, another engagement, Log
+  // Out): what waits is saved first; when it cannot be, the user is asked, and the move waits for the window's question.
+  React.useEffect(() => {
+    const waiting = closeAnswered.current;
+    const stop = registerScreenLeaveCheck(
+      createUnsavedLeaveCheck({
+        commit: () => {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && rootRef.current?.contains(active)) active.blur();
+        },
+        unsaved: () => latest.current.hasPending() || latest.current.hasUnresolved(),
+        save: () => latest.current.flush(),
+        ask: (purpose) =>
+          new Promise<boolean>((resolve) => {
+            answerLeave(false);
+            leaveAsked.current = true;
+            leaveAnswer.current = resolve;
+            setWarningWords(form26LeaveWarning(purpose));
+            setCloseWarning(true);
+          }),
+        closeQuestion: () => (heldQuestion.asking() ? new Promise<void>((resolve) => waiting.push(resolve)) : null),
+      }),
+    );
+    return () => {
+      stop();
+      answerLeave(false);
+      waiting.splice(0).forEach((resolve) => resolve());
+    };
+  }, [heldQuestion, answerLeave]);
+
+  // ---- leaving: the window (F6).
   const closeAllowed = React.useRef(false);
-  const closeWarned = React.useRef(false);
   const closeHolding = React.useRef(false);
   React.useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -372,29 +439,41 @@ export function Form26WorkspaceBody(props: {
         allowed: closeAllowed.current,
         pending: form.hasPending(),
         unresolved: form.hasUnresolved(),
-        warned: closeWarned.current,
         holding: closeHolding.current,
+        // The question is showing: a further close or reload is held again and the same question stays (T-143).
+        asking: heldQuestion.asking(),
       });
       if (decision === 'allow') return;
       event.preventDefault();
       event.returnValue = 'Form No. 26 has changes that are not saved yet.';
       if (decision === 'warn') {
-        closeWarned.current = true;
-        setCloseWarning(true);
+        showCloseWarning();
         return;
       }
       if (decision === 'wait') return;
       // The close (or a reload: the two cannot be told apart) is held for the save. The window is not closed
       // from here afterwards; the user is told that everything is saved and closes it again.
       closeHolding.current = true;
-      void form.flush().then((saved) => {
+      // A save that throws counts as failed: the hold ends and the question shows (never stuck holding).
+      void form.flush().catch(() => false).then(async (saved) => {
         closeHolding.current = false;
-        const outcome = form26HeldCloseOutcome(saved);
-        if (outcome.kind === 'warn') {
-          closeWarned.current = true;
-          setCloseWarning(true);
+        if (!saved) {
+          showCloseWarning();
           return;
         }
+        // Reads (and so forgets) the held close, so a later reload is not taken for a close (T-143 I-1).
+        const outcome = form26HeldCloseOutcome(saved, await heldUnloadWasClose());
+        if (outcome.kind === 'warn') return;
+        if (outcome.kind === 'reload') {
+          // T-143 last fixes (D-C3): a held reload reloads now that everything is saved.
+          void finishHeldUnload({
+            allow: () => { closeAllowed.current = true; },
+            disallow: () => { closeAllowed.current = false; },
+            take: async () => false,
+          });
+          return;
+        }
+        // The window stays open; the user is told and closes it again.
         toast.success(outcome.message);
         announce(outcome.message);
       });
@@ -408,7 +487,7 @@ export function Form26WorkspaceBody(props: {
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [announce]);
+  }, [announce, showCloseWarning, heldQuestion]);
 
   // ---- what the user saw when a box took focus (F3).
   const onEditorFocus = (event: React.FocusEvent<HTMLDivElement>) => {
@@ -703,28 +782,46 @@ export function Form26WorkspaceBody(props: {
         {live}
       </div>
       <ThreeCdDraftDialog open={draftOpen} onOpenChange={setDraftOpen} snapshot={draft} failed={draftRead.state === 'error'} onRetry={draftRead.retry} />
-      <AlertDialog open={closeWarning} onOpenChange={setCloseWarning}>
+      <AlertDialog
+        open={closeWarning}
+        onOpenChange={(open) => {
+          if (open) return;
+          if (leaveAsked.current) {
+            // "Leave without saving?" put away (Stay, Escape, a click outside): the screen and the text stay.
+            leaveAsked.current = false;
+            answerLeave(false);
+          } else {
+            // Stay, Escape and a click outside all mean Stay (closing wave D-7): the next close asks again, and no held
+            // close is left for a later reload to take.
+            heldQuestion.dismissed(() => undefined);
+          }
+          setCloseWarning(false);
+          // Moves made while the window's question showed stay, whatever its answer (T-143 F-1).
+          closeAnswered.current.splice(0).forEach((resolve) => resolve());
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{FORM26_CLOSE_WARNING.title}</AlertDialogTitle>
-            <AlertDialogDescription>{FORM26_CLOSE_WARNING.text}</AlertDialogDescription>
+            <AlertDialogTitle>{warningWords.title}</AlertDialogTitle>
+            <AlertDialogDescription>{warningWords.text}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel
-              autoFocus
-              onClick={() => {
-                closeWarned.current = false;
-              }}
-            >
-              {FORM26_CLOSE_WARNING.stay}
-            </AlertDialogCancel>
+            <AlertDialogCancel autoFocus>{warningWords.stay}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                closeAllowed.current = true;
-                window.close();
+                if (leaveAsked.current) {
+                  // T-143 (F-1, F-2): the move goes; what could not be saved is lost.
+                  answerLeave(true);
+                  return;
+                }
+                // T-143: closes after a close, reloads after a reload (src/lib/heldUnload.ts).
+                void heldQuestion.leave({
+                  allow: () => { closeAllowed.current = true; },
+                  disallow: () => { closeAllowed.current = false; },
+                });
               }}
             >
-              {FORM26_CLOSE_WARNING.close}
+              {warningWords.close}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,7 +1,7 @@
 // Audit Execution: small decisions for step 2 of T-140 (locks, permission, the template sync's deletion rule,
 // completion totals, moves on what the user sees, export columns). Pure, so they are tested without a window.
 
-import { countOf, fileCount, lineItemCount } from './auditExecutionWording';
+import { countOf, lineItemCount } from './auditExecutionWording';
 
 /** SQLite gives 1/0 for booleans; older rows or optimistic updates may hold true/false or '1'/'true'. */
 export function isLockedValue(value: unknown): boolean {
@@ -391,7 +391,7 @@ const unsavedNote = (unsaved: boolean) => (unsaved ? ' Its unsaved text will be 
 
 /** The question asked before each delete in Audit Execution (finding 5): what is removed, in plain words. */
 export function deleteQuestion(
-  what: 'box' | 'section' | 'sections' | 'execution' | 'attachment',
+  what: 'box' | 'section' | 'sections' | 'execution',
   options: { unsaved?: boolean; count?: number; kept?: number } = {}
 ): DeleteQuestion {
   const base = { confirm: 'Delete', cancel: 'Cancel', destructive: true as const };
@@ -424,42 +424,7 @@ export function deleteQuestion(
         title: 'Delete this execution?',
         description: `All its line items, boxes and links to evidence will be removed. ${FILES_STAY}${unsaved ? ' Unsaved text in its boxes will be lost.' : ''}`,
       };
-    case 'attachment':
-      return {
-        ...base,
-        title: 'Remove this attachment?',
-        description: 'The link to this file will be removed. The file stays in the Evidence Vault.',
-        confirm: 'Remove',
-      };
   }
-}
-
-/**
- * The Vault files already attached at one place (the execution, a line item or a box), by file path, so the same
- * file cannot be attached there twice (finding 20).
- */
-export function attachedPathsAt(
-  attachments: readonly { file_path: string; section_id?: string | null; box_id?: string | null }[],
-  level: 'program' | 'section' | 'box',
-  id: string | null
-): Set<string> {
-  return new Set(
-    attachments
-      .filter((item) => {
-        if (level === 'box') return item.box_id === id;
-        if (level === 'section') return item.section_id === id && !item.box_id;
-        return !item.section_id && !item.box_id;
-      })
-      .map((item) => item.file_path)
-  );
-}
-
-/** What the attach dialog says when not every file could be attached; null when all were. */
-export function attachProblemMessage(result: { attached: number; failed: number }): string | null {
-  if (result.failed === 0) return null;
-  return result.attached > 0
-    ? `${fileCount(result.attached)} attached; ${result.failed} could not be attached. Try ${result.failed === 1 ? 'that one' : 'those'} again.`
-    : result.failed === 1 ? 'The file could not be attached. Try again.' : 'The files could not be attached. Try again.';
 }
 
 /**

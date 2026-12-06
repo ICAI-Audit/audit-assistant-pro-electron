@@ -100,8 +100,17 @@ export interface AddLinksAnswer {
   refused: { fileId: string; message: string }[];
 }
 
+/**
+ * T-143 (lane A follow-up): `listExecution`'s answer: list's answer (without ok) or its refusal for the execution,
+ * each line item and each box, keyed "<kind>:<id>".
+ */
+export interface EvidenceExecutionListsAnswer {
+  lists: Record<string, EvidenceListAnswer | EvidenceLinkFailure>;
+}
+
 interface EvidenceLinksBridge {
   list(payload: { place: EvidencePlace }): Promise<EvidenceLinkResult<EvidenceListAnswer>>;
+  listExecution(payload: { programId: string }): Promise<EvidenceLinkResult<EvidenceExecutionListsAnswer>>;
   usage(payload: { engagementId: string }): Promise<EvidenceLinkResult<EvidenceUsageAnswer>>;
   usageOf(payload: { fileId: string }): Promise<EvidenceLinkResult<{ uses: EvidenceUse[] }>>;
   add(payload: { place: EvidencePlace; fileIds: string[] }): Promise<EvidenceLinkResult<AddLinksAnswer>>;
@@ -154,6 +163,7 @@ async function call<K extends keyof EvidenceLinksBridge>(
 
 export const evidenceLinksApi = {
   list: (place: EvidencePlace) => call('list', { place }),
+  listExecution: (programId: string) => call('listExecution', { programId }),
   usage: (engagementId: string) => call('usage', { engagementId }),
   usageOf: (fileId: string) => call('usageOf', { fileId }),
   add: (place: EvidencePlace, fileIds: string[]) => call('add', { place, fileIds }),

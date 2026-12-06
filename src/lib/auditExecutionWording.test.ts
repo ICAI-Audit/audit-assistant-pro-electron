@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxCount, boxesDoneText, progressSentence, contextLine, countOf, fileCount, lineItemCount, rowCount, sentenceCaseArea, yearLabel } from './auditExecutionWording';
+import { boxCount, boxesDoneText, progressSentence, contextLine, countOf, lineItemCount, rowCount, sentenceCaseArea, yearLabel } from './auditExecutionWording';
 
 describe('audit execution wording (T-140 step 3)', () => {
   it('writes counts out, never "(s)" or "(es)"', () => {
@@ -8,8 +8,6 @@ describe('audit execution wording (T-140 step 3)', () => {
     expect(boxCount(2)).toBe('2 boxes');
     expect(lineItemCount(1)).toBe('1 line item');
     expect(lineItemCount(24)).toBe('24 line items');
-    expect(fileCount(1)).toBe('1 file');
-    expect(fileCount(3)).toBe('3 files');
     expect(rowCount(2)).toBe('2 rows');
     expect(countOf(1, 'person', 'people')).toBe('1 person');
     expect(countOf(5, 'person', 'people')).toBe('5 people');

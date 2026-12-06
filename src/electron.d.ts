@@ -22,6 +22,8 @@ declare global {
       /** T-141: Evidence Vault files linked at places of every module (main-process rules: electron/evidence-links.cjs). */
       evidenceLinks?: {
         list: (payload: { place: EvidencePlace }) => Promise<EvidenceLinkResult<{ links: EvidenceLink[] }>>;
+        /** T-143: list's answers for an Audit Execution, its line items and its boxes, keyed "<kind>:<id>". */
+        listExecution?: (payload: { programId: string }) => Promise<EvidenceLinkResult<{ lists: Record<string, unknown> }>>;
         usage: (payload: { engagementId: string }) => Promise<EvidenceLinkResult<{ uses: Record<string, EvidenceUse[]> }>>;
         usageOf: (payload: { fileId: string }) => Promise<EvidenceLinkResult<{ uses: EvidenceUse[] }>>;
         add: (payload: { place: EvidencePlace; fileIds: string[] }) => Promise<EvidenceLinkResult<{
@@ -54,6 +56,8 @@ declare global {
           /** The save window's title; the kind of file when left out. */
           title?: string;
         }) => Promise<string | null>;
+        /** T-143: true when the unload held by Audit Execution's question was a close (false: a reload). */
+        takeCloseIntent?: () => Promise<boolean>;
       };
       gstzen: {
         login: (credentials: { username: string; password: string }) => Promise<any>;
