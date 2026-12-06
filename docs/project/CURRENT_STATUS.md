@@ -184,6 +184,12 @@
 
 - Owner asked for the fix. The audit report Word export drew `ca-india-logo.jpg` (1920×1357) as a 132×132 square; it is now 132×93. Branch `ui-redesign`, not merged, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#word-report-letterhead-logo-4-december-2026).
 
+## T-144 Gross Profit calculator easier to find; Cash Flow wording and row order (6 December 2026)
+
+- **Requested (owner, 6 December 2026):** make the Form 26 Gross Profit calculator easy to find (a button in the row and a note, no banner). Cash Flow rows say only Increase or Decrease, as the figure shows, in brackets when it is a minus. Rows added to the Cash Flow move up or down within their own section only. Branch `Aditya`, committed and pushed for a pull request on the owner's instruction. (The first commit message says T-135; that number was already used on `main`.)
+- **Changed:** `Ratio/Form3CD.jsx` (button on its own line in row b; "From Trading A/c" under the amount). `utils/cashFlow.js` (`movementLabel`, `moveCustomRow`, `sectionItemIds`; an added row may carry `before`). `CFS/index.jsx` (up and down arrows). One function gives the wording to the screen, PDF and Excel. When the two years moved in opposite directions, the row keeps "(Increase) / decrease".
+- **Checks:** `cashFlow.test.js` 7/7; app on a copy of the database (BEEKAY): wording and row moves checked on screen. Further checks are listed in the pull request.
+
 ## T-134 Faster statements, CARO preview, Tax Audit window (4 December 2026)
 
 - **Requested (owner, 4 December 2026):** CARO preview not good; 35,000-ledger Trial Balance slow and BS reloading after PL; Tax Audit clause list too small to read. Branch `Aditya`, committed and pushed for a pull request.

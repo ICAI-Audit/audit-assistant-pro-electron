@@ -4,7 +4,7 @@
  * Each rule re-declares a Tailwind utility the module uses, with its rem value multiplied by --fsr-scale (fsr-tokens.css:
  * 0.9375 up to 1366px, 1 by default, 1.0625 from 1920px, 1.125 from 2560px). Scoped to .fsg-root and its portal root, so
  * no other VERA module is affected, and <html> font-size is untouched. At scale 1 every rule equals the original value.
- * 243 rules from 336 distinct utility classes in 96 files.
+ * 243 rules from 337 distinct utility classes in 96 files.
  * Variants not handled (left unscaled): none.
  */
 .fsg-root .top-1 { top: calc(0.25rem * var(--fsr-scale)); }
