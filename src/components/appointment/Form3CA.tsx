@@ -15,6 +15,7 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
+import { useTaxAuditUdin } from '@/hooks/useTaxAuditUdin';
 import { useEvidenceFiles } from '@/hooks/useEvidenceFiles';
 import { SlotEvidenceField } from '@/components/appointment/SlotEvidenceField';
 import { FORM_3CA_TEXT, form3caPlace } from '@/lib/appointmentEvidence';
@@ -588,6 +589,18 @@ export function Form3CA({
     }
   }, [firmSettings]);
 
+  // T-146: the UDIN starts from the one typed in the Tax Audit UDIN tracker; a typed UDIN is kept.
+  const trackerUdin = useTaxAuditUdin(currentEngagement?.id || null);
+  useEffect(() => {
+    if (trackerUdin) setUdin((current) => current || trackerUdin);
+  }, [trackerUdin]);
+
+  // T-146: the place of signing starts from Settings > Firm profile; a typed place is kept.
+  useEffect(() => {
+    const place = firmSettings?.place?.trim();
+    if (place) setPlaceOfSigning((current) => current || place);
+  }, [firmSettings?.place]);
+
   useEffect(() => {
     if (governingActNameProp !== undefined) {
       setGoverningActName(governingActNameProp || '');
@@ -596,9 +609,9 @@ export function Form3CA({
 
   useEffect(() => {
     if (!currentEngagement || partners.length === 0) return;
-    const matched = currentEngagement.partner_id ? partners.find((partner) => partner.id === currentEngagement.partner_id) : null;
+    const matched = currentEngagement.signing_partner_id ? partners.find((partner) => partner.id === currentEngagement.signing_partner_id) : null;
     setSigningPartnerId(matched?.id || partners[0]?.id || '');
-  }, [currentEngagement?.partner_id, partners]);
+  }, [currentEngagement?.signing_partner_id, partners]);
 
   const pronouns = TAX_AUDITOR_PRONOUNS[pronounSelection];
   const combinedObservations = useMemo(

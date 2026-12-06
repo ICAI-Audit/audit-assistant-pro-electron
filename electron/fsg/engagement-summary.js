@@ -26,7 +26,7 @@ function periodSummary(db, entityId, fy) {
   const empty = { yearLabel: fy ? fy.year_label : null, found: false, tbCount: 0, totalRows: 0, classifiedRows: 0, unclassifiedRows: 0 }
   if (!fy) return empty
   const period = db.prepare(`
-    SELECT ep.id FROM entity_periods ep
+    SELECT ep.id, ep.is_final, ep.final_sign_date, ep.final_sign_place FROM entity_periods ep
       JOIN financial_periods fp ON fp.id = ep.financial_period_id
      WHERE ep.entity_id = ? AND fp.date_from = ? AND fp.date_till = ?`).get(entityId, fy.date_from, fy.date_till)
   if (!period) return empty
@@ -46,6 +46,10 @@ function periodSummary(db, entityId, fy) {
     totalRows: counts.total_rows,
     classifiedRows: counts.classified_rows,
     unclassifiedRows: counts.total_rows - counts.classified_rows,
+    // T-146: the place and date of signing saved when the year was marked Final, for the audit report to start from
+    finalSignDate: period.final_sign_date || null,
+    finalSignPlace: period.final_sign_place || null,
+    isFinal: Boolean(period.is_final),
   }
 }
 

@@ -7,6 +7,7 @@ const CORE_TABLES = new Set([
   'clients',
   'financial_years',
   'client_gstins',
+  'client_branches',
 ]);
 
 // Firm setup: everyone reads it, only an Admin writes it (Settings > Firm profile and Partners).

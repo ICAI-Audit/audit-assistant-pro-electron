@@ -15,6 +15,8 @@ import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
+import { useClientBranches } from '@/hooks/useClientBranches';
+import { useTaxAuditUdin } from '@/hooks/useTaxAuditUdin';
 import { useForm3CBDocument } from '@/hooks/useForm3CBDocument';
 import { FORM_3CB_TEMPLATE_VERSION, form3cbTemplate } from '@/data/form3cbTemplate';
 import { buildSafeDocxFilename, convertHtmlToDocxElements } from './Form3CA';
@@ -286,6 +288,13 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
   const [assesseePan, setAssesseePan] = useState('');
   const [headOfficeAddress, setHeadOfficeAddress] = useState('');
   const [branchDetails, setBranchDetails] = useState('no');
+  // T-146: from the client form's branch list, until the user types their own
+  const { branches: clientBranches } = useClientBranches(currentEngagement?.client_id || null);
+  const [branchesTyped, setBranchesTyped] = useState(false);
+  useEffect(() => {
+    if (branchesTyped || clientBranches.length === 0) return;
+    setBranchDetails(`${clientBranches.length} (${clientBranches.map((b) => b.name).join(', ')})`);
+  }, [clientBranches, branchesTyped]);
   const [accountLabel, setAccountLabel] = useState<AccountLabel>('Profit & Loss Account');
   const [resultTerm, setResultTerm] = useState('profit');
   const [pronounSelection, setPronounSelection] = useState<PronounSelection>('we');
@@ -296,6 +305,18 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
   const [placeOfSigning, setPlaceOfSigning] = useState('');
   const [udin, setUdin] = useState('');
   const initializedRef = useRef<string | null>(null);
+
+  // T-146: the UDIN starts from the one typed in the Tax Audit UDIN tracker; a typed UDIN is kept.
+  const trackerUdin = useTaxAuditUdin(currentEngagement?.id || null);
+  useEffect(() => {
+    if (trackerUdin) setUdin((current) => current || trackerUdin);
+  }, [trackerUdin]);
+
+  // T-146: the place of signing starts from Settings > Firm profile; a typed place is kept.
+  useEffect(() => {
+    const place = firmSettings?.place?.trim();
+    if (place) setPlaceOfSigning((current) => current || place);
+  }, [firmSettings?.place]);
 
   const period = useMemo(() => parseFinancialYearRange(currentEngagement?.financial_year), [currentEngagement?.financial_year]);
   const pronouns = TAX_AUDITOR_PRONOUNS[pronounSelection];
@@ -322,9 +343,9 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
 
   useEffect(() => {
     if (!currentEngagement || partners.length === 0) return;
-    const matched = currentEngagement.partner_id ? partners.find((partner) => partner.id === currentEngagement.partner_id) : null;
+    const matched = currentEngagement.signing_partner_id ? partners.find((partner) => partner.id === currentEngagement.signing_partner_id) : null;
     setSigningPartnerId(matched?.id || partners[0]?.id || '');
-  }, [currentEngagement?.partner_id, partners]);
+  }, [currentEngagement?.signing_partner_id, partners]);
 
   const para3ObservationsHtml = useMemo(() => buildObservationsHtml(para3Observations, 2), [para3Observations]);
   const combinedPara5Observations = useMemo(
@@ -762,7 +783,7 @@ export function Form3CB({ clauseObservations = [], onEditClauseObservation }: Fo
                 </div>
                 <div>
                   <Label>Number/details of branches</Label>
-                  <Input value={branchDetails} onChange={(event) => setBranchDetails(event.target.value)} />
+                  <Input value={branchDetails} onChange={(event) => { setBranchesTyped(true); setBranchDetails(event.target.value); }} />
                 </div>
                 <div className="rounded-[10px] border bg-muted/30 p-3 sm:col-span-2">
                   <div className="mb-2 space-y-0.5">

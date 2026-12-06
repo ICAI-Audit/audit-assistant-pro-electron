@@ -91,7 +91,27 @@ type ClientLike = {
   pin?: string | null;
   constitution?: string | null;
   industry?: string | null;
+  /** T-146: the client's current partners or members, from the Permanent File register (Ownership & Management). */
+  register_partners?: { name: string; designation?: string }[];
 };
+
+/** T-146: current partners / designated partners on the client's register, for clause 9. Empty when not available. */
+async function readRegisterPartners(clientId: string): Promise<{ name: string; designation?: string }[]> {
+  const request = (window as unknown as { electronAPI?: { permanentFile?: { request?: (r: unknown) => Promise<{ success: boolean; data?: unknown }> } } })
+    .electronAPI?.permanentFile?.request;
+  if (!request) return [];
+  try {
+    const res = await request({ action: 'history', clientId });
+    if (!res?.success) return [];
+    const today = new Date().toISOString().slice(0, 10);
+    const history = ((res.data as { history?: Array<{ kind: string; effectiveUntil: string | null; attributes?: { name?: string; designation?: string } }> })?.history) || [];
+    return history
+      .filter((r) => r.kind === 'partner' && (r.effectiveUntil === null || r.effectiveUntil > today) && r.attributes?.name)
+      .map((r) => ({ name: String(r.attributes?.name).trim(), designation: r.attributes?.designation }));
+  } catch {
+    return [];
+  }
+}
 
 type GstinRow = {
   id: string;
@@ -351,20 +371,30 @@ const createClausePrefill = (
         links: [setupLink],
         missingFields: ['Whether the assessee has opted for taxation under section 115BA/115BAA/115BAB/115BAC/115BAD/115BAE'],
       };
-    case 'clause_9':
+    case 'clause_9': {
+      // T-146: names from the client's register; the profit-sharing ratio is still typed here
+      const fromRegister = (client?.register_partners || []).map((p) => ({
+        name: p.name,
+        status_or_capacity: p.designation || 'Partner',
+        profit_sharing_ratio: '',
+        remuneration_or_interest_change: '',
+        date_of_change: '',
+        remarks: '',
+      }));
       return {
         responseHtml: '',
         responseJson: {
           structured: {
             whether_there_was_change_during_year: '',
             change_remarks: '',
-            partners_or_members: [],
+            partners_or_members: fromRegister,
           },
         },
         status: 'needs_input',
-        links: [setupLink],
+        links: fromRegister.length ? [clientLink, setupLink] : [setupLink],
         missingFields: ['Partners or members particulars'],
       };
+    }
     case 'clause_10':
       return client?.industry || setup.nature_of_business
         ? {
@@ -929,8 +959,10 @@ export function useTaxAudit(engagement: EngagementLike | null | undefined) {
       .eq('id', engagement.client_id)
       .maybeSingle();
     if (error) throw error;
-    setClient((data || null) as ClientLike | null);
-    return (data || null) as ClientLike | null;
+    const row = (data || null) as ClientLike | null;
+    if (row) row.register_partners = await readRegisterPartners(row.id);
+    setClient(row);
+    return row;
   }, [engagement?.client_id]);
 
   const fetchGstins = useCallback(async (clientId?: string | null) => {

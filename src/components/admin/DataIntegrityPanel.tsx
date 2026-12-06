@@ -65,6 +65,7 @@ import {
 import { toast } from 'sonner';
 import { ClientIdentityFields, useIdentityFields } from '@/components/clients/ClientIdentityFields';
 import { normalisePan } from '@/shared/clientIdentity';
+import { findPossibleDuplicateClients } from '@/lib/clientDuplicates';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 
 interface ProblemEngagement {
@@ -275,13 +276,11 @@ export function DataIntegrityPanel() {
   const handleCreateClient = async () => {
     if (!createClientTarget || !newClientName.trim()) return;
     
-    // Check if client with same name exists
-    const existingClient = allClients.find(
-      c => c.name.toLowerCase() === newClientName.trim().toLowerCase()
-    );
-    
-    if (existingClient) {
-      toast.error(`Client "${newClientName}" already exists. Please use "Reassign" instead.`);
+    // T-146: the same check as the client form - a similar name (Pvt / Ltd ignored) or the same PAN, inactive clients too
+    const { data: onFile } = await db.from('clients').select('id, name, pan, cin').execute();
+    const matches = findPossibleDuplicateClients({ name: newClientName, pan: newClientPan }, onFile || []);
+    if (matches.length > 0) {
+      toast.error(`This may already be a client: ${matches.map((m) => `${m.name} (${m.reasons.join(', ')})`).join('; ')}. Please use "Reassign" instead.`);
       return;
     }
     if (!newClientIdentity.submit(['pan'])) return;

@@ -22,7 +22,10 @@ import { Client } from '@/hooks/useClients';
 interface ClientComboboxProps {
   clients: Client[];
   value: string;
-  onSelect: (clientName: string) => void;
+  /** The chosen client's name and record id (T-146: the id, so two clients with one name are told apart). */
+  onSelect: (clientName: string, clientId: string) => void;
+  /** The chosen client's id, to tick the right row when two clients share a name. */
+  selectedId?: string;
   onCreateNew: () => void;
   /** Opens the client for editing; a pencil shows on each row when it is given. */
   onEdit?: (client: Client) => void;
@@ -33,6 +36,7 @@ export function ClientCombobox({
   clients,
   value,
   onSelect,
+  selectedId,
   onCreateNew,
   onEdit,
   disabled = false,
@@ -143,12 +147,18 @@ export function ClientCombobox({
             
             {Object.entries(groupedClients).map(([industry, industryClients]) => (
               <CommandGroup key={industry} heading={industry}>
-                {industryClients.map((client) => (
+                {industryClients.map((client) => {
+                  const inactive = client.status && client.status !== 'active';
+                  return (
                   <CommandItem
                     key={client.id}
-                    value={client.name}
+                    value={`${client.name} ${client.id}`}
+                    disabled={Boolean(inactive)}
+                    title={inactive ? 'Inactive client. Make it active in Settings > Clients to start an engagement.' : undefined}
+                    className={inactive ? 'opacity-60' : undefined}
                     onSelect={() => {
-                      onSelect(client.name);
+                      if (inactive) return;
+                      onSelect(client.name, client.id);
                       setOpen(false);
                       setSearchValue('');
                       setIndustryFilter(null);
@@ -157,12 +167,13 @@ export function ClientCombobox({
                     <Check
                       className={cn(
                         'mr-2 h-4 w-4',
-                        value === client.name ? 'opacity-100' : 'opacity-0'
+                        (selectedId ? selectedId === client.id : value === client.name) ? 'opacity-100' : 'opacity-0'
                       )}
                     />
                     <div className="flex items-center gap-2">
                       <Building2 className="h-3 w-3 text-muted-foreground" />
                       {client.name}
+                      {inactive && <Badge variant="outline" className="text-[10px]">Inactive</Badge>}
                     </div>
                     {onEdit && (
                       // the pencil edits this client; it must not also select it
@@ -187,7 +198,8 @@ export function ClientCombobox({
                       </span>
                     )}
                   </CommandItem>
-                ))}
+                  );
+                })}
               </CommandGroup>
             ))}
             

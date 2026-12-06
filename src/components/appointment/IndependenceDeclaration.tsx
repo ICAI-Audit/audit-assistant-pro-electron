@@ -83,19 +83,21 @@ export function IndependenceDeclaration() {
   // T-141: this assignment's Vault files, for the signed declarations slot's "not attached here" line.
   const { files } = useEvidenceFiles(currentEngagement?.id);
   const [showPreview, setShowPreview] = useState(false);
+  // T-146: the declarant is the signed-in user; name, membership number and designation come from My Account
+  const { profile: me } = useAuth();
 
   const defaultState = useMemo<IndependenceFormState>(() => ({
     declarationType: 'audit',
     firmName: firmSettings?.firm_name || '',
-    declarantName: '',
-    membershipNo: '',
-    designation: '',
+    declarantName: me?.full_name || '',
+    membershipNo: me?.membership_number || '',
+    designation: me?.designation || '',
     clientName: currentEngagement?.client_name || '',
     financialYear: currentEngagement?.financial_year || '',
     engagementPeriod: buildEngagementPeriod(currentEngagement?.financial_year),
     declarationDate: '',
-    place: '',
-  }), [currentEngagement?.client_name, currentEngagement?.financial_year, currentEngagement?.id, firmSettings?.firm_name]);
+    place: firmSettings?.place || '',
+  }), [currentEngagement?.client_name, currentEngagement?.financial_year, currentEngagement?.id, firmSettings?.firm_name, firmSettings?.place, me?.full_name, me?.membership_number, me?.designation]);
 
   const [formState, setFormState] = useState<IndependenceFormState>(defaultState);
 

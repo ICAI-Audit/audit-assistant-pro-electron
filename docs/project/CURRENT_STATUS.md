@@ -184,6 +184,29 @@
 
 - Owner asked for the fix. The audit report Word export drew `ca-india-logo.jpg` (1920×1357) as a 132×132 square; it is now 132×93. Branch `ui-redesign`, not merged, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#word-report-letterhead-logo-4-december-2026).
 
+## T-146 Client facts typed once (6 December 2026)
+
+- **Requested (owner, 6 December 2026):** build all nine suggestions of the review "Client Data Entered Twice". The branch list sits on the client form. The signing partner is optional. Fees are not carried forward. CARO is left as it is. Branch `Aditya`; not committed.
+- **Database (additive, at every start; no numbered migration):** `engagements.signing_partner_id` (partners.id). New table `client_branches` (name, address, audited by us or a branch auditor). Triggers keep it in step with FSG `fsg_branches` both ways. A branch with Trial Balances cannot be renamed or deleted from the client form; FSG's Branch Master still can. Write access is the same as `client_gstins` (`electron/permissions.cjs`, `electron/sqlite-authorization.cjs`).
+- **Changed:**
+  1. New / Edit Engagement ask for an optional signing partner. Letters, Form 3CA/3CB, the eligibility certificate, the previous-auditor letter and the audit report use it.
+  2. Duplicate clients: Bulk Import skips rows already on file (inactive too) or repeated in the sheet. It reads a Constitution column, or works the constitution out from the LLPIN, CIN or PAN. The New Engagement picker shows inactive clients greyed out and picks by record, not by name. "Create anyway" asks for a reason, saved in the notes. Data Integrity uses the same check.
+  3. Letters: the partner's membership number and PAN, the GSTIN from the client form, and the place from Settings.
+  4. Branches: typed once on the client form. The Permanent File shows them (the old free-text lines stay as "earlier branch notes"). The audit report offers "Use them" for branch-auditor branches. Form 3CB fills the number and names.
+  5. Ownership & Management records take DIN, designation and "signs the financial statements". FSG Signing authorities add people from it. Tax Audit clause 9 takes the partners' names from it.
+  6. FSG Generate Financials lists the firm's own partners from Settings first ("Your firm (from Settings)").
+  7. Signing details: the audit report starts with the engagement's partner and with FSG's Final date and place (else the Settings place). Form 3CA/3CB start with the Settings place and the Tax Audit tracker's UDIN. The Independence and Confidentiality declarations start with the user's name, membership number and designation from My Account.
+  8. Carry forward: a new engagement of a client with an earlier one offers to copy the team, the compliance answers (Evaluate again) and the audit report settings (no figures, dates, UDIN or predecessor).
+  9. Copies kept current: Audit Report setup takes CIN, office and nature from the client; Tax Audit setup shows the client's PAN and address after every reload.
+- **Not changed:** the separate engagement letter screen (`/appointment/engagement-letter`); no button opens it.
+- **Checks:** type check; build; `lint:fsr-ui`; unit tests (client import 9, carry forward 3, FSG utils); branch-sync check on a fresh database (16/16); `test:db-migrations` 6/6; T-003 access 39/39; Permanent File 82/82. Not yet checked on screen.
+
+## T-145 Tax Computation uses "Tax Year" and the Income-tax Act, 2025 section numbers (6 December 2026)
+
+- **Requested (owner, 6 December 2026):** the tool is used from Tax Year 2026-27, so the FSG Tax Computation should say "Tax Year" instead of "Assessment Year", and interest under 234A, 234B and 234C should use the new section numbers. Branch `Aditya`; not committed.
+- **Changed:** `utils/taxComputation.js` (`yearDates` gives `tyLabel` = the financial year, e.g. 2026-27, in place of `ayLabel`; notes and the depreciation label name the Income-tax Act, 2025), `utils/taxComputationIO.js` (Excel lines), `TaxComputation/index.jsx` (title, header, PDF, interest rows and workings). 234A/234B/234C are now sections 423/424/425; 44AD/44ADA is now section 58. Interest under s.424 still runs from 1 April after the tax year. The rounding references (s.288A, s.288B) are unchanged, because their new numbers were not confirmed.
+- **Checks:** FSG unit tests 115/115; `fsg-excel-theme-forms-checks` 38/38; build passes.
+
 ## T-144 Gross Profit calculator easier to find; Cash Flow wording and row order (6 December 2026)
 
 - **Requested (owner, 6 December 2026):** make the Form 26 Gross Profit calculator easy to find (a button in the row and a note, no banner). Cash Flow rows say only Increase or Decrease, as the figure shows, in brackets when it is a minus. Rows added to the Cash Flow move up or down within their own section only. Branch `Aditya`, committed and pushed for a pull request on the owner's instruction. (The first commit message says T-135; that number was already used on `main`.)

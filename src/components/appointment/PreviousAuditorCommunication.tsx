@@ -506,8 +506,8 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
   }, [firmSettings]);
 
   useEffect(() => {
-    if (currentEngagement?.partner_id) {
-      const matched = partners.find((partner) => partner.id === currentEngagement.partner_id);
+    if (currentEngagement?.signing_partner_id) {
+      const matched = partners.find((partner) => partner.id === currentEngagement.signing_partner_id);
       if (matched) {
         setPartnerName(matched.name);
         setPartnerMemNo(matched.membership_number);
@@ -518,7 +518,7 @@ export function PreviousAuditorCommunication({ onOpenChange }: PreviousAuditorCo
       setPartnerName(partners[0].name);
       setPartnerMemNo(partners[0].membership_number);
     }
-  }, [currentEngagement?.partner_id, partners, partnerName]);
+  }, [currentEngagement?.signing_partner_id, partners, partnerName]);
 
   useEffect(() => {
     setFinancialYear(currentEngagement?.financial_year || '');

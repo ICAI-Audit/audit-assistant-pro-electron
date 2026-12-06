@@ -804,7 +804,8 @@ function SetupPanel({
     setDraft(setup);
   }, [setup]);
 
-  // Auto-populate PAN and Address from client master
+  // Auto-populate PAN and Address from client master. T-146: also after the setup row is re-read, so the screen never
+  // shows an old PAN or address that was copied in when the tax audit was first opened.
   useEffect(() => {
     if (client) {
       const clientAddress = buildSetupClientAddress(client);
@@ -814,7 +815,7 @@ function SetupPanel({
         address: clientAddress || prev.address,
       }));
     }
-  }, [client]);
+  }, [client, setup]);
 
   const { selectedReportForm, auditedUnderOtherLaw } = resolveTaxAuditReportFormState({
     formType: draft.form_type,

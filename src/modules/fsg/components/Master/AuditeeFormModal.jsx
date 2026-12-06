@@ -102,8 +102,8 @@ export default function AuditeeFormModal({ editing, onSaved, onClose }) {
     branches: (
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
-          <p className="text-sm text-muted-foreground">Branches of this client. Adding the first branch marks the client as having branches.</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setBranchesOpen(true)}>Show branches</Button>
+          <p className="text-sm text-muted-foreground">The list above is the client's branch list. Here you can see which Trial Balances use each branch, and rename a branch that has Trial Balances.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setBranchesOpen(true)}>Trial Balances by branch</Button>
         </div>
         <Dialog open={branchesOpen} onOpenChange={setBranchesOpen}>
           <DialogContent className="max-w-2xl overflow-y-auto" style={{ maxHeight: "calc(var(--fsr-viewport-h, 100%) * 0.88)" }}>

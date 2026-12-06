@@ -23,6 +23,8 @@ import { useKeyAuditMatters } from '@/hooks/useKeyAuditMatters';
 import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
+import { useEngagement } from '@/contexts/EngagementContext';
+import { branchLine, useClientBranches } from '@/hooks/useClientBranches';
 import {
   type AuditReportMainContent,
   type EmphasisOfMatterItem,
@@ -81,6 +83,12 @@ function StatusSelect({
 }
 
 export function MainReportEditor({ engagementId, clientName, financialYear, onSetupRefresh, kamLocked = false }: MainReportEditorProps) {
+  // T-146: the branches on the client form that another auditor audits
+  const { currentEngagement } = useEngagement();
+  const { branches: clientBranches } = useClientBranches(currentEngagement?.id === engagementId ? currentEngagement?.client_id : null);
+  const branchAuditorLines = clientBranches
+    .filter((b) => b.audited_by === 'branch_auditor')
+    .map((b) => `${branchLine(b)}${b.branch_auditor ? ` (audited by ${b.branch_auditor})` : ''}`);
   const [activeTab, setActiveTab] = useState('configuration');
   const [previewMode, setPreviewMode] = useState(false);
   const [previewHtml, setPreviewHtml] = useState('');
@@ -613,6 +621,23 @@ export function MainReportEditor({ engagementId, clientName, financialYear, onSe
                         onChange={(e) => saveSetupPatch({ predecessor_report_date: e.target.value })}
                       />
                     </div>
+                  </div>
+                )}
+
+                {branchAuditorLines.length > 0 && (!setup.has_branch_auditors || !(setup.branch_locations || '').trim()) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-3 py-2 text-sm">
+                    <span className="text-muted-foreground">
+                      The client form lists {branchAuditorLines.length} branch{branchAuditorLines.length === 1 ? '' : 'es'} audited by a branch auditor.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={configDisabled}
+                      onClick={() => saveSetupPatch({ has_branch_auditors: true, branch_locations: branchAuditorLines.join('; ') })}
+                    >
+                      Use them
+                    </Button>
                   </div>
                 )}
 

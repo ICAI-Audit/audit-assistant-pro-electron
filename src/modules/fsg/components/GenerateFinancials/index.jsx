@@ -471,9 +471,18 @@ export default function GenerateFinancials({
                   ))}
                 </optgroup>
               )}
-              {globalAuditors.length > 0 && (
-                <optgroup label="Audit firm master (all auditees)">
-                  {globalAuditors.map(a => (
+              {globalAuditors.some(a => a.from_settings) && (
+                <optgroup label="Your firm (from Settings)">
+                  {globalAuditors.filter(a => a.from_settings).map(a => (
+                    <option key={`g:${a.id}`} value={`g:${a.id}`}>
+                      {a.name}{a.designation ? `, ${a.designation}` : ''}{a.membership_number ? ` (M.No. ${a.membership_number})` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {globalAuditors.some(a => !a.from_settings) && (
+                <optgroup label="Other audit firms (all auditees)">
+                  {globalAuditors.filter(a => !a.from_settings).map(a => (
                     <option key={`g:${a.id}`} value={`g:${a.id}`}>
                       {a.firm_name ? `${a.firm_name} — ` : ''}{a.name}{a.designation ? `, ${a.designation}` : ''}{a.membership_number ? ` (M.No. ${a.membership_number})` : ''}
                     </option>
