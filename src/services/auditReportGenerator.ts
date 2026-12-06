@@ -8,6 +8,7 @@ import {
   buildManagementResponsibilitiesParagraph,
 } from '@/data/auditReportStandardWordings';
 import { buildLegalRegulatorySection } from '@/data/legalRegulatoryWordings';
+import { longDateFromIso, previousYearEndLabel } from '@/lib/auditReportDates';
 import type { AuditReportSetup } from '@/hooks/useAuditReportSetup';
 import type { AuditReportMainContent } from '@/hooks/useAuditReportContent';
 import type { KeyAuditMatter } from '@/hooks/useKeyAuditMatters';
@@ -188,7 +189,14 @@ export class AuditReportGenerator {
       
       // Mandatory predecessor auditor paragraph (highlighted yellow) + closing sentence (not highlighted)
       if (hasPredecessorAuditorMatter) {
-        const predecessorAuditorParagraph = `The comparative financial information of the Company included in these standalone financial statements, are based on the previously issued standalone financial statements for the year ended ${financialYearLabel}, which were audited by the predecessor auditors who, vide their report dated ______________, expressed an unmodified opinion.`;
+        // The screen passes the current year end ("31st March 2026"); a bare year ("2025-26") also works.
+        const endYear = /(\d{4})\s*$/.exec(financialYearLabel || '');
+        const previousYearEnd =
+          previousYearEndLabel(financialYearLabel) ||
+          (endYear ? `31st March ${Number(endYear[1]) - 1}` : financialYearLabel);
+        const predecessorName = (setup.predecessor_auditor_name || '').trim();
+        const predecessorDate = longDateFromIso(setup.predecessor_report_date) || '______________';
+        const predecessorAuditorParagraph = `The comparative financial information of the Company included in these standalone financial statements, are based on the previously issued standalone financial statements for the year ended ${previousYearEnd}, which were audited by ${predecessorName ? `${predecessorName}, the predecessor auditors, who` : 'the predecessor auditors who'}, vide their report dated ${predecessorDate}, expressed an unmodified opinion.`;
         blocks.push({ kind: 'paragraph', text: predecessorAuditorParagraph, highlight: 'yellow' });
         blocks.push({ kind: 'paragraph', text: 'Our opinion is not modified in respect of this matter.' });
       }
@@ -202,7 +210,7 @@ export class AuditReportGenerator {
         blocks.push({ kind: 'paragraph', text: 'Our opinion is not modified in respect of this matter.' });
       } else if (content.has_other_matter && !hasBranchAuditorsMatter && !hasPredecessorAuditorMatter) {
         // User selected other matter but provided no content and no mandatory matters
-        blocks.push({ kind: 'paragraph', text: "USER DEFINED - kinldy fill up - in case applicable-else remove this 'other matter' paragraph", highlight: 'yellow' });
+        blocks.push({ kind: 'paragraph', text: "USER DEFINED - kindly fill up - in case applicable-else remove this 'other matter' paragraph", highlight: 'yellow' });
         blocks.push({ kind: 'paragraph', text: 'Our opinion is not modified in respect of this matter.' });
       }
     }

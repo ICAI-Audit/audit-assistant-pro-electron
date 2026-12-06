@@ -15,6 +15,8 @@ interface Props {
   hasClient: boolean;
 }
 
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
 /** Where a CA keeps their own usual answers: for themselves or for one auditee. */
 export function CaroDefaultsDialog({ open, onOpenChange, defaults, clientName, hasClient }: Props) {
   const [scope, setScope] = useState<CaroDefaultScope>('user');
@@ -79,8 +81,9 @@ export function CaroDefaultsDialog({ open, onOpenChange, defaults, clientName, h
         <div role="radiogroup" aria-label="Whose defaults" className="grid grid-cols-2 gap-3">
           {choices.map(([value, Icon, title, detail]) => (
             <button key={value} type="button" role="radio" aria-checked={scope === value} disabled={value === 'client' && !hasClient} onClick={() => choose(value)}
-              className={cn('flex items-start gap-3 rounded-lg border p-3 text-left disabled:opacity-50', scope === value ? 'border-primary bg-primary/5' : 'hover:border-slate-400')}>
-              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              className={cn('flex items-start gap-3 rounded-lg border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50', FOCUS,
+                scope === value ? 'border-primary bg-primary/5' : 'enabled:hover:border-primary/50 enabled:hover:bg-muted/50')}>
+              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">{title}</span>
                 <span className="block truncate text-xs text-muted-foreground">{detail}</span>
@@ -97,7 +100,7 @@ export function CaroDefaultsDialog({ open, onOpenChange, defaults, clientName, h
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f); }} />
         </div>
         {parsed && parsed.errors.length > 0 && (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+          <div role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger-ink">
             <p className="font-semibold">Nothing was saved. Correct the file and upload it again.</p>
             <ul className="mt-1 list-disc pl-5">{parsed.errors.slice(0, 8).map((e) => <li key={e}>{e}</li>)}</ul>
             {parsed.errors.length > 8 && <p>and {parsed.errors.length - 8} more</p>}
@@ -125,8 +128,8 @@ export function CaroDefaultsDialog({ open, onOpenChange, defaults, clientName, h
           </div>
         )}
         {count > 0 && !confirmClear && (
-          <button type="button" onClick={() => setConfirmClear(true)} className="flex items-center gap-1.5 self-start text-xs text-destructive hover:underline">
-            <Trash2 className="h-3.5 w-3.5" />Remove these defaults
+          <button type="button" onClick={() => setConfirmClear(true)} className={cn('flex items-center gap-1.5 self-start rounded text-xs text-destructive hover:underline', FOCUS)}>
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Remove these defaults
           </button>
         )}
       </DialogContent>

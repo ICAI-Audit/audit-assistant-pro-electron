@@ -30,7 +30,7 @@ export function buildLegalRegulatorySection(
   };
 
   // 1. CARO Statement
-  paragraphs.push({ text: buildCAROStatement(setup) });
+  paragraphs.push(buildCAROStatement(setup));
 
   // 2. Section 143(3) reporting
   paragraphs.push({ text: '2.\tAs required by Section 143(3) of the Act, we report that:' });
@@ -83,11 +83,11 @@ export function buildLegalRegulatorySection(
   return paragraphs;
 }
 
-function buildCAROStatement(setup: AuditReportSetup): string {
+function buildCAROStatement(setup: AuditReportSetup): LegalRegulatoryParagraph {
   if (setup.caro_applicable_status === 'not_applicable') {
-    return `1.\tAs the Company falls within the class of companies specified under paragraph 1(2)(iii)/(iv)/(v) of the Companies (Auditor's Report) Order, 2020 ("the Order") issued by the Central Government of India in terms of sub-section (11) of section 143 of the Act, the said Order is not applicable to the Company.`;
+    return { text: `1.\tAs the Company falls within the class of companies specified under paragraph 1(2)(iii)/(iv)/(v) of the Companies (Auditor's Report) Order, 2020 ("the Order") issued by the Central Government of India in terms of sub-section (11) of section 143 of the Act, the said Order is not applicable to the Company.`, highlight: 'yellow' };
   } else {
-    return `1.\tAs required by the Companies (Auditor's Report) Order, 2020 ("CARO 2020"), issued by the Central Government of India in terms of section 143(11) of the Act, we give in the Annexure ${setup.caro_annexure_letter || 'A'} a statement on the matters specified in paragraphs 3 and 4 of the Order, to the extent applicable.`;
+    return { text: `1.\tAs required by the Companies (Auditor's Report) Order, 2020 ("CARO 2020"), issued by the Central Government of India in terms of section 143(11) of the Act, we give in the Annexure ${setup.caro_annexure_letter || 'A'} a statement on the matters specified in paragraphs 3 and 4 of the Order, to the extent applicable.` };
   }
 }
 
@@ -339,7 +339,7 @@ function buildFundRoutingParagraph(content: AuditReportMainContent): LegalRegula
     // Default standard paragraph
     return { text: `\tiv.\t(a)\tThe Management has represented that, to the best of its knowledge and belief, no funds (which are material either individually or in the aggregate) have been advanced or loaned or invested (either from borrowed funds or share premium or any other sources or kind of funds) by the Company to or in any other person or entity, including foreign entity ("Intermediaries"), with the understanding, whether recorded in writing or otherwise, that the Intermediary shall, whether, directly or indirectly lend or invest in other persons or entities identified in any manner whatsoever by or on behalf of the Company ("Ultimate Beneficiaries") or provide any guarantee, security or the like on behalf of the Ultimate Beneficiaries;\n\t(b)\tThe Management has represented, that, to the best of its knowledge and belief, no funds (which are material either individually or in the aggregate) have been received by the Company from any person or entity, including foreign entity ("Funding Parties"), with the understanding, whether recorded in writing or otherwise, that the Company shall, whether, directly or indirectly, lend or invest in other persons or entities identified in any manner whatsoever by or on behalf of the Funding Party ("Ultimate Beneficiaries") or provide any guarantee, security or the like on behalf of the Ultimate Beneficiaries;\n\t(c)\tBased on the audit procedures that have been considered reasonable and appropriate in the circumstances, nothing has come to our notice that has caused us to believe that the representations under sub-clause (i) and (ii) of Rule 11(e), as provided under (a) and (b) above, contain any material misstatement.` };
   } else if ((status === 'no' || status === 'qualified') && details) {
-    return { text: `\tv.\t${details}` };
+    return { text: `\tiv.\t${details}` };
   }
   
   return { text: `\tiv.\t[Fund routing status - USER DEFINED]`, highlight: 'yellow' };
