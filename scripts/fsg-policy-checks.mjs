@@ -10,9 +10,11 @@ export async function checkPolicyFormat({ root, userData, check, staff, entityId
   const bundle = require('esbuild').buildSync({ stdin: { contents: `
     export * from './src/modules/fsg/utils/policyWorkbook.js';
     export { pointLabel } from './src/modules/fsg/utils/pointLabel.js';
+    export { defaultGeneralNote, resetGeneralNote } from './src/modules/fsg/utils/generalNoteDefaults.js';
+    export { upgradeCompanyPolicy } from './src/modules/fsg/utils/companyPolicyUpgrade.js';
 `, resolveDir: root }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' })
   const bundlePath = join(userData, 'policy-workbook.cjs'); writeFileSync(bundlePath, bundle.outputFiles[0].contents)
-  const { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, pointsFromPolicyRows, policyBlocks, stripSectionNumbering, pointLabel } = require(bundlePath)
+  const { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, pointsFromPolicyRows, policyBlocks, stripSectionNumbering, pointLabel, defaultGeneralNote, resetGeneralNote, upgradeCompanyPolicy } = require(bundlePath)
   const reopen = (wb) => XLSX.read(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }))
 
   // The owner's AS-1 example, typed with its own "(b)" numbering.
@@ -63,11 +65,49 @@ export async function checkPolicyFormat({ root, userData, check, staff, entityId
   const parsed = parsePolicyWorkbook(reopen(buildPolicyFilledWorkbook(mixed)), mixed)
   check('Policy categories read from the filled workbook with the explicit tab boundary', parsed.errors.length === 0 && parsed.regulatoryStart === 1, parsed)
   try {
-    for (const start of [1, 0, -1]) {
+    const company = { name: 'Synthetic Default Company', constitution_display: 'Company' }
+    const legacy = require(join(root,'src/modules/fsg/data/legacyCompanyPolicy.json'))
+    const legacyNote = { title: 'Significant Accounting Policies & Additional Regulatory Information', position: 'last', points: legacy.map((p,i) => ({id:`old-${i}`,header:p.header,contentHtml:p.contentHtml?.replace('{{entityName}}',company.name)||'<p>Saved linked figures 123</p>'})) }
+    legacyNote.points.find(p=>p.header==='Revaluation of Property, Plant & Equipment').contentHtml = '<p>Reviewed revaluation retained</p>'
+    await staff('generalNotes:save',entityId,periodId,legacyNote)
+    const legacyRead = (await staff('generalNotes:get',entityId,periodId)).result
+    const upgraded = upgradeCompanyPolicy(legacyRead,company)
+    await staff('generalNotes:save',entityId,periodId,upgraded)
+    const upgradedRead = (await staff('generalNotes:get',entityId,periodId)).result
+    check('Existing company upgrade saves current defaults while retaining edited disclosure and Note Last',upgradedRead?.points.length===41 && upgradedRead.regulatoryStart===18 && upgradedRead.position==='last' && upgradedRead.points.find(p=>p.header==='Revaluation of Property, Plant & Equipment').contentHtml==='<p>Reviewed revaluation retained</p>')
+    check('Existing company upgrade keeps the complete previous note in its atomic saved document',JSON.stringify(upgradedRead?.policyTemplatePrevious)===JSON.stringify(legacyRead))
+    await staff('generalNotes:save',entityId,periodId,upgradedRead.policyTemplatePrevious)
+    check('Existing company upgrade backup restores the original saved note exactly',JSON.stringify((await staff('generalNotes:get',entityId,periodId)).result)===JSON.stringify(legacyRead))
+    const seeded = defaultGeneralNote(company)
+    await staff('generalNotes:save', entityId, periodId, seeded)
+    const reopened = (await staff('generalNotes:get', entityId, periodId)).result
+    check('Company workbook default saves/reopens 18 policies and 23 disclosures including editable ratio/RPT tables',
+      reopened?.regulatoryStart === 18 && reopened.points.length === 41 &&
+      reopened.points[18].header === 'Expenditure in Foreign Currency' &&
+      reopened.points.at(-1).contentHtml.includes('<table>'), reopened)
+    const custom = { ...reopened, points: reopened.points.map((p, i) => i === 0 ? { ...p, contentHtml: '<p>User changed this policy.</p>' } : p) }
+    await staff('generalNotes:save', entityId, periodId, custom)
+    const edited = (await staff('generalNotes:get', entityId, periodId)).result
+    check('Company default remains editable and user wording survives authorized save/reopen',
+      edited?.points[0].contentHtml === '<p>User changed this policy.</p>' && edited.regulatoryStart === 18, edited?.points[0])
+    const reset = resetGeneralNote(company, undefined, edited)
+    await staff('generalNotes:save', entityId, periodId, reset)
+    const resetRead = (await staff('generalNotes:get', entityId, periodId)).result
+    check('Explicit company reset preserves complete persisted ratio/RPT disclosures and category boundary',
+      resetRead?.regulatoryStart === 18 &&
+      JSON.stringify(resetRead.points.filter(p => /Financial Ratios|Related Party Disclosure/.test(p.header))) ===
+      JSON.stringify(edited.points.filter(p => /Financial Ratios|Related Party Disclosure/.test(p.header))), resetRead?.regulatoryStart)
+    for (const start of [1, 0, -1, 2]) {
       const save = await staff('generalNotes:save', entityId, periodId, { ...parsed, regulatoryStart: start })
       const read = await staff('generalNotes:get', entityId, periodId)
       check(`Policy category boundary ${start} survives authorized SQLite save/reopen`, save.ok && read.ok && read.result?.regulatoryStart === start && read.result.points?.length === 2, read)
     }
+    const nonCompany = defaultGeneralNote({ constitution_display: 'Partnership' })
+    const nonCompanyUpload = parsePolicyWorkbook(reopen(buildPolicyFilledWorkbook(nonCompany)), nonCompany)
+    await staff('generalNotes:save', entityId, periodId, { ...nonCompany, ...nonCompanyUpload })
+    const nonCompanyRead = (await staff('generalNotes:get', entityId, periodId)).result
+    check('Non-company categorized Excel upload and authorized save/reopen retain eight policies and two disclosures',
+      !nonCompanyUpload.errors.length && nonCompanyRead?.regulatoryStart === 8 && nonCompanyRead.points.length === 10 && nonCompanyRead.points[8].header === 'Related Party Transaction', nonCompanyRead?.regulatoryStart)
     const protectedNote = { regulatoryStart: 0, ratioAutoSnapshot: { current: { cy: 1.23 } }, points: [
       { id: 'saved-ratio', header: 'Financial Ratios', contentHtml: '<p>Saved ratio disclosure 1.23</p>', comments: [{ html: '<p>Ratio review</p>' }] },
       { id: 'saved-rpt', header: 'Related Party Disclosure', contentHtml: '<p>Saved related-party disclosure 150000</p>', comments: [{ html: '<p>RPT review</p>' }] },

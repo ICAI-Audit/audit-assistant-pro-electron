@@ -31,4 +31,9 @@ describe('Additional Regulatory Information section', () => {
     expect(regulatoryStart({ ...note, regulatoryStart: 99 })).toBe(-1)
     expect(regulatoryStart({ points: [] })).toBe(-1)
   })
+
+  it('retains an empty regulatory tab at the end and when all points are removed', () => {
+    expect(regulatoryStart({ ...note, regulatoryStart: note.points.length })).toBe(note.points.length)
+    expect(regulatoryStart({ points: [], regulatoryStart: 0 })).toBe(0)
+  })
 })
