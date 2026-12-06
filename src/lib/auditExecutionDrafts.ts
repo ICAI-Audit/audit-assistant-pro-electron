@@ -14,6 +14,12 @@ export interface BoxDraft {
   label: string;
   content?: string;
   header?: string;
+  /**
+   * Fix round 5 (review R4-I2): the box's text and name as stored when this draft began (moved on by each save of
+   * it). A save compares the stored box with this, so a change made in another window is never overwritten unasked,
+   * whatever the screen has re-read since.
+   */
+  loaded?: { content: string | null; header: string | null };
 }
 
 export type DraftField = 'content' | 'header';
@@ -29,6 +35,7 @@ export interface DraftBoxRef {
   id: string;
   section_id?: string | null;
   header?: string | null;
+  content?: string | null;
 }
 
 const hasText = (draft: BoxDraft) => draft.content !== undefined || draft.header !== undefined;
@@ -49,6 +56,16 @@ export function settleDraft(draft: BoxDraft, saved: Pick<BoxDraft, DraftField>):
   let next: BoxDraft | null = draft;
   for (const field of ['content', 'header'] as const) {
     if (next && saved[field] !== undefined && next[field] === saved[field]) next = withDraftField(next, field, undefined);
+  }
+  // Text typed while the save ran is still a draft; it now starts from what was saved.
+  if (next?.loaded) {
+    next = {
+      ...next,
+      loaded: {
+        content: saved.content ?? next.loaded.content,
+        header: saved.header !== undefined ? saved.header.trim() : next.loaded.header,
+      },
+    };
   }
   return next;
 }
@@ -116,7 +133,15 @@ export function discardLabel(count: number, gone: number): string {
  * row (the box was deleted, for example by the line-item list being rebuilt) is not a save. 'locked' is decided
  * before writing: a locked box is never written by "Save and continue".
  */
-export type SaveOutcome = 'saved' | 'missing' | 'failed' | 'locked';
+export type SaveOutcome = 'saved' | 'missing' | 'failed' | 'locked' | 'changed' | 'closed';
+
+/** Fix round 5 (R4-I2): "Save and continue" found a box saved in another window; nothing was written. */
+export function changedElsewhereMessage(labels: readonly string[]): string {
+  const names = labels.map((label) => `"${label}"`).join(', ');
+  return labels.length === 1
+    ? `The box ${names} was changed in another window, so your text was not saved. Open it and press Save to choose which text to keep.`
+    : `These boxes were changed in another window, so your text was not saved: ${names}. Open each and press Save to choose which text to keep.`;
+}
 
 export function updateOutcome(result: { data?: unknown; error?: unknown } | null | undefined): SaveOutcome {
   if (!result || result.error) return 'failed';
@@ -193,6 +218,7 @@ export function createDraftStore() {
         sectionId: box.section_id ?? null,
         programId: state.activeProgramId,
         label: (box.header ?? '').trim(),
+        loaded: { content: box.content ?? null, header: box.header ?? null },
       };
       if (value === undefined && !state.drafts[box.id]) return;
       putDraft(box.id, withDraftField(current, field, value));

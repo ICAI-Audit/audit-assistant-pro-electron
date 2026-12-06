@@ -92,8 +92,13 @@ export function hitRoute(hit: SearchHit, typed: string): string {
       return `/review-notes?search=${word}`;
     case 'risk':
       return `/risks?search=${word}`;
-    case 'working-paper':
-      return `/audit-execution?${hit.programId ? `program=${enc(hit.programId)}&` : ''}search=${word}`;
+    case 'working-paper': {
+      // Audit Execution fix round 1: the whole phrase when the result holds it as typed (its name or text excerpt),
+      // so the screen's search box shows what was searched; otherwise one word, which the result is sure to hold.
+      const phrase = typed.trim();
+      const holds = phrase !== '' && `${hit.name}\n${hit.snippet ?? ''}`.toLowerCase().includes(phrase.toLowerCase());
+      return `/audit-execution?${hit.programId ? `program=${enc(hit.programId)}&` : ''}search=${holds ? enc(phrase) : word}`;
+    }
     case 'tax-remark':
       return hit.clauseKey ? `/tax-audit?clause=${enc(hit.clauseKey)}${word ? `&search=${word}` : ''}` : '/tax-audit';
     case 'evidence':

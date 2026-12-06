@@ -3,6 +3,7 @@ const path = require('node:path');
 const TYPES = {
   csv: { title: 'Export CSV File', name: 'CSV File' },
   docx: { title: 'Export Word Document', name: 'Word Document' },
+  xlsx: { title: 'Export Excel Workbook', name: 'Excel Workbook' },
   zip: { title: 'Export Audit File', name: 'ZIP Archive' },
 };
 
@@ -20,7 +21,7 @@ function resolveExportFileOptions(payload, downloadsPath) {
 
   return {
     defaultPath: path.join(downloadsPath, filename),
-    title: TYPES[fileExtension].title,
+    title: (typeof payload?.title === 'string' && payload.title.replace(/[\x00-\x1F\x7F]/g, ' ').trim().slice(0, 200)) || TYPES[fileExtension].title,
     filters: [{
       name: TYPES[fileExtension].name,
       extensions: [fileExtension],

@@ -96,3 +96,15 @@ export function useDraftCount(): number {
 export function useDraftSectionKey(): string {
   return useSyncExternalStore(boxDrafts.subscribe, () => draftSectionKey(boxDrafts.getState()));
 }
+
+/**
+ * The boxes of one line item that hold unsaved text, as a stable "id1|id2" key. Fix round 6: a line item listens to its
+ * own drafts only, so the first key typed in one box does not redraw every other line item.
+ */
+export function useSectionDraftKey(sectionId: string): string {
+  return useSyncExternalStore(boxDrafts.subscribe, () => {
+    const ids: string[] = [];
+    for (const draft of boxDrafts.list()) if (draft.sectionId === sectionId) ids.push(draft.boxId);
+    return ids.sort().join('|');
+  });
+}

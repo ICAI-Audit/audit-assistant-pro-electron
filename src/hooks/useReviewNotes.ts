@@ -3,8 +3,44 @@ import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { createNotification } from '@/hooks/useNotifications';
+import { auditExecutionErrorText } from '@/lib/auditExecutionRules';
+import { LEGACY_BOX_HEADER_MAP } from '@/types/auditExecution';
 
 const db = getSQLiteClient();
+
+const BOX_TITLE = /^Box: (\S+)$/;
+
+/**
+ * Audit Execution fix round 4 (9): a box's comment is stored with the title "Box: <id>". For the list, the box's line
+ * item and name are read and shown instead of the id. The title itself is unchanged (the screen and Global Search
+ * find the box's comments by it). A failed read leaves the notes as they are.
+ */
+async function withBoxLabels(notes: ReviewNote[]): Promise<ReviewNote[]> {
+  const ids = [...new Set(notes.map((note) => BOX_TITLE.exec(note.title)?.[1]).filter(Boolean) as string[])];
+  if (ids.length === 0) return notes;
+  try {
+    const { data: boxes, error } = await db.from('audit_program_boxes').select('id,header,section_id').in('id', ids).execute();
+    if (error || !boxes?.length) return notes;
+    const sectionIds = [...new Set(boxes.map((box) => box.section_id).filter(Boolean))];
+    const { data: sections } = await db.from('audit_program_sections').select('id,name').in('id', sectionIds).execute();
+    const sectionName = new Map((sections || []).map((section) => [section.id, String(section.name ?? '')]));
+    const label = new Map<string, string>(
+      boxes.map((box) => {
+        const header = String(box.header ?? '').trim();
+        const name = LEGACY_BOX_HEADER_MAP[header] ?? header;
+        const lineItem = sectionName.get(box.section_id);
+        return [String(box.id), lineItem ? `${lineItem} › ${name}` : name] as [string, string];
+      })
+    );
+    return notes.map((note) => {
+      const id = BOX_TITLE.exec(note.title)?.[1];
+      return id && label.has(id) ? { ...note, box_label: label.get(id) } : note;
+    });
+  } catch (error) {
+    console.error('Error reading box names for review notes:', error);
+    return notes;
+  }
+}
 
 /**
  * review_notes.status allows only 'open' | 'responded' | 'resolved' (schema CHECK). The UI calls a resolved note
@@ -29,6 +65,8 @@ export interface ReviewNote {
   created_at: string;
   updated_at: string;
   engagement?: { name: string; client_name: string } | null;
+  /** A comment on an Audit Execution box (title "Box: <id>"): "Line item › Box", read for display only. */
+  box_label?: string;
   // Approval workflow fields
   approval_stage: 'draft' | 'prepared' | 'reviewed' | 'approved';
   prepared_by: string | null;
@@ -96,7 +134,7 @@ export function useReviewNotes(engagementId?: string) {
 
       const { data, error } = await query.execute();
       if (error) throw error;
-      setNotes((data || []) as ReviewNote[]);
+      setNotes(await withBoxLabels((data || []) as ReviewNote[]));
     } catch (error) {
       console.error('Error fetching review notes:', error);
       toast.error('Failed to load review notes');
@@ -111,7 +149,7 @@ export function useReviewNotes(engagementId?: string) {
     title: string;
     content: string;
     priority?: string;
-  }) => {
+  }, options?: { successMessage?: string }) => {
     if (!user || !profile) return null;
 
     try {
@@ -145,12 +183,14 @@ export function useReviewNotes(engagementId?: string) {
         );
       }
       
-      toast.success('Review note raised successfully');
+      // A box's comment says "Comment added." (Audit Execution, fix round 4); a review note keeps its words.
+      toast.success(options?.successMessage ?? 'Review note raised.');
       await fetchNotes();
       return newNote;
     } catch (error: any) {
       console.error('Error creating review note:', error);
-      toast.error(error.message || 'Failed to create review note');
+      // Plain words only, never the database's own text (Audit Execution fix round 1, A3).
+      toast.error(auditExecutionErrorText(error, () => 'The review note could not be saved. Please try again.'));
       return null;
     }
   };

@@ -209,6 +209,18 @@
 - New: `electron/permanent-file/{actions,registers,review,retention,dashboard,session}.cjs`, `migrations/004-review-registers-retention.cjs`, `src/modules/permanent-file/{paf.ts,FormDialog,Registers,Overview,Ownership,ReviewSecurity,PdfPreview}`. Changed: `ipc.cjs`, `migrations/index.cjs`, `main.cjs`, `PermanentFile.tsx`.
 - Checks, run after the owner asked: type check, ESLint on changed files, build, `test:permanent-file` 82/82 (new `scripts/test-permanent-file-registers.cjs`), db-migrations 5/5, engagement-access 10/10, t003 28/28, client-save 10/10, Vitest 5052/5054 (the two failures pass alone), `test:fsg` 458/463 as on `main`, a synthetic upgrade, and Partner screens. One break found and fixed: the window stub in `electron/taskbar-branding.test.cjs` had no `webContents.on`. Not run: other roles, dark theme, real database, packaged build, UI suites. The remaining list is in `PRE_PUSH_CHECKS.md` beside the repository folder.
 
+## T-142 Audit Execution premium look (5 December 2026)
+
+- **Requested (owner, 5 December 2026):** see [CURRENT_STATUS](CURRENT_STATUS.md#t-142-audit-execution-premium-look-faster-typing-safer-saves-5-december-2026). Agent: Claude Code (a coordinator with separate agents for the design review, the build, each code review and each real-window test).
+- **Branch/base:** `fix/audit-execution-hardening`, fast-forwarded to `main` at `e3feb65`; #169 is merged, so this needs a new pull request. Nothing is committed.
+- **Changed paths (code):** `src/pages/AuditExecution.tsx`, `src/components/audit/WorkingSectionBox.tsx`, `useUnsavedTextGuard.tsx`, `boxDrafts.ts`, new `EvidenceDropArea.tsx`, `auditExecution.css`, `boxStatusMeta.ts`; `src/hooks/useAuditExecution.ts`, `useEvidenceFiles.ts` (the quiet option only), `useReviewNotes.ts`; `src/lib/auditExecutionRules.ts`, `auditExecutionDrafts.ts`, new `auditExecutionView.ts`, `richTextEditorStructure.test.ts`; `src/pages/ReviewNotes.tsx`; `src/components/global-search/searchModel.ts`; PDF Tools wording in two files; `electron/export-file-options.cjs`, `electron/preload.cjs`, `src/electron.d.ts` (an `xlsx` kind and an optional window title for the export).
+- **Checks (Windows 11, Node.js 24.22.3, Electron 40.9.1; invented data only):**
+  - Design review with three mockups, then the build; six fix rounds, each code-reviewed by an agent that did not write the code. The last review found nothing and judged the branch fit for a pull request.
+  - Real-window tests (real Electron main process, throw-away profile, input through the debugging port, no native windows): a window test, a complete user test of 70 steps as Partner, Manager, Senior and Staff (52 passed, 16 failed), and re-checks after the fixes: all 16 pass or are left on purpose (listed under "Left open" in the status), and the last confirm passed 5 of 6 (the first-key delay).
+  - `npx vitest run`: 5,280 tests passed; vitest also lists the three files written for Node's own runner, as on `main`. `npx tsc --noEmit -p tsconfig.app.json`: only the two errors that are on `main` (`renderCheck.ts:53`, `taxAuditForm26Word.test.ts:132`). `node --test scripts/test-export-file-options.cjs`: 5 of 5.
+- **Not verified:** the owner's own look at the screen; the real Windows save and open windows; a real mouse drag; a real paste from Word; a packaged build; screen-reader announcements.
+- **First executable next step:** on the owner's word, commit by name, push and open a new pull request from this branch.
+
 ## T-135 merge of `main` into the PAF branch (4 December 2026)
 
 - Branch `claude/paf-implementation-635a9b`, base `f1b05a9`, merged `origin/main` at `2f2e0bc`. Local merge commit; not pushed.
