@@ -1,6 +1,6 @@
 import { askDialog, confirmDialog, tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { withCurrentTitleDeedsText, GN_TITLE_OLD, GN_TITLE_COMPANY } from '../../utils/generalNoteText'
+import { withCurrentTitleDeedsText } from '../../utils/generalNoteText'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
@@ -34,7 +34,7 @@ const StyledTableCell = TableCell.extend({
 import { useFinancials } from '../../hooks/useFinancials'
 import { computeRatios, fmtRatioCell, fmtVariance, fmtRatioAmount, RATIO_ROWS_META } from '../../utils/ratios'
 import { withoutRatioIntro } from '../../utils/ratioNoteIntro'
-import { buildRatiosTableHtml, buildRatioSnapshot, refreshRatiosInNote } from '../../utils/ratioTable'
+import { buildRatiosTableHtml, refreshRatiosInNote } from '../../utils/ratioTable'
 import * as XLSX from 'xlsx-js-style'
 import { buildRatioBlankTemplate, buildRatioFilledWorkbook, parseRatioWorkbook, ratioExcelSpec } from './ratioWorkbook'
 import { buildPolicyBlankWorkbook, buildPolicyFilledWorkbook, parsePolicyWorkbook, policyExcelSpec, withoutLegacyPolicyGuide } from '../../utils/policyWorkbook'
@@ -44,200 +44,10 @@ import PolicyIndex from './PolicyIndex'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { preparedTable, relatedPartyTarget, withRelatedPartyTable, friendlyError, fmtAmt } from '../../utils/relatedParties'
 
-let _ptId = 0
-const newPointId = () => `pt_${Date.now()}_${_ptId++}`
-
-// ── Default "Significant Accounting Policies" template ─────────────────────
-// Standard boilerplate points, worded generically per constitution (Company
-// vs Partnership/Proprietorship/LLP) — pre-filled the first time this note
-// is opened for a TB, same as any other CA-firm working-paper template.
-function entityNouns(entity) {
-  const disp = (entity?.constitution_display || '').toLowerCase()
-  if (disp.includes('partnership')) return { entityNoun: 'the Firm', ownerNoun: 'The Partners', ownerVerb: 'are', isCompany: false }
-  if (disp.includes('llp')) return { entityNoun: 'the LLP', ownerNoun: 'The Partners', ownerVerb: 'are', isCompany: false }
-  if (disp.includes('propriet')) return { entityNoun: 'the business', ownerNoun: 'The Proprietor', ownerVerb: 'is', isCompany: false }
-  return { entityNoun: 'the Company', ownerNoun: 'The Board of Directors', ownerVerb: 'is', isCompany: true }
-}
-
-// Small HTML builders shared by the default templates below — every point's
-// body is set as TipTap `content`, so tables/lists must be real <table>/<ol>
-// markup (not text that merely looks like one) to come up as editable
-// tables/lists, not as inert paragraphs.
-const thCell = (text) => `<th><p><strong>${text}</strong></p></th>`
-const tdCell = (text, style) => `<td${style ? ` style="${style}"` : ''}><p>${text}</p></td>`
-const trRow = (cells) => `<tr>${cells.join('')}</tr>`
-// r.map(tdCell) would pass Array.map's (index, array) straight through as
-// tdCell's (style) argument — every cell past the first column would pick up
-// a bogus style="1"/"2"/... attribute. Wrapping strips those extra args.
-const tableHtml = (headers, rows) =>
-  `<table><tbody>${trRow(headers.map(thCell))}${rows.map(r => trRow(r.map(cell => tdCell(cell)))).join('')}</tbody></table>`
-const olHtml = (items) => `<ol>${items.map(i => `<li><p>${i}</p></li>`).join('')}</ol>`
-
-// The Financial Ratios table (styles, builder, refresh) lives in
-// utils/ratioTable.js — the PDF / Excel path refreshes it too.
-
-// Company (constitution 3): sourced from a CA-reviewed Companies Act
-// working paper — "Significant Accounting Policies" (16 numbered points,
-// AS-1 through AS-29 plus a Schedule III ratios table) joined with
-// "Additional Disclosures" (20 numbered points, MCA's 2021 disclosure
-// requirements), renumbered into one continuous sequence of points, exactly
-// as the two source documents are meant to be read together. The sample
-// company's own name/incorporation date/business (point 1) and its live
-// ratio percentages (point 16) have been replaced with blanks for the CA to
-// fill in per client; everything else is transcribed as reviewed.
-function defaultPointsCompany(entity, ratios) {
-  const p = (html) => `<p>${html}</p>`
-  const name = entity?.name || 'The Company'
-  return [
-    { header: 'Company Overview', body:
-      p(`${name} was incorporated under the provisions of the Companies Act, 2013 on [date of incorporation]. The Company is engaged in the business of [nature of business — e.g. manufacturing/trading of ...].`) },
-    { header: 'Basis of Preparation of Financial Statements (AS-1)', body:
-      p(`The financial statements have been prepared and presented taking into consideration the Fundamental Accounting Assumptions as per Accounting Standard-1 (AS-1) issued by the Institute of Chartered Accountants of India. The financial statements also comply with the accounting standards notified under Section 133 of the Companies Act, 2013 read with Rule 7 of the Companies (Accounts) Rules, 2014, to the extent applicable, and other accounting principles generally accepted in India.`) +
-      p(`The Fundamental Accounting Assumptions as per AS-1 which have been followed are:`) +
-      olHtml([`Assumption of Going Concern`, `Adoption of Accrual System of Accounting`, `Adoption of Rule of Consistency`]) },
-    { header: 'Use of Estimates', body:
-      p(`The preparation of financial statements in conformity with Generally Accepted Accounting Principles ('GAAP') requires management to make estimates and assumptions that affect the reported amounts of assets and liabilities and disclosure of contingent liabilities as of the date of the financial statements, and the reported amount of revenue and expenses during the reporting period. The estimates and assumptions used are based upon management's evaluation of the relevant facts and circumstances as on the date of the financial statements. Actual results may differ from those estimates. Any revision to accounting estimates is recognised prospectively in current and future periods. Grouping and regrouping in various heads have been done for better presentation of the financial statements.`) },
-    { header: 'Valuation of Inventory (AS-2)', body:
-      p(`Inventories are assets held for sale in the ordinary course of business, in the process of production for such sale, and in the form of materials or supplies to be consumed in the production process or in the rendering of services.`) +
-      p(`Inventories are valued at the lower of cost and net realisable value after providing for obsolescence and other losses considered necessary. The cost of inventories includes all costs of purchase, costs of conversion and other costs incurred in bringing the inventories to their present location and condition. Work-in-progress and finished goods include an appropriate proportion of overheads.`) },
-    { header: 'Depreciation', body:
-      p(`Depreciation on Fixed Assets is provided on the Written Down Value (WDV) method at the rates specified in Schedule II to the Companies Act, 2013. The depreciable amount is the cost of an asset, or other amount substituted for cost, less its residual value, which has been estimated at 5% of the original cost of the asset.`) +
-      p(`The useful life of the assets is taken as provided in Schedule II to the Companies Act, 2013, as under:`) +
-      tableHtml(
-        [`Nature of Asset`, `Useful Life Taken (In Years)`],
-        [[`Plant &amp; Machinery`, `15`], [`Motor Vehicles`, `8`], [`Computers`, `3`]]
-      ) +
-      p(`For the purposes of computation of tax, depreciation has been calculated as per the prescribed provisions of the Income Tax Act, 1961.`) },
-    { header: 'Revenue Recognition (AS-9)', body:
-      p(`Sales are recognised net of returns and trade discounts, upon transfer of the significant risks and rewards of ownership to the buyer, which generally coincides with the delivery of goods to customers. Other incomes are accounted for on accrual basis unless otherwise stated.`) },
-    { header: 'Fixed Assets', body:
-      p(`Fixed Assets are stated at historical cost less accumulated depreciation. The cost of a fixed asset includes: purchase price, import duties and other non-refundable taxes, direct costs incurred to bring the asset to its working condition, installation cost, and professional fees (such as architects' fees) and general overheads of the enterprise when specifically attributable to the acquisition/preparation of the fixed asset.`) },
-    { header: 'Treatment of Expenses', body:
-      p(`All known expenses are accounted for on accrual basis.`) },
-    { header: 'Investments (AS-13)', body:
-      p(`Long-term investments are stated at cost less provision for diminution in the value of such investments. Diminution in value is provided for where the management is of the opinion that the diminution is of a permanent nature. Short-term investments are valued at the lower of cost and net realisable value.`) },
-    { header: 'Borrowing Costs', body:
-      p(`Interest and other costs incurred in connection with the borrowing of funds are charged to revenue on accrual basis, except those borrowing costs directly attributable to the acquisition or construction of fixed assets that necessarily take a substantial period of time to get ready for their intended use. Such costs are capitalised with the fixed asset.`) },
-    { header: 'Related Party Disclosure', body:
-      p(`Transactions with the Key Management Personnel are as under:`) +
-      p(`<strong>A. Name of related parties and nature of related party relationship:</strong>`) +
-      tableHtml(
-        [`Sr. No.`, `Name of Related Person`, `Relation`],
-        [[``, ``, ``], [``, ``, ``], [``, ``, ``], [``, ``, ``]]
-      ) +
-      p(`<strong>B. Transactions with the Related Party are as under:</strong>`) +
-      tableHtml(
-        [`Sr. No.`, `Name of Related Person`, `Relation`, `Nature of Transaction`, `Amount`],
-        [[``, ``, ``, ``, ``], [``, ``, ``, ``, ``], [``, ``, ``, ``, ``], [``, ``, ``, ``, ``], [``, ``, ``, ``, ``], [``, ``, ``, ``, ``]]
-      ) },
-    { header: 'Earnings per Share (AS-20)', body:
-      p(`Basic EPS: Basic EPS is calculated by dividing the net profit/loss for the period attributable to the equity shareholders by the weighted average number of equity shares.`) +
-      p(`Diluted EPS: Diluted EPS is calculated by dividing the adjusted net profit/loss for the period attributable to the equity shareholders by the weighted average number of shares comprising equity shareholders and dilutive potential equity shares.`) +
-      p(`Since there are no dilutive potential equity shares, the Basic and Diluted EPS are equal. Further, as there are no discontinuing operations, the EPS before and after discontinuing operations are the same.`) },
-    { header: 'Taxes on Income & Deferred Tax Asset (AS-22)', body:
-      p(`Income tax expense comprises current tax (the amount of tax for the period determined in accordance with the income tax law) and deferred tax charge or credit (reflecting the tax effect of timing differences between accounting income and taxable income for the period). The deferred tax charge or credit and the corresponding deferred tax liability or asset are recognised using the tax rates that have been enacted or substantively enacted by the balance sheet date.`) +
-      p(`Deferred tax assets are recognised only to the extent there is reasonable certainty that the asset can be realised in future; however, where there is unabsorbed depreciation or carried-forward loss under taxation laws, deferred tax assets are recognised only if there is virtual certainty of realisation of such assets. Deferred tax assets are reviewed at each balance sheet date and written down or written up to reflect the amount that is reasonably/virtually certain (as the case may be) to be realised.`) +
-      tableHtml(
-        [`Particulars`, `Amount`],
-        [[`Net Deferred Tax Asset created / DTL reversed during the year`, ``], [`Add: Opening Balance of Deferred Tax Asset`, ``], [`Total Deferred Tax Asset (Closing Balance)`, ``]]
-      ) },
-    { header: 'Impairment of Assets (AS-28)', body:
-      p(`The management periodically assesses, using external and internal sources, whether there is an indication that an asset may be impaired. An impairment loss is recognised wherever the carrying value of an asset exceeds its recoverable amount.`) +
-      p(`The recoverable amount is the higher of the asset's net selling price and its value in use, being the present value of future cash flows expected to arise from the continuing use of the asset and its eventual disposal. An impairment loss for an asset is reversed if, and only if, the reversal can be related objectively to an event occurring after the impairment loss was recognised. The carrying amount of an asset is increased to its revised recoverable amount, provided this does not exceed the carrying amount that would have been determined (net of any accumulated amortisation or depreciation) had no impairment loss been recognised for the asset in prior years.`) },
-    { header: 'Provision and Contingent Liabilities (AS-29)', body:
-      p(`A provision is created when there is a present obligation as a result of an obligating event that probably requires an outflow of resources and a reliable estimate can be made of the amount of the outflow.`) +
-      p(`A disclosure for a contingent liability is made when there is a possible obligation, or a present obligation that may, but probably will not, require an outflow of resources. Where there is a possible obligation or a present obligation in respect of which the likelihood of an outflow of resources is remote, no provision or disclosure is made.`) },
-    // The table alone — the italic working note that stood above it printed
-    // in the accounts (removed 30 Sep 2026, utils/ratioNoteIntro.js).
-    { header: 'Financial Ratios', body:
-      buildRatiosTableHtml(ratios) },
-    { header: 'Regrouping of Previous Year Figures', body:
-      p(`Previous year figures have been regrouped/reclassified wherever necessary to correspond with the current year's classification.`) },
-    { header: 'Method of Depreciation', body:
-      p(`Depreciation has been charged under the Written Down Value (WDV) method on the basis of the useful life of the asset and after retaining the residual value as specified in Schedule II to the Companies Act, 2013.`) },
-    { header: 'Expenditure in Foreign Currency', body:
-      p(`Particulars of expenditure in foreign currency (\u20b9 in Lakhs): NIL`) },
-    { header: 'Earnings in Foreign Exchange', body:
-      p(`Earnings in foreign exchange (\u20b9 in Lakhs): NIL`) },
-    { header: 'Remittance in Foreign Exchange on Account of Dividends', body:
-      p(`Remittance in foreign exchange on account of dividends: NIL`) },
-    { header: 'Wilful Defaulter', body:
-      p(`The Company has not been declared a wilful defaulter by any bank or financial institution or other lender.`) },
-    { header: 'Utilisation of Borrowed Funds \u2014 Intermediaries', body:
-      p(`The Company has not advanced or loaned or invested funds to any other person(s) or entity(ies), including foreign entities (Intermediaries), with the understanding that the Intermediary shall, directly or indirectly, lend or invest in other persons or entities identified in any manner whatsoever by or on behalf of the Company (Ultimate Beneficiaries), or provide any guarantee, security or the like to or on behalf of the Ultimate Beneficiaries.`) },
-    { header: 'Transactions with Struck-off Companies', body:
-      p(`The Company has not entered into any transactions with another company whose name has been struck off by the Registrar of Companies.`) },
-    { header: 'Registration of Charges', body:
-      p(`The Company does not have any pending charge required to be registered or satisfied with the Registrar of Companies during the year.`) },
-    { header: 'Scheme of Arrangements', body:
-      p(`The Company does not have any Scheme of Arrangement that has been approved by the competent authority in terms of sections 230 to 237 of the Companies Act, 2013.`) },
-    { header: 'Benami Property', body:
-      p(`The Company does not hold any Benami property, and no proceeding has been initiated or is pending against the Company for holding any Benami property.`) },
-    { header: 'Number of Layers of Companies', body:
-      p(`The Company has complied with the number of layers prescribed under clause (87) of section 2 of the Companies Act, 2013 read with the Companies (Restriction on Number of Layers) Rules, 2017.`) },
-    { header: 'Crypto Currency / Virtual Currency', body:
-      p(`The Company has not traded or invested in Crypto currency or Virtual Currency during the financial year.`) },
-    { header: 'Undisclosed Income', body:
-      p(`The Company does not have any undisclosed income which is not recorded in the books of account, that has been surrendered or disclosed as income during the year (or previous year) in the tax assessments under the Income Tax Act, 1961 (such as, search or survey or any other relevant provisions of the Income Tax Act, 1961).`) },
-    { header: 'Title Deeds of Immovable Property', body:
-      p(`The Company does not hold any title deeds of immovable property which is not in its own name.`) },
-    { header: 'Revaluation of Property, Plant & Equipment', body:
-      p(`The Company has not revalued any of its Property, Plant &amp; Equipment as defined under Rule 2 of the Companies (Registered Valuers and Valuation) Rules, 2017.`) },
-    { header: 'Security of Current Assets', body:
-      p(`The Company has no borrowings from banks or financial institutions on the basis of security of current assets.`) },
-    { header: 'Corporate Social Responsibility (CSR)', body:
-      p(`The Company is not covered by Section 135 (Corporate Social Responsibility) of the Companies Act, 2013.`) },
-    { header: 'Loans and Advances to Promoters', body:
-      p(`The Company has not provided any loans and advances in the nature of loans to its promoters.`) },
-    { header: 'Capital Work-in-Progress / Intangible Assets under Development', body:
-      p(`The Company does not have any Capital Work-in-Progress (CWIP) or Intangible Assets under Development.`) },
-  ].map(pt => ({ id: newPointId(), header: pt.header, contentHtml: pt.body }))
-}
-
-// Constitution 1 & 2 (Individual / Proprietorship / Partnership / LLP): the
-// generic template this tool has always used — unchanged.
-//
-// Related Party Transaction — every non-corporate constitution (Individual,
-// Proprietorship, Partnership, LLP; the CA's call on 22 Sep 2026), inserted
-// as its own point right before Contingent Liability. Two hand-fillable
-// sub-tables, each with 2 blank editable rows: names/relations, then
-// transactions/amounts.
-function relatedPartyTransactionBody() {
-  return (
-    `<ul><li><p><strong>Name of Related Party</strong></p></li></ul>` +
-    tableHtml(['Sl. No.', 'Name of Related Party', 'Relation'], [
-      ['1', '', ''],
-      ['2', '', ''],
-    ]) +
-    `<ul><li><p><strong>Transaction with Related Party</strong></p></li></ul>` +
-    tableHtml(['Sl. No.', 'Name of Related Party', 'Relation', 'Nature of Transaction', 'Amount of Transaction'], [
-      ['1', '', '', '', ''],
-      ['2', '', '', '', ''],
-    ])
-  )
-}
-
-function defaultPointsNonCorp(entity) {
-  const { entityNoun, ownerNoun, ownerVerb } = entityNouns(entity)
-  const p = (html) => `<p>${html}</p>`
-  const points = [
-    { header: 'Method of Accounting', body: p('The financial statements have been prepared as per mercantile method in accordance with the generally accepted accounting principles; unless specifically stated to be otherwise.') },
-    { header: 'Fixed Assets', body: p('Fixed Assets are stated at cost net of recoverable taxes, trade discounts and rebates, less accumulated depreciation. The cost of Fixed Assets comprises its purchase price and any cost directly attributable to bringing the asset to its working condition for its intended use.') },
-    { header: 'Depreciation', body: p('Depreciation on Fixed Assets is provided at the rate of depreciation prescribed in the Income Tax Rules, 1962.') },
-    { header: 'Inventory', body: p('Inventories are measured at lower of cost and net realisable value. Cost of inventories comprises of cost of purchase, cost of conversion and other costs including manufacturing overheads incurred in bringing them to their respective present location and condition.') },
-    { header: 'Investments', body: p('Current investments are carried at lower of cost and quoted/fair value, computed category-wise. Non-current investments are stated at cost. Provision for diminution in the value of Non-current investments is made only if such a decline is other than temporary.') },
-    { header: 'Revenue Recognition', body: p(`The sale of goods is recognized at the point of dispatch of goods to the customers, which is when substantial risks and rewards of ownership are passed to the customers, and are stated net of trade discounts, rebates, rate difference and goods and service tax.`) + p('Interest income is recognized on accrual basis.') + p('Dividend income is recognized if right to receive dividend is established by the reporting date.') },
-    { header: 'Purchase', body: p('The purchases are shown at cost, when the transaction of purchase takes place in accordance with the terms of purchase, net of purchase return, rebates, rate difference and goods and service tax to the extent input credit on same is available.') },
-    { header: 'Income and Expenditure', body: p('All expenses and incomes to the extent considered payable and receivable respectively are accounted for on accrual basis. Major items of the expense are accounted for on time/prorata basis and necessary provisions for the same are made.') },
-  ]
-  points.push({ header: 'Related Party Transaction', body: relatedPartyTransactionBody() })
-  points.push({ header: 'Contingent Liability', body: p(`${ownerNoun} ${ownerVerb} of the opinion that ${entityNoun} does not have any contingent liability.`) })
-  return points.map(pt => ({ id: newPointId(), header: pt.header, contentHtml: pt.body }))
-}
-
-function defaultPoints(entity, ratios) {
-  return entityNouns(entity).isCompany ? defaultPointsCompany(entity, ratios) : defaultPointsNonCorp(entity)
-}
+import { entityNouns, newPointId, defaultPointsCompany, defaultGeneralNote, resetGeneralNote, withNonCompanySections } from '../../utils/generalNoteDefaults'
+import { COMPANY_POLICY_VERSION } from '../../utils/generalNoteDefaults'
+import { upgradeCompanyPolicy } from '../../utils/companyPolicyUpgrade'
+export { defaultGeneralNote } from '../../utils/generalNoteDefaults'
 
 function ToolbarButton({ onClick, active, disabled, title, children }) {
   return (
@@ -381,18 +191,6 @@ function Point({ point, displayNum, onChange, onRemove, onMove, isFirst, isLast,
   )
 }
 
-// A Company's General Notes carries the Additional Regulatory Information too, and its heading says so
-const defaultTitleFor = (entity) => (entityNouns(entity).isCompany ? GN_TITLE_COMPANY : GN_TITLE_OLD)
-
-// The standard template, as this screen seeds it the first time it opens.
-// VERA Tools > Related Parties uses it when it posts to a year whose General
-// Notes were never opened, so the other points are not lost; the Financial
-// Ratios table is filled in when this screen next opens (refreshRatiosInNote).
-export function defaultGeneralNote(entity) {
-  const ratios = computeRatios(null)
-  return { title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, ratios), ratioAutoSnapshot: buildRatioSnapshot(ratios) }
-}
-
 const fmtWhen = (iso) => formatDisplayDate(iso, { time: true })
 
 // Copy from VERA Tools: the Related Party table prepared in VERA Tools >
@@ -486,12 +284,26 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     // Every other constitution's template doesn't use financials at all, so
     // it never waits. Re-fires once finLoading flips to false.
     const waitingOnFinancials = entityNouns(entity).isCompany && finLoading
-    fsgApi?.getGeneralNotes(entity.id, entityPeriodId).then(saved => {
-      if (saved && saved.points?.length) {
+    let live = true
+    fsgApi?.getGeneralNotes(entity.id, entityPeriodId).then(async saved => {
+      if (!live) return
+      if (saved && Array.isArray(saved.points)) {
+        const upgraded = upgradeCompanyPolicy(saved, entity, computeRatios(finData))
+        if (upgraded !== saved) {
+          try {
+            // One authorized save atomically retains the complete previous note.
+            await fsgApi.saveGeneralNotes(entity.id, entityPeriodId, upgraded)
+            if (live) { setNote(upgraded); setSaveStatus('Default updated; your edits retained') }
+          } catch (err) {
+            if (live) { setNote(saved); setSaveStatus('Could not update default; saved policy retained') }
+            console.error('Failed to upgrade default General Notes:', err)
+          }
+          return
+        }
         // The old italic working note above the ratios table goes, once; the
         // Financial Ratios table follows the financial statements as they
         // are now (utils/ratioTable.js) — every other point is untouched.
-        let clean = withoutRatioIntro(saved)
+        let clean = withNonCompanySections(withoutRatioIntro(saved), entity)
         if (entityNouns(entity).isCompany) clean = withCurrentTitleDeedsText(clean)   // a point still on the old standard wording takes the current one
         if (!finLoading && finData) clean = refreshRatiosInNote(clean, finData)
         setNote(clean)
@@ -505,19 +317,22 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
       // nothing. Save it immediately so it's already in the DB the first
       // time this note is ever opened, not just once the CA edits a field.
       const initialRatios = computeRatios(finData)
-      const defaultNote = { title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, initialRatios), ratioAutoSnapshot: buildRatioSnapshot(initialRatios) }
+      const defaultNote = defaultGeneralNote(entity, initialRatios)
       setNote(defaultNote)
       fsgApi?.saveGeneralNotes(entity.id, entityPeriodId, defaultNote).catch(err => console.error('Failed to save default General Notes template:', err))
     }).catch(() => {
+      if (!live) return
       if (waitingOnFinancials) return
       const initialRatios = computeRatios(finData)
-      setNote({ title: defaultTitleFor(entity), position: 'first', points: defaultPoints(entity, initialRatios), ratioAutoSnapshot: buildRatioSnapshot(initialRatios) })
+      setNote(defaultGeneralNote(entity, initialRatios))
     })
+    return () => { live = false }
   }, [entity?.id, entityPeriodId, finLoading, finData])
 
   const [rpCopy, setRpCopy] = useState(null)   // Copy from VERA Tools dialog
 
   const persist = useCallback((next) => {
+    next = withNonCompanySections(next, entity)
     setNote(next)
     if (!entity?.id || !entityPeriodId) return
     if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -535,7 +350,8 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
 
   // A Company's note has two sections in one list of points: Significant Accounting Policies, then Additional Regulatory
   // Information from `split` on (-1: one section only). An edit keeps the split where it belongs, and pins it on the note.
-  const split = regulatoryStart(note)
+  const savedSplit = regulatoryStart(note)
+  const split = savedSplit < 0 ? (note?.points.length || 0) : savedSplit
   const withSplit = (next, nextSplit) => ({ ...next, regulatoryStart: nextSplit })
 
   const addPoint = () => {
@@ -563,19 +379,25 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
     persist(withSplit({ ...note, points }, split))
   }
 
-  // The default template (defaultPoints, above) only ever seeds a BRAND NEW
+  // The default template only ever seeds a BRAND NEW
   // note — once something is saved for this entity/period, opening the tab
   // just loads it, same as any CA-edited note would. This is the deliberate
   // escape hatch for "I want the tool's current standard template here
   // instead", e.g. after Company's template was rewritten but this entity
-  // already had the old one on file. It discards every point on screen, so
-  // it asks first, in plain terms, before touching anything.
+  // already had the old one on file. Company ratio/RPT disclosures survive
+  // this reset, as they do an Excel upload.
   const resetToDefault = async () => {
     if (!(await confirmDialog('Reset to the standard template?', [
-      `Every point in "${note.title || 'this note'}" will be replaced with the standard wording for ${entity?.constitution_display || 'this constitution'}.`,
-      'Anything you typed or changed will be lost. This cannot be undone.',
+      `Load the standard wording for ${entity?.constitution_display || 'this constitution'} into "${note.title || 'this note'}"?`,
+      entityNouns(entity).isCompany
+        ? 'Other wording will be replaced. Saved Financial Ratios and Related Party disclosures stay unchanged. This cannot be undone.'
+        : 'Anything you typed or changed will be lost. This cannot be undone.',
     ], 'Reset'))) return
-    persist({ title: defaultTitleFor(entity), position: 'first', regulatoryStart: undefined, points: defaultPoints(entity, computeRatios(finData)) })
+    try {
+      persist(resetGeneralNote(entity, computeRatios(finData), note))
+    } catch (err) {
+      await tellDialog('Could not reset Policy', friendlyError(err))
+    }
   }
 
   // Scoped alternative to resetToDefault: only the Financial Ratios point's
@@ -645,7 +467,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         confirmLabel: 'Replace', cancelLabel: 'Cancel', tone: 'warning',
       })
       if (!ok) return
-      persist({ ...note, regulatoryStart: uploadedSplit, points: points.map(p => ({ ...p, id: p.id || newPointId() })) })
+      persist({ ...note, ...(entityNouns(entity).isCompany ? { policyTemplateVersion: COMPANY_POLICY_VERSION } : {}), regulatoryStart: uploadedSplit, points: points.map(p => ({ ...p, id: p.id || newPointId() })) })
       setSection(uploadedSplit === 0 ? 'regulatory' : 'policies')
       setActivePointId(null)
     } catch (e) { tellDialog('Upload failed', e?.message || '') }
@@ -870,7 +692,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
           </div>
           <button
             onClick={resetToDefault}
-            title="Discard every point below and reload the tool's current standard template for this constitution"
+            title="Reload the standard wording; a Company's saved Financial Ratios and Related Party disclosures are retained"
             className="px-2.5 py-1 border border-gray-300 text-gray-600 rounded bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition text-xs font-medium"
           >↺ Reset to Default Template</button>
         </div>

@@ -13,7 +13,7 @@ const STANDARD_POLICY_COUNT = 15
 export function regulatoryStart(note) {
   const points = note?.points || []
   const stored = note?.regulatoryStart
-  if (Number.isInteger(stored)) return stored >= 0 && stored < points.length ? stored : -1
+  if (Number.isInteger(stored)) return stored >= 0 && stored <= points.length ? stored : -1
   const idx = points.findIndex((pt) => String(pt?.header || '').trim().toLowerCase() === REGULATORY_FIRST_HEADER.toLowerCase())
   if (idx > 0) return idx
   // A Company note headed "... & Additional Regulatory Information" whose Financial Ratios point was renamed or removed still

@@ -1,0 +1,452 @@
+[
+  [
+    "Disclosure category",
+    "Section heading",
+    "Type",
+    "Text"
+  ],
+  [
+    "Significant Accounting Policy",
+    "Company Overview",
+    "Paragraph",
+    "___________________________________-was incorporated under the provisions of the Companies Act, 2013 on [date of incorporation]. The Company is engaged in the business of [nature of business — e.g. manufacturing/trading of ...]."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Basis of Preparation of Financial Statements ",
+    "Paragraph",
+    "The financial statements are prepared under the historical cost convention in accordance with the applicable Accounting Standards (AS) prescribed under Section 133 of the Companies Act, 2013 (“the Act”) read with the Companies (Accounting Standards) Rules, 2021 and other relevant provisions of the Act and Rules thereunder, as amended from time to time."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "All assets and liabilities have been classified as current or non-current as per the Company’s normal operating cycle and other criteria set out in Schedule III to the Companies Act, 2013. The Company has ascertained its operating cycle as 12 months for the purpose of current or non-current classification of assets and liabilities."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "All amounts disclosed in the financial statements and notes thereto have been rounded off to the nearest (Hundreds/ Thousands/Lakhs/Crores) (up to two decimals), except when otherwise indicated."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Use of Estimates",
+    "Paragraph",
+    "The preparation of financial statements requires the management to make estimates and assumptions that affect the reported amount of assets and liabilities and disclosure of contingent liabilities as at the date of the financial statements and the reported amount of revenues and expenses during the reporting period. Management believes that these estimates and assumptions are reasonable and prudent. However, actual results could differ from estimates. Differences between the actual results and the estimates are recognised in the period in which the same are known/materialised."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Revenue Recognition",
+    "Paragraph",
+    "Revenue is recognised to the extent, that it is probable that the economic benefits will flow to the Company and the revenue can be reliably measured. Revenue from sale of goods is recognized when the significant risks and rewards in respect of ownership of products are transferred to the buyer as per the terms of contract. Sales are net of sales returns, trade discounts, rate difference adjustments, if any, and Sales Tax, Value Added Tax, Goods and Service Tax and gross of Excise Duty. "
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Revenue from export sales is recognised upon transfer of significant risks and rewards of ownership to the buyer, in accordance with the agreed contractual terms and applicable shipping terms (FOB / CIF / CFR / EXW / other applicable Incoterms)"
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Revenue from rendering of services is recognised under the proportionate completion method / completed service contract method, as applicable, having regard to the nature of the services rendered and the terms of the respective contracts.\n\nUnder the proportionate completion method, revenue is recognised with reference to the extent of services performed as at the balance sheet date. Under the completed service contract method, revenue is recognised when the services are completed or substantially completed."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Amounts received or billed in advance for services yet to be rendered are recognised as liabilities and recognised as revenue over the period in which the corresponding services are performed."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Revenues from job work services is recognized based on the services rendered in accordance with the terms of the contract."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Interest on investments is booked on a time proportion basis taking into account the amounts invested and the rate of interest."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Dividend income is recognised when the right to receive payment is established."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Profit on sale of investments is recorded upon transfer of title by the company. It is determined as the difference between the sales price and carrying amount of the investment"
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Other income is recognized on accrual basis except when realisation of such income is uncertain."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Insurance and other claims are recognised only when it is reasonably certain that the ultimate collection will be made."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Valuation of Inventory",
+    "Paragraph",
+    "Inventories are valued at the lower of cost and net realisable value. Cost comprises costs of purchase, costs of conversion and other costs incurred in bringing the inventories to their present location and condition."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "The basis of determination of cost for each class of inventory is as follows:\n\nRaw Materials and Components - First-in-First-Out (FIFO) / Weighted Average Cost basis.\n\nRaw Materials (Goods in Transit) - Purchase cost, including expenditure directly attributable to their acquisition.\n\nStores, Spares and Consumables - First-in-First-Out (FIFO) / Weighted Average Cost basis.\n\nPacking Materials - First-in-First-Out (FIFO) / Weighted Average Cost basis.\n\nLoose Tools - First-in-First-Out (FIFO) / Weighted Average Cost basis.\n\nWork-in-Progress - Cost of direct materials, direct labour and an appropriate proportion of manufacturing expenses and production overheads, having regard to the stage of completion. Cost is assigned on a FIFO / Weighted Average Cost / Specific Identification basis, as applicable.\n\nFinished Goods (including Goods in Transit) - Cost of direct materials, direct labour and an appropriate proportion of fixed and variable production overheads, determined on a FIFO / Weighted Average Cost basis.\n\nStock-in-Trade (Retail Business) - Cost is determined using the retail method by reducing the sales value of inventories by an appropriate percentage of gross margin, where such method approximates actual cost.\n\nTraded Goods (including Goods in Transit) - Landed cost, determined on a First-in-First-Out (FIFO) / Weighted Average Cost basis."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Raw materials and other supplies held for use in the production of inventories are not written down below cost where the finished products in which they are to be incorporated are expected to be sold at or above cost."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Appropriate write-downs are recognised in respect of obsolete, damaged, slow-moving and non-moving inventories, wherever their net realisable value is lower than cost"
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Net realisable value represents the estimated selling price in the ordinary course of business, less the estimated costs of completion and the estimated costs necessary to make the sale. The comparison of cost and net realisable value is ordinarily made on an item-by-item basis."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Depreciation and ammortization",
+    "Paragraph",
+    "Depreciation on Property, Plant and Equipment is provided on the Written Down Value (WDV)/straight line method (SLM) over the useful lives of each class of assets as specified in Schedule II to the Companies Act, 2013."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "The cost of leasehold land is amortised over the period of the lease. Leasehold improvements and assets acquired on finance lease are amortised over the lease term or useful life, whichever is lower."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Intangible assets are amortized on straight-line basis over a period of __________ years.  "
+  ],
+  [
+    "Significant Accounting Policy",
+    "Property, Plant & Equipment and Intangible Assets",
+    "Paragraph",
+    "Property, Plant & Equipment (PPE) comprises of Tangible assets and Capital Work in progress. PPE are stated at cost, net of tax/duty credit availed, if any, after reducing accumulated depreciation and accumulated impairment losses, if any; until the date of  the Balance Sheet. The cost of PPE comprises of its purchase price or its construction cost (net of applicable tax credit, if any), any cost directly attributable to bring the asset into the location and condition necessary for it to be capable of operating in the manner intended by the management and decommissioning costs. Direct costs are capitalized until the asset is ready for its intended use and includes borrowing cost capitalised in accordance with the Company’s accounting policy. "
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "An item of PPE is de-recognised upon disposal or when no future economic benefits are expected to arise from the continued use of the asset. Any gain or loss arising on the disposal or retirement of an item of PPE is determined as the difference between the sales proceeds and the carrying amount of the asset and is recognised in the Statement of Profit and Loss."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Capital work in progress includes the cost of PPE that are not yet ready for the intended use."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Intangible assets with finite useful life acquired separately,  are recognized only if it is probable that future economic benefits that are attributable to the assets will flow to the enterprise and the cost of assets can be measured reliably. The intangible assets are recorded at cost and are carried at cost less accumulated amortization and accumulated impairment losses, if any. Intangible assets under development includes the cost of assets. Intangible assets are amortized over the estimated period of benefit, not exceeding ten years."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Intangible assets are de-recognised on disposal, or when no future economic benefits are expected from use or disposal. Gains or losses arising from derecognition of an intangible asset are determined as the difference between the net disposal proceeds and the carrying amount of the asset, and recognised in the Statement of Profit and Loss/ Profit and Loss Account when the asset is de-recognised"
+  ],
+  [
+    "Significant Accounting Policy",
+    "Investments",
+    "Paragraph",
+    "Investments are either classified as current(short Term) or long term based on the management intention at the time of purchase. Long-term investments are stated at cost less provision for diminution in the value of such investments. However, when there is decline, other than temporary in the value of long term investment, the carrying amount is reduced to recognize the decline."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Short-term investments are valued at the lower of cost and fair value."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Investment in land and buildings that are not intended to be occupied substantially for use by, or in the operations of the Company, have been classified as investment property. Investment properties are carried at cost less accumulated depreciation and accumulated impairment losses, if any. Depreciation on the building component of the investment property is provided in line with the policy on Property, Plant and Equipment ."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Borrowing Costs",
+    "Paragraph",
+    "Borrowing costs are interest and ancillary costs incurred in connection with the arrangement of borrowings. General and specific borrowing costs attributable to acquisition and construction of qualifying assets is added to the cost of the assets upto the date the asset is ready for its intended use. A qualifying asset is an asset that necessarily takes a substantial period of time to get ready for its intended use Capitalisation of borrowing costs is suspended and charged to the Statement of Profit and Loss/ Profit and Loss Account during extended periods when active development activity on the qualifying assets is interrupted. All other borrowing costs are recognised in the Statement of Profit and Loss/ Profit and Loss Account in the period in which they are incurred."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Earnings per Share",
+    "Paragraph",
+    "Basic Earnings per share is calculated by dividing the net profit / loss attributable to equity share holders by the weighted average of equity shares outstanding during the period. The weighted average of equity shares outstanding during the period and for all periods presented is adjusted for events such as bonus shares, other than the conversion of potential equity shares, that have changed the number of equity shares outstanding, without a corresponding change in resources."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Diluted earnings per share is calculated by dividing the net profit / loss attributable to the equity share holders by the weighted average number of equity shares outstanding during the period adjusted for the effects of dilutive potential equity shares."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Foreign Currency Transactions",
+    "Paragraph",
+    "Foreign currency transactions during the year are recorded at the rate of exchange prevailing on the date of the transactions. At the year end, all the monetary assets and liabilities other than long term foreign currency monetary items denominated in foreign currency are restated at the closing exchange rates. Exchange differences resulting from the settlement of such transactions and from the translation of such monetary assets and liabilities are recognised in the Statement of Profit and Loss.\nExchange rate variation (ERV) arising from settlement / translation of Long Term Foreign Currency Monetary Items, in so far as it relates to the acquisition / construction of capital assets (whether treated as borrowing cost or otherwise) have been adjusted in the carrying cost of the related capital assets / CWIP. Balance ERV, i.e. not related to acquisition / construction of capital assets is being accumulated in the ‘Foreign Currency Monetary Item Translation Difference Account’ (FCMITD) and amortized /adjusted over the balance period of such long term loan not beyond -------"
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "In case of forward exchange contacts, the premium or discount arising at the inception of such contracts, is amortized as income or expense over the life the contract as well as exchange differences on such contract i.e. difference between the exchange rate at the reporting/ settlement date and the exchange rate on the date of inception of contract/the last reporting date, is recognized as income/expense for the period."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Exchange differences in respect of forward exchange contracts entered into by the company to hedge foreign currency risk of firm commitments or highly probable forecast transactions are accounted for on settlement, however losses, if any, are provided for in each period."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Segment Reporting",
+    "Paragraph",
+    "The Company’s primary segment is identified as a business segment as the risks and returns of the enterprise are affected predominantly by differences in the products and services it produces as prescribed by AS 17 Segment Reporting. The company’s secondary segment is identified as a geographical segment."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Cash Flow Statement and Cash and Cash Equivalents",
+    "Paragraph",
+    "Cash flows are reported using the indirect method, whereby profit before tax is adjusted for the effects of transactions of a non-cash nature, any deferrals or accruals of past or future operating cash receipts or payments and item of income or expenses associated with investing or financing cash flows. The cash flows are segregated into operating, investing and financing activities.\nCash Includes cash on hand and balances with banks. Cash Equivalents are short term, highly liquid investments, having a maturity of three months or less from the date of its acquisition, that are readily convertible into known amounts of cash and which are subject to insignificant risks of changes in value. Cash and cash equivalents (including bank balances) are reflected as such in the Cash Flow Statement."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Employee benefits  (specify as applicable)",
+    "Paragraph",
+    "Short-term Employee Benefits – All employee benefits falling due wholly within twelve months after the end of the period in which employees render the related services, other than termination benefits, are classified as short-term employee benefits. These benefits, including salaries, wages, bonus and performance incentives, are recognised at their undiscounted amounts in the period in which the employees render the related services."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Long Term EmployeeBenefits – Defined Contribution Plans:\nContributions paid/payable towards Provident Fund, Employees' Pension Scheme, Superannuation Fund and other defined contribution schemes are recognised as expenses in the period in which the employees render the related services.\n                                                                                                           OR\nThe provisions of the Employees' Provident Funds and Miscellaneous Provisions Act, 1952, read with the Employees' Provident Funds Scheme, 1952, are not applicable to the Company, and no other obligation exists in this regard."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Long term employee employment Benefits – Defined Benefit Plans (Gratuity):\nThe liability towards gratuity is determined on the basis of actuarial valuation using the Projected Unit Credit Method as at the balance sheet date, after adjustment for unrecognised past service cost and the fair value of plan assets, if any. Actuarial gains and losses are recognised in the Statement of Profit and Loss in the period in which they arise.\n                                                                                                           OR\nProvision for gratuity has been made on an accrual basis with reference to the Payment of Gratuity Act, 1972, without carrying out an actuarial valuation.\n                                                                                                            OR\nAlthough the provisions of the Payment of Gratuity Act, 1972, are not applicable to the Company, provision for gratuity has been voluntarily made on an accrual basis with reference to the said Act.\n                                                                                                           OR\nThe provisions of the Payment of Gratuity Act, 1972, are not applicable to the Company, and no contractual or constructive obligation exists in this regard."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Other Long-term Employee Benefits:\nLiability towards long-term compensated absences, leave encashment and other long-term employee benefits is determined on an actuarial basis using the Projected Unit Credit Method as at the balance sheet date. Actuarial gains and losses and past service costs are recognised immediately in the Statement of Profit and Loss.\n                                                                                                             OR\nLiability towards other long-term employee benefits is recognised on an undiscounted accrual basis without carrying out an actuarial valuation. \n                                                                                                                OR\nThe Company does not have any obligation towards other long-term employee benefits."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Employees' State Insurance:\nContributions payable under the Employees' State Insurance Act, 1948, are recognised as expenses on an accrual basis.\n                                                                                            OR\nThe provisions of the Employees' State Insurance Act, 1948, are not applicable to the Company."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Taxes on Income",
+    "Paragraph",
+    "Tax expense for the period comprises of current tax and deferred tax "
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "Provision for current tax is made on the basis of estimated taxable income for the current accounting year in accordance with the Income-tax Act, 1961. Current tax assets and current tax liabilities are offset when there is a legally enforceable right to set off the recognised amounts, and there is an intention to settle the asset and the liability on a net basis."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "The deferred tax is recognized on timing differences between the book profit and taxable profit for the year. It is accounted for by applying the tax rates and the tax laws that have been enacted or substantively enacted as on the balance sheet date. Deferred tax assets arising from timing differences are recognized to the extent there is reasonable certainty that the assets can be realized in future.\nDeferred tax assets in case of unabsorbed losses and unabsorbed depreciation are recognized only if there is virtual certainty that such deferred tax asset can be realized against future taxable profits.\nThe carrying amount of deferred tax assets is reviewed at each balance sheet date and adjusted to reflect the amount that is reasonably / virtually certain, as the case may be, to be realised. Previously unrecognised deferred tax assets are reassessed at each balance sheet date and recognised where the prescribed recognition criteria are subsequently satisfied."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Taxes on Income- only if MAT is applicable",
+    "Paragraph",
+    "MAT Credit is recognized as an asset only when and to the extent there is convincing evidence that the company will pay normal income tax during the specified period. In the year in which Minimum Alternate Tax (MAT) credit becomes eligible to be recognised as an asset in accordance with the recommendations contained in Guidance Note issued by the Institute of Chartered Accountants of India."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Impairment of Assets",
+    "Paragraph",
+    "The management periodically assesses, using external and internal sources, whether there is an indication that an asset may be impaired. An impairment loss is recognised wherever the carrying value of an asset exceeds its recoverable amount."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "The recoverable amount is the higher of the asset's net selling price and its value in use, being the present value of future cash flows expected to arise from the continuing use of the asset and its eventual disposal. An impairment loss for an asset is reversed if, and only if, the reversal can be related objectively to an event occurring after the impairment loss was recognised. The carrying amount of an asset is increased to its revised recoverable amount, provided this does not exceed the carrying amount that would have been determined (net of any accumulated amortisation or depreciation) had no impairment loss been recognised for the asset in prior years."
+  ],
+  [
+    "Significant Accounting Policy",
+    "Provision and Contingent Liabilities",
+    "Paragraph",
+    "The Company recognizes a provision when there is a present obligation as a result of a past event that probably requires an outflow of resources and a reliable estimate can be made of the amount of the obligation. A disclosure for a contingent liability is made when there is a possible obligation or a present obligation that may, but probably will not, require an outflow of resources. Where there is a possible obligation or a present obligation that the likelihood of outflow of resources is remote, no provision or disclosure is made. Contingent assets are neither recognised nor disclosed in the financial statements.."
+  ],
+  [
+    "",
+    "",
+    "Paragraph",
+    "The estimated liability for product warranties is recorded when products are sold. These estimates are established using historical information on the nature, frequency and average cost of warranty claims and management estimates regarding possible future incidences based on actions on product failures. The timing of outflows will vary as and when warranty claim will arise, being typically up to five years."
+  ],
+  [
+    "Other Disclosure",
+    "Expenditure in Foreign Currency",
+    "Paragraph",
+    "Particulars of expenditure in foreign currency on accout of royalty, know-how, professional and consultation fees, interest, and other matters;  NIL"
+  ],
+  [
+    "Other Disclosure",
+    "Earnings in Foreign Exchange",
+    "Paragraph",
+    "Earnings in foreign exchange \ni. Export of goods calculated on F.O.B. basis: NIL\nii. Royalty, know-how, professional and consultation fees:NIL\niii Interest and dividend:NIL\niv Other income, indicating the nature thereof :NIL"
+  ],
+  [
+    "Other Disclosure",
+    "Remittance in Foreign Exchange on Account of Dividends",
+    "Paragraph",
+    "Remittance in foreign exchange on account of dividends: NIL"
+  ],
+  [
+    "Other Disclosure",
+    "Value of imports calculated on C.I.F basis",
+    "Paragraph",
+    "Value of imports calculated on C.I.F basis by the company during the financial year in respect of –\nI. Raw materials;\nII. Components and spare parts;\nIII. Capital goods;"
+  ],
+  [
+    "Other Disclosure",
+    "Wilful Defaulter",
+    "Paragraph",
+    "The Company has not been declared a wilful defaulter by any bank or financial institution or other lender."
+  ],
+  [
+    "Other Disclosure",
+    "Utilisation of Borrowed Funds — Intermediaries",
+    "Paragraph",
+    "To the best of belief and knowledge of the management, no funds have been advanced or loaned or invested ( either from brrowed funds or share premium or any other sources or kind of funds ) by the Company to or in any other person(s) or entity(ies), including foreign entities (“Intermediaries“) with the understanding, whether recorded in writing or otherwise, that the intermediary shall: (i) directly or indirectly lend or invest in other persons or entities identified in any manner whatsoever by or on behalf of  the Company (Ultimate Beneficiaries)  or  (ii) provide any guarantee, security or the like or on behalf of the Ultimate Beneficiaries.\n\nTo the best of belief and knowledge of the management,  no funds have been received by the company from any person(s) or entity(ies), including foreign entities (“Funding Parties”), with the understanding, whether recorded in writing or otherwise, that the company shall, (i) whether, directly or indirectly, lend or invest in other persons or entities identified in any manner whatsoever by or on behalf of the Funding Party (“Ultimate Beneficiaries”) or (ii) provide any guarantee, security or the like on behalf of the Ultimate Beneficiaries; "
+  ],
+  [
+    "Other Disclosure",
+    "Transactions with Struck-off Companies",
+    "Paragraph",
+    "The Company has not entered into any transactions with another company whose name has been struck off by the Registrar of Companies."
+  ],
+  [
+    "Other Disclosure",
+    "Registration of Charges",
+    "Paragraph",
+    "The Company does not have any charges or satisfaction which is yet to be registered with Registrar of Companies beyond the statutory period"
+  ],
+  [
+    "Other Disclosure",
+    "Scheme of Arrangements",
+    "Paragraph",
+    "The Company does not have any Scheme of Arrangement that has been approved by the competent authority in terms of sections 230 to 237 of the Companies Act, 2013."
+  ],
+  [
+    "Other Disclosure",
+    "Benami Property",
+    "Paragraph",
+    "The Company does not hold any Benami property, and no proceeding has been initiated or is pending against the Company for holding any Benami property."
+  ],
+  [
+    "Other Disclosure",
+    "Number of Layers of Companies",
+    "Paragraph",
+    "The Company has complied with the number of layers prescribed under clause (87) of section 2 of the Companies Act, 2013 read with the Companies (Restriction on Number of Layers) Rules, 2017."
+  ],
+  [
+    "Other Disclosure",
+    "Crypto Currency / Virtual Currency",
+    "Paragraph",
+    "The Company has not traded or invested in Crypto currency or Virtual Currency during the financial year or the immediate preceeding financial year."
+  ],
+  [
+    "Other Disclosure",
+    "Undisclosed Income",
+    "Paragraph",
+    "The Company does not have any undisclosed income which is not recorded in the books of account, that has been surrendered or disclosed as income during the year (or previous year) in the tax assessments under the Income Tax Act, 1961 (such as, search or survey or any other relevant provisions of the Income Tax Act, 1961)."
+  ],
+  [
+    "Other Disclosure",
+    "Title Deeds of Immovable Property",
+    "Paragraph",
+    "The title deeds of all immovable properties are held in the name of the Company."
+  ],
+  [
+    "Other Disclosure",
+    "Revaluation of Property, Plant & Equipment",
+    "Paragraph",
+    "The Company has not revalued any of its Property, Plant & Equipment "
+  ],
+  [
+    "Other Disclosure",
+    "Security of Current Assets",
+    "Paragraph",
+    "The Company has no borrowings from banks or financial institutions on the basis of security of current assets."
+  ],
+  [
+    "Other Disclosure",
+    "Corporate Social Responsibility (CSR)",
+    "Paragraph",
+    "Provision of CSR u/s 135 of the Companies Act, 2013 are not applicable to the Company"
+  ],
+  [
+    "Other Disclosure",
+    "Loans and Advances to Promoters",
+    "Paragraph",
+    "During the year, the Company has not granted Loans or advances in the nature of loans are granted to promoters, directors, KMPs and  the related parties (as defined under Companies  Act, 2013) either severally or jointly with any other person, that are either: (a) repayable on demand or (b) without specifying any terms or period of repayment "
+  ],
+  [
+    "Other Disclosure",
+    "Capital Work-in-Progress / Intangible Assets under Development",
+    "Paragraph",
+    "The Company does not have any Capital Work-in-Progress (CWIP) or Intangible Assets under Development."
+  ],
+  [
+    "Other Disclosure",
+    "Financial Ratios",
+    "Table",
+    "[Table - kept as it is in the app]"
+  ],
+  [
+    "Other Disclosure",
+    "Regrouping of Previous Year Figures",
+    "Paragraph",
+    "Figures for the previous year are re-arranged, wherever necessary, to conform to the figures of the current\nperiod. The same does not have any material impact on the Financial Statements."
+  ],
+  [
+    "Other Disclosure",
+    "Small and Medium Company as per Companies (Accounting Standards) Rules 2021- if Company is an SMC",
+    "Paragraph",
+    "The Company is a Small and Medium Sized Company (SMC) as defined under the Companies (Accounting Standards) Rules, 2021, notified under the Companies Act, 2013. Accordingly, the Company has complied with the Accounting Standards applicable to an SMC, after availing the exemptions and relaxations, wherever applicable."
+  ]
+]

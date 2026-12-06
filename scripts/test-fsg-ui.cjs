@@ -530,6 +530,13 @@ async function main() {
     await evaluate(`[...document.querySelectorAll('.fsg-root button.tab-active')].map(b => b.textContent.trim())`));
   check('T-043 Policy offers the blank / filled Excel format and its upload', await waitFor(`!!document.querySelector('.fsg-root .fsg-policy-blank') && !!document.querySelector('.fsg-root .fsg-policy-filled') && !!document.querySelector('.fsg-root .fsg-policy-upload')`, 10000));
 
+  check('Company default shows 18 accounting policies from the supplied workbook', await waitFor(`document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length === 18 && document.querySelector('.fsg-root .fsg-policy-points')?.innerText.includes('Companies (Accounting Standards) Rules, 2021')`, 15000));
+  await evaluate(`([...document.querySelectorAll('.fsg-root button')].find(b => b.textContent.startsWith('Additional Regulatory Information'))?.click(), true)`);
+  check('Company default shows 23 regulatory disclosures including Financial Ratios and Related Parties', await waitFor(`(() => { const p = document.querySelector('.fsg-root .fsg-policy-points'); const h = [...(p?.querySelectorAll('input[type=text]') || [])].map(el => el.value); return p?.querySelectorAll('[data-point-id]').length === 23 && h.includes('Financial Ratios') && h.includes('Related Party Disclosure') && p.querySelectorAll('table').length >= 3 })()`, 10000));
+  await screenshot('company-default-regulatory');
+  await evaluate(`([...document.querySelectorAll('.fsg-root button')].find(b => b.textContent.startsWith('Significant Accounting Policies') && /18/.test(b.textContent))?.click(), true)`);
+  await waitFor(`document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length === 18`, 10000);
+
   // ── A/c Policy index (left pane, as the Tax Audit clause list): one entry per point, search by letter, number or text,
   // choosing an entry brings its point into view. ──────────────────────────────────────────────────────────────────────
   {
@@ -1163,6 +1170,34 @@ async function main() {
   await openAsUser('fsg-admin@example.invalid',password,fallbackEngagement,'#/financial-statement-review');
   await clickFsgButton('BS');
   check('T-024 fallback data and labels survive application restart',await waitFor(`document.querySelector('.fsg-root')?.innerText.includes('Uncategorised Equity and Liabilities') && document.querySelector('.fsg-root')?.innerText.includes('1,30,000')`));
+  // Non-company Policy uses the same two sections, without company boilerplate.
+  {
+    const pc = (await fsg('context:open', fallbackEngagement.id)).result;
+    await clickFsgButton('A/c Policy');
+    const tabs = `document.querySelector('.fsg-root [role="tablist"][aria-label="General Notes sections"]')`;
+    const choose = label => evaluate(`([...${tabs}.querySelectorAll('button')].find(b=>b.textContent.startsWith(${JSON.stringify(label)}))?.click(),true)`);
+    const count = `document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length`;
+    check('Non-company Policy has both tabs and eight accounting policies', await waitFor(`!!${tabs} && ${count} === 8`,10000));
+    await choose('Additional Regulatory Information');
+    check('Non-company regulatory tab has Related Party and Contingent Liability with lettering restarted',await waitFor(`(() => {const p=document.querySelector('.fsg-root .fsg-policy-points'); const h=[...p.querySelectorAll('input[type=text]')].map(x=>x.value); return ${count}===2 && h.join('|')==='Related Party Transaction|Contingent Liability' && p.innerText.includes('(a)')})()`,5000));
+    const before = (await fsg('generalNotes:get',pc.entity.id,pc.entityPeriodId)).result;
+    await evaluate(`([...document.querySelectorAll('.fsg-root button')].find(b=>b.textContent.includes('Add Point')).click(),true)`);
+    await waitFor(`${count}===3`,5000);
+    await sleep(1000);
+    const added = (await fsg('generalNotes:get',pc.entity.id,pc.entityPeriodId)).result;
+    check('Non-company Add Point saves into regulatory information without changing prior disclosures', added?.regulatoryStart===8 && added.points.length===11 && JSON.stringify(added.points.slice(0,10))===JSON.stringify(before.points));
+    // An empty second section remains visible and accepts its first point.
+    await fsg('generalNotes:save',pc.entity.id,pc.entityPeriodId,{...before,points:before.points.slice(0,8),regulatoryStart:8});
+    await clickFsgButton('BS'); await clickFsgButton('A/c Policy');
+    await waitFor(`!!${tabs}`,10000); await choose('Additional Regulatory Information');
+    check('Non-company empty regulatory tab survives save/reopen',await waitFor(`${count}===0 && !!${tabs}`,5000));
+    await screenshot('non-company-policy-sections');
+    await evaluate(`([...document.querySelectorAll('.fsg-root button')].find(b=>b.textContent.includes('Add Point')).click(),true)`);
+    check('Non-company empty regulatory tab accepts its first editable point',await waitFor(`${count}===1 && !!document.querySelector('.fsg-root .fsg-policy-points [contenteditable="true"]')`,5000));
+    await sleep(1000);
+    const filled = (await fsg('generalNotes:get',pc.entity.id,pc.entityPeriodId)).result;
+    check('Non-company first added disclosure retains the saved category boundary',filled?.regulatoryStart===8 && filled.points.length===9);
+  }
   // T-025: exercise investment tables with real mapped identities and controlled selections.
   const ic = await insert('clients', { name: 'Synthetic Investments Company', constitution: 'company' });
   const ie = await insert('engagements', { name: 'Investment disclosure FY 2024-25', client_id: ic.id, client_name: ic.name, financial_year: '2024-25', engagement_type: 'statutory', created_by: signup.data.user_id });
@@ -1265,6 +1300,32 @@ async function main() {
   await openAsUser('fsg-admin@example.invalid', password, ie, '#/financial-statement-review');
   await clickFsgButton('BS');
   check('T-026 switching to a classified client does not retain another client warning', await waitFor(`!document.querySelector('[data-testid="missing-alie-top"]') && document.querySelector('.fsg-root')?.innerText.includes('Synthetic Investments Company')`));
+  // Existing old default: locked save must retain it; unlocked retry upgrades with a recoverable copy.
+  {
+    await fsg('entityPeriod:unlock',ictx.entityPeriodId);
+    await clickFsgButton('A/c Policy');
+    await waitFor(`document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length===18`,10000);
+    const liveDefault = (await fsg('generalNotes:get',ictx.entity.id,ictx.entityPeriodId)).result;
+    await clickFsgButton('BS');
+    const legacy = require(path.join(projectRoot,'src/modules/fsg/data/legacyCompanyPolicy.json'));
+    const oldNote = {title:'Significant Accounting Policies & Additional Regulatory Information',position:'last',ratioAutoSnapshot:liveDefault.ratioAutoSnapshot,points:legacy.map((p,i)=>p.contentHtml==null ? liveDefault.points.find(point=>point.header===p.header) : {id:`upgrade-${i}`,header:p.header,contentHtml:p.contentHtml.replace('{{entityName}}',ictx.entity.name)})};
+    oldNote.points.find(p=>p.header==='Revaluation of Property, Plant & Equipment').contentHtml='<p>Custom revaluation retained</p>';
+    await fsg('generalNotes:save',ictx.entity.id,ictx.entityPeriodId,oldNote);
+    const before = (await fsg('generalNotes:get',ictx.entity.id,ictx.entityPeriodId)).result;
+    await fsg('entityPeriod:lock',ictx.entityPeriodId);
+    await clickFsgButton('A/c Policy');
+    check('Existing company upgrade reports a refused save and retains the saved old policy',await waitFor(`document.querySelector('.fsg-root')?.innerText.includes('Could not update default; saved policy retained')`,10000) && JSON.stringify((await fsg('generalNotes:get',ictx.entity.id,ictx.entityPeriodId)).result)===JSON.stringify(before));
+    await fsg('entityPeriod:unlock',ictx.entityPeriodId);
+    await clickFsgButton('BS'); await clickFsgButton('A/c Policy');
+    check('Existing company upgrade retries after unlock and shows the new 18 policies',await waitFor(`document.querySelectorAll('.fsg-root .fsg-policy-points [data-point-id]').length===18 && document.querySelector('.fsg-root')?.innerText.includes('Default updated; your edits retained')`,10000));
+    const after = (await fsg('generalNotes:get',ictx.entity.id,ictx.entityPeriodId)).result;
+    const retained = {position:after?.position==='last',revaluation:after?.points.find(p=>p.header==='Revaluation of Property, Plant & Equipment').contentHtml==='<p>Custom revaluation retained</p>',...Object.fromEntries(['Financial Ratios','Related Party Disclosure'].map(h=>[h,JSON.stringify(after?.points.find(p=>p.header===h))===JSON.stringify(before.points.find(p=>p.header===h))]))};
+    check('Existing company upgrade preserves custom revaluation, complete ratio/RPT points and Note Last',Object.values(retained).every(Boolean),retained);
+    check('Existing company upgrade persists an exact recoverable previous note',JSON.stringify(after?.policyTemplatePrevious)===JSON.stringify(before));
+    await clickFsgButton('BS');
+    await fsg('generalNotes:save',ictx.entity.id,ictx.entityPeriodId,after.policyTemplatePrevious);
+    check('Existing company prior note restores exactly through authorized IPC',JSON.stringify((await fsg('generalNotes:get',ictx.entity.id,ictx.entityPeriodId)).result)===JSON.stringify(before));
+  }
   await closeApp();
 
   const failed = results.filter((r) => !r.pass);

@@ -95,7 +95,7 @@ export default function RelatedPartiesPrompt({ entity, entityPeriodId, onCopied,
       const saved = await fsgApi.getGeneralNotes(entity.id, entityPeriodId)
       // A/c Policy never opened for this year: start from its standard template
       // (loaded only now, so General Notes stays a lazily loaded screen).
-      const base = saved?.points?.length ? saved : (await import('../GeneralNotes')).defaultGeneralNote(entity)
+      const base = Array.isArray(saved?.points) ? saved : (await import('../GeneralNotes')).defaultGeneralNote(entity)
       const { note, target } = withRelatedPartyTable(base, state.table.html, { isCompany })
       await fsgApi.saveGeneralNotes(entity.id, entityPeriodId, note)
       try { await fsgApi.saveRelatedParties(entity.id, entityPeriodId, { ...state.rp, sentAt: new Date().toISOString() }) } catch { /* copied; only the reminder may repeat */ }
