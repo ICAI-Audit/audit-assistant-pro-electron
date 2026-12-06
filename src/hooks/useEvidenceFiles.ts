@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { toast } from 'sonner';
 import { checkUpload, filesOfAssignment, uploadFailureText } from '@/lib/evidenceLinks';
+import { detailsFailureText } from '@/lib/evidenceDetails';
 import { EVIDENCE_FILES_CHANGED_EVENT, EVIDENCE_LINKS_CHANGED_EVENT, evidenceLinksApi } from '@/components/evidence/evidenceLinksApi';
 
 const db = getSQLiteClient();
@@ -266,7 +267,16 @@ export function useEvidenceFiles(engagementId?: string) {
     }
   };
 
-  const updateFile = async (id: string, updates: Partial<EvidenceFile>) => {
+  /**
+   * T-143: changes a file's details (the Vault's "Edit details": name, type, reference). The main process decides what
+   * may change (seal, reviewed evidence, closed assignment, the name's ending; never the bytes, path, assignment or
+   * uploader). A success toasts and refreshes every list; a refusal comes back in plain words, with no toast, for the
+   * dialog to show where it is.
+   */
+  const updateFile = async (
+    id: string,
+    updates: Pick<Partial<EvidenceFile>, 'name' | 'file_type' | 'workpaper_ref'>,
+  ): Promise<{ ok: true } | { ok: false; message: string }> => {
     try {
       const { error } = await db
         .from('evidence_files')
@@ -275,15 +285,19 @@ export function useEvidenceFiles(engagementId?: string) {
         .execute();
 
       if (error) throw error;
-      
-      toast.success('File updated');
+
+      // The activity entry (with the old name on a rename) is written by the main process in the same transaction as
+      // the change, for every path (closing wave item 17: electron/evidence-links.cjs logDetailsChange).
+      toast.success('Details saved');
       await fetchFiles();
       // Its type may now belong to another screen's slot (Appointment): every list here and in other windows reads again.
       window.dispatchEvent(new CustomEvent(EVIDENCE_CHANGED_EVENT));
       void evidenceLinksApi.filesAdded();
-    } catch (error: any) {
+      return { ok: true };
+    } catch (error: unknown) {
+      // The technical detail goes to the console only.
       console.error('Error updating file:', error);
-      toast.error(error.message || 'Failed to update file');
+      return { ok: false, message: detailsFailureText(error) };
     }
   };
 

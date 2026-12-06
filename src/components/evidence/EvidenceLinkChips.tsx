@@ -1,4 +1,4 @@
-// T-141: the row of Vault files attached to one place. Looks like src/components/audit/EvidenceChips.tsx.
+// T-141: the row of Vault files attached to one place. Keeps the look of Audit Execution's old chips (removed in T-143).
 import { useState } from 'react';
 import { FileText, FileX, Loader2, X } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { removeQuestionText } from '@/lib/evidenceLinks';
 import { cn } from '@/lib/utils';
 import type { EvidenceLink } from './evidenceLinksApi';
 import { openEvidenceFile } from './openEvidenceFile';
@@ -99,7 +100,7 @@ export function EvidenceLinkChips({ links, onRemove, readOnly = false, className
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this file from here?</AlertDialogTitle>
-            <AlertDialogDescription>{asking ? `${asking.name} stays in the Evidence Vault.` : 'The file stays in the Evidence Vault.'}</AlertDialogDescription>
+            <AlertDialogDescription>{removeQuestionText(asking)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>

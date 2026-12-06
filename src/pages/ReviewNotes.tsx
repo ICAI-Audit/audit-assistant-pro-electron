@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { searchFromLocation } from '@/components/global-search/landing';
 import { isReviewNoteCleared, useReviewNotes } from '@/hooks/useReviewNotes';
+import { noteDisplayTitle, notePriorityLabel, noteStatusLabel } from '@/lib/auditExecutionPlaces';
 import { useEngagements } from '@/hooks/useEngagements';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { useEngagement } from '@/contexts/EngagementContext';
@@ -39,7 +40,8 @@ import {
   Clock,
   Briefcase,
   Trash2,
-  Lock
+  Lock,
+  ExternalLink
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { formatDisplayDate } from '@/utils/displayDate.js';
@@ -52,6 +54,7 @@ import { reviewNoteEvidenceLock, reviewNotePlace } from '@/lib/recordEvidence';
 
 export default function ReviewNotes() {
   const { currentEngagement } = useEngagement();
+  const navigate = useNavigate();
   const { 
     notes, 
     loading, 
@@ -93,6 +96,8 @@ export default function ReviewNotes() {
   const filteredNotes = notes.filter((note) => {
     const matchesSearch =
       note.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      // Closing wave (D-5): a box's comment is found by its line item and box, as the Vault's "Used in" opens it.
+      (note.box_label ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       note.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (note.response ?? '').toLowerCase().includes(searchTerm.toLowerCase());
     
@@ -176,10 +181,10 @@ export default function ReviewNotes() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <StatusBadge variant={getStatusVariant(note.status)}>
-              {note.status}
+              {noteStatusLabel(note.status)}
             </StatusBadge>
             <StatusBadge variant={getRiskVariant(note.priority)} dot={false}>
-              {note.priority}
+              {notePriorityLabel(note.priority)}
             </StatusBadge>
             <ApprovalBadge 
               stage={note.approval_stage || 'draft'} 
@@ -187,7 +192,21 @@ export default function ReviewNotes() {
             />
           </div>
           {/* A box's comment shows its line item and box, not the stored id (Audit Execution fix round 4). */}
-          <h3 className="font-medium text-foreground">{note.box_label ? `Comment on ${note.box_label}` : note.title}</h3>
+          <h3 className="font-medium text-foreground">{noteDisplayTitle(note)}</h3>
+          {/* T-143: a note raised from a box opens that box (the same route as the Evidence Vault's "Used in"). */}
+          {note.box_route && (
+            <button
+              type="button"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+              onClick={(event) => {
+                event.stopPropagation();
+                navigate(note.box_route as string);
+              }}
+            >
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              Open the box in Audit Execution
+            </button>
+          )}
           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
             {note.content}
           </p>
@@ -284,12 +303,12 @@ export default function ReviewNotes() {
           <DialogTrigger asChild>
             <Button className="gap-2">
               <Plus className="h-4 w-4" />
-              Raise Note
+              Raise note
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>Raise Review Note</DialogTitle>
+              <DialogTitle>Raise a review note</DialogTitle>
               <DialogDescription>
                 Create a review note for an engagement.
               </DialogDescription>
@@ -348,7 +367,7 @@ export default function ReviewNotes() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Assign To</Label>
+                  <Label>Assign to</Label>
                   <Select 
                     value={formData.assigned_to} 
                     onValueChange={(v) => setFormData({ ...formData, assigned_to: v })}
@@ -375,7 +394,7 @@ export default function ReviewNotes() {
                 onClick={handleCreate}
                 disabled={!formData.title || !formData.content || !formData.engagement_id}
               >
-                Raise Note
+                Raise note
               </Button>
             </div>
           </DialogContent>
@@ -390,7 +409,7 @@ export default function ReviewNotes() {
           </div>
           <div>
             <p className="text-xl font-bold text-foreground">{noteCounts.all}</p>
-            <p className="text-xs text-muted-foreground">Total Notes</p>
+            <p className="text-xs text-muted-foreground">Total notes</p>
           </div>
         </div>
         <div className="audit-card flex items-center gap-3">
@@ -466,13 +485,21 @@ export default function ReviewNotes() {
           <DialogHeader>
             <div className="flex items-center gap-2 mb-2">
               <StatusBadge variant={getStatusVariant(selectedNote?.status || '')}>
-                {selectedNote?.status}
+                {noteStatusLabel(selectedNote?.status)}
               </StatusBadge>
               <StatusBadge variant={getRiskVariant(selectedNote?.priority || '')} dot={false}>
-                {selectedNote?.priority}
+                {notePriorityLabel(selectedNote?.priority)}
               </StatusBadge>
             </div>
-            <DialogTitle>{selectedNote?.box_label ? `Comment on ${selectedNote.box_label}` : selectedNote?.title}</DialogTitle>
+            <DialogTitle>{selectedNote ? noteDisplayTitle(selectedNote) : ''}</DialogTitle>
+            {selectedNote?.box_route && (
+              <div>
+                <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => navigate(selectedNote.box_route as string)}>
+                  <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
+                  Open the box in Audit Execution
+                </Button>
+              </div>
+            )}
           </DialogHeader>
           {selectedNote && (
             <div className="space-y-4 py-4">
@@ -483,13 +510,13 @@ export default function ReviewNotes() {
 
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <Label className="text-muted-foreground">Raised By</Label>
+                  <Label className="text-muted-foreground">Raised by</Label>
                   <p className="text-foreground mt-1">
                     {teamMembers.find((member) => member.user_id === selectedNote.created_by)?.full_name || 'Unknown'}
                   </p>
                 </div>
                 <div>
-                  <Label className="text-muted-foreground">Raised On</Label>
+                  <Label className="text-muted-foreground">Raised on</Label>
                   <p className="text-foreground mt-1">
                     {formatDisplayDate(selectedNote.created_at, { time: true })}
                   </p>
@@ -534,7 +561,7 @@ export default function ReviewNotes() {
 
               {selectedNote.status === 'open' && !selectedNote.locked && (
                 <div className="space-y-2">
-                  <Label>Add Response</Label>
+                  <Label>Add response</Label>
                   <Textarea 
                     placeholder="Enter your response..." 
                     rows={3}
@@ -548,7 +575,7 @@ export default function ReviewNotes() {
                 <div className="p-4 bg-muted rounded-lg flex items-center gap-2">
                   <Lock className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">
-                    This note is locked after approval. Only Partner/Manager can unlock it.
+                    This note is locked after approval. Only a Manager, Partner or Admin can unlock it.
                   </span>
                 </div>
               )}
@@ -567,7 +594,7 @@ export default function ReviewNotes() {
                 <div className="flex gap-3">
                   {selectedNote.status === 'open' && !selectedNote.locked && (
                     <Button onClick={handleRespond} disabled={!responseText.trim()}>
-                      Submit Response
+                      Submit response
                     </Button>
                   )}
                   {selectedNote.status === 'responded' && !selectedNote.locked && (
@@ -577,7 +604,7 @@ export default function ReviewNotes() {
                       </Button>
                       <Button className="gap-2" onClick={handleClear}>
                         <CheckCircle className="h-4 w-4" />
-                        Clear Note
+                        Clear note
                       </Button>
                     </>
                   )}
@@ -593,7 +620,7 @@ export default function ReviewNotes() {
         open={!!unlockDialogNote}
         onOpenChange={(open) => !open && setUnlockDialogNote(null)}
         onConfirm={handleUnlock}
-        itemName={unlockDialogNote?.title || 'note'}
+        itemName={unlockDialogNote ? noteDisplayTitle(unlockDialogNote) : 'note'}
       />
     </div>
   );

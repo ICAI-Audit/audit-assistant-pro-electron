@@ -3,12 +3,10 @@ import {
   BUSY_MESSAGE,
   GENERIC_FAILURE_MESSAGE,
   PERMISSION_MESSAGE,
-  attachProblemMessage,
   isApplicable,
   orderChanges,
   saveOrder,
   failedRenameAction,
-  attachedPathsAt,
   auditExecutionErrorText,
   canDeleteInAuditExecution,
   canDeleteReviewNotes,
@@ -417,32 +415,10 @@ describe('messages', () => {
     expect(one.description).toMatch(/^All its boxes, their text and its links to evidence will be removed./);
     expect(one.description).toMatch(/Unsaved text in its boxes will be lost.$/);
     expect(deleteQuestion('sections', { count: 2, unsaved: true }).description).toMatch(/^All their boxes.*Unsaved text in their boxes will be lost.$/);
-    expect(deleteQuestion('attachment').description).toMatch(/file stays in the Evidence Vault/);
-  });
-
-  it('says when not every file could be attached', () => {
-    expect(attachProblemMessage({ attached: 2, failed: 0 })).toBeNull();
-    expect(attachProblemMessage({ attached: 1, failed: 2 })).toMatch(/1 file attached; 2 could not be attached/);
-    expect(attachProblemMessage({ attached: 0, failed: 1 })).toMatch(/could not be attached/);
   });
 
   it('trims a typed name and refuses a blank one', () => {
     expect(cleanName('  Stock  ')).toBe('Stock');
     expect(cleanName('   ')).toBeNull();
-  });
-});
-
-describe('attachedPathsAt (finding 20)', () => {
-  const attachments = [
-    { file_path: 'p/exec.pdf', section_id: null, box_id: null },
-    { file_path: 'p/line.pdf', section_id: 's1', box_id: null },
-    { file_path: 'p/box.pdf', section_id: 's1', box_id: 'b1' },
-  ];
-
-  it('gives the files already attached at that place only', () => {
-    expect([...attachedPathsAt(attachments, 'program', null)]).toEqual(['p/exec.pdf']);
-    expect([...attachedPathsAt(attachments, 'section', 's1')]).toEqual(['p/line.pdf']);
-    expect([...attachedPathsAt(attachments, 'box', 'b1')]).toEqual(['p/box.pdf']);
-    expect(attachedPathsAt(attachments, 'box', 'b2').size).toBe(0);
   });
 });

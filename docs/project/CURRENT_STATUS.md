@@ -1,5 +1,23 @@
 # Current status
 
+## T-143 Evidence Vault linking completed: Audit Execution and PDF Tools on the one mechanism (6 December 2026)
+
+- **Requested (owner, 6 December 2026):** take up what T-141 and T-142 left pending, on a new branch, assuming pull requests #170, #171 and #172 will be merged; remove files the work makes unnecessary; agents to do the complete user testing and the checks first left for a human hand. Features F-013, F-012, F-030.
+- **Built on `feat/evidencevault-auditexecution-pdftools-finalchecks`** (from #172, which holds #171, with #170 merged in: base `b36f029`). **Committed and pushed on the owner's word (6 December 2026), pull request open; not owner-accepted:**
+  - **Audit Execution** attaches, lists, opens and removes files through the shared mechanism. One call loads a whole execution's files. "Used in" opens the exact box or line item. A review note raised from a box links back to it and names it in words.
+  - **PDF Tools** attaches a result through the shared service. "Save a copy to the Evidence Vault" (one click, one or several results) replaced the "Add to Evidence Vault" form.
+  - **Evidence Vault "Edit details"** (name, type, reference), refused for an approved or locked file, on a closed assignment, and for a file used in a locked or approved place.
+  - **Review notes:** approving a note now locks it, as the screen always said. A locked note changes in nothing until a Manager, Partner or Admin unlocks it. Admin approves and unlocks like a Partner.
+  - **The general query channel** refuses every write to all three link tables.
+  - **Unsaved text:** a reload no longer closes the window (Audit Execution and Form No. 26), and Form No. 26 asks on every close or reload while a save has failed.
+  - **Leaving Form No. 26 inside the app** while an entry could not be saved (sidebar, shortcuts such as Ctrl+R, Global Search, a notification link, switching assignment, Log Out): it tries to save first, and if that fails it asks "Leave without saving?" (on Log Out: "Log out without saving?"). This needed a gate in the shared file `src/contexts/EngagementContext.tsx`; the owner agreed on 6 December 2026 to keep it in this branch.
+  - **Plain words** for a duplicate assignment ("A tax audit already exists for this assignment.").
+  - **Removed as unnecessary:** `src/components/audit/EvidenceChips.tsx`, `EvidenceDropArea.tsx`, `src/components/pdf-tools/dialogs/VaultSaveDialog.tsx`, and the helpers and tests only they used.
+- **Owner's decisions (6 December 2026):** all T-141 rulings stand; anyone may unlock an Audit Execution line item; approval locks a review note; one way into the Vault from PDF Tools.
+- **Decided by the agent, for the owner to overrule:** Admin is treated as a Partner for review notes; "Edit details" is refused for a file used in a locked place; a file with a module's own type keeps it; whoever may edit an execution or box may remove a file from it (before, Partner and Admin only).
+- **What a later maintainer must know:** rules and coverage are in [EVIDENCE_LINKING.md](EVIDENCE_LINKING.md) (rule 11 is new); PDF Tools destinations in [PDF_TOOLS.md](PDF_TOOLS.md) section 6; the close and reload guard shared by Audit Execution and Form No. 26 is `src/lib/heldUnload.ts`; the in-app leave gate is `src/lib/screenLeave.ts`, wired in `src/contexts/EngagementContext.tsx` through React Router's `UNSAFE_NavigationContext` (the app uses HashRouter, which has no `useBlocker`). With no screen registered it passes every move straight through.
+- **Left open:** see the [handoff](SESSION_HANDOFF.md#t-143-evidence-vault-linking-completed-6-december-2026).
+
 ## Review branch publication preparation (5 December 2026)
 
 - Published implementation commit `a26b60f` to `origin/review-amitesh` and opened [PR #170](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/170) against `main`. The review summary and PR body identify the separately reproduced baseline failures. No merge to `main`; owner UAT remains pending. The following documentation closeout records publication in the same PR.

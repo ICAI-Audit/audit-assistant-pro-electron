@@ -309,7 +309,7 @@ module.exports = [
     id: '27-review-notes', module: 'Review Notes', title: 'Review Notes', route: '/review-notes',
     intro: 'Comments between reviewer and preparer, with status and priority.',
     callouts: [
-      c({ text: 'Raise Note', exact: false }, 'Raise Note', 'Creates a note with title, details, priority and assignee.', 'Records a reviewer point.', 'When you find an issue.'),
+      c({ text: 'Raise note', exact: false }, 'Raise note', 'Creates a note with title, details, priority and assignee.', 'Records a reviewer point.', 'When you find an issue.'),
       c({ text: 'Open (1)', exact: false }, 'Tabs', 'All, Open, Responded and Cleared.', 'Filter by state.', 'To see what is open.'),
       c({ text: 'Search notes', exact: false }, 'Search notes', 'Finds a note by words.', 'Quick lookup.', 'In a long list.'),
     ],

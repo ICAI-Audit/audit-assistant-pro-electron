@@ -5,36 +5,64 @@ import { toast } from 'sonner';
 import { createNotification } from '@/hooks/useNotifications';
 import { auditExecutionErrorText } from '@/lib/auditExecutionRules';
 import { LEGACY_BOX_HEADER_MAP } from '@/types/auditExecution';
+import { boxIdOfNoteTitle, boxNoteRoute, noteDisplayTitle, placeName, positionsByParent } from '@/lib/auditExecutionPlaces';
 
 const db = getSQLiteClient();
-
-const BOX_TITLE = /^Box: (\S+)$/;
 
 /**
  * Audit Execution fix round 4 (9): a box's comment is stored with the title "Box: <id>". For the list, the box's line
  * item and name are read and shown instead of the id. The title itself is unchanged (the screen and Global Search
- * find the box's comments by it). A failed read leaves the notes as they are.
+ * find the box's comments by it). A failed read leaves the notes as they are. T-143: the note also gets the route
+ * that opens that box in Audit Execution (box_route), the same route as the Evidence Vault's "Used in".
  */
+/**
+ * Closing wave (D-5): the 1-based place of each unnamed box among its line item's boxes, and of each unnamed line item
+ * among its execution's, in the screen's order ("order", then id, as the service counts). Read only when one is unnamed.
+ */
+async function positionsOf(
+  boxes: { id: unknown; header?: unknown; section_id: unknown }[],
+  sections: { id: unknown; name?: unknown; audit_program_id?: unknown }[]
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const rank = (rows: Record<string, unknown>[], parent: string) => {
+    positionsByParent(rows, parent).forEach((place, id) => out.set(id, place));
+  };
+  const unnamedBoxes = boxes.filter((box) => !String(box.header ?? '').trim());
+  if (unnamedBoxes.length) {
+    const { data } = await db.from('audit_program_boxes').select('*').in('section_id', [...new Set(unnamedBoxes.map((box) => box.section_id))]).execute();
+    rank((data || []) as Record<string, unknown>[], 'section_id');
+  }
+  const unnamedSections = sections.filter((section) => !String(section.name ?? '').trim());
+  if (unnamedSections.length) {
+    const { data } = await db.from('audit_program_sections').select('*').in('audit_program_id', [...new Set(unnamedSections.map((section) => section.audit_program_id))]).execute();
+    rank((data || []) as Record<string, unknown>[], 'audit_program_id');
+  }
+  return out;
+}
+
 async function withBoxLabels(notes: ReviewNote[]): Promise<ReviewNote[]> {
-  const ids = [...new Set(notes.map((note) => BOX_TITLE.exec(note.title)?.[1]).filter(Boolean) as string[])];
+  const ids = [...new Set(notes.map((note) => boxIdOfNoteTitle(note.title)).filter(Boolean) as string[])];
   if (ids.length === 0) return notes;
   try {
     const { data: boxes, error } = await db.from('audit_program_boxes').select('id,header,section_id').in('id', ids).execute();
     if (error || !boxes?.length) return notes;
     const sectionIds = [...new Set(boxes.map((box) => box.section_id).filter(Boolean))];
-    const { data: sections } = await db.from('audit_program_sections').select('id,name').in('id', sectionIds).execute();
-    const sectionName = new Map((sections || []).map((section) => [section.id, String(section.name ?? '')]));
+    const { data: sections } = await db.from('audit_program_sections').select('id,name,audit_program_id').in('id', sectionIds).execute();
+    // Closing wave (D-5): a box or line item with no name is named by its place ("Box 3"), as the service names it.
+    const position = await positionsOf(boxes, sections || []);
+    const sectionName = new Map((sections || []).map((section) => [section.id, placeName(section.name, 'Line item', position.get(String(section.id)) ?? 1)]));
     const label = new Map<string, string>(
       boxes.map((box) => {
         const header = String(box.header ?? '').trim();
-        const name = LEGACY_BOX_HEADER_MAP[header] ?? header;
+        const name = placeName(LEGACY_BOX_HEADER_MAP[header] ?? header, 'Box', position.get(String(box.id)) ?? 1);
         const lineItem = sectionName.get(box.section_id);
         return [String(box.id), lineItem ? `${lineItem} › ${name}` : name] as [string, string];
       })
     );
     return notes.map((note) => {
-      const id = BOX_TITLE.exec(note.title)?.[1];
-      return id && label.has(id) ? { ...note, box_label: label.get(id) } : note;
+      const id = boxIdOfNoteTitle(note.title);
+      if (!id || !label.has(id)) return note;
+      return { ...note, box_label: label.get(id), box_route: boxNoteRoute(note.title, boxes, sections || []) ?? undefined };
     });
   } catch (error) {
     console.error('Error reading box names for review notes:', error);
@@ -67,6 +95,8 @@ export interface ReviewNote {
   engagement?: { name: string; client_name: string } | null;
   /** A comment on an Audit Execution box (title "Box: <id>"): "Line item › Box", read for display only. */
   box_label?: string;
+  /** T-143: opens that box in Audit Execution; absent when its execution could not be read. */
+  box_route?: string;
   // Approval workflow fields
   approval_stage: 'draft' | 'prepared' | 'reviewed' | 'approved';
   prepared_by: string | null;
@@ -170,7 +200,9 @@ export function useReviewNotes(engagementId?: string) {
         throw new Error('Failed to create review note');
       }
       
-      await logActivity('Created', 'Review Note', `Raised review note: ${note.title}`, newNote.id, note.engagement_id);
+      // T-143 last fixes: a box's comment is named by its line item and box, as the other entries are.
+      const [named] = await withBoxLabels([note as unknown as ReviewNote]);
+      await logActivity('Created', 'Review Note', `Raised review note: ${noteDisplayTitle(named ?? note)}`, newNote.id, note.engagement_id);
       
       // Send notification to assigned user
       if (note.assigned_to && note.assigned_to !== user.id) {
@@ -178,7 +210,7 @@ export function useReviewNotes(engagementId?: string) {
           note.assigned_to,
           'review_note_assigned',
           'New Review Note Assigned',
-          `${profile.full_name} assigned you a review note: "${note.title}"`,
+          `${profile.full_name} assigned you a review note: "${noteDisplayTitle(named ?? note)}"`,
           '/review-notes'
         );
       }
@@ -238,7 +270,7 @@ export function useReviewNotes(engagementId?: string) {
         note.created_by,
         'review_note_responded',
         'Review Note Response',
-        `${profile.full_name} responded to your review note: "${note.title}"`,
+        `${profile.full_name} responded to your review note: "${noteDisplayTitle(note)}"`,
         '/review-notes'
       );
     }
@@ -274,7 +306,7 @@ export function useReviewNotes(engagementId?: string) {
 
       if (error) throw error;
       
-      await logActivity('Deleted', 'Review Note', `Deleted review note: ${note?.title || 'Unknown'}`, id, note?.engagement_id);
+      await logActivity('Deleted', 'Review Note', `Deleted review note: ${note ? noteDisplayTitle(note) : 'Unknown'}`, id, note?.engagement_id);
       toast.success('Review note deleted');
       await fetchNotes();
     } catch (error: any) {
@@ -298,7 +330,7 @@ export function useReviewNotes(engagementId?: string) {
       if (error) throw error;
 
       await logAuditTrail('review_note', id, 'marked_prepared', note.approval_stage, 'prepared');
-      await logActivity('Prepared', 'Review Note', `Marked note as prepared: ${note.title}`, id, note.engagement_id);
+      await logActivity('Prepared', 'Review Note', `Marked note as prepared: ${noteDisplayTitle(note)}`, id, note.engagement_id);
       
       toast.success('Note marked as prepared');
       await fetchNotes();
@@ -312,8 +344,8 @@ export function useReviewNotes(engagementId?: string) {
     const note = notes.find(n => n.id === id);
     if (!note) return;
 
-    if (role !== 'partner' && role !== 'manager') {
-      toast.error('Only Partner/Manager can mark as reviewed');
+    if (role !== 'partner' && role !== 'manager' && role !== 'admin') {
+      toast.error('Only a Manager, Partner or Admin can mark as reviewed');
       return;
     }
 
@@ -327,7 +359,7 @@ export function useReviewNotes(engagementId?: string) {
       if (error) throw error;
 
       await logAuditTrail('review_note', id, 'marked_reviewed', note.approval_stage, 'reviewed');
-      await logActivity('Reviewed', 'Review Note', `Marked note as reviewed: ${note.title}`, id, note.engagement_id);
+      await logActivity('Reviewed', 'Review Note', `Marked note as reviewed: ${noteDisplayTitle(note)}`, id, note.engagement_id);
       
       toast.success('Note marked as reviewed');
       await fetchNotes();
@@ -341,22 +373,23 @@ export function useReviewNotes(engagementId?: string) {
     const note = notes.find(n => n.id === id);
     if (!note) return;
 
-    if (role !== 'partner' && role !== 'manager') {
-      toast.error('Only Partner/Manager can approve');
+    if (role !== 'partner' && role !== 'manager' && role !== 'admin') {
+      toast.error('Only a Manager, Partner or Admin can approve');
       return;
     }
 
     try {
       const { error } = await db
         .from('review_notes')
-        .update({ approval_stage: 'approved' })
+        // Approval locks the note (T-143): the screen goes read only on `locked`, and so do the note's files.
+        .update({ approval_stage: 'approved', locked: 1 })
         .eq('id', id)
         .execute();
 
       if (error) throw error;
 
       await logAuditTrail('review_note', id, 'approved', note.approval_stage, 'approved');
-      await logActivity('Approved', 'Review Note', `Approved note: ${note.title}`, id, note.engagement_id);
+      await logActivity('Approved', 'Review Note', `Approved note: ${noteDisplayTitle(note)}`, id, note.engagement_id);
       
       toast.success('Note approved and locked');
       await fetchNotes();
@@ -370,8 +403,8 @@ export function useReviewNotes(engagementId?: string) {
     const note = notes.find(n => n.id === id);
     if (!note) return;
 
-    if (role !== 'partner' && role !== 'manager') {
-      toast.error('Only Partner/Manager can unlock');
+    if (role !== 'partner' && role !== 'manager' && role !== 'admin') {
+      toast.error('Only a Manager, Partner or Admin can unlock');
       return;
     }
 
@@ -394,7 +427,7 @@ export function useReviewNotes(engagementId?: string) {
       if (error) throw error;
 
       await logAuditTrail('review_note', id, 'unlocked', 'locked', 'unlocked', reason);
-      await logActivity('Unlocked', 'Review Note', `Unlocked note: ${note.title}. Reason: ${reason}`, id, note.engagement_id);
+      await logActivity('Unlocked', 'Review Note', `Unlocked note: ${noteDisplayTitle(note)}. Reason: ${reason}`, id, note.engagement_id);
       
       toast.success('Note unlocked');
       await fetchNotes();
@@ -427,8 +460,8 @@ export function useReviewNotes(engagementId?: string) {
     approveNote,
     unlockNote,
     refetch: fetchNotes,
-    canReview: role === 'partner' || role === 'manager',
-    canApprove: role === 'partner' || role === 'manager',
-    canUnlock: role === 'partner' || role === 'manager',
+    canReview: role === 'partner' || role === 'manager' || role === 'admin',
+    canApprove: role === 'partner' || role === 'manager' || role === 'admin',
+    canUnlock: role === 'partner' || role === 'manager' || role === 'admin',
   };
 }

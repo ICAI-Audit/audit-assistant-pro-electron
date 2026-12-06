@@ -27,10 +27,14 @@ const MESSAGES = {
   otherEngagement: 'This file belongs to another assignment.',
   boxLocked: 'This box is locked.',
   lineItemLocked: 'This line item is locked.',
+  // T-143 fix round 1 (M-3): the Audit Execution screen's own words for the same refusal.
+  lineItemHoldsLocked: 'This line item is locked or holds a locked box, so it was not deleted. Unlock it first.',
   clauseLocked: 'This clause is locked.',
   clauseSignOff: 'Only a Manager, Partner or Admin can approve, lock or unlock a clause.',
   reviewNoteUnlock: 'Only a Manager, Partner or Admin can unlock this review note.',
   boxUnlock: 'Only a Manager, Partner or Admin can unlock this box.',
+  reviewNoteLock: 'Only a Manager, Partner or Admin can approve and lock this review note.',
+  reviewNoteApprove: 'Only a Manager, Partner or Admin can mark a review note as reviewed or approve it.',
   keptDraft: 'This Form 3CD draft was converted to Form No. 26. Attach files there.',
   lockedUse: 'This file cannot be deleted yet.',
   // Whole-branch review C-1 (fail closed): a link whose record moved to another assignment, or no longer exists.
@@ -61,7 +65,42 @@ const MESSAGES = {
   placeLockedPlain: 'This place takes no change now.',
   noReplace: 'A file in the Evidence Vault is never replaced. Add the new version as a new file.',
   typeRefused: 'This type of file cannot be added to the Evidence Vault.',
+  // T-143 (lane B): "Edit details" in the Evidence Vault.
+  nameEmpty: 'Give the file a name.',
+  nameUnusable: 'This name cannot be used. Leave out \\ / : * ? " < > | and do not end it with a dot or a space.',
+  keepEnding: 'The name must keep its ending (such as .pdf), so the file still opens as before.',
+  // T-143 fix round 1 (I-4, concern 4).
+  lockedUseDetails: 'The details of this file cannot be changed now.',
+  typeFixed: 'The type of this file was set where it was added, so it stays as it is.',
+  typeGeneral: 'Choose one of the Evidence Vault types: Document, Screenshot, Confirmation, Analysis or Other.',
 };
+
+/** T-143 fix round 1 (concern 4): the Vault's own types (src/lib/evidenceDetails.ts VAULT_FILE_TYPES; a test keeps them equal). */
+const VAULT_FILE_TYPES = new Set(['document', 'screenshot', 'confirmation', 'analysis', 'other']);
+/** A file with no type counts as one of the Vault's own. */
+const isVaultFileType = (type) => !String(type ?? '').trim() || VAULT_FILE_TYPES.has(String(type));
+/** The details "Edit details" changes. */
+const DETAIL_FIELDS = ['name', 'file_type', 'workpaper_ref'];
+
+/**
+ * T-143 (lane B): a change of an existing Vault row's details. The name stays a usable file name (the screens' rule,
+ * src/lib/evidenceLinks.ts isUsableFileName) and keeps its ending, so a renamed file never opens as another type; the
+ * size and kind of the stored bytes never change (rule 6). Plain words, or null.
+ */
+function fileDetailsError(old, next) {
+  if (['file_size', 'mime_type'].some((key) => String(old[key] ?? '') !== String(next[key] ?? ''))) return MESSAGES.noReplace;
+  // Fix round 1 (concern 4): a module's own type stays; the Vault's own types change only among themselves.
+  if (String(old.file_type ?? '') !== String(next.file_type ?? '')) {
+    if (!isVaultFileType(old.file_type)) return MESSAGES.typeFixed;
+    if (!VAULT_FILE_TYPES.has(String(next.file_type ?? ''))) return MESSAGES.typeGeneral;
+  }
+  if (String(old.name ?? '') === String(next.name ?? '')) return null;
+  const name = typeof next.name === 'string' ? next.name : '';
+  const ending = extensionOf(name);
+  if (!name.trim() || !name.slice(0, name.length - ending.length).trim()) return MESSAGES.nameEmpty;
+  if (name.length > 200 || /[\\/:*?"<>|\x00-\x1f]/.test(name) || /[. ]$/.test(name) || name === '.' || name === '..') return MESSAGES.nameUnusable;
+  return ending === extensionOf(String(old.name ?? '')) ? null : MESSAGES.keepEnding;
+}
 
 /**
  * T-141 step 1: the only types handed to the system's default application (PDF, common images, Word, Excel,
@@ -129,6 +168,8 @@ class Refusal extends Error {
 
 const fail = (reason, message, extra = {}) => ({ ok: false, reason, message, ...extra });
 const isTrue = (value) => value === true || value === 1 || value === '1' || value === 'true';
+/** T-143 fix round 1 (M-1): a review note's `locked` as the screen reads it (Boolean(Number(...))), or as isTrue does. */
+const isNoteLocked = (value) => isTrue(value) || Boolean(Number(value));
 const text = (value) => (typeof value === 'string' && value ? value : null);
 
 /** One transaction on better-sqlite3 and node:sqlite alike; nests safely. */
@@ -173,6 +214,14 @@ function registerPlaceKind(def) {
 const rowExists = (table) => (db, id) => Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(String(id)));
 
 const programRoute = (programId) => `/audit-execution?program=${encodeURIComponent(programId)}`;
+// T-143 (lane A): a line item or a box opens at that place; the screen reads ?section= and ?box= (the same address as
+// src/lib/auditExecutionPlaces.ts executionRoute).
+const executionRoute = (programId, sectionId, boxId) => {
+  const params = new URLSearchParams({ program: String(programId) });
+  if (sectionId) params.set('section', String(sectionId));
+  if (sectionId && boxId) params.set('box', String(boxId));
+  return `/audit-execution?${params.toString()}`;
+};
 
 // Audit Execution: the execution, a line item (section) or a box. Labels as Global Search names them.
 const AUDIT_EXECUTION = 'Audit Execution';
@@ -184,20 +233,61 @@ function resolveProgram(db, id) {
     programId: row.id, sectionId: null, boxId: null };
 }
 
+// T-143 closing wave (D-5): a box's and a line item's name as the screen shows it, never an id. A box shows its title
+// (an older title as the screen renames it: src/types/auditExecution.ts LEGACY_BOX_HEADER_MAP, a test keeps them
+// equal); with no title, its place, "Box 3", and a line item with no name "Line item 2".
+const LEGACY_BOX_HEADERS = {
+  'Accounting Policies and Relevant Disclosures': 'Purpose',
+  'Substantive Analytical Procedures': 'Procedure',
+  'Working Paper Reference': 'Source of Working',
+  'Source': 'Source of Working',
+  'Auditor Conclusion': 'Conclusion',
+};
+
+/** 1-based place of a row among its siblings, in the screen's order ("order", then id). */
+function placeAmong(db, table, parentColumn, row) {
+  return db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${parentColumn} = ? AND ("order" < ? OR ("order" = ? AND id < ?))`)
+    .get(row.parent, row.order ?? 0, row.order ?? 0, row.id).n + 1;
+}
+
+function lineItemName(db, { id, name, programId, order }) {
+  const own = String(name ?? '').trim();
+  return own || `Line item ${placeAmong(db, 'audit_program_sections', 'audit_program_id', { id, parent: programId, order })}`;
+}
+
+function boxName(db, { id, header, sectionId, order }) {
+  const own = String(header ?? '').trim();
+  if (own) return Object.prototype.hasOwnProperty.call(LEGACY_BOX_HEADERS, own) ? LEGACY_BOX_HEADERS[own] : own;
+  return `Box ${placeAmong(db, 'audit_program_boxes', 'section_id', { id, parent: sectionId, order })}`;
+}
+
+const BOX_ROW_SQL = `SELECT b.id, b.header, b.locked, b."order" AS box_order, s.id AS section_id, s.name AS section_name,
+    s."order" AS section_order, p.id AS program_id, p.engagement_id
+  FROM audit_program_boxes b JOIN audit_program_sections s ON s.id = b.section_id
+  JOIN audit_programs_new p ON p.id = s.audit_program_id WHERE b.id = ?`;
+
+/** "Line item › Box" names of a box row read with BOX_ROW_SQL. */
+function boxNamesOf(db, row) {
+  return {
+    lineItem: lineItemName(db, { id: row.section_id, name: row.section_name, programId: row.program_id, order: row.section_order }),
+    box: boxName(db, { id: row.id, header: row.header, sectionId: row.section_id, order: row.box_order }),
+  };
+}
+
 function resolveSection(db, id) {
-  const row = db.prepare(`SELECT s.id, s.name, s.locked, p.id AS program_id, p.engagement_id
+  const row = db.prepare(`SELECT s.id, s.name, s.locked, s."order" AS section_order, p.id AS program_id, p.engagement_id
     FROM audit_program_sections s JOIN audit_programs_new p ON p.id = s.audit_program_id WHERE s.id = ?`).get(id);
   if (!row) return null;
-  return { engagementId: row.engagement_id, label: row.name, route: programRoute(row.program_id), locked: isTrue(row.locked),
+  const label = lineItemName(db, { id: row.id, name: row.name, programId: row.program_id, order: row.section_order });
+  return { engagementId: row.engagement_id, label, route: executionRoute(row.program_id, row.id), locked: isTrue(row.locked),
     programId: row.program_id, sectionId: row.id, boxId: null };
 }
 
 function resolveBox(db, id) {
-  const row = db.prepare(`SELECT b.id, b.header, b.locked, s.id AS section_id, s.name AS section_name, p.id AS program_id, p.engagement_id
-    FROM audit_program_boxes b JOIN audit_program_sections s ON s.id = b.section_id
-    JOIN audit_programs_new p ON p.id = s.audit_program_id WHERE b.id = ?`).get(id);
+  const row = db.prepare(BOX_ROW_SQL).get(id);
   if (!row) return null;
-  return { engagementId: row.engagement_id, label: boxPlaceName(row.section_name, row.header), route: programRoute(row.program_id),
+  const names = boxNamesOf(db, row);
+  return { engagementId: row.engagement_id, label: boxPlaceName(names.lineItem, names.box), route: executionRoute(row.program_id, row.section_id, row.id),
     locked: isTrue(row.locked), programId: row.program_id, sectionId: row.section_id, boxId: row.id };
 }
 
@@ -579,9 +669,48 @@ function usesFromPlaces(db, file, places, resolveCache = new Map(), { removableO
 const lowerFirst = (value) => (/^[A-Z][a-z]/.test(value) ? value[0].toLowerCase() + value.slice(1) : value);
 
 /** The refusal of a delete: each blocking place by name, with its kind's own plain reason (one rule for every kind). */
-function lockedUseMessage(uses, reasons) {
+function lockedUseMessage(uses, reasons, head = MESSAGES.lockedUse) {
   const lines = uses.filter((use) => use.locked).map((use) => `${use.module} · ${use.label}: ${lowerFirst(reasons.get(useKey(use)) || MESSAGES.placeLockedPlain)}`);
-  return `${MESSAGES.lockedUse} ${lines.join(' ')}`;
+  return `${head} ${lines.join(' ')}`;
+}
+
+/**
+ * T-143 fix round 1 (M-2): Audit Execution's attachments keep a copy of the Vault file's name (the export's
+ * "Attachments" sheet and Global Search read it). main.cjs calls this in the same transaction as a Vault rename, so the
+ * copy follows. Returns the number of attachments renamed.
+ */
+function renameCopiedNames(db, old, next) {
+  if (!old || typeof next?.name !== 'string' || next.name === old.name || !text(old.file_path)) return 0;
+  return db.prepare(`UPDATE audit_program_attachments SET file_name = ? WHERE file_path = ?
+    AND audit_program_id IN (SELECT id FROM audit_programs_new WHERE engagement_id = ?)`).run(next.name, old.file_path, old.engagement_id).changes;
+}
+
+/**
+ * T-143 closing wave (item 17): the activity entry of a change to a Vault file's details (name, type, reference),
+ * written by main.cjs in the same transaction as the update, whatever path sent it (the Vault's "Edit details" or any
+ * other write through the query channel). One place: the screen no longer writes its own. Same words as the screen
+ * wrote: a rename names the old name too. Returns true when an entry was written.
+ */
+function logDetailsChange(db, context, old, next) {
+  if (!old || !context?.userId || !DETAIL_FIELDS.some((key) => key in (next || {}) && String(old[key] ?? '') !== String(next[key] ?? ''))) return false;
+  const renamed = typeof next.name === 'string' && next.name !== old.name;
+  const what = renamed ? `${next.name} (renamed from ${old.name})` : old.name;
+  const person = db.prepare('SELECT full_name, email FROM profiles WHERE user_id = ?').get(context.userId);
+  db.prepare(`INSERT INTO activity_logs (user_id, user_name, action, entity, entity_id, engagement_id, details)
+    VALUES (?, ?, 'Edited details', 'Evidence', ?, ?, ?)`)
+    .run(context.userId, text(person?.full_name) || person?.email || 'Unknown', old.id, old.engagement_id || null, `Edited the details of file: ${what}`);
+  return true;
+}
+
+/**
+ * T-143 fix round 1 (I-4): a file used in a locked or approved place keeps its name, type and reference, as its delete
+ * is refused (the same uses and reasons). Null when no detail changes or no use is locked.
+ */
+function lockedUseDetailsError(db, old, next) {
+  if (!DETAIL_FIELDS.some((key) => String(old[key] ?? '') !== String(next[key] ?? ''))) return null;
+  const reasons = new Map();
+  const uses = usesOfFile(db, old, { reasonsOut: reasons });
+  return uses.some((use) => use.locked) ? lockedUseMessage(uses, reasons, MESSAGES.lockedUseDetails) : null;
 }
 
 /**
@@ -825,6 +954,28 @@ function createService({
     return { ok: true, links, locked: Boolean(target.locked), lockedMessage: target.locked ? target.lockedMessage : null };
   });
 
+  // T-143 (lane A follow-up): the lists of one Audit Execution (the execution, each line item, each box) in one call,
+  // so a large execution does not ask once per box. Each entry is exactly what list gives for that place (without
+  // `ok`), or list's refusal; keyed "<kind>:<id>". The execution's own access and existence are checked first.
+  const listExecution = guarded((db, context, payload) => {
+    const programId = text(payload?.programId);
+    targetOf(db, context, { kind: 'ae-program', id: programId });
+    const sections = db.prepare('SELECT id FROM audit_program_sections WHERE audit_program_id = ? ORDER BY id').all(programId);
+    const boxes = db.prepare(`SELECT b.id FROM audit_program_boxes b JOIN audit_program_sections s ON s.id = b.section_id
+      WHERE s.audit_program_id = ? ORDER BY b.id`).all(programId);
+    const places = [{ kind: 'ae-program', id: programId }, ...sections.map((row) => ({ kind: 'ae-section', id: String(row.id) })),
+      ...boxes.map((row) => ({ kind: 'ae-box', id: String(row.id) }))];
+    const lists = {};
+    for (const place of places) {
+      const answer = list(db, context, { place });
+      if (answer.ok) {
+        const { ok, ...one } = answer;
+        lists[`${place.kind}:${place.id}`] = one;
+      } else lists[`${place.kind}:${place.id}`] = answer;
+    }
+    return { ok: true, lists };
+  });
+
   const usage = guarded((db, context, payload) => {
     const engagementId = text(payload?.engagementId);
     if (!engagementId) throw new Refusal('not-found', MESSAGES.placeGone);
@@ -1014,7 +1165,7 @@ function createService({
   /** Changes nothing: a file was uploaded through the general channel; register tells the other windows (fix round 3). */
   const filesAdded = () => ({ ok: true, announced: true });
 
-  return { list, usage, usageOf, add, remove, deleteCheck, deleteFile, openFile, filesAdded };
+  return { list, listExecution, usage, usageOf, add, remove, deleteCheck, deleteFile, openFile, filesAdded };
 }
 
 // ---------------------------------------------------------------------------
@@ -1089,6 +1240,7 @@ function queryChannelRefusal(db, context, { table, action, data, whereSql = '', 
   if (action === 'select') return null;
   // Defence in depth (whole-branch review M-3): main.cjs's canAccessTable already refuses every write to
   // evidence_file_links and tax_audit_clause_evidence before this runs; these checks stay should that ever change.
+  // T-143 (lane A): the same for audit_program_attachments, once Audit Execution and PDF Tools moved onto the service.
   if (table === 'evidence_file_links') return MESSAGES.noPermission;
   // Fix round 3: a Vault row is deleted only by the service's deleteFile (role, seal, links, the bytes and the log
   // together). No screen deletes it here; a failed upload has its own rollback channel, and an assignment's
@@ -1113,13 +1265,37 @@ function queryChannelRefusal(db, context, { table, action, data, whereSql = '', 
   if (table === 'review_notes' && action === 'delete') {
     const notes = db.prepare(`SELECT * FROM "${table}"${whereSql}`).all(...params);
     if (notes.some((row) => !rowIsAuthorized(db, context, table, row))) return null;
-    return notes.some((row) => isTrue(row.locked)) ? REVIEW_NOTE_LOCKED : null;
+    return notes.some((row) => isNoteLocked(row.locked)) ? REVIEW_NOTE_LOCKED : null;
+  }
+  // T-143 (lane A follow-up): approving a review note locks it (useReviewNotes approveNote), so setting `locked` to 1
+  // is for who the screen shows Approve to: useReviewNotes canApprove, a Manager, Partner or Admin (fix round 1, M-5:
+  // an Admin counts as a Partner). Any value the screen reads as locked counts (M-1). Stricter only.
+  if (table === 'review_notes' && ['insert', 'update', 'upsert'].includes(action) && !mayApproveReviewNote(context)) {
+    const pairs = writePairs(db, context, { table, action, data, whereSql, params, onConflict });
+    if (pairs && pairs.some(({ old, next }) => isNoteLocked(next.locked) && !(old && isNoteLocked(old.locked)))) return MESSAGES.reviewNoteLock;
+  }
+  // T-143 closing wave (D-4): a locked note takes no change here, from anyone, except its unlock (below); and marking
+  // a note reviewed or approved is for who the screen shows those to (useReviewNotes canReview, canApprove).
+  if (table === 'review_notes' && ['insert', 'update', 'upsert'].includes(action)) {
+    const refusal = reviewNoteWriteRefusal(writePairs(db, context, { table, action, data, whereSql, params, onConflict }), context);
+    if (refusal) return refusal;
   }
   // Fix round 7 (M-5): unlocking a review note is for a Partner or Manager, as on screen (useReviewNotes canUnlock;
   // an Admin counts as a Partner in main's roles). Reopening a cleared note stays open to the team, as Audit
   // Execution's comments let anyone reopen one. Stricter only: other changes are left to main.cjs.
   if (table === 'review_notes' && ['update', 'upsert'].includes(action)) {
-    return unlockRefusal(db, context, { table, action, data, whereSql, params, onConflict }, MESSAGES.reviewNoteUnlock);
+    return unlockRefusal(db, context, { table, action, data, whereSql, params, onConflict }, MESSAGES.reviewNoteUnlock, isNoteLocked);
+  }
+  // T-143 fix round 1 (M-3): a locked box, or a line item that is locked or holds a locked box, is not deleted here, by
+  // anyone, since its links would go with it (foreign keys). The screen refuses the same (AuditExecution.tsx).
+  if ((table === 'audit_program_boxes' || table === 'audit_program_sections') && action === 'delete') {
+    const rows = db.prepare(`SELECT * FROM "${table}"${whereSql}`).all(...params);
+    if (rows.some((row) => !rowIsAuthorized(db, context, table, row))) return null;
+    if (table === 'audit_program_boxes') return rows.some((row) => isTrue(row.locked)) ? MESSAGES.boxLocked : null;
+    // Closing wave (fix round 1 Minor-3): each box's lock is read as the box rule reads it (isTrue), not with SQL `= 1`.
+    const boxesOf = db.prepare('SELECT locked FROM audit_program_boxes WHERE section_id = ?');
+    const holdsLocked = (sectionId) => boxesOf.all(sectionId).some((box) => isTrue(box.locked));
+    return rows.some((row) => isTrue(row.locked) || holdsLocked(row.id)) ? MESSAGES.lineItemHoldsLocked : null;
   }
   // Fix round 7 (Audit Execution ruling): unlocking a locked box is for a Manager, Partner or Admin. There is no
   // column for who locked it, so it is the role rule. Locking stays open to the team. Stricter only.
@@ -1166,6 +1342,10 @@ function queryChannelRefusal(db, context, { table, action, data, whereSql = '', 
         return !isSealedFile(next) && !context?.isManagerOrAbove ? sealedChangeMessage() : null;
       });
       if (sealedChange) return sealedChange;
+      // T-143 (lane B): the Vault's "Edit details". Stricter only; main.cjs keeps the seal, the closed assignment,
+      // the path, the assignment and the uploader.
+      const detailsChange = firstError(pairs, ({ old, next }) => (old ? fileDetailsError(old, next) || lockedUseDetailsError(db, old, next) : null));
+      if (detailsChange) return detailsChange;
     }
     if (action === 'insert' || action === 'upsert') return firstError(pairs, ({ next }) => evidenceRowLimitError(next));
     return null;
@@ -1239,12 +1419,43 @@ function writePairs(db, context, { table, action, data, whereSql = '', params = 
   return action === 'insert' ? rows.map((next) => ({ old: null, next })) : [];
 }
 
+/** The Review Notes screen's Approve: a Manager, Partner or Admin (fix round 1, M-5: an Admin counts as a Partner). */
+function mayApproveReviewNote(context) {
+  return Boolean(context?.isManagerOrAbove);
+}
+
+/** The columns the screen's unlock writes (useReviewNotes unlockNote), with the stamps main may add. */
+const NOTE_UNLOCK_COLUMNS = new Set(['locked', 'unlock_reason', 'approval_stage', 'unlocked_at', 'unlocked_by', 'locked_at', 'locked_by', 'updated_at']);
+const NOTE_SIGN_OFF_STAGES = new Set(['reviewed', 'approved']);
+
+/**
+ * T-143 closing wave (D-4). pairs: writePairs' answer (null: left to main.cjs). A locked note: every write is refused,
+ * from anyone, except the unlock itself by an approver (only the unlock's columns, and the note left unapproved). A note
+ * not locked: setting the stage to reviewed or approved is for an approver; the note's other fields stay as the screen
+ * lets the team change them.
+ */
+function reviewNoteWriteRefusal(pairs, context) {
+  if (!pairs) return null;
+  const approver = mayApproveReviewNote(context);
+  for (const { old, next } of pairs) {
+    if (old && isNoteLocked(old.locked)) {
+      if (isNoteLocked(next.locked)) return REVIEW_NOTE_LOCKED;
+      if (!approver) return MESSAGES.reviewNoteUnlock;
+      const changed = Object.keys(next).filter((key) => String(old[key] ?? '') !== String(next[key] ?? ''));
+      if (changed.some((key) => !NOTE_UNLOCK_COLUMNS.has(key)) || next.approval_stage === 'approved') return REVIEW_NOTE_LOCKED;
+      continue;
+    }
+    if (!approver && NOTE_SIGN_OFF_STAGES.has(next.approval_stage) && next.approval_stage !== old?.approval_stage) return MESSAGES.reviewNoteApprove;
+  }
+  return null;
+}
+
 /** Below Manager: a locked row (review note or Audit Execution box) is not unlocked (locked 1 to 0) here. */
-function unlockRefusal(db, context, request, message) {
+function unlockRefusal(db, context, request, message, isLocked = isTrue) {
   if (context?.isManagerOrAbove) return null;
   const pairs = writePairs(db, context, request);
   if (!pairs) return null;
-  return pairs.some(({ old, next }) => old && isTrue(old.locked) && !isTrue(next.locked)) ? message : null;
+  return pairs.some(({ old, next }) => old && isLocked(old.locked) && !isLocked(next.locked)) ? message : null;
 }
 
 /**
@@ -1278,6 +1489,7 @@ function fileDeleteRefusal(db, bucket, relativePath) {
 
 const CHANNELS = {
   'evidence-links:list': 'list',
+  'evidence-links:list-execution': 'listExecution',
   'evidence-links:usage': 'usage',
   'evidence-links:usage-of': 'usageOf',
   'evidence-links:add': 'add',
@@ -1436,15 +1648,34 @@ function shortLabel(value) {
 const REVIEW_NOTE_LOCKED = 'This review note is locked after approval.';
 const REVIEW_NOTE_CLEARED = 'This review note is cleared. Its files can be changed again once it is reopened.';
 
+/** A box's comment is stored with the title "Box: <box id>" (src/lib/auditExecutionPlaces.ts boxIdOfNoteTitle). */
+const BOX_NOTE_TITLE = /^Box: (\S+)$/;
+
+/**
+ * T-143 closing wave (D-5): a note's name as the Review Notes screen shows it, never the box's id: "Comment on
+ * <line item> › <box>" for a box's comment (the screen's card), with what its search box finds it by
+ * (ReviewNotes.tsx matches box_label); any other note by its title.
+ */
+function reviewNoteName(db, title) {
+  const boxId = BOX_NOTE_TITLE.exec(String(title ?? ''))?.[1];
+  if (!boxId) return { label: shortLabel(title), search: String(title ?? '') };
+  const row = db.prepare(BOX_ROW_SQL).get(boxId);
+  if (!row) return { label: 'Comment on a box that no longer exists', search: '' };
+  const names = boxNamesOf(db, row);
+  const where = shortLabel(`${names.lineItem} › ${names.box}`);
+  return { label: `Comment on ${where}`, search: where };
+}
+
 function resolveReviewNote(db, id) {
   const row = db.prepare('SELECT id, engagement_id, title, status, locked FROM review_notes WHERE id = ?').get(id);
   if (!row) return null;
-  const locked = isTrue(row.locked);
+  const locked = isNoteLocked(row.locked);
   const cleared = row.status === 'resolved' || row.status === 'cleared';
+  const name = reviewNoteName(db, row.title);
   return {
     engagementId: row.engagement_id,
-    label: shortLabel(row.title),
-    route: `/review-notes?search=${encodeURIComponent(row.title)}`,
+    label: name.label,
+    route: `/review-notes?search=${encodeURIComponent(name.search)}`,
     locked: locked || cleared,
     lockedMessage: locked ? REVIEW_NOTE_LOCKED : cleared ? REVIEW_NOTE_CLEARED : null,
     // Closing round: a cleared note takes no change now but is not a lock; the screens say "cleared", with no padlock.
@@ -1680,6 +1911,7 @@ module.exports = {
   MESSAGES,
   OPENABLE_EXTENSIONS,
   UPLOAD_EXTENSIONS,
+  VAULT_FILE_TYPES,
   MAX_UPLOAD_BYTES,
   fileSaveRefusal,
   clearOpenCopies,
@@ -1692,6 +1924,8 @@ module.exports = {
   fileHasLinks,
   openableUsesOfFile,
   queryChannelRefusal,
+  renameCopiedNames,
+  logDetailsChange,
   register,
   registerPlaceKind,
   carryFsAdjustmentLinks,

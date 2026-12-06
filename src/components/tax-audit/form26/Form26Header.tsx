@@ -32,7 +32,9 @@ export function Form26Header({ model, onNext, onRetry, actions, views }: Form26H
   return (
     <header className="shrink-0 border-b py-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        {/* Closing wave (D-8): the title line keeps its room (title and views), so a long save message moves the right-hand
+            column to the next line instead of over the views. */}
+        <div className="min-w-[min(100%,30rem)] flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-2xl font-bold leading-9 text-foreground">{model.title}</h1>
             {views}
@@ -43,7 +45,7 @@ export function Form26Header({ model, onNext, onRetry, actions, views }: Form26H
             <span className="text-xs">{model.why}</span>
           </p>
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex min-w-0 max-w-full flex-col items-end gap-2">
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Chip tone="info">{form}</Chip>
             <Chip>{act}</Chip>

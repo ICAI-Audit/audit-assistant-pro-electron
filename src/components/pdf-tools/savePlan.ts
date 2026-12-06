@@ -40,6 +40,13 @@ export const FOLDER_NOT_CHOSEN: SaveToast = {
   description: 'No folder was chosen. Windows and program folders cannot be used for saving; choose another folder, such as Desktop or Documents.',
 };
 
+/** The same note for a save window of one file (or one zip) that ended without saving (closing wave, hand test D3). */
+export const FILE_NOT_CHOSEN: SaveToast = {
+  tone: 'info',
+  title: 'Nothing was saved',
+  description: 'No place to save was chosen. Windows and program folders cannot be used for saving; choose another folder, such as Desktop or Documents.',
+};
+
 /** A save or folder window was still open (the browser refuses a second one); nothing was saved. */
 export const SAVE_WINDOW_OPEN: SaveToast = {
   tone: 'info',
@@ -134,6 +141,11 @@ export interface SaveWatch {
  */
 export function watchSave(options: {
   folder: boolean;
+  /**
+   * Closing wave (hand test D3): a save window for one file that ends without a file is a cancel or a folder the
+   * application refuses, as for a folder; the same quiet note is given when it ends (FILE_NOT_CHOSEN).
+   */
+  noteOnCancel?: boolean;
   stallMs: number;
   graceMs: number;
   hold: (saving: boolean) => void;
@@ -205,7 +217,7 @@ export function watchSave(options: {
       state = 'ended';
       options.hold(false);
       if (outcome === 'saved' || outcome === 'partial') withdraw();
-      if (options.folder && outcome === 'cancelled') note();
+      if ((options.folder || options.noteOnCancel) && outcome === 'cancelled') note();
     },
   };
 }

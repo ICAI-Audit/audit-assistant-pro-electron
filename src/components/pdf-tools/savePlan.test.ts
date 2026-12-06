@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOLDER_NOT_CHOSEN, planSaveResult, renamedNames, SAVE_WINDOW_OPEN, watchSave, type SaveReport } from './savePlan';
+import { FILE_NOT_CHOSEN, FOLDER_NOT_CHOSEN, planSaveResult, renamedNames, SAVE_WINDOW_OPEN, watchSave, type SaveReport } from './savePlan';
 
 const files = [
   { id: 'a', intendedName: 'Bank.pdf', wasProtected: false },
@@ -116,7 +116,7 @@ describe('watchSave: the Save button and the folder note while a save window is 
    * A fake clock and window focus; `trace` records every call the watch makes. The application
    * window starts without the focus (the save or folder window has it).
    */
-  function harness(folder = true) {
+  function harness(folder = true, noteOnCancel = false) {
     let now = 0;
     let next = 1;
     let focused = false;
@@ -125,6 +125,7 @@ describe('watchSave: the Save button and the folder note while a save window is 
     const trace: string[] = [];
     const watch = watchSave({
       folder,
+      noteOnCancel,
       stallMs: 10_000,
       graceMs: 1_500,
       hold: (saving) => void trace.push(saving ? 'hold' : 'release'),
@@ -282,5 +283,26 @@ describe('watchSave: the Save button and the folder note while a save window is 
     const h = harness();
     h.watch.settled('busy');
     expect(h.trace).toEqual(['hold', 'release']);
+  });
+});
+
+describe('closing wave (hand test D3): one file saved to a refused folder', () => {
+  it('a one-file save window that ends without saving gives the same quiet note as the folder save', () => {
+    const trace: string[] = [];
+    const watch = watchSave({ folder: false, noteOnCancel: true, stallMs: 10_000, graceMs: 1_500, hold: () => undefined, notChosen: () => void trace.push('note'), setTimer: () => 0, clearTimer: () => undefined });
+    watch.settled('cancelled');
+    expect(trace).toEqual(['note']);
+    expect(FILE_NOT_CHOSEN).toEqual({ tone: 'info', title: FOLDER_NOT_CHOSEN.title, description: expect.stringContaining('choose another folder, such as Desktop or Documents') });
+  });
+
+  it('a saved or failed one-file save gives no such note; without noteOnCancel nothing changes', () => {
+    for (const outcome of ['saved', 'failed', 'busy'] as const) {
+      const trace: string[] = [];
+      watchSave({ folder: false, noteOnCancel: true, stallMs: 10_000, graceMs: 1_500, hold: () => undefined, notChosen: () => void trace.push('note'), setTimer: () => 0, clearTimer: () => undefined }).settled(outcome);
+      expect(trace).toEqual([]);
+    }
+    const trace: string[] = [];
+    watchSave({ folder: false, stallMs: 10_000, graceMs: 1_500, hold: () => undefined, notChosen: () => void trace.push('note'), setTimer: () => 0, clearTimer: () => undefined }).settled('cancelled');
+    expect(trace).toEqual([]);
   });
 });

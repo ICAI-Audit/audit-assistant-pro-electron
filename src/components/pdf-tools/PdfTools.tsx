@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { SAVE_COPY_LABEL } from '@/lib/vaultCopy';
 import { stripExtension } from '@/lib/pdf-tools/fileNames';
 import { sha256Hex } from '@/lib/pdf-tools/hash';
 import { forgetMatchedText } from '@/lib/pdf-tools/matchedText';
@@ -35,22 +36,28 @@ import PdfToImagesDialog from './dialogs/PdfToImagesDialog';
 import SplitDialog from './dialogs/SplitDialog';
 import type { RunScope, ToolDialogProps } from './dialogs/useToolRun';
 import VaultPickerDialog from './dialogs/VaultPickerDialog';
-import VaultSaveDialog from './dialogs/VaultSaveDialog';
 import WorkingPaperDialog from './dialogs/WorkingPaperDialog';
 import {
   addToVault,
+  alreadyInVaultMessage,
   attachSummary,
   attachToWorkingPaper,
+  COPY_FORM,
+  destinationHints,
   dropMissingVaultRecords,
   isUnsavedResult,
   LOG_FAILED,
   recordComputerSave,
   resultsOf,
+  savingCopiesMessage,
   shouldCloseAfter,
-  vaultSummary,
   type BatchResult,
   type DestinationScope,
   type SummaryToast,
+  summaryToastOptions,
+  type VaultCopyMessage,
+  vaultCopyAnswer,
+  vaultCopyToastOptions,
 } from './destinations';
 import FileList from './FileList';
 import { fileMessageId, RESULT_MESSAGE } from './fileMessages';
@@ -60,7 +67,7 @@ import { isOfficeFile } from './officeFiles';
 import PagePanel from './PagePanel';
 import { clearThumbnails, releasePdfRenderer } from './pdfRenderer';
 import type { RunResult } from './runTool';
-import { FOCUS_GRACE_MS, FOLDER_NOT_CHOSEN, PICKER_STALL_MS, planSaveResult, watchSave, type SaveReport } from './savePlan';
+import { FILE_NOT_CHOSEN, FOCUS_GRACE_MS, FOLDER_NOT_CHOSEN, PICKER_STALL_MS, planSaveResult, watchSave, type SaveReport, type SaveToast } from './savePlan';
 import { cleanedName, saveAsZip, saveManyToFolder, saveOne, SaveFailedError, type SaveOutcome } from './saveToComputer';
 import ToolBar from './ToolBar';
 import { toolIsBuilt, useBuiltTools } from './toolModules';
@@ -167,21 +174,25 @@ class ToolDialogBoundary extends Component<{ onFailed: () => void; children: Rea
 /** The open destination dialog. The files are the selection as it was when the dialog opened. */
 type DestinationDialog =
   | { kind: 'picker'; key: number }
-  | { kind: 'vault' | 'attach'; key: number; files: WorkingFile[]; leftOut: number };
-
-const NOT_RESULTS_VAULT = 'Only results can be added to the Evidence Vault from here. Upload originals in the Evidence Vault itself.';
-const NOT_RESULTS_ATTACH = 'Only results can be attached from here. Select a file made by a tool.';
-const NO_PROGRAMME = 'This assignment has no execution yet. Create one in Audit Execution (New execution).';
+  | { kind: 'attach'; key: number; files: WorkingFile[]; leftOut: number };
 
 function showSummary(summary: SummaryToast | null): void {
   if (!summary) return;
-  toast[summary.tone](summary.title, { id: RESULT_TOAST, description: summary.description });
+  toast[summary.tone](summary.title, summaryToastOptions(summary, RESULT_TOAST, RESULT_TOAST_MS));
+}
+
+/**
+ * "Save a copy to the Evidence Vault": shown in the result message's place, replacing it whole (closing wave D-1 to
+ * D-3). It is not dismissed first: a toast dismissed and shown again under the same id went with the dismissal.
+ */
+function showVaultCopyMessage(message: VaultCopyMessage): void {
+  toast[message.tone](message.title, vaultCopyToastOptions(message, RESULT_TOAST));
 }
 
 /** One note at a time, however many times the folder window ends without a folder. */
 const FOLDER_NOTE = 'pdf-tools-folder-not-chosen';
-function showFolderNotChosen(): void {
-  toast.info(FOLDER_NOT_CHOSEN.title, { id: FOLDER_NOTE, description: FOLDER_NOT_CHOSEN.description });
+function showFolderNotChosen(note: SaveToast = FOLDER_NOT_CHOSEN): void {
+  toast.info(note.title, { id: FOLDER_NOTE, description: note.description });
 }
 
 export default function PdfTools() {
@@ -308,7 +319,8 @@ export default function PdfTools() {
       const ids = result.ids;
       const { contextKey: key } = scope.current;
       const act = (what: 'save' | 'vault') => () => {
-        toast.dismiss(RESULT_TOAST);
+        // The Vault's answer takes this message's place (closing wave D-1): dismissing it first took the answer with it.
+        if (what === 'save') toast.dismiss(RESULT_TOAST);
         resultActions.current[what](ids, key, session);
       };
       // The buttons sit under the message (Sonner's own action buttons squeeze a long file name into a column).
@@ -320,15 +332,18 @@ export default function PdfTools() {
               <Save />
               Save to computer
             </Button>
-            <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 px-2 text-xs text-foreground" data-testid="pdf-tools-result-vault" onClick={act('vault')}>
-              <Archive />
-              Add to Evidence Vault
-            </Button>
+            {/* T-143: one plain action, no form: a copy of each result, under its own name; only with an assignment open. */}
+            {latestServices.current.engagementId && (
+              <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 px-2 text-xs text-foreground" data-testid="pdf-tools-result-vault" onClick={act('vault')}>
+                <Archive />
+                {SAVE_COPY_LABEL}
+              </Button>
+            )}
           </div>
         </div>
       );
       if (result.message) {
-        toast[result.tone === 'warning' ? 'warning' : 'success'](result.message, { id: RESULT_TOAST, description, duration: RESULT_TOAST_MS });
+        toast[result.tone === 'warning' ? 'warning' : 'success'](result.message, { id: RESULT_TOAST, description, duration: RESULT_TOAST_MS, closeButton: false });
       }
       // Spec 5.14: say so when results take the list past the warning size (intake says the same).
       if (result.listLarge) {
@@ -447,13 +462,14 @@ export default function PdfTools() {
     const run = ++saveRun.current;
     const watch = watchSave({
       folder: mode === 'folder',
+      noteOnCancel: mode !== 'folder',
       stallMs: PICKER_STALL_MS,
       graceMs: FOCUS_GRACE_MS,
       hold: (on) => {
         if (saveRun.current === run) setSaving(on);
       },
       notChosen: () => {
-        if (saveRun.current === run) showFolderNotChosen();
+        if (saveRun.current === run) showFolderNotChosen(mode === 'folder' ? FOLDER_NOT_CHOSEN : FILE_NOT_CHOSEN);
       },
       withdrawNote: () => toast.dismiss(FOLDER_NOTE),
       hasFocus: () => document.hasFocus(),
@@ -505,14 +521,13 @@ export default function PdfTools() {
   };
 
   const results = useMemo(() => resultsOf(selected), [selected]);
-  const vaultHint = selected.length > 0 && results.length === 0 ? NOT_RESULTS_VAULT : null;
-  const attachHint = services.programmesLoading
-    ? 'Loading the executions…'
-    : services.programmes.length === 0
-      ? NO_PROGRAMME
-      : selected.length > 0 && results.length === 0
-        ? NOT_RESULTS_ATTACH
-        : null;
+  const { vault: vaultHint, attach: attachHint } = destinationHints({
+    closed: services.closed,
+    programmesLoading: services.programmesLoading,
+    programmeCount: services.programmes.length,
+    selectedCount: selected.length,
+    resultCount: results.length,
+  });
   const choices = useMemo(() => vaultChoices(services.vaultRows, services.engagementId), [services.vaultRows, services.engagementId]);
   const inList = useMemo(() => new Set(state.files.flatMap((f) => (f.origin === 'vault' && f.evidenceId ? [f.evidenceId] : []))), [state.files]);
 
@@ -537,16 +552,17 @@ export default function PdfTools() {
     });
 
   /**
-   * Add to Evidence Vault / Attach to working paper. Rows whose vault record has gone since it was
-   * made (deleted in the Evidence Vault, or with its last attachment in Audit Execution) lose their
-   * vault mark first, so the dialog offers the vault form for them and never reuses a dead record.
+   * Attach to working paper. Rows whose vault record has gone since it was made (deleted in the
+   * Evidence Vault) lose their vault mark first, so they are saved to the Vault again before they are
+   * attached and a dead record is never reused.
    */
   const opening = useRef(false);
-  const openSendDialog = (kind: 'vault' | 'attach', chosen?: WorkingFile[]) => {
+  const openAttachDialog = () => {
+    const kind = 'attach' as const;
     const target = destinationScope();
     if (!target || opening.current) return;
-    const picked = chosen ? resultsOf(chosen) : results;
-    const leftOut = chosen ? chosen.length - picked.length : selected.length - results.length;
+    const picked = results;
+    const leftOut = selected.length - results.length;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const open = (files: WorkingFile[]) => {
       destinationOpener.current = opener;
@@ -596,8 +612,56 @@ export default function PdfTools() {
     },
     vault: (ids, key, session) => {
       const rows = resultRows(ids, key, session);
-      if (rows) openSendDialog('vault', rows);
+      if (rows) void saveCopyToVault(rows);
+      else toast.dismiss(RESULT_TOAST);
     },
+  };
+
+  /**
+   * T-143: "Save a copy to the Evidence Vault", the one way a result goes into the Vault from here: from the result
+   * message and from the list bar (every ticked result). One click, no form. Each result not yet in the Vault goes
+   * there under its own name as a Document (the name, type and reference can be changed in the Evidence Vault with
+   * "Edit details"), through addToVault (the Vault's upload with its limits, the "In Evidence Vault" mark, the activity
+   * record with the SHA-256), then one message. A row whose Vault record has gone since is saved again.
+   */
+  const savingCopy = useRef(false);
+  const saveCopyToVault = async (rows: WorkingFile[]) => {
+    const target = destinationScope();
+    if (!target || savingCopy.current) return;
+    const picked = resultsOf(rows);
+    if (picked.length === 0) return;
+    savingCopy.current = true;
+    setChecking('vault');
+    try {
+      let current = picked;
+      if (picked.some((f) => f.vaultRecord)) {
+        const { status } = await dropMissingVaultRecords(picked, latestServices.current.checkVaultRecord, target, store);
+        if (status === 'stale' || !stillCurrent()) return;
+        const now = store.getState().files;
+        current = picked.flatMap((f) => now.filter((row) => row.id === f.id));
+      }
+      const fresh = current.filter((f) => !f.vaultRecord);
+      if (fresh.length === 0) {
+        showVaultCopyMessage(alreadyInVaultMessage(current.length));
+        return;
+      }
+      showVaultCopyMessage(savingCopiesMessage(fresh.length));
+      const result = await addToVault(fresh, COPY_FORM, target, latestServices.current.deps);
+      if (result.status === 'stale' || !stillCurrent()) {
+        toast.dismiss(RESULT_TOAST);
+        if (result.status === 'stale') latestServices.current.refreshVault();
+        return;
+      }
+      const answer = vaultCopyAnswer(result, fresh);
+      if (answer) showVaultCopyMessage(answer);
+      else toast.dismiss(RESULT_TOAST);
+      if (result.logFailures > 0) toast.warning(LOG_FAILED);
+    } catch {
+      showVaultCopyMessage({ tone: 'error', title: 'The copy could not be saved. Try again.', description: null });
+    } finally {
+      savingCopy.current = false;
+      setChecking(null);
+    }
   };
 
   const finishBatch = (result: BatchResult, summary: SummaryToast | null): SummaryToast | null => {
@@ -838,8 +902,8 @@ export default function PdfTools() {
           onRemove={(ids) => store.remove(ids)}
           saving={saving}
           onSaveToComputer={saveToComputer}
-          onSendToVault={() => openSendDialog('vault')}
-          onAttachToWorkingPaper={() => openSendDialog('attach')}
+          onSendToVault={() => { void saveCopyToVault(selected); }}
+          onAttachToWorkingPaper={openAttachDialog}
           vaultHint={vaultHint}
           attachHint={attachHint}
           checking={checking}
@@ -926,31 +990,12 @@ export default function PdfTools() {
         />
       )}
 
-      {destination?.kind === 'vault' && (
-        <VaultSaveDialog
-          key={destination.key}
-          files={destination.files}
-          leftOut={destination.leftOut}
-          vaultRows={services.vaultRows}
-          engagementId={services.engagementId}
-          run={(form, options) => {
-            const target = destinationScope();
-            return target ? addToVault(currentRows(destination.files), form, target, latestServices.current.deps, options) : null;
-          }}
-          onFinished={(result) => finishBatch(result, vaultSummary(result))}
-          onClose={closeDestination}
-          onReturnFocus={returnFocusTo('pdf-tools-dest-vault')}
-        />
-      )}
-
       {destination?.kind === 'attach' && (
         <WorkingPaperDialog
           key={destination.key}
           files={destination.files}
           leftOut={destination.leftOut}
           programmes={services.programmes}
-          vaultRows={services.vaultRows}
-          engagementId={services.engagementId}
           run={(form, place, options) => {
             const target = destinationScope();
             return target ? attachToWorkingPaper(currentRows(destination.files), form, place, target, latestServices.current.deps, options) : null;

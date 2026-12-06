@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
+import { assignmentSaveMessage } from '@/lib/engagementErrors';
 
 const db = getSQLiteClient();
 
@@ -100,7 +101,7 @@ export function useEngagements() {
       return newEngagement;
     } catch (error: any) {
       console.error('Error creating engagement:', error);
-      toast.error(error.message || 'Failed to create engagement');
+      toast.error(assignmentSaveMessage(error, engagement.engagement_type, 'Failed to create engagement'));
       return null;
     }
   };
@@ -122,7 +123,8 @@ export function useEngagements() {
       await fetchEngagements();
     } catch (error: any) {
       console.error('Error updating engagement:', error);
-      toast.error(error.message || 'Failed to update engagement');
+      const type = updates.engagement_type ?? engagements.find((e) => e.id === id)?.engagement_type;
+      toast.error(assignmentSaveMessage(error, type, 'Failed to update engagement'));
     }
   };
 

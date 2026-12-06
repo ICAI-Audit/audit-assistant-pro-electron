@@ -10,7 +10,6 @@ export function countOf(count: number, singular: string, plural = `${singular}s`
 
 export const boxCount = (count: number) => countOf(count, 'box', 'boxes');
 export const lineItemCount = (count: number) => countOf(count, 'line item');
-export const fileCount = (count: number) => countOf(count, 'file');
 export const rowCount = (count: number) => countOf(count, 'row');
 
 /** The line-item row's progress: "3 of 5 boxes done", "0 of 1 box done". */

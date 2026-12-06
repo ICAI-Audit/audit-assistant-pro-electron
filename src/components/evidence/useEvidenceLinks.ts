@@ -1,7 +1,7 @@
 // T-141: the Vault files linked to one place (a box, a clause, ...), kept fresh across the screen.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { addFullySucceeded, addResultSummary } from '@/lib/evidenceLinks';
+import { addFullySucceeded, addResultSummary, removedText } from '@/lib/evidenceLinks';
 import { createLatestGuard, latestOnly } from './evidenceFlows';
 import {
   announceLinksChanged,
@@ -33,6 +33,19 @@ export interface AddOptions {
   quiet?: boolean;
 }
 
+/**
+ * T-143 (lane A follow-up): a list read by someone else for many places at once (Audit Execution reads its whole
+ * execution in one call). Given, the hook reads nothing itself and listens to no event: the giver refreshes.
+ */
+export interface SharedLinksList {
+  links: EvidenceLink[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  lockedMessage: string | null;
+  refresh: () => Promise<void>;
+}
+
 export interface UseEvidenceLinks {
   links: EvidenceLink[];
   /** No answer yet for this place. A refresh keeps the list on screen and does not set this. */
@@ -53,8 +66,16 @@ export interface UseEvidenceLinks {
   refresh: () => Promise<void>;
 }
 
-export function useEvidenceLinks(place: EvidencePlace | null | undefined, engagementId: string | null | undefined): UseEvidenceLinks {
+export function useEvidenceLinks(
+  place: EvidencePlace | null | undefined,
+  engagementId: string | null | undefined,
+  options?: { shared?: SharedLinksList | null },
+): UseEvidenceLinks {
   const key = placeKey(place);
+  const shared = options?.shared ?? null;
+  const sharedRef = useRef(shared);
+  sharedRef.current = shared;
+  const ownList = !shared;
   const [loaded, setLoaded] = useState<Loaded>({ key: null, links: [], error: null, lockedMessage: null });
   const [pending, setPending] = useState(0);
 
@@ -67,8 +88,12 @@ export function useEvidenceLinks(place: EvidencePlace | null | undefined, engage
   });
   current.current = { key, place: key ? (place as EvidencePlace) : null, engagementId: engagementId ?? null };
   const guard = useRef(createLatestGuard());
+  // The links shown now (this place's own list or the shared one), read by remove for its words.
+  const shownLinks = useRef<readonly EvidenceLink[]>([]);
+  shownLinks.current = shared ? shared.links : loaded.key === key ? loaded.links : [];
 
   const refresh = useCallback(async () => {
+    if (sharedRef.current) return sharedRef.current.refresh();
     const { key: askedKey, place: askedPlace } = current.current;
     if (!askedKey || !askedPlace) {
       guard.current.invalidate();
@@ -95,13 +120,15 @@ export function useEvidenceLinks(place: EvidencePlace | null | undefined, engage
   }, []);
 
   useEffect(() => {
+    if (!ownList) return undefined;
     void refresh();
     const latest = guard.current;
     // Answers still on their way belong to a place the screen has left.
     return () => latest.invalidate();
-  }, [key, refresh]);
+  }, [key, refresh, ownList]);
 
   useEffect(() => {
+    if (!ownList) return undefined;
     const onLinks = (event: Event) => {
       const detail = (event as CustomEvent<EvidenceLinksChangedDetail | undefined>).detail;
       const mineEngagement = current.current.engagementId;
@@ -115,7 +142,7 @@ export function useEvidenceLinks(place: EvidencePlace | null | undefined, engage
       window.removeEventListener(EVIDENCE_LINKS_CHANGED_EVENT, onLinks);
       window.removeEventListener(EVIDENCE_FILES_CHANGED_EVENT, onFiles);
     };
-  }, [refresh]);
+  }, [refresh, ownList]);
 
   const add = useCallback(async (fileIds: string[], options?: AddOptions) => {
     const quiet = options?.quiet === true;
@@ -160,11 +187,15 @@ export function useEvidenceLinks(place: EvidencePlace | null | undefined, engage
       void refresh();
       return false;
     }
-    toast.success('Removed from here. The file stays in the Evidence Vault.', { id: LINK_TOAST_IDS.remove });
+    // Closing wave (D-3): a file no longer in the Vault is not said to stay there.
+    toast.success(removedText(Boolean(shownLinks.current.find((link) => link.fileId === fileId)?.missing)), { id: LINK_TOAST_IDS.remove });
     announceLinksChanged(engagement);
     return true;
   }, [refresh]);
 
+  if (shared) {
+    return { links: shared.links, loading: shared.loading, refreshing: shared.refreshing, error: shared.error, lockedMessage: shared.lockedMessage, add, remove, refresh };
+  }
   const fresh = loaded.key === key;
   return {
     links: fresh ? loaded.links : [],

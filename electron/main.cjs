@@ -1673,6 +1673,12 @@ function registerIpcHandlers() {
           const setSql = keys.map((k) => `${safeIdentifier(k)} = ?`).join(', ');
           db.prepare(`UPDATE ${safeTable} SET ${setSql}${authorizedWhereSql}`)
             .run(...keys.map((k) => toSqliteValue(updateData[k])), ...authorizedParams);
+          // T-143 fix round 1 (M-2): a renamed Vault file is renamed where Audit Execution keeps a copy of its name.
+          if (table === 'evidence_files' && targetRows.length === 1) {
+            require('./evidence-links.cjs').renameCopiedNames(db, targetRows[0], updateData);
+            // T-143 closing wave (item 17): every change of its details is logged here, by whatever path it came.
+            require('./evidence-links.cjs').logDetailsChange(db, context, targetRows[0], updateData);
+          }
           changedRoles.forEach((row) => recordRoleChange(row.user_id, row.role, updateData.role));
           return db.prepare(`SELECT * FROM ${safeTable}${authorizedWhereSql}`).all(...authorizedParams);
         })();
@@ -3002,6 +3008,24 @@ function createWindow() {
     if (next.protocol !== current.protocol || next.host !== current.host) event.preventDefault();
   });
 
+  // T-143 (lane A): Audit Execution's "Unsaved text" question holds both a close and a reload of the window. After
+  // Save or Discard it asks whether the held unload was a close, so a reload reloads instead of closing the window.
+  let closeAsked = false;
+  mainWindow.on('close', () => {
+    closeAsked = true;
+  });
+  // A held close never outlives its page: a new page starts with no close asked (T-143 I-1).
+  mainWindow.webContents.on('did-finish-load', () => {
+    closeAsked = false;
+  });
+  ipcMain.removeHandler('app:takeCloseIntent');
+  ipcMain.handle('app:takeCloseIntent', (event) => {
+    if (event.sender !== mainWindow.webContents) return false;
+    const asked = closeAsked;
+    closeAsked = false;
+    return asked;
+  });
+
   // Show window maximized when ready to prevent visual flash
   mainWindow.once('ready-to-show', () => {
     mainWindow.maximize();
@@ -3027,6 +3051,19 @@ function createWindow() {
         allowed = false;
       }
       callback(allowed ? 'allow' : 'deny');
+    });
+  }
+
+  // T-143 closing wave (hand test D2): a download the page starts (the Evidence Vault's Download) opens a Save window
+  // with a plain title and the file's own name, in Downloads, instead of one titled with its blob: address.
+  if (fileAccessSession.listenerCount('will-download') === 0) {
+    fileAccessSession.on('will-download', (_event, item) => {
+      try {
+        const name = item.getFilename();
+        item.setSaveDialogOptions({ title: 'Save file', defaultPath: path.join(app.getPath('downloads'), name), buttonLabel: 'Save' });
+      } catch (error) {
+        safeLog('[Download] Save window options could not be set:', error?.message || error);
+      }
     });
   }
 

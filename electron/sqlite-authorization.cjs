@@ -156,6 +156,8 @@ function canAccessTable(context, table, action) {
   if (table === CARO_DEFAULTS_TABLE) return true;
   // T-141: Evidence Vault links are written only by electron/evidence-links.cjs.
   if (table === 'evidence_file_links' || table === 'tax_audit_clause_evidence') return action === 'select';
+  // T-143 (lane A): Audit Execution's attachments too; the audit file export and Global Search still read them.
+  if (table === 'audit_program_attachments') return action === 'select';
   if (ENGAGEMENT_TABLES.has(table)) {
     if (action === 'delete' && MANAGER_DELETE_TABLES.has(table)) {
       return context.isManagerOrAbove;

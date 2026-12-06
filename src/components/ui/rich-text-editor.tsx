@@ -211,14 +211,14 @@ export function RichTextEditor({
                 className="h-3 w-3 rounded-sm border"
                 style={{ backgroundColor: currentColor }}
               />
-              <span className="text-xs">Text Color</span>
+              <span className="text-xs">Text colour</span>
               <ChevronDown className="h-3.5 w-3.5 opacity-70" />
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-56 p-2">
             <div className="space-y-2">
               <div>
-                <p className="text-xs font-semibold text-muted-foreground">Theme Colors</p>
+                <p className="text-xs font-semibold text-muted-foreground">Theme colours</p>
                 <div className="mt-1 grid grid-cols-10 gap-1">
                   {THEME_COLORS.map((color) => (
                     <button
@@ -233,13 +233,13 @@ export function RichTextEditor({
                         event.preventDefault();
                         applyColor(color);
                       }}
-                      aria-label={`Use color ${color}`}
+                      aria-label={`Use colour ${color}`}
                     />
                   ))}
                 </div>
               </div>
               <div>
-                <p className="text-xs font-semibold text-muted-foreground">Standard Colors</p>
+                <p className="text-xs font-semibold text-muted-foreground">Standard colours</p>
                 <div className="mt-1 grid grid-cols-10 gap-1">
                   {STANDARD_COLORS.map((color) => (
                     <button
@@ -254,7 +254,7 @@ export function RichTextEditor({
                         event.preventDefault();
                         applyColor(color);
                       }}
-                      aria-label={`Use color ${color}`}
+                      aria-label={`Use colour ${color}`}
                     />
                   ))}
                 </div>
@@ -267,7 +267,7 @@ export function RichTextEditor({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setShowMoreColors((prev) => !prev)}
               >
-                {showMoreColors ? 'Hide colors' : 'More colors...'}
+                {showMoreColors ? 'Hide colours' : 'More colours…'}
               </Button>
               {showMoreColors && (
                 <div className="rounded-md border bg-muted/30 p-2">
@@ -286,7 +286,7 @@ export function RichTextEditor({
                           event.preventDefault();
                           applyColor(color);
                         }}
-                        aria-label={`Use color ${color}`}
+                        aria-label={`Use colour ${color}`}
                       />
                     ))}
                   </div>

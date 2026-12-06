@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogClose,
   DialogTrigger,
 } from '@/components/ui/dialog';
 import {
@@ -37,8 +38,12 @@ import {
   FolderOpen,
   Loader2,
   AlertCircle,
-  Lock
+  Lock,
+  Pencil
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { EditEvidenceDetailsDialog } from '@/components/evidence/EditEvidenceDetailsDialog';
+import { editDetailsBlock, VAULT_FILE_TYPES } from '@/lib/evidenceDetails';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 import { cn } from '@/lib/utils';
 import { useEvidenceFiles, EvidenceFile } from '@/hooks/useEvidenceFiles';
@@ -89,6 +94,7 @@ export default function EvidenceVault() {
     loading,
     error: filesError,
     uploadFile,
+    updateFile,
     markPrepared,
     markReviewed,
     approveFile,
@@ -99,6 +105,9 @@ export default function EvidenceVault() {
     refetch: refetchFiles,
   } = useEvidenceFiles();
   const [unlockDialogFile, setUnlockDialogFile] = useState<EvidenceFile | null>(null);
+  // T-143: the file whose details (name, type, reference) are being edited.
+  const [editingFile, setEditingFile] = useState<EvidenceFile | null>(null);
+  const managerOrAbove = role === 'admin' || role === 'partner' || role === 'manager';
   // T-141: where each file is used, from the evidence-links service; refreshed when links or files change.
   const usage = useEvidenceUsage(currentEngagement?.id);
   // Fix round 6: on a closed assignment (main's rule, said by the service) nothing is uploaded; the screen says why.
@@ -205,7 +214,13 @@ export default function EvidenceVault() {
           onOpenChange={(open) => {
             if (uploading) return;
             setIsUploadDialogOpen(open);
-            if (!open) setDragActive(false);
+            if (!open) {
+              // Closing wave (hand test D1): Cancel, Escape or a click outside empties the dialog, as an upload does.
+              setDragActive(false);
+              setSelectedFile(null);
+              setEvidenceType('document');
+              setWorkpaperRef('');
+            }
           }}
         >
           <DialogTrigger asChild>
@@ -280,11 +295,9 @@ export default function EvidenceVault() {
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="document">Document</SelectItem>
-                      <SelectItem value="screenshot">Screenshot</SelectItem>
-                      <SelectItem value="confirmation">Confirmation</SelectItem>
-                      <SelectItem value="analysis">Analysis</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      {VAULT_FILE_TYPES.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -299,9 +312,11 @@ export default function EvidenceVault() {
               </div>
             </div>
             <div className="flex justify-end gap-3">
-              <Button variant="outline" disabled={uploading} onClick={() => setIsUploadDialogOpen(false)}>
-                Cancel
-              </Button>
+              <DialogClose asChild>
+                <Button variant="outline" disabled={uploading}>
+                  Cancel
+                </Button>
+              </DialogClose>
               <Button
                 onClick={handleUpload}
                 disabled={!selectedFile || Boolean(uploadProblem) || uploading}
@@ -400,7 +415,7 @@ export default function EvidenceVault() {
                 <TableHead className="w-20" title="Working paper reference">WP ref</TableHead>
                 <TableHead>Used in</TableHead>
                 <TableHead className="w-32">Uploaded</TableHead>
-                <TableHead className="w-[7.5rem]">Actions</TableHead>
+                <TableHead className="w-[9.5rem]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -533,6 +548,33 @@ export default function EvidenceVault() {
                           >
                             <Download className="h-4 w-4" />
                           </Button>
+                          {(() => {
+                            // T-143: shown to everyone; where not allowed it says why instead of opening.
+                            // Fix round 1 (I-4): a file used in a locked place keeps its details; the pencil says where.
+                            const blocked = editDetailsBlock(evidence, {
+                              managerOrAbove,
+                              closedMessage,
+                              uses: usedIn.kind === 'uses' ? usedIn.uses : undefined,
+                              reasons: usage.status === 'ready' ? usage.reasons?.[evidence.id] : undefined,
+                            });
+                            return (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className={cn('h-8 w-8', blocked && 'opacity-50')}
+                                data-tip={blocked ?? 'Edit details'}
+                                aria-label={blocked ? `Edit details of ${evidence.name}. ${blocked}` : `Edit details of ${evidence.name}`}
+                                aria-disabled={blocked ? true : undefined}
+                                data-testid="vault-edit-details"
+                                onClick={() => {
+                                  if (blocked) toast.info(blocked, { id: 'vault-edit-details' });
+                                  else setEditingFile(evidence);
+                                }}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            );
+                          })()}
                           <ApprovalActions
                             stage={evidence.approval_stage || 'draft'}
                             locked={evidence.locked}
@@ -567,6 +609,8 @@ export default function EvidenceVault() {
       />
       {/* T-141: the delete question (lists the places the file is used in) */}
       {deleteDialog}
+      {/* T-143: name, type and reference; the file itself does not change */}
+      <EditEvidenceDetailsDialog file={editingFile} onClose={() => setEditingFile(null)} onSave={updateFile} />
     </div>
   );
 }

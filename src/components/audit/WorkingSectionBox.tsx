@@ -10,7 +10,6 @@ import {
   Lock,
   LockOpen,
   MoreHorizontal,
-  Paperclip,
   MessageSquare,
   Save,
   Trash2,
@@ -41,10 +40,9 @@ import { UNLOCK_REFUSED, boxChangedElsewhere, changedElsewhereAction, deleteQues
 import { countOf } from '@/lib/auditExecutionWording';
 import { boxSaveKeyAction, isSaveKey } from '@/lib/auditExecutionKeys';
 import { boxDrafts, useBoxDraft } from './boxDrafts';
-import { EvidenceChips, type EvidenceChip } from './EvidenceChips';
+import { BoxEvidence, type UploadToVault } from './ExecutionEvidence';
 import { useAskQuestion } from './useUnsavedTextGuard';
 import { BOX_STATUS_META } from './boxStatusMeta';
-import { EVIDENCE_ACCEPT } from '@/lib/auditExecutionView';
 import './auditExecution.css';
 
 // About three lines at rest; grows with the text, then scrolls inside the box.
@@ -62,18 +60,16 @@ interface WorkingSectionBoxProps {
   nameProblem?: (boxId: string, name: string) => string | null;
   /** Left out for a user who may not delete: the Delete item is not shown. Asked before it runs. */
   onDelete?: (boxId: string) => void;
+  /** Opens the kit's attach dialog for this box ("From the Evidence Vault"). */
   onAttach: (boxId: string) => void;
-  onUploadFiles?: (boxId: string, files: FileList | null) => void;
+  /** T-143: uploads a file into the Vault; the box then links it through the service ("Upload a file"). */
+  uploadToVault?: UploadToVault;
+  /** T-143: the assignment whose Vault files the box lists and links (the kit's place is the box). */
+  engagementId: string | null;
   onStatusChange: (boxId: string, status: BoxStatus) => void;
   onToggleLock: (boxId: string) => void;
   onCommentClick: (boxId: string) => void;
   onExport?: (boxId: string, format: 'excel' | 'word') => void;
-  /** T-140 step 3: the files attached to this box, shown inside the box under the editor. */
-  attachments?: readonly EvidenceChip[];
-  /** Downloads an attached file (the name on its chip). */
-  onOpenAttachment?: (attachment: EvidenceChip) => void;
-  /** Left out for a user who may not delete: no remove button on the chips. */
-  onRemoveAttachment?: (attachment: EvidenceChip) => void;
   onMoveUp?: (boxId: string) => void;
   onMoveDown?: (boxId: string) => void;
   isFirst?: boolean;
@@ -107,22 +103,8 @@ const normalizeContent = (value: AuditExecutionBox['content'], status: BoxStatus
   return text;
 };
 
-/** Same props, comparing the box's files one by one (the line item filters them into a new array each time). */
-function samePropsForBox(prev: WorkingSectionBoxProps, next: WorkingSectionBoxProps): boolean {
-  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]) as Set<keyof WorkingSectionBoxProps>;
-  for (const key of keys) {
-    if (key === 'attachments') {
-      const a = prev.attachments ?? [];
-      const b = next.attachments ?? [];
-      if (a.length !== b.length || a.some((item, index) => item !== b[index])) return false;
-    } else if (prev[key] !== next[key]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-export const WorkingSectionBoxComponent = memo(WorkingSectionBox, samePropsForBox);
+// T-143: the box lists its own files (BoxEvidence), so its props are compared as they are.
+export const WorkingSectionBoxComponent = memo(WorkingSectionBox);
 
 function WorkingSectionBox({
   box,
@@ -130,14 +112,12 @@ function WorkingSectionBox({
   nameProblem,
   onDelete,
   onAttach,
-  onUploadFiles,
+  uploadToVault,
+  engagementId,
   onStatusChange,
   onToggleLock,
   onCommentClick,
   onExport,
-  attachments = [],
-  onOpenAttachment,
-  onRemoveAttachment,
   onMoveUp,
   onMoveDown,
   isFirst,
@@ -167,7 +147,6 @@ function WorkingSectionBox({
   const isLocked = isLockedValue(box?.locked);
   // Nothing can be written: the box is locked, or its assignment is closed (fix round 4, 7).
   const fixed = isLocked || readOnly;
-  const uploadInputRef = useRef<HTMLInputElement>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
   const nameFieldRef = useRef<HTMLInputElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -521,55 +500,14 @@ function WorkingSectionBox({
       {/* One footer: the box's files on the left; quiet Attach and Comment; Save filled only while there is
           unsaved text, otherwise a quiet "Saved". */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 px-4 pb-2.5 pt-2">
-        <div className="min-w-0 flex-1">
-          {onOpenAttachment && (
-            <EvidenceChips
-              attachments={attachments}
-              onOpen={onOpenAttachment}
-              onRemove={onRemoveAttachment}
-              className="flex flex-wrap gap-1.5"
-            />
-          )}
-        </div>
-          {readOnly ? null : onUploadFiles ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className={QUIET_BUTTON} aria-label={`Attach evidence to ${boxName}`}>
-                  <Paperclip className="h-4 w-4 mr-2" />
-                  Attach
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => onAttach(box.id)}>
-                  From the Evidence Vault
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => uploadInputRef.current?.click()}>
-                  Upload a file
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={QUIET_BUTTON}
-              onClick={() => onAttach(box.id)}
-              aria-label={`Attach evidence to ${boxName}`}
-            >
-              <Paperclip className="h-4 w-4 mr-2" />
-              Attach
-            </Button>
-          )}
-          <input
-            ref={uploadInputRef}
-            type="file"
-            accept={EVIDENCE_ACCEPT}
-            multiple
-            className="hidden"
-            onChange={(event) => {
-              onUploadFiles?.(box.id, event.target.files);
-              event.currentTarget.value = '';
-            }}
+          {/* T-143: the box's files and its Attach, through the Evidence Vault kit and service. */}
+          <BoxEvidence
+            boxId={box.id}
+            boxName={boxName}
+            engagementId={engagementId}
+            readOnly={readOnly}
+            onAttachFromVault={onAttach}
+            uploadToVault={uploadToVault}
           />
           <Button
             variant="ghost"

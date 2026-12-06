@@ -338,7 +338,7 @@ test('usage and usageOf name the exact place, the module and the route; places t
   service.add(db, staff, { place: { kind: 'test-note', id: 'n1' }, fileIds: ['f2'] });
   const expectedF1 = [
     { kind: 'ae-program', id: 'p1', module: 'Audit Execution', label: 'Statutory audit programme', route: '/audit-execution?program=p1', locked: false },
-    { kind: 'ae-box', id: 'b1', module: 'Audit Execution', label: 'Trade receivables · Test of details', route: '/audit-execution?program=p1', locked: false },
+    { kind: 'ae-box', id: 'b1', module: 'Audit Execution', label: 'Trade receivables · Test of details', route: '/audit-execution?program=p1&section=s1&box=b1', locked: false },
     { kind: 'tax-clause', id: 'r1', module: 'Tax Audit', label: 'Clause 21(a)', route: '/tax-audit?clause=clause_21a', locked: false },
   ];
   assert.deepEqual(service.usageOf(db, staff, { fileId: 'f1' }), { ok: true, uses: expectedF1 });
@@ -461,16 +461,21 @@ test('deleteFile: a Vault row whose path is not valid is refused and nothing cha
 // The general query channel
 // ---------------------------------------------------------------------------
 
-test('query channel: evidence_file_links is read-only; attachment delete stays Partner and Admin only', () => {
+test('query channel: evidence_file_links and audit_program_attachments are read-only for everyone', () => {
   const staff = { isPartner: false, isManagerOrAbove: false, isAdmin: false };
   const partner = { isPartner: true, isManagerOrAbove: true, isAdmin: false };
   for (const action of ['insert', 'upsert', 'update', 'delete']) {
     assert.equal(canAccessTable(partner, 'evidence_file_links', action), false, action);
   }
   assert.equal(canAccessTable(staff, 'evidence_file_links', 'select'), true);
-  assert.equal(canAccessTable(staff, 'audit_program_attachments', 'delete'), false);
-  assert.equal(canAccessTable(partner, 'audit_program_attachments', 'delete'), true);
-  assert.equal(canAccessTable(staff, 'audit_program_attachments', 'insert'), true);
+  // T-143 (lane A): Audit Execution's attachments are written only by the service now, as the other two link tables.
+  const admin = { isPartner: true, isManagerOrAbove: true, isAdmin: true };
+  for (const who of [staff, partner, admin]) {
+    for (const action of ['insert', 'upsert', 'update', 'delete']) {
+      assert.equal(canAccessTable(who, 'audit_program_attachments', action), false, action);
+    }
+    assert.equal(canAccessTable(who, 'audit_program_attachments', 'select'), true);
+  }
 });
 
 test('a staff member: the query channel still refuses attachment delete; the service removes on an unlocked box, not on a locked one', (t) => {
@@ -505,7 +510,7 @@ test('query channel doors: link table writes, deleting a file in use, attachment
   service.add(db, partner, { place: clause('r1'), fileIds: ['f2'] });
   service.add(db, partner, { place: { kind: 'test-note', id: 'n1' }, fileIds: ['f3'] });
   for (const id of ['f1', 'f2', 'f3', 'f4']) assert.equal(door('evidence_files', 'delete', where(id)), MESSAGES.deleteInVault, id);
-  assert.equal(door('evidence_files', 'update', { data: { name: 'renamed' }, ...where('f1') }), null);
+  assert.equal(door('evidence_files', 'update', { data: { name: 'renamed.pdf' }, ...where('f1') }), null); // T-143: a name keeps its ending
 
   // Inserting an attachment: a real Vault file of the same assignment, a line item and box of that execution
   // (f4: f1 is already attached to b1, and a file is attached once per place, final fix wave M-1).
@@ -1118,7 +1123,7 @@ test('query channel: a new Vault row over 50 MB or of a type not allowed is refu
   for (const name of ['x.msg', 'x.EML', 'x.zip', 'x.xlsm', 'x.pptx', 'x.csv']) assert.equal(refusal('insert', row(name)), null, name);
   assert.equal(refusal('insert', [row('a.pdf'), row('b.exe')]), MESSAGES.typeRefused, 'every row of a batch');
   db.prepare("INSERT INTO evidence_files (id, engagement_id, name, file_path, file_type, file_size, uploaded_by) VALUES ('old', 'e1', 'old.bin', 'e1/u-partner/1-old.bin', 'other', 99999999999, 'u-partner')").run();
-  assert.equal(refusal('update', { name: 'Renamed' }, { whereSql: ' WHERE "id" = ?', params: ['old'] }), null);
+  assert.equal(refusal('update', { name: 'Renamed.bin' }, { whereSql: ' WHERE "id" = ?', params: ['old'] }), null); // T-143: a name keeps its ending
 });
 
 test('the main process and the screens allow exactly the same upload types', () => {
@@ -1988,6 +1993,59 @@ test('batch A: a locked or cleared review note shows its files read-only; nothin
   assert.deepEqual(service.remove(db, staff, { place: note, fileId: 'f1' }), { ok: true, removed: true });
 });
 
+test('T-143 lane C: every refusal for a file used in a cleared review note says "cleared", never "locked"', (t) => {
+  const { db, service, addFile, ctx } = batchAFixture(t);
+  addFile('f1', 'e1', 'reconciliation.pdf');
+  addFile('f2', 'e1', 'later.pdf');
+  const staff = ctx('staff');
+  const note = placeA('review-note', 'rn1');
+  service.add(db, staff, { place: note, fileIds: ['f1'] });
+  db.exec("UPDATE review_notes SET status = 'resolved' WHERE id = 'rn1'");
+  const messages = [
+    service.add(db, staff, { place: note, fileIds: ['f2'] }),
+    service.remove(db, staff, { place: note, fileId: 'f1' }),
+    service.deleteCheck(db, ctx('admin'), { fileId: 'f1' }),
+    service.deleteFile(db, ctx('admin'), { fileId: 'f1', shownUses: ['review-note:rn1'] }),
+  ];
+  for (const answer of messages) {
+    assert.equal(answer.ok, false);
+    assert.match(answer.message, /cleared/);
+    assert.doesNotMatch(answer.message, /lock/i, answer.message);
+  }
+  assert.equal(messages[2].message, 'This file cannot be deleted yet. Review Notes · Bank reconciliation not on file: this review note is cleared. Its files can be changed again once it is reopened.');
+  // The reason the Vault shows beside the use is the same words, and marks the use finished.
+  const reasons = service.usage(db, staff, { engagementId: 'e1' }).reasons;
+  assert.doesNotMatch(JSON.stringify(reasons), /lock/i);
+  assert.equal(reasons.f1['review-note:rn1'].finished, true);
+});
+
+test('T-143 lane C: approving a review note (stage approved, locked 1) locks its files, with a plain reason, until a Manager unlocks it', (t) => {
+  const { db, service, addFile, ctx } = batchAFixture(t);
+  addFile('f1', 'e1', 'reconciliation.pdf');
+  addFile('f2', 'e1', 'later.pdf');
+  const staff = ctx('staff');
+  const note = placeA('review-note', 'rn1');
+  service.add(db, staff, { place: note, fileIds: ['f1'] });
+  // The write approveNote makes (useReviewNotes.ts), through the query channel, by a Manager.
+  const write = (who, data) => queryChannelRefusal(db, ctx(who), { table: 'review_notes', action: 'update', data, whereSql: ' WHERE "id" = ?', params: ['rn1'] });
+  const approval = { approval_stage: 'approved', locked: 1 };
+  assert.equal(write('manager', approval), null, 'the approver may write it');
+  db.prepare("UPDATE review_notes SET approval_stage = 'approved', locked = 1 WHERE id = 'rn1'").run();
+  const message = 'This review note is locked after approval.';
+  assert.deepEqual(service.add(db, staff, { place: note, fileIds: ['f2'] }), { ok: false, reason: 'locked', message });
+  assert.deepEqual(service.remove(db, staff, { place: note, fileId: 'f1' }), { ok: false, reason: 'locked', message });
+  const check = service.deleteCheck(db, ctx('admin'), { fileId: 'f1' });
+  assert.equal(check.reason, 'locked-use');
+  assert.equal(check.message, 'This file cannot be deleted yet. Review Notes · Bank reconciliation not on file: this review note is locked after approval.');
+  assert.equal(service.usage(db, staff, { engagementId: 'e1' }).reasons.f1['review-note:rn1'].finished, false);
+  // Unlocking (the screen's unlockNote: locked 0, stage back to reviewed) is for a Manager and above only.
+  const unlock = { locked: 0, unlock_reason: 'Reopened', approval_stage: 'reviewed' };
+  assert.equal(write('staff', unlock), 'Only a Manager, Partner or Admin can unlock this review note.');
+  assert.equal(write('manager', unlock), null);
+  db.prepare("UPDATE review_notes SET approval_stage = 'reviewed', locked = 0 WHERE id = 'rn1'").run();
+  assert.deepEqual(service.remove(db, staff, { place: note, fileId: 'f1' }), { ok: true, removed: true });
+});
+
 test('batch A: a closed assignment locks every one of these places until it is reopened', (t) => {
   const { db, service, addFile, ctx } = batchAFixture(t);
   addFile('f1', 'e1', 'support.pdf');
@@ -2541,10 +2599,140 @@ test('fix round 7 (M-5): only a Manager, Partner or Admin unlocks a review note 
   assert.equal(update('staff', 'rn1', { response: 'Attached.', status: 'responded' }), null);
   assert.equal(update('staff', 'rn2', { status: 'resolved', resolved_by: 'u-staff' }), null);
   assert.equal(update('staff', 'rn4', { status: 'open', resolved_at: null, resolved_by: null }), null);
-  assert.equal(update('staff', 'rn1', { locked: 1 }), null);
-  assert.equal(update('staff', 'rn3', { content: 'Edited.' }), null, 'not this door\'s business');
+  // T-143 lane A follow-up: locking is approving (useReviewNotes approveNote), so Staff no longer lock (next test).
+  assert.equal(update('manager', 'rn1', { locked: 1 }), null);
+  // T-143 closing wave (D-4): a locked note takes no other change, from anyone.
+  assert.equal(update('staff', 'rn3', { content: 'Edited.' }), 'This review note is locked after approval.');
   // A note this user may not see is left to main.cjs's own refusal.
   assert.equal(update('staff', 'rn9', { locked: 0 }), null);
+});
+
+test('T-143 lane A follow-up: only who the screen lets approve a review note (Manager, Partner or Admin) locks it through the query channel', (t) => {
+  const { db, ctx, service } = batchAFixture(t);
+  const LOCK = 'Only a Manager, Partner or Admin can approve and lock this review note.';
+  db.exec(`INSERT INTO review_notes (id, engagement_id, title, content, status, locked, created_by) VALUES
+    ('rn3', 'e1', 'Approved note', 'Invented.', 'responded', 1, 'u-staff')`);
+  const table = 'review_notes';
+  const update = (who, id, data) => queryChannelRefusal(db, ctx(who), { table, action: 'update', data, whereSql: ' WHERE "id" = ?', params: [id] });
+  // The screen's approve (useReviewNotes approveNote), and a bare lock, by Staff: refused; insert or upsert likewise.
+  assert.equal(update('staff', 'rn1', { approval_stage: 'approved', locked: 1 }), LOCK);
+  assert.equal(update('staff', 'rn1', { locked: true }), LOCK);
+  assert.equal(queryChannelRefusal(db, ctx('staff'), { table, action: 'upsert', data: { id: 'rn1', locked: 1 }, onConflict: 'id' }), LOCK);
+  assert.equal(queryChannelRefusal(db, ctx('staff'), { table, action: 'insert', data: { id: 'rn8', engagement_id: 'e1', title: 'x', content: 'x', locked: 1 } }), LOCK);
+  // T-143 fix round 1 (M-5): an Admin counts as a Partner, on screen (useReviewNotes canApprove) and here.
+  assert.equal(update('manager', 'rn1', { approval_stage: 'approved', locked: 1 }), null);
+  assert.equal(update('partner', 'rn1', { approval_stage: 'approved', locked: 1 }), null);
+  assert.equal(update('admin', 'rn1', { approval_stage: 'approved', locked: 1 }), null);
+  // Fix round 1 (M-1): any value the screen reads as locked (Boolean(Number(...))) is a lock here too.
+  for (const locked of [2, -1, '2', 'true', true]) assert.equal(update('staff', 'rn1', { locked }), LOCK, String(locked));
+  // Not a lock: a new unlocked note, other changes. (A locked note written again is refused: closing wave D-4.)
+  assert.equal(update('staff', 'rn3', { content: 'Edited.' }), 'This review note is locked after approval.');
+  assert.equal(update('staff', 'rn1', { response: 'Attached.', status: 'responded' }), null);
+  assert.equal(queryChannelRefusal(db, ctx('staff'), { table, action: 'insert', data: { id: 'rn8', engagement_id: 'e1', title: 'x', content: 'x' } }), null);
+  // Unlocking stays Manager and above, as before.
+  assert.equal(update('staff', 'rn3', { locked: 0 }), 'Only a Manager, Partner or Admin can unlock this review note.');
+  assert.equal(update('admin', 'rn3', { locked: 0 }), null);
+  // Fix round 1 (M-1): a note stored with another non-zero value is locked: Staff do not unlock it, nor delete it, and
+  // its files take no change.
+  db.exec("UPDATE review_notes SET locked = 2 WHERE id = 'rn3'");
+  assert.equal(update('staff', 'rn3', { locked: 0 }), 'Only a Manager, Partner or Admin can unlock this review note.');
+  assert.equal(update('staff', 'rn3', { locked: '' }), 'Only a Manager, Partner or Admin can unlock this review note.');
+  assert.equal(queryChannelRefusal(db, ctx('admin'), { table, action: 'delete', whereSql: ' WHERE "id" = ?', params: ['rn3'] }), 'This review note is locked after approval.');
+  assert.equal(service.list(db, ctx('staff'), { place: { kind: 'review-note', id: 'rn3' } }).locked, true);
+});
+
+test('T-143 closing wave (D-4): a locked review note takes no change through the query channel but its unlock; review and approval are for an approver', (t) => {
+  const { db, ctx } = batchAFixture(t);
+  const LOCKED = 'This review note is locked after approval.';
+  const APPROVE = 'Only a Manager, Partner or Admin can mark a review note as reviewed or approve it.';
+  const UNLOCK = 'Only a Manager, Partner or Admin can unlock this review note.';
+  db.exec(`INSERT INTO review_notes (id, engagement_id, title, content, status, locked, approval_stage, created_by) VALUES
+    ('rn3', 'e1', 'Approved note', 'Invented.', 'responded', 1, 'approved', 'u-staff')`);
+  const table = 'review_notes';
+  const update = (who, id, data) => queryChannelRefusal(db, ctx(who), { table, action: 'update', data, whereSql: ' WHERE "id" = ?', params: [id] });
+  // The user test's writes on an approved, locked note: refused for Staff, and for everyone else too.
+  for (const who of ['staff', 'manager', 'partner', 'admin']) {
+    for (const data of [{ approval_stage: 'draft' }, { status: 'resolved' }, { content: 'Changed through the channel.' },
+      { response: 'x', status: 'responded' }, { approval_stage: 'approved', locked: 1 }, { title: 'Renamed' }]) {
+      assert.equal(update(who, 'rn3', data), LOCKED, `${who} ${JSON.stringify(data)}`);
+    }
+    assert.equal(queryChannelRefusal(db, ctx(who), { table, action: 'upsert', data: { id: 'rn3', content: 'x' }, onConflict: 'id' }), LOCKED, who);
+  }
+  // A filter that takes the locked note with others is refused whole.
+  assert.equal(queryChannelRefusal(db, ctx('manager'), { table, action: 'update', data: { priority: 'low' }, whereSql: ' WHERE "engagement_id" = ?', params: ['e1'] }), LOCKED);
+  // The unlock itself (useReviewNotes unlockNote) by an approver passes; by Staff it is refused; an unlock that also
+  // changes the note's text is not an unlock.
+  const unlock = { locked: 0, unlock_reason: 'Reopened', approval_stage: 'reviewed' };
+  assert.equal(update('staff', 'rn3', unlock), UNLOCK);
+  for (const who of ['manager', 'partner', 'admin']) assert.equal(update(who, 'rn3', unlock), null, who);
+  assert.equal(update('manager', 'rn3', { ...unlock, content: 'Changed while unlocking.' }), LOCKED);
+  assert.equal(update('manager', 'rn3', { locked: 0, approval_stage: 'approved' }), LOCKED, 'an unlock leaves it unapproved');
+  // Not locked: marking reviewed or approved is for an approver, as on screen (canReview, canApprove), by any write.
+  assert.equal(update('staff', 'rn1', { approval_stage: 'approved' }), APPROVE);
+  assert.equal(update('staff', 'rn1', { approval_stage: 'reviewed' }), APPROVE);
+  assert.equal(queryChannelRefusal(db, ctx('staff'), { table, action: 'upsert', data: { id: 'rn1', approval_stage: 'approved' }, onConflict: 'id' }), APPROVE);
+  assert.equal(queryChannelRefusal(db, ctx('staff'), { table, action: 'insert', data: { id: 'rn8', engagement_id: 'e1', title: 'x', content: 'x', approval_stage: 'approved' } }), APPROVE);
+  for (const who of ['manager', 'partner', 'admin']) {
+    assert.equal(update(who, 'rn1', { approval_stage: 'reviewed' }), null, who);
+    assert.equal(update(who, 'rn1', { approval_stage: 'approved', locked: 1 }), null, who);
+  }
+  // What Staff does on screen to a note that is not locked still passes: prepare, respond, clear, reopen, edit.
+  assert.equal(update('staff', 'rn1', { approval_stage: 'prepared' }), null);
+  assert.equal(update('staff', 'rn1', { response: 'Attached.', status: 'responded' }), null);
+  assert.equal(update('staff', 'rn1', { status: 'resolved', resolved_by: 'u-staff' }), null);
+  assert.equal(update('staff', 'rn1', { status: 'open', response: null, resolved_at: null, resolved_by: null }), null);
+  assert.equal(update('staff', 'rn1', { content: 'Edited.' }), null);
+  assert.equal(queryChannelRefusal(db, ctx('staff'), { table, action: 'insert', data: { id: 'rn8', engagement_id: 'e1', title: 'x', content: 'x' } }), null);
+  // Staff writing the stage a note already has is not a new approval.
+  db.exec("UPDATE review_notes SET approval_stage = 'reviewed' WHERE id = 'rn1'");
+  assert.equal(update('staff', 'rn1', { approval_stage: 'reviewed', content: 'Edited.' }), null);
+  // Delete of a locked note stays refused for everyone (fix round 7).
+  for (const who of ['staff', 'admin']) {
+    assert.equal(queryChannelRefusal(db, ctx(who), { table, action: 'delete', whereSql: ' WHERE "id" = ?', params: ['rn3'] }), LOCKED, who);
+  }
+});
+
+test('T-143 closing wave (D-5): a box, a line item and a box\'s comment are named in words, never by an id', (t) => {
+  const { db, service, addFile, ctx } = batchAFixture(t);
+  addFile('f1', 'e1', 'support.pdf');
+  const manager = ctx('manager');
+  // A comment raised from box b1 (title "Box: <id>", as Audit Execution stores it), approved and locked.
+  db.exec(`INSERT INTO review_notes (id, engagement_id, title, content, status, locked, created_by) VALUES
+    ('rnb', 'e1', 'Box: b1', 'Invented comment.', 'open', 0, 'u-manager'),
+    ('rng', 'e1', 'Box: gone-box', 'Invented comment.', 'open', 0, 'u-manager')`);
+  service.add(db, manager, { place: placeA('review-note', 'rnb'), fileIds: ['f1'] });
+  service.add(db, manager, { place: placeA('review-note', 'rng'), fileIds: ['f1'] });
+  const uses = () => service.usageOf(db, manager, { fileId: 'f1' }).uses;
+  const noteUse = () => uses().find((use) => use.id === 'rnb');
+  assert.equal(noteUse().label, 'Comment on Trade receivables › Test of details');
+  assert.equal(noteUse().route, `/review-notes?search=${encodeURIComponent('Trade receivables › Test of details')}`);
+  assert.equal(uses().find((use) => use.id === 'rng').label, 'Comment on a box that no longer exists');
+  db.exec("UPDATE review_notes SET locked = 1 WHERE id = 'rnb'");
+  const check = service.deleteCheck(db, ctx('admin'), { fileId: 'f1' });
+  assert.equal(check.message, 'This file cannot be deleted yet. Review Notes · Comment on Trade receivables › Test of details: this review note is locked after approval.');
+  // Nothing anywhere in these answers is a box's id.
+  assert.doesNotMatch(JSON.stringify([uses().map((use) => use.label), check.message]), /b1|Box: /);
+  // A box with an older title shows the screen's name for it; a box or line item with no name is named by its place.
+  db.exec("UPDATE audit_program_boxes SET header = 'Working Paper Reference' WHERE id = 'b1'");
+  assert.equal(noteUse().label, 'Comment on Trade receivables › Source of Working');
+  db.exec("UPDATE audit_program_boxes SET header = '  ', locked = 0 WHERE id = 'b2'");
+  db.exec("UPDATE audit_program_sections SET name = '' WHERE id = 's1'");
+  service.add(db, manager, { place: { kind: 'ae-box', id: 'b2' }, fileIds: ['f1'] });
+  service.add(db, manager, { place: { kind: 'ae-section', id: 's1' }, fileIds: ['f1'] });
+  assert.equal(uses().find((use) => use.kind === 'ae-box' && use.id === 'b2')?.label, 'Line item 1 · Box 2');
+  assert.equal(uses().find((use) => use.kind === 'ae-section')?.label, 'Line item 1');
+  assert.equal(noteUse().label, 'Comment on Line item 1 › Source of Working');
+});
+
+test('T-143 closing wave (D-5): the service renames older box titles exactly as the screen does', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'types', 'auditExecution.ts'), 'utf8');
+  const block = /LEGACY_BOX_HEADER_MAP[^{]*\{([^}]*)\}/.exec(source)?.[1] ?? '';
+  const screen = Object.fromEntries([...block.matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)].map((m) => [m[1], m[2]]));
+  const service = fs.readFileSync(path.join(__dirname, '..', 'electron', 'evidence-links.cjs'), 'utf8');
+  const own = /const LEGACY_BOX_HEADERS = \{([^}]*)\}/.exec(service)?.[1] ?? '';
+  const mine = Object.fromEntries([...own.matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)].map((m) => [m[1], m[2]]));
+  assert.ok(Object.keys(screen).length >= 5);
+  assert.deepEqual(mine, screen);
 });
 
 test('fix round 7 (Audit Execution ruling): only a Manager, Partner or Admin unlocks a box through the query channel', (t) => {
@@ -2730,15 +2918,15 @@ test('final fix wave (C-1 a): Staff on two assignments cannot move a box, a line
   assert.equal(write('manager', 'tax_audit_clause_responses', 'update', 'r1', { tax_audit_id: 'ta1', auditor_remarks_html: '<p>x</p>' }), null);
 });
 
-test('final fix wave (C-1 a): an attachment still moves between boxes of its own execution; never to a box of another', (t) => {
+// T-143 lane A: no attachment is written through the query channel any more, so no move at all (was: within its execution).
+test('final fix wave (C-1 a): an attachment does not move through the query channel, within its execution or to another', (t) => {
   const { db, service, addFile, ctx, write } = twoAssignmentFixture(t);
   db.exec("INSERT INTO audit_program_boxes (id, section_id, header, locked, created_by) VALUES ('b4', 's1', 'Cut-off', 0, 'u-admin')");
   addFile('fA', 'e1', 'confirm.pdf');
   service.add(db, ctx('staff'), { place: box('b1'), fileIds: ['fA'] });
   const attachmentId = db.prepare("SELECT id FROM audit_program_attachments WHERE box_id = 'b1'").get().id;
-  assert.equal(write('staff', 'audit_program_attachments', 'update', attachmentId, { box_id: 'b4' }), null);
-  assert.notEqual(write('staff', 'audit_program_attachments', 'update', attachmentId, { section_id: 's3', box_id: 'b3' }), null);
-});
+  assert.equal(write('staff', 'audit_program_attachments', 'update', attachmentId, { box_id: 'b4' }), 'access');
+  assert.notEqual(write('staff', 'audit_program_attachments', 'update', attachmentId, { section_id: 's3', box_id: 'b3' }), null);});
 
 test('final fix wave (C-1 b): the reviewer\'s path, a forged use in another assignment blocks the delete and is not removed from there', (t) => {
   const { db, service, addFile, ctx, count } = twoAssignmentFixture(t);
@@ -2892,4 +3080,256 @@ test('closing round: usage gives each place that takes no change its own words; 
   db.exec("UPDATE review_notes SET locked = 1 WHERE id = 'rn1'");
   assert.deepEqual(service.usage(db, staff, { engagementId: 'e1' }).reasons,
     { f1: { 'review-note:rn1': { text: 'This review note is locked after approval.', finished: false } } });
+});
+
+// ---------------------------------------------------------------------------
+// T-143 lane A (Audit Execution onto the one mechanism)
+// ---------------------------------------------------------------------------
+
+test('T-143 lane A: "Used in" opens a line item and a box at their place (?section=, ?box=); the execution as before', (t) => {
+  const { db, service, addFile, ctx } = fixture(t);
+  addFile('f1', 'e1', 'a.pdf');
+  const staff = ctx('staff');
+  for (const place of [{ kind: 'ae-program', id: 'p1' }, { kind: 'ae-section', id: 's1' }, box('b1')]) {
+    assert.equal(service.add(db, staff, { place, fileIds: ['f1'] }).ok, true, place.kind);
+  }
+  const routes = Object.fromEntries(service.usageOf(db, staff, { fileId: 'f1' }).uses.map((use) => [use.kind, use.route]));
+  assert.deepEqual(routes, {
+    'ae-program': '/audit-execution?program=p1',
+    'ae-section': '/audit-execution?program=p1&section=s1',
+    'ae-box': '/audit-execution?program=p1&section=s1&box=b1',
+  });
+});
+
+test('T-143 lane A: the query channel refuses every attachment write before the service is asked; the service still links and removes', (t) => {
+  const { db, service, addFile, ctx } = fixture(t);
+  addFile('f1', 'e1', 'a.pdf');
+  for (const who of ['staff', 'manager', 'partner', 'admin']) {
+    const context = ctx(who);
+    for (const action of ['insert', 'upsert', 'update', 'delete']) {
+      assert.equal(canAccessTable(context, 'audit_program_attachments', action), false, `${who} ${action}`);
+    }
+  }
+  assert.equal(service.add(db, ctx('staff'), { place: box('b1'), fileIds: ['f1'] }).ok, true);
+  assert.deepEqual(service.remove(db, ctx('staff'), { place: box('b1'), fileId: 'f1' }), { ok: true, removed: true });
+});
+
+test('T-143 lane A: deleting a line item or a box takes its attachments with it (foreign keys), never the Vault file', (t) => {
+  const { db, service, addFile, ctx } = fixture(t);
+  addFile('f1', 'e1', 'a.pdf');
+  service.add(db, ctx('staff'), { place: box('b1'), fileIds: ['f1'] });
+  service.add(db, ctx('staff'), { place: { kind: 'ae-section', id: 's1' }, fileIds: ['f1'] });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_program_attachments WHERE section_id = 's1'").get().n, 2);
+  db.prepare("DELETE FROM audit_program_boxes WHERE id = 'b1'").run();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_program_attachments WHERE box_id = 'b1'").get().n, 0);
+  db.prepare("DELETE FROM audit_program_sections WHERE id = 's1'").run();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_program_attachments WHERE section_id = 's1'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM evidence_files WHERE id = 'f1'").get().n, 1);
+});
+
+test('T-143 lane A follow-up: one call gives the lists of the execution, every line item and every box, as list does', (t) => {
+  const { db, service, addFile, ctx } = fixture(t);
+  addFile('f1', 'e1', 'a.pdf');
+  addFile('f2', 'e1', 'b.pdf');
+  const staff = ctx('staff');
+  service.add(db, staff, { place: { kind: 'ae-program', id: 'p1' }, fileIds: ['f1'] });
+  service.add(db, staff, { place: { kind: 'ae-section', id: 's1' }, fileIds: ['f2'] });
+  service.add(db, staff, { place: box('b1'), fileIds: ['f1', 'f2'] });
+  // A link whose Vault file is gone is still listed (missing, removable by its own id).
+  db.prepare("DELETE FROM evidence_files WHERE id = 'f2'").run();
+  const answer = service.listExecution(db, staff, { programId: 'p1' });
+  assert.equal(answer.ok, true);
+  const places = [{ kind: 'ae-program', id: 'p1' }, { kind: 'ae-section', id: 's1' }, { kind: 'ae-section', id: 's2' }, box('b1'), box('b2')];
+  assert.deepEqual(Object.keys(answer.lists).sort(), places.map((place) => `${place.kind}:${place.id}`).sort());
+  for (const place of places) {
+    const { ok, ...one } = service.list(db, staff, { place });
+    assert.equal(ok, true);
+    assert.deepEqual(answer.lists[`${place.kind}:${place.id}`], one, `${place.kind}:${place.id}`);
+  }
+  assert.equal(answer.lists['ae-box:b1'].links.find((link) => link.fileId.startsWith('missing:')).missing, true);
+  assert.equal(answer.lists['ae-box:b2'].locked, true);
+  // The other execution's places are never in it; a user without the assignment gets nothing.
+  assert.equal(Object.keys(answer.lists).some((key) => key.endsWith('9')), false);
+  assert.equal(service.listExecution(db, ctx('stranger'), { programId: 'p1' }).reason, 'no-access');
+  assert.equal(service.listExecution(db, staff, { programId: 'nope' }).reason, 'not-found');
+  assert.equal(CHANNELS['evidence-links:list-execution'], 'listExecution');
+});
+
+// ---------------------------------------------------------------------------
+// T-143 lane B: "Edit details" in the Evidence Vault (name, type, reference) through the query channel
+// ---------------------------------------------------------------------------
+
+test('T-143 Edit details: a name stays usable and keeps its ending; size and kind of the bytes never change', (t) => {
+  const { db, addFile, ctx } = fixture(t);
+  addFile('fd', 'e1', 'draft.pdf');
+  db.exec("UPDATE evidence_files SET file_type = 'document' WHERE id = 'fd'"); // fix round 1: one of the Vault's own types
+  const where = { whereSql: ' WHERE "id" = ?', params: ['fd'] };
+  const row = () => db.prepare("SELECT * FROM evidence_files WHERE id = 'fd'").get();
+  const door = (data, role = 'staff', action = 'update') => queryChannelRefusal(db, ctx(role), {
+    table: 'evidence_files', action, data: action === 'upsert' ? { ...row(), ...data } : data, ...(action === 'update' ? where : {}),
+  });
+  // What the dialog sends: name, type and reference.
+  assert.equal(door({ name: 'Bank confirmation March.pdf', file_type: 'confirmation', workpaper_ref: 'B.2' }), null);
+  assert.equal(door({ name: 'Upper case ending.PDF' }), null, 'the ending is compared without case');
+  assert.equal(door({ workpaper_ref: '' }), null, 'no name sent: nothing to check');
+  for (const action of ['update', 'upsert']) {
+    assert.equal(door({ name: '' }, 'staff', action), MESSAGES.nameEmpty, action);
+    assert.equal(door({ name: '   .pdf' }, 'staff', action), MESSAGES.nameEmpty, action);
+    for (const name of ['a/b.pdf', 'a\b.pdf', 'what?.pdf', 'tab\there.pdf']) assert.equal(door({ name }, 'staff', action), MESSAGES.nameUnusable, name);
+    for (const name of ['draft.exe', 'draft', 'draft.pdf.js', 'draft.docx']) assert.equal(door({ name }, 'manager', action), MESSAGES.keepEnding, name);
+    assert.equal(door({ file_size: 1 }, 'partner', action), MESSAGES.noReplace, action);
+    assert.equal(door({ mime_type: 'text/html' }, 'admin', action), MESSAGES.noReplace, action);
+  }
+});
+
+test('T-143 Edit details: what main.cjs already enforces for the same update (seal, closed assignment, fixed fields, access)', (t) => {
+  const { db, addFile, ctx } = fixture(t);
+  const { evidenceWrite, isProtectedUpdate, rowIsAuthorized } = authorization;
+  const { lockedWrite } = require('../electron/engagement-locks.cjs');
+  addFile('fd', 'e1', 'draft.pdf');
+  addFile('fl', 'e1', 'approved.pdf', { extra: { locked: 1, approval_stage: 'approved' } });
+  addFile('fr', 'e1', 'reviewed.pdf', { extra: { approval_stage: 'reviewed' } });
+  const row = (id) => db.prepare('SELECT * FROM evidence_files WHERE id = ?').get(id);
+  const details = { name: 'Renamed.pdf', file_type: 'analysis', workpaper_ref: 'C.1' };
+  // A sealed (approved or locked) file: no detail changes, for anyone.
+  for (const role of ['staff', 'manager', 'admin']) assert.ok(evidenceWrite(ctx(role), details, row('fl')).error, role);
+  // Reviewed evidence: a Manager or above only (main's own rule).
+  assert.ok(evidenceWrite(ctx('staff'), details, row('fr')).error);
+  assert.equal(evidenceWrite(ctx('manager'), details, row('fr')).error, undefined);
+  assert.equal(evidenceWrite(ctx('staff'), details, row('fd')).error, undefined);
+  // The path, the assignment and the uploader never change through the channel.
+  for (const change of [{ file_path: 'e1/u-staff/2-other.pdf' }, { engagement_id: 'e2' }, { uploaded_by: 'u-manager' }]) {
+    assert.equal(isProtectedUpdate('evidence_files', ctx('admin'), change, row('fd')), true, Object.keys(change)[0]);
+  }
+  assert.equal(isProtectedUpdate('evidence_files', ctx('staff'), details, row('fd')), false);
+  // Only someone with access to the assignment.
+  assert.equal(rowIsAuthorized(db, ctx('stranger'), 'evidence_files', row('fd')), false);
+  assert.equal(rowIsAuthorized(db, ctx('staff'), 'evidence_files', row('fd')), true);
+  // A closed assignment: nothing changes.
+  db.exec("UPDATE engagements SET closed_at = '2026-12-01T00:00:00.000Z' WHERE id = 'e1'");
+  assert.equal(lockedWrite(db, ctx('admin'), 'evidence_files', row('fd'), details).error, CLOSED_MESSAGE);
+});
+
+test('T-143 fix round 1 (I-4): a file used in a locked place keeps its name, type and reference, for everyone; the refusal names the place', (t) => {
+  const { db, service, addFile, ctx } = fixture(t);
+  addFile('fd', 'e1', 'Bank confirmation.pdf');
+  db.exec("UPDATE evidence_files SET file_type = 'confirmation' WHERE id = 'fd'");
+  assert.equal(service.add(db, ctx('staff'), { place: { kind: 'ae-box', id: 'b1' }, fileIds: ['fd'] }).ok, true);
+  const door = (data, who = 'staff', action = 'update') => queryChannelRefusal(db, ctx(who), {
+    table: 'evidence_files', action, data: action === 'upsert' ? { ...db.prepare("SELECT * FROM evidence_files WHERE id = 'fd'").get(), ...data } : data,
+    ...(action === 'update' ? { whereSql: ' WHERE "id" = ?', params: ['fd'] } : { onConflict: 'id' }),
+  });
+  // Open box: the details change as before.
+  assert.equal(door({ name: 'Bank letter.pdf', file_type: 'other', workpaper_ref: 'B.1' }), null);
+  // The box is locked: no name, type or reference change, by anyone, on either path.
+  db.exec("UPDATE audit_program_boxes SET locked = 1 WHERE id = 'b1'");
+  const refusal = door({ name: 'Ignore this.pdf' });
+  assert.match(refusal, /^The details of this file cannot be changed now\. Audit Execution · .*Test of details.*: this box is locked\.$/);
+  for (const who of ['staff', 'manager', 'partner', 'admin']) {
+    for (const action of ['update', 'upsert']) {
+      for (const change of [{ name: 'Ignore this.pdf' }, { file_type: 'other' }, { workpaper_ref: 'X' }]) {
+        assert.equal(door(change, who, action), refusal, `${who} ${action} ${Object.keys(change)[0]}`);
+      }
+    }
+  }
+  // Other changes of the row are not this rule's business (sign-off, writing the same details again).
+  assert.equal(door({ approval_stage: 'prepared' }), null);
+  assert.equal(door({ name: 'Bank confirmation.pdf', file_type: 'confirmation' }), null);
+  // The delete gives the same place and reason in its own words.
+  const del = service.deleteCheck(db, ctx('manager'), { fileId: 'fd' });
+  assert.equal(del.ok, false);
+  assert.equal(del.message.replace(MESSAGES.lockedUse, ''), refusal.replace(MESSAGES.lockedUseDetails, ''));
+});
+
+test('T-143 fix round 1 (M-3): a locked box, or a line item that is locked or holds a locked box, is not deleted through the query channel', (t) => {
+  const { db, ctx } = fixture(t);
+  const del = (who, table, whereSql, params) => queryChannelRefusal(db, ctx(who), { table, action: 'delete', whereSql, params });
+  for (const who of ['staff', 'manager', 'partner', 'admin']) {
+    // b2 is locked (s1); s2 is locked.
+    assert.equal(del(who, 'audit_program_boxes', ' WHERE "id" = ?', ['b2']), MESSAGES.boxLocked, who);
+    assert.equal(del(who, 'audit_program_boxes', ' WHERE "section_id" = ?', ['s1']), MESSAGES.boxLocked, `${who} by line item`);
+    assert.equal(del(who, 'audit_program_sections', ' WHERE "id" = ?', ['s1']), MESSAGES.lineItemHoldsLocked, `${who} holds a locked box`);
+    assert.equal(del(who, 'audit_program_sections', ' WHERE "id" = ?', ['s2']), MESSAGES.lineItemHoldsLocked, `${who} locked line item`);
+  }
+  // What the screen deletes still goes: an open box, and a line item once nothing in it is locked.
+  assert.equal(del('staff', 'audit_program_boxes', ' WHERE "id" = ?', ['b1']), null);
+  db.exec("UPDATE audit_program_boxes SET locked = 0 WHERE id = 'b2'");
+  assert.equal(del('staff', 'audit_program_sections', ' WHERE "id" = ?', ['s1']), null);
+  assert.equal(del('staff', 'audit_program_boxes', ' WHERE "section_id" = ?', ['s1']), null);
+  // Closing wave (Minor-3): a box locked with another value the box rule reads as locked ('true') holds its line item too.
+  db.exec("UPDATE audit_program_boxes SET locked = 'true' WHERE id = 'b2'");
+  assert.equal(del('staff', 'audit_program_boxes', ' WHERE "id" = ?', ['b2']), MESSAGES.boxLocked);
+  assert.equal(del('staff', 'audit_program_sections', ' WHERE "id" = ?', ['s1']), MESSAGES.lineItemHoldsLocked);
+  db.exec("UPDATE audit_program_boxes SET locked = 0 WHERE id = 'b2'");
+  // A row this user may not see is left to main.cjs (nothing about it is told here).
+  db.exec("UPDATE audit_program_boxes SET locked = 1 WHERE id = 'b9'");
+  assert.equal(del('staff', 'audit_program_boxes', ' WHERE "id" = ?', ['b9']), null);
+  // Closing wave (Minor-5): the screen deletes the line item only; its boxes go with it in the same statement.
+  db.exec('PRAGMA foreign_keys = ON');
+  db.prepare('DELETE FROM audit_program_sections WHERE id = ?').run('s1');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_program_boxes WHERE section_id = 's1'").get().n, 0);
+  const hook = fs.readFileSync(path.join(__dirname, '..', 'src', 'hooks', 'useAuditExecution.ts'), 'utf8');
+  const deleteSection = hook.slice(hook.indexOf('const deleteSection'), hook.indexOf('useEffect(', hook.indexOf('const deleteSection')));
+  assert.doesNotMatch(deleteSection, /from\('audit_program_boxes'\)/, 'one delete, of the line item');
+});
+
+test('T-143 closing wave (item 17): a change of a Vault file\'s details is logged once by the main process, whatever path sent it', (t) => {
+  const { db, addFile, ctx } = fixture(t);
+  addFile('fd', 'e1', 'Bank confirmation.pdf');
+  const old = db.prepare("SELECT * FROM evidence_files WHERE id = 'fd'").get();
+  const entries = () => db.prepare("SELECT user_id, action, entity, entity_id, engagement_id, details FROM activity_logs WHERE entity_id = 'fd' ORDER BY rowid").all().map((row) => ({ ...row }));
+  assert.equal(links.logDetailsChange(db, ctx('staff'), old, { name: 'Bank letter.pdf' }), true);
+  assert.equal(links.logDetailsChange(db, ctx('staff'), old, { workpaper_ref: 'B.1' }), true);
+  // Nothing about the details changed (another column, or the same values): no entry.
+  assert.equal(links.logDetailsChange(db, ctx('staff'), old, { approval_stage: 'prepared' }), false);
+  assert.equal(links.logDetailsChange(db, ctx('staff'), old, { name: 'Bank confirmation.pdf' }), false);
+  assert.deepEqual(entries(), [
+    { user_id: 'u-staff', action: 'Edited details', entity: 'Evidence', entity_id: 'fd', engagement_id: 'e1', details: 'Edited the details of file: Bank letter.pdf (renamed from Bank confirmation.pdf)' },
+    { user_id: 'u-staff', action: 'Edited details', entity: 'Evidence', entity_id: 'fd', engagement_id: 'e1', details: 'Edited the details of file: Bank confirmation.pdf' },
+  ]);
+  // main.cjs calls it inside the update's transaction, and the screen no longer writes its own entry.
+  const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.cjs'), 'utf8');
+  assert.match(main, /renameCopiedNames\(db, targetRows\[0\], updateData\);[\s\S]{0,200}logDetailsChange\(db, context, targetRows\[0\], updateData\)/);
+  const hook = fs.readFileSync(path.join(__dirname, '..', 'src', 'hooks', 'useEvidenceFiles.ts'), 'utf8');
+  assert.doesNotMatch(hook, /logActivity\('Edited details'/);
+});
+
+test('T-143 fix round 1 (M-2): a Vault rename reaches the name Audit Execution keeps for its attachment; nothing else changes', (t) => {
+  const { db, service, addFile, ctx } = fixture(t);
+  addFile('fd', 'e1', 'Bank confirmation.pdf');
+  assert.equal(service.add(db, ctx('staff'), { place: { kind: 'ae-box', id: 'b1' }, fileIds: ['fd'] }).ok, true);
+  const names = () => db.prepare("SELECT file_name FROM audit_program_attachments WHERE box_id = 'b1'").all().map((r) => r.file_name);
+  assert.deepEqual(names(), ['Bank confirmation.pdf']);
+  const old = db.prepare("SELECT * FROM evidence_files WHERE id = 'fd'").get();
+  assert.equal(links.renameCopiedNames(db, old, { workpaper_ref: 'B.1' }), 0, 'no name sent');
+  assert.equal(links.renameCopiedNames(db, old, { name: 'Bank confirmation.pdf' }), 0, 'the same name');
+  assert.equal(links.renameCopiedNames(db, old, { name: 'Bank letter.pdf' }), 1);
+  assert.deepEqual(names(), ['Bank letter.pdf']);
+  assert.equal(links.renameCopiedNames(db, { ...old, engagement_id: 'e2' }, { name: 'Other.pdf' }), 0, 'only its own assignment');
+  assert.deepEqual(names(), ['Bank letter.pdf']);
+});
+
+test('T-143 fix round 1 (concern 4): a module\'s own file type stays; only the Vault\'s five types change, among themselves', (t) => {
+  const { db, addFile, ctx } = fixture(t);
+  addFile('fa', 'e1', 'ADT-1.pdf');
+  addFile('fg', 'e1', 'General.pdf');
+  addFile('fn', 'e1', 'No type.pdf');
+  db.exec("UPDATE evidence_files SET file_type = 'adt1' WHERE id = 'fa'; UPDATE evidence_files SET file_type = 'document' WHERE id = 'fg'; UPDATE evidence_files SET file_type = '' WHERE id = 'fn'");
+  const door = (id, data, who = 'staff') => queryChannelRefusal(db, ctx(who), { table: 'evidence_files', action: 'update', data, whereSql: ' WHERE "id" = ?', params: [id] });
+  for (const who of ['staff', 'admin']) {
+    assert.equal(door('fa', { file_type: 'document' }, who), MESSAGES.typeFixed, who);
+    assert.equal(door('fg', { file_type: 'adt1' }, who), MESSAGES.typeGeneral, who);
+  }
+  // The module's file keeps its type but its name and reference can still change.
+  assert.equal(door('fa', { name: 'ADT-1 filed.pdf', workpaper_ref: 'A.3' }), null);
+  assert.equal(door('fa', { file_type: 'adt1', name: 'ADT-1 again.pdf' }), null, 'the same type written again');
+  for (const type of ['screenshot', 'confirmation', 'analysis', 'other', 'document']) assert.equal(door('fg', { file_type: type }), null, type);
+  assert.equal(door('fn', { file_type: 'document' }), null, 'a file with no type takes one of the five');
+});
+
+test('T-143 fix round 1 (concern 4): the main process and the Edit details screen know the same five Vault types', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'evidenceDetails.ts'), 'utf8');
+  const block = /export const VAULT_FILE_TYPES[^=]*= \[([\s\S]*?)\];/.exec(source);
+  assert.ok(block, 'the screen list was found');
+  assert.deepEqual([...block[1].matchAll(/value: '([a-z_]+)'/g)].map((m) => m[1]).sort(), [...links.VAULT_FILE_TYPES].sort());
 });
