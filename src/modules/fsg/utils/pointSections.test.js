@@ -26,6 +26,7 @@ describe('Additional Regulatory Information section', () => {
   })
 
   it('a stored start wins over the heading, and a stale one is ignored', () => {
+    expect(regulatoryStart({ ...note, regulatoryStart: 0 })).toBe(0)
     expect(regulatoryStart({ ...note, regulatoryStart: 3 })).toBe(3)
     expect(regulatoryStart({ ...note, regulatoryStart: 99 })).toBe(-1)
     expect(regulatoryStart({ points: [] })).toBe(-1)
