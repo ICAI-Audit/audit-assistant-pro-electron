@@ -3,7 +3,7 @@ import { buildCashFlow, CFS_LAYOUT, movementLabel, moveCustomRow } from './cashF
 
 const label = (id) => CFS_LAYOUT.find(r => r.id === id).label
 
-describe('Cash Flow wording (T-135)', () => {
+describe('Cash Flow wording (T-144)', () => {
   it('says only what happened, in brackets for an outflow', () => {
     expect(movementLabel(label('w_inv'), -500, 0)).toBe('(Increase) in inventories')
     expect(movementLabel(label('w_inv'), 500, 0)).toBe('Decrease in inventories')
@@ -22,7 +22,7 @@ describe('Cash Flow wording (T-135)', () => {
   })
 })
 
-describe('Moving a row of your own (T-135)', () => {
+describe('Moving a row of your own (T-144)', () => {
   const rows = [{ id: 'x', section: 'B', label: 'X' }, { id: 'y', section: 'C', label: 'Y' }, { id: 'z', section: 'B', label: 'Z' }]
   const order = (custom) => buildCashFlow({}, { custom }).rows.filter(r => r.kind !== 'head' && r.kind !== 'caption').map(r => r.custom ? r.customId : r.id)
   it('moves up among the rows of its section', () => {

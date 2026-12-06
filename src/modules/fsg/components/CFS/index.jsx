@@ -92,7 +92,7 @@ export default function CFS({ entity, activeTB, prevTB, activeRsId, onPrevTBChan
   const addRow = (section) => persist({ ...saved, custom: [...(saved.custom || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), section, label: '', cy: 0, py: 0 }] })
   const setCustom = (id, field, v) => persist({ ...saved, custom: (saved.custom || []).map(c => c.id === id ? { ...c, [field]: v } : c) })
   const removeCustom = (id) => persist({ ...saved, custom: (saved.custom || []).filter(c => c.id !== id) })
-  // T-135: a row of your own moves up or down among the rows of its own section only.
+  // T-144: a row of your own moves up or down among the rows of its own section only.
   const moveCustom = (id, dir) => persist({ ...saved, custom: moveCustomRow(saved.custom, id, dir, saved.hidden) })
   // The row ahead of which a CA's own rows of an activity sit, and the wording of the button that adds one
   const SECTION_OF_TOTAL = {

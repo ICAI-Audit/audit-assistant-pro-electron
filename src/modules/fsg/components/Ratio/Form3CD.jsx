@@ -247,7 +247,7 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
   // ── Gross Profit Trading-Account calculator ───────────────────────────────
   const [gpExpanded, setGpExpanded] = useState(false)
   const gpSectionRef = useRef(null)
-  // T-135: the calculator opens and comes into view, so it is found from the notice, the Gross Profit row or its amount.
+  // T-144: the calculator opens and comes into view, so it is found from the notice, the Gross Profit row or its amount.
   const openGpCalculator = () => {
     setGpExpanded(true)
     setTimeout(() => gpSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)

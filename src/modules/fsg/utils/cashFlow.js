@@ -11,7 +11,7 @@
 // saved = { cy: { rowId: number }, py: { rowId: number } }   (all optional)
 //   cy   a typed Current Year figure replaces the one drawn from the BS / P&L for that row
 //   custom  rows the CA added: [{ id, section: 'A'|'A1'|'A2'|'B'|'C', label, cy, py, before }] - each is counted in its activity's total;
-//           printed just above the row `before` of the same section (T-135), else at the end of the section, in the order of the list
+//           printed just above the row `before` of the same section (T-144), else at the end of the section, in the order of the list
 //           (A1 = under "Adjustments for:", A2 = under "Adjustments for changes in working capital:", A = end of operating activities)
 //   hidden  ids of the rows the CA deleted (a row replaced by a row of their own): left out of the statement and of every total
 //   py   the Previous Year figures (every figure row); 'cash_open' = cash at the start of the Previous Year
@@ -123,7 +123,7 @@ const CC_RX = {
   cash: /cash|petty|imprest|float/i,
 }
 
-// T-135: a row that reads "(Increase) / decrease" or "Increase / (decrease)" says only what happened. The word follows the
+// T-144: a row that reads "(Increase) / decrease" or "Increase / (decrease)" says only what happened. The word follows the
 // movement and is in brackets when the figure is a minus (an outflow): "(Increase) in inventories", "Decrease in inventories",
 // "Increase in trade payables", "(Decrease) in trade payables". When this year and last year moved in opposite directions the
 // row keeps both words, since one word would be wrong for one of the columns.
