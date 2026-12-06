@@ -11,7 +11,7 @@ import { finishWorkbook } from '../../utils/veraExcel'
 import { taxComputationExcelSpec } from './taxExcelSpec'
 
 // Features > Tax Computation: Profit before tax -> Total Income -> Tax, Surcharge, Cess -> Net tax payable / (refundable), with
-// interest u/s 234A / 234B / 234C. Every figure drawn from the statements can be typed over (the ↺ puts the drawn figure back);
+// interest u/s 423 / 424 / 425 of the Income-tax Act, 2025 (formerly 234A / 234B / 234C). Every figure drawn from the statements can be typed over (the ↺ puts the drawn figure back);
 // what is typed is saved against the Auditee and Financial Year (the Consolidated figures for an Auditee with branches).
 // "Save Excel" keeps the typed figures in the workbook; "Upload saved Excel" puts them back (e.g. after a fresh Trial Balance upload).
 
@@ -123,8 +123,8 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
   const setAdv = (i, v) => { const a = [...(saved.advance || [null, null, null, null])]; a[i] = v; patch({ advance: a }) }
 
   const label = group === 'company' ? 'Company' : group === 'partnership' ? 'Partnership / LLP' : 'Proprietorship / Individual'
-  const AY = m.dates?.ayLabel
-  const title = `Computation of Total Income and Tax${AY ? ' - Assessment Year ' + AY : ''}`
+  const TY = m.dates?.tyLabel
+  const title = `Computation of Total Income and Tax${TY ? ' - Tax Year ' + TY : ''}`
 
   // ── Excel save / upload, PDF ─────────────────────────────────────────────
   const saveExcel = async () => {
@@ -155,7 +155,7 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
     const html = `<html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:18mm}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd}h2,h3,p{text-align:center;margin:2px}</style></head><body>
       <h2>${esc((entity?.name || '').toUpperCase())}</h2><h3>${esc(title)}</h3><p>${esc(label)}</p><br/>
       <table><thead><tr><th style="text-align:left;border-bottom:2px solid #000;padding:3px 6px">Particulars</th><th style="text-align:right;border-bottom:2px solid #000;padding:3px 6px">Amount (Rs.)</th></tr></thead><tbody>${rows}</tbody></table>
-      <p style="margin-top:8mm;font-size:8pt;text-align:left">Interest u/s 234A, 234B and 234C is indicative; it is worked out on the dates and instalments entered.</p></body></html>`
+      <p style="margin-top:8mm;font-size:8pt;text-align:left">Interest u/s 423, 424 and 425 is indicative; it is worked out on the dates and instalments entered.</p></body></html>`
     const buffer = await fsgApi?.renderPDF(html)
     const eName = (entity?.name || 'Entity').replace(/[^A-Za-z0-9]+/g, '_')
     const r = await fsgApi?.saveFileDialog({ defaultPath: `${eName}_Tax_Computation.pdf`, filters: [{ name: 'PDF Document', extensions: ['pdf'] }] })
@@ -196,7 +196,7 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-100">
       <div className="flex items-center gap-3 px-6 py-2.5 bg-white border-b border-gray-200 shrink-0 flex-wrap">
-        <span className="text-xs text-gray-500">{label}{entity?.has_branches ? ' · Consolidated' : ''}{AY ? ` · A.Y. ${AY}` : ''}</span>
+        <span className="text-xs text-gray-500">{label}{entity?.has_branches ? ' · Consolidated' : ''}{TY ? ` · Tax Year ${TY}` : ''}</span>
         {status && <span className="text-xs text-green-700 bg-green-50 border border-green-200 rounded px-2 py-0.5">{status}</span>}
         <span className="ml-auto flex items-center gap-2">
           <button onClick={uploadExcel} title="Put back the figures saved in an Excel of this computation (e.g. after a fresh Trial Balance upload)" className="px-3 py-1.5 text-xs rounded border border-gray-300 bg-white hover:bg-gray-50">⬆ Upload saved Excel</button>
@@ -209,7 +209,7 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
         <div className="max-w-4xl mx-auto bg-white rounded-lg shadow border border-gray-200">
           <div className="text-center pt-5 pb-3 border-b-2 border-gray-800 mx-6">
             <div className="text-lg font-bold tracking-wide text-gray-900">{(entity?.name || '').toUpperCase()}</div>
-            <div className="text-sm font-semibold text-gray-800">Computation of Total Income{AY ? ` for the Assessment Year ${AY}` : ''}</div>
+            <div className="text-sm font-semibold text-gray-800">Computation of Total Income{TY ? ` for the Tax Year ${TY}` : ''}</div>
             <div className="text-xs text-gray-500">{label} · figures in rupees</div>
           </div>
 
@@ -267,9 +267,9 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
               </Row>
 
               <Band tone="bg-orange-50 text-orange-900">Interest (indicative)</Band>
-              <Row indent label={`Interest u/s 234A - late filing${m.interest.aMonths ? ` (${m.interest.aMonths} month${m.interest.aMonths === 1 ? '' : 's'} @ 1%)` : ''}`}><Num v={m.interest.a} /></Row>
-              <Row indent label={`Interest u/s 234B - advance tax below 90%${m.interest.bMonths ? ` (${m.interest.bMonths} month${m.interest.bMonths === 1 ? '' : 's'} @ 1%)` : ''}`}><Num v={m.interest.b} /></Row>
-              <Row indent label="Interest u/s 234C - deferment of advance tax"><Num v={m.interest.c} /></Row>
+              <Row indent label={`Interest u/s 423 - late filing${m.interest.aMonths ? ` (${m.interest.aMonths} month${m.interest.aMonths === 1 ? '' : 's'} @ 1%)` : ''}`}><Num v={m.interest.a} /></Row>
+              <Row indent label={`Interest u/s 424 - advance tax below 90%${m.interest.bMonths ? ` (${m.interest.bMonths} month${m.interest.bMonths === 1 ? '' : 's'} @ 1%)` : ''}`}><Num v={m.interest.b} /></Row>
+              <Row indent label="Interest u/s 425 - deferment of advance tax"><Num v={m.interest.c} /></Row>
               <Row label={m.grandPayable < 0 ? 'Total refundable including interest' : 'Total payable including interest'} total shade="bg-gray-100"><Num v={m.grandPayable} bold /></Row>
 
               <Band>Reconciliation with the books</Band>
@@ -282,7 +282,7 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
 
           {/* interest workings */}
           <div className="mx-6 mt-4 mb-5 border border-gray-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-2 bg-gray-50 text-xs font-semibold text-gray-700">Workings for interest u/s 234A, 234B and 234C</div>
+            <div className="px-4 py-2 bg-gray-50 text-xs font-semibold text-gray-700">Workings for interest u/s 423, 424 and 425</div>
             <div className="px-4 py-3">
               <div className="flex flex-wrap items-end gap-4 text-xs mb-3">
                 <label className="flex flex-col gap-0.5 text-gray-600">Due date of the return
@@ -293,14 +293,14 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
                   {!saved.filingDate && <span className="text-[10px] text-gray-400">today - change to the actual date</span>}
                 </label>
                 {group !== 'company' && (
-                  <label className="flex items-center gap-2 text-gray-700 pb-1" title="Section 44AD / 44ADA: the whole advance tax is due in one instalment, by 15 March">
+                  <label className="flex items-center gap-2 text-gray-700 pb-1" title="Section 58 (formerly 44AD / 44ADA): the whole advance tax is due in one instalment, by 15 March">
                     <input type="checkbox" checked={!!saved.presumptive} onChange={e => patch({ presumptive: e.target.checked })} />
-                    Presumptive taxation (s.44AD / 44ADA): advance tax in one instalment by 15 March
+                    Presumptive taxation (s.58): advance tax in one instalment by 15 March
                   </label>
                 )}
               </div>
               <table className="w-full text-xs">
-                <thead><tr className="text-gray-500 border-b border-gray-200"><th className="text-left py-1 font-medium">Advance tax instalment</th><th className="text-right font-medium">Paid in the instalment</th><th className="text-right font-medium">Required (cumulative)</th><th className="text-right font-medium">Shortfall</th><th className="text-right font-medium pr-2">Interest u/s 234C</th></tr></thead>
+                <thead><tr className="text-gray-500 border-b border-gray-200"><th className="text-left py-1 font-medium">Advance tax instalment</th><th className="text-right font-medium">Paid in the instalment</th><th className="text-right font-medium">Required (cumulative)</th><th className="text-right font-medium">Shortfall</th><th className="text-right font-medium pr-2">Interest u/s 425</th></tr></thead>
                 <tbody>
                   {['15 June (15%)', '15 September (45%)', '15 December (75%)', '15 March (100%)'].map((d, i) => {
                     const det = m.interest.cDetail[i]
@@ -318,8 +318,8 @@ export default function TaxComputation({ entity, activeTB, prevTB, activeRsId })
               </table>
               {m.interest.notes.length > 0 && <ul className="mt-2 text-[11px] text-amber-800 list-disc pl-5">{m.interest.notes.map(n => <li key={n}>{n}</li>)}</ul>}
               <p className="mt-2 text-[10px] text-gray-500 leading-snug">
-                234A: 1% a month or part on the tax unpaid, from the day after the due date. 234B: advance tax below 90% of the assessed tax (₹10,000 or more) - 1% a month or part from 1 April of the assessment year to the date of filing.
-                234C: shortfall against 15% / 45% / 75% / 100% by 15 June / 15 September / 15 December / 15 March, 1% for 3 months (1 for March); none if 12% / 36% was paid by the first two dates.
+                Section 423: 1% a month or part on the tax unpaid, from the day after the due date. Section 424: advance tax below 90% of the assessed tax (₹10,000 or more) - 1% a month or part from 1 April after the tax year to the date of filing.
+                Section 425: shortfall against 15% / 45% / 75% / 100% by 15 June / 15 September / 15 December / 15 March, 1% for 3 months (1 for March); none if 12% / 36% was paid by the first two dates.
                 Capital-gains and other relaxations are not applied.
               </p>
             </div>
