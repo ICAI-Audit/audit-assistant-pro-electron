@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { getSQLiteClient } from '@/integrations/sqlite/client';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -16,7 +16,8 @@ import {
 import { Upload, Download, FileSpreadsheet, Loader2, CheckCircle, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { isKnownState } from '@/shared/indiaStates';
-import { reviewImportRows } from '@/lib/clientImport';
+import { constitutionForImport, findImportDuplicates, reviewImportRows, type ExistingClient } from '@/lib/clientImport';
+import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
 import { LlpinInput } from '@/components/shared/LlpinInput';
 import { downloadClientTemplate, parseClientExcel, ParsedClient } from '@/utils/excelTemplates';
 
@@ -33,6 +34,20 @@ export function BulkClientImportDialog({ onSuccess }: BulkClientImportDialogProp
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Rows whose LLPIN was doubtful when the file was read: their box stays while it is being corrected.
   const [correcting, setCorrecting] = useState<number[]>([]);
+  // T-146: every client on file (inactive ones too), so a row that is already a client is skipped.
+  const [existing, setExisting] = useState<ExistingClient[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await db.from('clients').select('id, name, pan, cin, status').execute();
+      if (!cancelled && !error) setExisting((data as ExistingClient[] | null) || []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -56,7 +71,13 @@ export function BulkClientImportDialog({ onSuccess }: BulkClientImportDialogProp
   const unmatchedStates = parsedClients.filter((c) => c.state && !isKnownState(c.state));
 
   // Rows without a valid PAN are left out, each with its reason; a doubtful CIN / LLPIN is only reported.
-  const review = reviewImportRows(parsedClients);
+  const checked = reviewImportRows(parsedClients);
+  // T-146: rows already on file, or repeated in the sheet, are skipped.
+  const duplicates = findImportDuplicates(checked.accepted, existing);
+  const skipped = new Set(duplicates.map((d) => d.index));
+  const review = { ...checked, accepted: checked.accepted.filter((_, i) => !skipped.has(i)) };
+  const constitutionLabel = (value: string) => CONSTITUTION_TYPES.find((c) => c.value === value)?.label || value;
+  const guessed = review.accepted.filter((c) => constitutionForImport(c).source === 'guess');
 
   const handleImport = async () => {
     if (review.accepted.length === 0) return;
@@ -69,6 +90,7 @@ export function BulkClientImportDialog({ onSuccess }: BulkClientImportDialogProp
       try {
         const { error } = await db.from('clients').insert({
           name: client.name,
+          constitution: constitutionForImport(client).value,
           industry: client.industry,
           contact_person: client.contact_person,
           contact_email: client.contact_email,
@@ -177,6 +199,7 @@ export function BulkClientImportDialog({ onSuccess }: BulkClientImportDialogProp
                   <div key={i} className="flex items-center gap-2 text-sm p-1 rounded bg-muted/30">
                     <CheckCircle className="h-4 w-4 text-green-500" />
                     <span>{client.name}</span>
+                    <span className="text-xs text-muted-foreground">{constitutionLabel(constitutionForImport(client).value)}</span>
                     {client.industry && (
                       <span className="text-xs text-muted-foreground">({client.industry})</span>
                     )}
@@ -216,6 +239,28 @@ export function BulkClientImportDialog({ onSuccess }: BulkClientImportDialogProp
                     onChange={(value) => setParsedClients((all) => all.map((c, i) => (i === index ? { ...c, llpin: value, cin: null } : c)))} />
                 </label>
               ))}
+            </div>
+          )}
+
+          {(duplicates.length > 0 || guessed.length > 0) && (
+            <div role="status" data-testid="import-duplicates" className="max-h-40 space-y-2 overflow-y-auto rounded-lg border border-warning/40 bg-warning-soft p-2 text-xs text-warning-ink">
+              {duplicates.length > 0 && (
+                <div>
+                  <p className="font-semibold">Skipped: already a client ({duplicates.length})</p>
+                  <ul className="list-disc pl-4">
+                    {duplicates.map((d) => <li key={d.index}>Row {d.row}, {d.name}: {d.reason}</li>)}
+                  </ul>
+                </div>
+              )}
+              {guessed.length > 0 && (
+                <div>
+                  <p className="font-semibold">Constitution taken as Company ({guessed.length})</p>
+                  <p>The sheet gave none and it could not be worked out from the PAN. Check these on the client form after the import.</p>
+                  <ul className="list-disc pl-4">
+                    {guessed.map((c, i) => <li key={i}>{c.name}</li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 

@@ -1,6 +1,6 @@
-# Audit Report: premium look and agreed fixes (T-146)
+# Audit Report: premium look and agreed fixes (T-147)
 
-Design, 6 December 2026. Branch `audit-report-UI-change`. Status: approved by the owner on 6 December 2026; built on 7 December 2026 (pull request open, not owner-accepted). Outcome and open items: [CURRENT_STATUS](CURRENT_STATUS.md#t-146-audit-report-premium-look-and-agreed-fixes-7-december-2026).
+Design, 6 December 2026. Branch `audit-report-UI-change`. Status: approved by the owner on 6 December 2026; built on 7 December 2026 (pull request open, not owner-accepted). Outcome and open items: [CURRENT_STATUS](CURRENT_STATUS.md#t-147-audit-report-premium-look-and-agreed-fixes-7-december-2026).
 
 Analysis this design rests on (kept in the git-ignored ledger `.superpowers/sdd/2026-12-06-audit-report-ux/`):
 `code-map.md` (what each file does, line by line), `ux-survey.md` (104 screens and states seen in the running app),

@@ -547,6 +547,118 @@ function runVersionedMigrations(db, { backupDir, log }) {
 // Ensure steps (every start, idempotent)
 // ---------------------------------------------------------------------------
 
+// T-146: columns for "type each client fact once". Added at every start when missing (not a numbered migration, so a
+// numbered step added on another branch cannot clash with it). Each is optional and blank for existing rows.
+function ensureClientDataColumns(db) {
+  // The partner who signs for this engagement (partners.id). engagements.partner_id points at profiles, not partners, and
+  // was never filled; this column is the one the letters, Form 3CA/3CB and the audit report read.
+  addColumn(db, 'engagements', 'signing_partner_id', 'TEXT');
+  ensureClientBranches(db);
+}
+
+// T-146: one branch list per client, typed on the client form. FSG's Branch Master (fsg_branches, one row per branch
+// name of the FSG entity linked to the client) is kept in step both ways by the triggers below, so a branch typed in
+// either place shows in both. FSG keeps renaming a branch that has Trial Balances (it moves them to the new name);
+// the client form cannot rename or delete such a branch.
+function ensureClientBranches(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS client_branches (
+      id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+      client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      address TEXT,
+      -- 'us' = audited by this firm; 'branch_auditor' = audited by another auditor (named in branch_auditor)
+      audited_by TEXT NOT NULL DEFAULT 'us' CHECK (audited_by IN ('us', 'branch_auditor')),
+      branch_auditor TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (${ISO_NOW}),
+      updated_at TEXT NOT NULL DEFAULT (${ISO_NOW}),
+      UNIQUE (client_id, name COLLATE NOCASE)
+    );
+    CREATE INDEX IF NOT EXISTS idx_client_branches_client_id ON client_branches(client_id);
+  `);
+  if (!hasTable(db, 'fsg_branches') || !hasTable(db, 'entities')) return;
+  const tbUses = hasTable(db, 'trial_balances')
+    ? `EXISTS (SELECT 1 FROM trial_balances t JOIN entities e ON e.id = t.entity_id
+                WHERE e.client_id = OLD.client_id AND LOWER(TRIM(COALESCE(t.branch_name, ''))) = LOWER(TRIM(OLD.name)))`
+    : '0';
+  db.exec(`
+    -- client form -> FSG
+    CREATE TRIGGER IF NOT EXISTS trg_client_branches_to_fsg_insert
+    AFTER INSERT ON client_branches
+    BEGIN
+      INSERT OR IGNORE INTO fsg_branches (entity_id, name)
+        SELECT id, TRIM(NEW.name) FROM entities WHERE client_id = NEW.client_id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_client_branches_guard_rename
+    BEFORE UPDATE OF name ON client_branches
+    WHEN LOWER(TRIM(NEW.name)) <> LOWER(TRIM(OLD.name)) AND ${tbUses}
+    BEGIN
+      SELECT RAISE(ABORT, 'This branch has Trial Balances in Financial Statement Review. Rename it there, on the Branch Master.');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_client_branches_to_fsg_rename
+    AFTER UPDATE OF name ON client_branches
+    BEGIN
+      UPDATE fsg_branches SET name = TRIM(NEW.name)
+        WHERE name = TRIM(OLD.name) COLLATE NOCASE
+          AND entity_id IN (SELECT id FROM entities WHERE client_id = NEW.client_id);
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_client_branches_guard_delete
+    BEFORE DELETE ON client_branches
+    WHEN ${tbUses} AND EXISTS (SELECT 1 FROM clients WHERE id = OLD.client_id)
+    BEGIN
+      SELECT RAISE(ABORT, 'This branch has Trial Balances in Financial Statement Review, so it cannot be deleted here.');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_client_branches_to_fsg_delete
+    AFTER DELETE ON client_branches
+    BEGIN
+      DELETE FROM fsg_branches
+        WHERE name = TRIM(OLD.name) COLLATE NOCASE
+          AND entity_id IN (SELECT id FROM entities WHERE client_id = OLD.client_id);
+    END;
+
+    -- FSG -> client form
+    CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_to_client_insert
+    AFTER INSERT ON fsg_branches
+    BEGIN
+      INSERT OR IGNORE INTO client_branches (client_id, name)
+        SELECT client_id, NEW.name FROM entities WHERE id = NEW.entity_id AND client_id IS NOT NULL;
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_to_client_rename
+    AFTER UPDATE OF name ON fsg_branches
+    BEGIN
+      UPDATE client_branches SET name = NEW.name, updated_at = ${ISO_NOW}
+        WHERE name = OLD.name COLLATE NOCASE
+          AND client_id = (SELECT client_id FROM entities WHERE id = NEW.entity_id);
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_fsg_branches_to_client_delete
+    AFTER DELETE ON fsg_branches
+    BEGIN
+      DELETE FROM client_branches
+        WHERE name = OLD.name COLLATE NOCASE
+          AND client_id = (SELECT client_id FROM entities WHERE id = OLD.entity_id);
+    END;
+
+    -- An FSG entity opened for the first time takes the client's branches.
+    CREATE TRIGGER IF NOT EXISTS trg_entities_take_client_branches
+    AFTER INSERT ON entities
+    WHEN NEW.client_id IS NOT NULL
+    BEGIN
+      INSERT OR IGNORE INTO fsg_branches (entity_id, name)
+        SELECT NEW.id, TRIM(name) FROM client_branches WHERE client_id = NEW.client_id;
+    END;
+  `);
+  // Bring the two lists level once (both inserts are no-ops when the rows are there).
+  db.exec(`
+    INSERT OR IGNORE INTO client_branches (client_id, name)
+      SELECT e.client_id, b.name FROM fsg_branches b JOIN entities e ON e.id = b.entity_id
+       WHERE e.client_id IS NOT NULL AND EXISTS (SELECT 1 FROM clients c WHERE c.id = e.client_id);
+    INSERT OR IGNORE INTO fsg_branches (entity_id, name)
+      SELECT e.id, TRIM(cb.name) FROM client_branches cb JOIN entities e ON e.client_id = cb.client_id;
+  `);
+}
+
 function ensureSupportTables(db) {
   db.exec(`
     -- DB-27: the signed-in user, read by audit triggers. One row; written only by the main process.
@@ -778,6 +890,7 @@ function migrateDatabase(db, { backupDir, log = () => {} }) {
   ensureIssueTable(db);
   const result = runVersionedMigrations(db, { backupDir, log });
   db.transaction(() => {
+    ensureClientDataColumns(db);
     ensureSupportTables(db);
     ensureDeleteGuards(db);
     ensureClosedAssignmentGuards(db);

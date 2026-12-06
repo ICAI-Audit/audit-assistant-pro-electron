@@ -7,7 +7,7 @@
 //   = Total Income         (Partnership: Book Profit, less the allowable remuneration, = Total Income)
 //   Tax @ rate, + Surcharge, + Health and Education Cess = Total tax
 //   - Advance tax, TDS, TCS = Net tax payable / (refundable)
-//   Interest u/s 234A, 234B, 234C (indicative - see the notes on each).
+//   Interest u/s 423, 424, 425 of the Income-tax Act, 2025 (formerly 234A, 234B, 234C; indicative - see the notes on each).
 //
 // Pure functions only (tested by tools/selftest-tax-computation.mjs). Amounts are rupees; no rounding except where the Act
 // rounds: Total Income to the nearest ten rupees (s.288A) and the tax payable to the nearest rupee (s.288B).
@@ -54,17 +54,17 @@ export function monthsOrPart(startStr, endStr) {
 }
 const dayAfter = (str) => { const d = parse(str); if (!d) return null; d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
 
-// The assessment year's dates, from a period label "2025-04-01 To 2026-03-31"
+// The tax year's dates (Income-tax Act, 2025: the tax year is the financial year), from a period label "2025-04-01 To 2026-03-31"
 export function yearDates(periodLabel) {
   const m = /(\d{4})-(\d{2})-(\d{2})\s*(?:to|-)\s*(\d{4})-(\d{2})-(\d{2})/i.exec(String(periodLabel || ''))
   if (!m) return null
   const y1 = +m[1], y2 = +m[4]
   return {
     fyStart: `${m[1]}-${m[2]}-${m[3]}`, fyEnd: `${m[4]}-${m[5]}-${m[6]}`,
-    ayStart: `${y2}-04-01`,                                   // 1 April after the year end
+    ayStart: `${y2}-04-01`,                                   // 1 April after the tax year ends
     instalments: [`${y1}-06-15`, `${y1}-09-15`, `${y1}-12-15`, `${y2}-03-15`],
     defaultDueDate: `${y2}-10-31`,
-    ayLabel: `${y2}-${String((y2 + 1) % 100).padStart(2, '0')}`,
+    tyLabel: `${y1}-${String(y2 % 100).padStart(2, '0')}`,   // Tax Year = the financial year, e.g. 2026-27
   }
 }
 
@@ -85,7 +85,7 @@ export function computeTax(input, saved = {}) {
   const additions = [], deductions = []
   if (group === 'company') {
     additions.push({ id: 'dep_co', label: 'Depreciation as per Companies Act, 2013 (as per Profit & Loss account)', amount: pick('dep_co', input.depCompanies), fixed: true, auto: num(input.depCompanies) })
-    deductions.push({ id: 'dep_it', label: 'Depreciation as per Income Tax Act, 1961 (as per WDV (IT))', amount: pick('dep_it', input.depIT), fixed: true, auto: num(input.depIT) })
+    deductions.push({ id: 'dep_it', label: 'Depreciation as per Income-tax Act, 2025 (as per WDV (IT))', amount: pick('dep_it', input.depIT), fixed: true, auto: num(input.depIT) })
   }
   if (group === 'partnership') {
     additions.push({ id: 'remun', label: "Partners' remuneration as debited in the Profit & Loss account", amount: pick('remun', input.remuneration), fixed: true, auto: num(input.remuneration) })
@@ -134,30 +134,30 @@ export function computeTax(input, saved = {}) {
   const presumptive = group !== 'company' && !!saved.presumptive
   const interest = { a: 0, b: 0, c: 0, aMonths: 0, bMonths: 0, cDetail: [], notes: [] }
 
-  // 234A: 1% a month (or part) on the tax unpaid when the return is filed, from the day after the due date to the filing date
+  // s.423 (formerly 234A): 1% a month (or part) on the tax unpaid when the return is filed, from the day after the due date to the filing date
   if (filingDate && dueDate) {
     interest.aMonths = monthsOrPart(dayAfter(dueDate), filingDate)
     const unpaid = Math.max(0, totalTax - prepaid)
     interest.a = Math.round(unpaid * 0.01 * interest.aMonths)
-  } else interest.notes.push('234A: enter the due date and the date of filing the return.')
+  } else interest.notes.push('Section 423: enter the due date and the date of filing the return.')
 
-  // 234B: advance tax paid in the year below 90% of the assessed tax (only when that is 10,000 or more):
-  // 1% a month (or part) from 1 April of the assessment year to the date of filing, on assessed tax less advance tax paid
+  // s.424 (formerly 234B): advance tax paid in the year below 90% of the assessed tax (only when that is 10,000 or more):
+  // 1% a month (or part) from 1 April after the tax year to the date of filing, on assessed tax less advance tax paid
   if (assessedTax >= 10000 && advanceTotal < assessedTax * 0.9) {
     if (filingDate && dates) {
       interest.bMonths = monthsOrPart(dates.ayStart, filingDate)
       interest.b = Math.round(Math.max(0, assessedTax - advanceTotal) * 0.01 * interest.bMonths)
-    } else interest.notes.push('234B: enter the date of filing the return.')
+    } else interest.notes.push('Section 424: enter the date of filing the return.')
   }
 
-  // 234C: shortfall on each instalment (15% by 15 June, 45% by 15 September, 75% by 15 December, 100% by 15 March):
+  // s.425 (formerly 234C): shortfall on each instalment (15% by 15 June, 45% by 15 September, 75% by 15 December, 100% by 15 March):
   // 1% a month for 3 months on the first three, 1 month on the last. No interest when 12% / 36% was paid by the first two dates.
   if (assessedTax >= 10000) {
     const pct = presumptive ? [0, 0, 0, 1] : [0.15, 0.45, 0.75, 1]
     const months = [3, 3, 3, 1]
     const relax = presumptive ? [null, null, null, null] : [0.12, 0.36, null, null]
     let cum = 0
-    if (advanceInstalments === 0 && advanceTotal > 0) interest.notes.push('234C: type the advance tax instalment-wise to compute it.')
+    if (advanceInstalments === 0 && advanceTotal > 0) interest.notes.push('Section 425: type the advance tax instalment-wise to compute it.')
     else {
       for (let i = 0; i < 4; i++) {
         cum += adv[i]

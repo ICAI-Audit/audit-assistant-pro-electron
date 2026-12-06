@@ -28,6 +28,8 @@ import { useKeyAuditMatters } from '@/hooks/useKeyAuditMatters';
 import { useAuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
+import { useEngagement } from '@/contexts/EngagementContext';
+import { branchLine, useClientBranches } from '@/hooks/useClientBranches';
 import {
   type AuditReportMainContent,
   type EmphasisOfMatterItem,
@@ -217,6 +219,12 @@ export function MainReportEditor({
   readOnly = false,
   onSetupSaved,
 }: MainReportEditorProps) {
+  // T-146: the branches on the client form that another auditor audits
+  const { currentEngagement } = useEngagement();
+  const { branches: clientBranches } = useClientBranches(currentEngagement?.id === engagementId ? currentEngagement?.client_id : null);
+  const branchAuditorLines = clientBranches
+    .filter((b) => b.audited_by === 'branch_auditor')
+    .map((b) => `${branchLine(b)}${b.branch_auditor ? ` (audited by ${b.branch_auditor})` : ''}`);
   const [activeTab, setActiveTab] = useState('configuration');
   const [previewMode, setPreviewMode] = useState(false);
   const [previewHtml, setPreviewHtml] = useState('');
@@ -233,6 +241,9 @@ export function MainReportEditor({
   const { ask, dialog: question } = useAskQuestion();
 
   const { setup, saveSetup } = useAuditReportSetup(engagementId);
+  // Offer the client form's branches while Config has none of its own.
+  const offerClientBranches =
+    branchAuditorLines.length > 0 && (!setup?.has_branch_auditors || !(setup?.branch_locations || '').trim());
   const { content, loading: contentLoading, saveContent } = useAuditReportContent(engagementId);
   const { kams } = useKeyAuditMatters(engagementId);
   const { firmSettings } = useFirmSettings();
@@ -1072,6 +1083,24 @@ export function MainReportEditor({
                         />
                       }
                     >
+                      {(offerClientBranches || setup.has_branch_auditors) && (
+                        <>
+                      {offerClientBranches && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
+                          <span className="text-[13px] leading-5 text-muted-foreground">
+                            The client form lists {branchAuditorLines.length} {branchAuditorLines.length === 1 ? 'branch' : 'branches'} audited by a branch auditor.
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={configDisabled || readOnly}
+                            onClick={() => saveSetupPatch({ has_branch_auditors: true, branch_locations: branchAuditorLines.join('; ') })}
+                          >
+                            Use them
+                          </Button>
+                        </div>
+                      )}
                       {setup.has_branch_auditors && (
                         <div className="space-y-1.5">
                           <Label htmlFor="mr-branch-locations">Branch locations</Label>
@@ -1083,6 +1112,8 @@ export function MainReportEditor({
                             placeholder="List branch locations (comma-separated)"
                           />
                         </div>
+                      )}
+                        </>
                       )}
                     </SettingRow>
                   </ConfigGroup>

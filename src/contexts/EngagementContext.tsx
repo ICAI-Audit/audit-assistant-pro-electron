@@ -26,6 +26,8 @@ interface Engagement {
   status: string;
   created_by?: string | null;
   partner_id: string | null;
+  /** The signing partner (partners.id); optional. */
+  signing_partner_id?: string | null;
   materiality_amount: number | null;
   performance_materiality: number | null;
   closed_at?: string | null;
@@ -138,7 +140,7 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
     try {
       const { data, error } = await db
         .from('engagements')
-        .select('id, name, client_id, client_name, financial_year, engagement_type, status, partner_id, materiality_amount, performance_materiality, closed_at')
+        .select('id, name, client_id, client_name, financial_year, engagement_type, status, partner_id, signing_partner_id, materiality_amount, performance_materiality, closed_at')
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .execute();
@@ -200,6 +202,7 @@ export function EngagementProvider({ children }: { children: ReactNode }) {
       'engagement_type',
       'status',
       'partner_id',
+      'signing_partner_id',
       'materiality_amount',
       'performance_materiality',
       'closed_at',

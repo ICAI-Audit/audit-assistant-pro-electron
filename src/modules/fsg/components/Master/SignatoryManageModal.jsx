@@ -20,6 +20,32 @@ function defaultsFor(constitutionDisplay) {
   return { designation: '', idLabel: 'ID', idType: '' }
 }
 
+// T-146: the client's directors, partners, KMP and authorised signatories, from the Permanent File register
+// (Client > Ownership & Management). Those ticked "Signs the financial statements" come first. Adding one copies its
+// name, designation and DIN here, so nobody types them twice.
+const REGISTER_KINDS = new Set(['director', 'kmp', 'partner', 'authorized_signatory'])
+const KIND_LABEL = { director: 'Director', kmp: 'KMP', partner: 'Partner', authorized_signatory: 'Authorised signatory' }
+function useRegisterPeople(clientId) {
+  const [people, setPeople] = useState([])
+  useEffect(() => {
+    let off = false
+    const request = window.electronAPI?.permanentFile?.request
+    if (!clientId || !request) { setPeople([]); return }
+    request({ action: 'history', clientId })
+      .then(res => {
+        if (off || !res?.success) return
+        const today = new Date().toISOString().slice(0, 10)
+        const rows = (res.data?.history || [])
+          .filter(r => REGISTER_KINDS.has(r.kind) && (r.effectiveUntil === null || r.effectiveUntil > today) && r.attributes?.name)
+          .sort((a, b) => Number(!!b.attributes.signs_accounts) - Number(!!a.attributes.signs_accounts) || a.attributes.name.localeCompare(b.attributes.name))
+        setPeople(rows)
+      })
+      .catch(() => { if (!off) setPeople([]) })
+    return () => { off = true }
+  }, [clientId])
+  return people
+}
+
 // PAN is captured because it is useful in Masters, but it is never printed on
 // the statements — see utils/signatoryFormat.js.
 const NOT_PRINTED = new Set(['PAN'])
@@ -101,6 +127,24 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
   const [error, setError] = useState('')
   const containerRef = useModalKeys({ onClose })
   const defaults = defaultsFor(entity?.constitution_display)
+  const registerPeople = useRegisterPeople(entity?.client_id)
+  const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
+  const notYetAdded = registerPeople.filter(p => !signatories.some(s => sameName(s.name, p.attributes.name)))
+  const addFromRegister = async (p) => {
+    setError('')
+    try {
+      await fsgApi?.saveSignatory({
+        entity_id: entity.id,
+        name: p.attributes.name.trim(),
+        designation: (p.attributes.designation || defaults.designation || KIND_LABEL[p.kind] || '').trim(),
+        din: (p.attributes.din || '').trim(),
+        id_type: defaults.idType || null,
+      })
+      load()
+    } catch (e) {
+      setError(e.message || 'Failed to add.')
+    }
+  }
 
   const load = () => {
     if (!entity?.id) { setLoading(false); return }
@@ -162,6 +206,25 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
         ))}
 
         {error && <p className="text-red-500 text-xs mb-2 shrink-0">{error}</p>}
+
+        {entity && !editing && notYetAdded.length > 0 && (
+          <div className="mb-3 shrink-0 rounded-lg border border-blue-100 bg-blue-50/60 p-3">
+            <div className="text-xs font-semibold text-blue-900 mb-1">From the client's register (Ownership &amp; Management)</div>
+            <ul className="space-y-1">
+              {notYetAdded.map(p => (
+                <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="min-w-0 truncate text-gray-700">
+                    <span className="font-medium">{p.attributes.name}</span>
+                    {' · '}{p.attributes.designation || KIND_LABEL[p.kind]}
+                    {p.attributes.din ? ` · ${p.attributes.din}` : ''}
+                    {p.attributes.signs_accounts ? ' · signs accounts' : ''}
+                  </span>
+                  <button onClick={() => addFromRegister(p)} className="shrink-0 px-2 py-1 border border-blue-300 rounded text-blue-800 hover:bg-white">Add</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {entity && (
           <div className="flex-1 overflow-y-auto -mx-2 px-2">

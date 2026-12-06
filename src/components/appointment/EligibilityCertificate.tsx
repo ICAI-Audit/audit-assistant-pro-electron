@@ -473,8 +473,8 @@ export function EligibilityCertificate() {
 
   // Auto-populate partner data when available
   useEffect(() => {
-    if (currentEngagement?.partner_id && partners.length > 0) {
-      const matched = partners.find((partner) => partner.id === currentEngagement.partner_id);
+    if (currentEngagement?.signing_partner_id && partners.length > 0) {
+      const matched = partners.find((partner) => partner.id === currentEngagement.signing_partner_id);
       if (matched) {
         setPartnerName(matched.name);
         setPartnerMemNo(matched.membership_number);
@@ -485,7 +485,7 @@ export function EligibilityCertificate() {
       setPartnerName(partners[0].name);
       setPartnerMemNo(partners[0].membership_number);
     }
-  }, [currentEngagement?.partner_id, partners]);
+  }, [currentEngagement?.signing_partner_id, partners]);
 
   const templateValues = useMemo(() => {
     return {

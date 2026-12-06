@@ -132,9 +132,9 @@ export function computationLines(m) {
   add('Less: TDS', m.tds)
   add('Less: TCS', m.tcs)
   add('Net tax payable / (refundable)', m.netPayable, true)
-  add('Interest u/s 234A', m.interest.a)
-  add('Interest u/s 234B', m.interest.b)
-  add('Interest u/s 234C', m.interest.c)
+  add('Interest u/s 423', m.interest.a)
+  add('Interest u/s 424', m.interest.b)
+  add('Interest u/s 425', m.interest.c)
   add('Total payable / (refundable) including interest', m.grandPayable, true)
   return L
 }

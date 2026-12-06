@@ -51,7 +51,7 @@ export default function AuditReport() {
   useEffect(() => {
     if (!requestedTab) return;
     if (requestedTab === activeTabRef.current) return;
-    // T-146 W2: a same-page link bypasses the app's leave gate, so the page asks here (the effect cannot wait).
+    // T-147 W2: a same-page link bypasses the app's leave gate, so the page asks here (the effect cannot wait).
     const answer = mayLeave();
     if (answer === true) {
       setActiveTab(requestedTab);
@@ -73,10 +73,10 @@ export default function AuditReport() {
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const canUnlock = canUnlockAuditReport(role);
 
-  // T-146 W2: a sidebar link, a shortcut, a change of assignment or Log Out asks before unsaved text is lost.
+  // T-147 W2: a sidebar link, a shortcut, a change of assignment or Log Out asks before unsaved text is lost.
   useEffect(() => registerScreenLeaveCheck(() => mayLeave()), []);
 
-  // T-146 W2: the window is held on close (or reload) while text is unsaved, as Form No. 26 does
+  // T-147 W2: the window is held on close (or reload) while text is unsaved, as Form No. 26 does
   // (src/lib/heldUnload.ts): the same question, then the window closes after a close and reloads after a reload.
   const heldQuestion = useMemo(() => createHeldQuestion(), []);
   const closeAllowed = useRef(false);
@@ -158,7 +158,7 @@ export default function AuditReport() {
     if (finalizeBusy.current) return;
     finalizeBusy.current = true;
     try {
-      // T-146 W2: with unsaved text on screen the same question is asked first; with nothing unsaved, one click as before.
+      // T-147 W2: with unsaved text on screen the same question is asked first; with nothing unsaved, one click as before.
       if (!(await mayLeave())) return;
       setFinalizing(true);
       // Silent: only "Report finalised" shows on success; a refusal still shows the hook's error toast.
@@ -199,11 +199,11 @@ export default function AuditReport() {
       locked_by: null,
     }, true);
     await refetch();
-    // T-146 S3: only when the unlock was saved (a refusal already shows its own toast from the hook).
+    // T-147 S3: only when the unlock was saved (a refusal already shows its own toast from the hook).
     if (saved) toast.success('Report unlocked');
   };
 
-  // T-146 W2: a change of top tab bypasses the app's leave gate, so the page asks first.
+  // T-147 W2: a change of top tab bypasses the app's leave gate, so the page asks first.
   const changeTab = async (value: string) => {
     if (value === activeTab) return;
     if (await mayLeave()) setActiveTab(value);
