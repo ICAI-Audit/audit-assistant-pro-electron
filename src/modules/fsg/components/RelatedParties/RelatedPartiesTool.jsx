@@ -54,7 +54,7 @@ export default function RelatedPartiesTool({ engagementId, onOpenNotes }) {
   const isCompany = isCompanyEntity(entity)
   const loadNote = async () => {
     const saved = await fsgApi.getGeneralNotes(entity.id, entityPeriodId)
-    return saved?.points?.length ? saved : defaultGeneralNote(entity)
+    return Array.isArray(saved?.points) ? saved : defaultGeneralNote(entity)
   }
   const getNoteTarget = async () => relatedPartyTarget(await loadNote(), { isCompany })
   // Replaces the body of the Related Party point (its heading and position

@@ -1,0 +1,96 @@
+T-145 / F-009: Company defaults and two-section policy notes
+Review branch: review-amitesh-company-defaults
+Pull request: https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/175
+Implementation commit: da691abbf2ca08261fe405d178916361d9ea72e6
+Base/source: ad8bbac (origin/main checked 6 December 2026)
+
+CHANGES FOR THE REVIEWER
+
+1. New company notes use the owner's Companies _Pvt_Ltd_Policy-new.xlsx
+   Policy sheet: 18 Significant Accounting Policies and 22 Other Disclosures,
+   plus the existing Related Party Disclosure (23 regulatory points total).
+   The company name fills the overview blank. Wording remains editable.
+   Financial Ratios/RPT keep their existing table builders and dedicated tools.
+
+2. Recognized saved company defaults now upgrade on opening A/c Policy.
+   Exact historical boilerplate changes; edited HTML, formatting, comments,
+   custom sections, linked ratio/RPT points, ratio snapshot, custom title and
+   Note (Last) placement are retained. The prior note is stored in the same
+   atomic saved document. Locked/failed saves keep the original and retry on
+   an unlocked reopen. Explicit reset also preserves company ratio/RPT and
+   placement, but replaces ordinary wording after confirmation.
+
+   Recognition is conservative: the old ordered headings must be present,
+   at least half the ordinary HTML must still be exactly standard, and the
+   category boundary must not have been customized. Renamed/reordered,
+   ambiguous or mostly-custom templates require explicit review. Current
+   notes and later uploads are versioned and never automatically replaced.
+
+3. Partnership, Proprietorship and LLP get the same two tabs. Their current
+   wording/tables remain unchanged: eight policies, then Related Party
+   Transaction and Contingent Liability. Existing point identities, content,
+   order, custom titles and explicit categories remain. Empty sections stay
+   visible and accept new points; deliberate empty notes do not get reseeded.
+   A separate non-company default workbook is still awaiting the owner.
+
+4. Policy Excel still supports category dropdowns and legacy uploads.
+   Shared default builders also serve Related Parties posting before Policy
+   has been opened. No dependency, schema, financial calculation or main-
+   process permission change. No client workbook binary, database, evidence,
+   profile, screenshot, generated build or credential is included.
+
+VALIDATION PASSED
+
+- FSG unit tests: 31 files, 267/267, on the final source.
+- Policy/ratio Excel theme and dropdown checks: 26/26.
+- FSR UI lint; ESLint on new/changed default and upgrade utilities/tests.
+  Project ESLint has no matching configuration for the JSX files; their
+  component behaviour was exercised in the application tests and build.
+- Renderer build: final native Node/Vite exit code 0, 5097 modules.
+  A redirected PowerShell wrapper had returned 1 for npm stderr notices
+  despite a successful Vite build; explicit native rerun verified exit 0.
+- Upgrade persistence, complete previous-note storage and exact restore
+  through authorized SQLite IPC. Real UI checks cover lock refusal, unlocked
+  retry, edited revaluation, real saved ratio/RPT tables and Note (Last).
+- Six new non-company UI checks cover the two tabs, saved disclosures and
+  adding to/reopening an empty regulatory tab.
+- Non-company point HTML and initial company ratio/RPT HTML match unchanged
+  ad8bbac; all 75 source workbook rows match the supplied file extraction.
+- Documentation checks, documentation regression tests 3/3, whitespace checks.
+
+PRE-EXISTING VALIDATION FAILURES (NOT GIT MERGE CONFLICTS)
+
+- FSG integration: pre-change ad8bbac 468/473; final branch 476/481.
+  The exact same five failed check names were compared and match:
+  * T-035 locked-year mappedTB:override assertion (record-not-found denial).
+  * T-035 final-year mappedTB:override assertion (same denial).
+  * Engagement summary counts the engagement-year trial balance.
+  * Second engagement of the same client/year reads the same data.
+  * Branch trial balances of the same year are added together.
+  All added policy/upgrade integration checks pass.
+- Full FSG UI: 250/251; only "PI the order is saved" fails. This assertion
+  was previously reproduced on unchanged e3feb65 and documented in PR #170.
+  No fresh complete baseline UI run on ad8bbac is claimed.
+- An initial new UI preservation assertion used placeholder ratio text.
+  The existing ratio refresh correctly rebuilt it. The final test uses the
+  genuine saved ratio table/snapshot and all new upgrade assertions pass;
+  no financial calculation was altered to make the test pass.
+
+MERGE AND REVIEW NOTES
+
+- Fresh origin/main equals the source base at publication preflight; no
+  incoming commits or unresolved merge entries. GitHub PR #175 reported
+  mergeable=true at publication. Final head/CI are verified after the
+  documentation-only publication commit; later upstream changes can alter it.
+- Do not treat passing new tests as an all-green full suite or owner UAT.
+  Native Excel interaction, clean manual visual review, exported pagination
+  and packaged validation remain pending. Conditional MAT/SMC wording,
+  inventory/depreciation choices and NIL assertions need per-company review.
+- To exercise an existing default upgrade, use an editable synthetic year,
+  open A/c Policy and verify the new split, preserved custom sections, linked
+  points, snapshot and Note (Last). Repeat in a locked year and confirm the
+  old saved note remains. Later uploads must remain unchanged on reopen.
+- An existing live note changes only when A/c Policy opens with this code;
+  read-only diagnosis/dry-run did not write client data.
+- Detailed source provenance, commands, isolated evidence paths and limits:
+  docs/project/SESSION_HANDOFF.md and docs/project/SOURCES_AND_RULES.md.
