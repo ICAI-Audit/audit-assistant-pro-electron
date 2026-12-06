@@ -10,7 +10,8 @@
 //
 // saved = { cy: { rowId: number }, py: { rowId: number } }   (all optional)
 //   cy   a typed Current Year figure replaces the one drawn from the BS / P&L for that row
-//   custom  rows the CA added: [{ id, section: 'A'|'A1'|'A2'|'B'|'C', label, cy, py }] - each is counted in its activity's total
+//   custom  rows the CA added: [{ id, section: 'A'|'A1'|'A2'|'B'|'C', label, cy, py, before }] - each is counted in its activity's total;
+//           printed just above the row `before` of the same section (T-135), else at the end of the section, in the order of the list
 //           (A1 = under "Adjustments for:", A2 = under "Adjustments for changes in working capital:", A = end of operating activities)
 //   hidden  ids of the rows the CA deleted (a row replaced by a row of their own): left out of the statement and of every total
 //   py   the Previous Year figures (every figure row); 'cash_open' = cash at the start of the Previous Year
@@ -122,6 +123,62 @@ const CC_RX = {
   cash: /cash|petty|imprest|float/i,
 }
 
+// T-135: a row that reads "(Increase) / decrease" or "Increase / (decrease)" says only what happened. The word follows the
+// movement and is in brackets when the figure is a minus (an outflow): "(Increase) in inventories", "Decrease in inventories",
+// "Increase in trade payables", "(Decrease) in trade payables". When this year and last year moved in opposite directions the
+// row keeps both words, since one word would be wrong for one of the columns.
+const PAIR_RX = /\(?(increase|decrease)\)?\s*\/\s*\(?(increase|decrease)\)?/i
+export function movementLabel(label, cy, py) {
+  const m = PAIR_RX.exec(label || '')
+  if (!m) return label
+  const signOf = (v) => (Math.abs(num(v)) < 0.5 ? 0 : Math.sign(num(v)))
+  const signs = [signOf(cy), signOf(py)].filter(Boolean)
+  if (!signs.length || signs.some(x => x !== signs[0])) return label
+  const positive = signs[0] > 0
+  // The unbracketed word of the pair is the one that brings cash in (a positive figure).
+  const inflowWord = m[0].startsWith('(') ? m[2] : m[1]
+  const outflowWord = m[0].startsWith('(') ? m[1] : m[2]
+  let word = (positive ? inflowWord : outflowWord).toLowerCase()
+  if (m.index === 0 || /^\(?I/.test(m[0])) word = word[0].toUpperCase() + word.slice(1)
+  return label.slice(0, m.index) + (positive ? word : `(${word})`) + label.slice(m.index + m[0].length)
+}
+
+// The figure rows a row of your own can sit among, per section: the items its subtotal adds up (not the profit before tax).
+export function sectionItemIds(section) {
+  const total = { A: 't_op', A1: 's_opbwc', A2: 's_cgo', B: 't_inv', C: 't_fin' }[section]
+  const row = CFS_LAYOUT.find(r => r.id === total)
+  return (row?.of || []).filter(id => CFS_LAYOUT.some(r => r.id === id && r.kind === 'item' && !r.calc))
+}
+
+/**
+ * Moves a row of your own one place up (-1) or down (+1) among the rows of its own section, never into another section.
+ * `hidden`: ids of deleted rows, which are skipped. Returns the new list of rows of your own, or the same list when it cannot move.
+ */
+export function moveCustomRow(custom, id, dir, hidden = []) {
+  const list = Array.isArray(custom) ? custom : []
+  const me = list.find(c => c.id === id)
+  if (!me) return list
+  const gone = new Set(hidden)
+  const items = sectionItemIds(me.section).filter(x => !gone.has(x))
+  const mine = list.filter(c => c.section === me.section)
+  // The section as printed: each row of your own just above its `before` row, the rest at the end.
+  const seq = []
+  for (const it of items) { for (const c of mine) if (c.before === it) seq.push({ c }); seq.push({ it }) }
+  for (const c of mine) if (!items.includes(c.before)) seq.push({ c })
+  const at = seq.findIndex(e => e.c && e.c.id === id)
+  const to = at + dir
+  if (to < 0 || to >= seq.length) return list
+  ;[seq[at], seq[to]] = [seq[to], seq[at]]
+  const moved = []
+  seq.forEach((e, i) => {
+    if (!e.c) return
+    const next = seq.slice(i + 1).find(x => x.it)
+    moved.push({ ...e.c, before: next ? next.it : null })
+  })
+  let k = 0
+  return list.map(c => (c.section === me.section ? moved[k++] : c))
+}
+
 export function buildCashFlow(data, saved = {}) {
   const d = data || {}
   const cyOver = (saved && saved.cy) || {}, pyIn = (saved && saved.py) || {}
@@ -134,7 +191,11 @@ export function buildCashFlow(data, saved = {}) {
   const deletable = new Set(CFS_LAYOUT.filter(r => r.kind === 'item' && !r.calc && r.id !== 'cash_open').map(r => r.id))
   const hiddenIds = new Set((saved && Array.isArray(saved.hidden) ? saved.hidden : []).filter(id => deletable.has(id)))
   const withoutHidden = (v) => { const o = { ...v }; for (const id of hiddenIds) o[id] = 0; return o }
+  const anchored = (c) => sectionItemIds(c.section).includes(c.before)
   const customOf = (totalId) => custom.filter(c => SECTION_TOTAL[c.section] === totalId)
+  // rows of your own printed just above a row of their section; the others go at the end of the section, above its subtotal
+  const customBefore = (rowId) => custom.filter(c => c.before === rowId && anchored(c))
+  const customAtEnd = (totalId) => customOf(totalId).filter(c => !anchored(c))
   const ofFor = (row) => { const extra = customOf(row.id).map(c => 'u_' + c.id); return extra.length ? row.of.concat(extra) : row.of }
 
   // ── Balance Sheet movements: [closing, opening] ──
@@ -226,10 +287,11 @@ export function buildCashFlow(data, saved = {}) {
   const customRow = (c) => ({ id: 'u_' + c.id, kind: 'item', label: String(c.label || '').trim() || 'Other (specify)', custom: true, customId: c.id, section: c.section,
     cy: cyAll['u_' + c.id], py: pyAll['u_' + c.id], drawn: null, typed: false, cyEditable: true, pyEditable: true })
   const rows = CFS_LAYOUT
-    .filter(r => !hiddenIds.has(r.id))
     .filter(r => !(r.onlyIfNonZero && Math.abs(cyAll[r.id] || 0) < 0.5 && Math.abs(pyAll[r.id] || 0) < 0.5))
-    .flatMap(r => (r.of && customOf(r.id).length ? [...customOf(r.id).map(customRow), r] : [r]))
+    .flatMap(r => [...customBefore(r.id).map(customRow), ...(r.of ? customAtEnd(r.id).map(customRow) : []), r])
+    .filter(r => r.custom || !hiddenIds.has(r.id))
     .map(r => r.custom ? r : ({ ...r,
+      label: movementLabel(r.label, cyAll[r.id], pyAll[r.id]),
       of: r.of ? ofFor(r) : undefined,
       cy: noFigure(r) ? null : cyAll[r.id],
       py: noFigure(r) ? null : pyAll[r.id],

@@ -4,7 +4,7 @@ import { useFinancials } from '../../hooks/useFinancials'
 import PYTBSelector from '../shared/PYTBSelector'
 import ManualPYButton from '../shared/ManualPYButton'
 import PYModeSelect from '../shared/PYModeSelect'
-import { buildCashFlow } from '../../utils/cashFlow'
+import { buildCashFlow, moveCustomRow, sectionItemIds } from '../../utils/cashFlow'
 import * as XLSX from 'xlsx-js-style'
 import { buildCfsWorkbook, parseCfsSheet, applyCfsUpload, cfsExcelSpec } from './cfsWorkbook'
 import { finishWorkbook } from '../../utils/veraExcel'
@@ -92,6 +92,8 @@ export default function CFS({ entity, activeTB, prevTB, activeRsId, onPrevTBChan
   const addRow = (section) => persist({ ...saved, custom: [...(saved.custom || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), section, label: '', cy: 0, py: 0 }] })
   const setCustom = (id, field, v) => persist({ ...saved, custom: (saved.custom || []).map(c => c.id === id ? { ...c, [field]: v } : c) })
   const removeCustom = (id) => persist({ ...saved, custom: (saved.custom || []).filter(c => c.id !== id) })
+  // T-135: a row of your own moves up or down among the rows of its own section only.
+  const moveCustom = (id, dir) => persist({ ...saved, custom: moveCustomRow(saved.custom, id, dir, saved.hidden) })
   // The row ahead of which a CA's own rows of an activity sit, and the wording of the button that adds one
   const SECTION_OF_TOTAL = {
     s_opbwc: ['A1', 'under "Adjustments for:"'],
@@ -252,6 +254,18 @@ export default function CFS({ entity, activeTB, prevTB, activeRsId, onPrevTBChan
                               onChange={e => setSaved({ ...saved, custom: saved.custom.map(c => c.id === r.customId ? { ...c, label: e.target.value } : c) })}
                               onBlur={() => persist(saved)}
                               className="flex-1 bg-transparent text-xs text-gray-800 border-b border-transparent hover:border-gray-300 focus:outline-none focus:border-blue-400 py-1" />
+                            {(() => {
+                              const same = cf.rows.filter(x => x.custom || (x.kind === 'item' && sectionItemIds(r.section).includes(x.id)))
+                              const inSection = same.filter(x => !x.custom || x.section === r.section)
+                              const at = inSection.findIndex(x => x.id === r.id)
+                              const mv = 'px-1 text-[10px] leading-4 text-gray-400 hover:text-blue-700 disabled:opacity-25 disabled:hover:text-gray-400'
+                              return (
+                                <span className="fsg-cfs-move flex flex-col">
+                                  <button type="button" onClick={() => moveCustom(r.customId, -1)} disabled={at <= 0} className={mv} title="Move this row up (within its section)" aria-label="Move row up">▲</button>
+                                  <button type="button" onClick={() => moveCustom(r.customId, 1)} disabled={at === inSection.length - 1} className={mv} title="Move this row down (within its section)" aria-label="Move row down">▼</button>
+                                </span>
+                              )
+                            })()}
                             <button onClick={() => removeCustom(r.customId)} className="text-gray-400 hover:text-red-600 px-1" title="Remove this row">×</button>
                           </div>
                         </td>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useFinancials, fmtINR } from '../../hooks/useFinancials'
 import { fsgApi } from '../../api.js'
 import { formatDisplayDateRange } from '../../../../utils/displayDate.js'
@@ -246,6 +246,12 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
 
   // ── Gross Profit Trading-Account calculator ───────────────────────────────
   const [gpExpanded, setGpExpanded] = useState(false)
+  const gpSectionRef = useRef(null)
+  // T-135: the calculator opens and comes into view, so it is found from the notice, the Gross Profit row or its amount.
+  const openGpCalculator = () => {
+    setGpExpanded(true)
+    setTimeout(() => gpSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
   const [gpSelection, setGpSelection] = useState({ income: [], expense: [] })
   const [gpSaving, setGpSaving] = useState(false)
 
@@ -416,14 +422,15 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
                     <td className="border border-gray-400 p-2 text-center font-bold text-xs" style={{ width: '6%' }}>{row.id}</td>
 
                     {/* Particulars */}
-                    <td className="border border-gray-400 p-2 text-xs" style={{ width: '20%' }}>
+                    <td className="border border-gray-400 p-2 text-xs" style={{ width: '20%', whiteSpace: 'normal' }}>
                       {row.label}
                       {row.id === 'b' && (
                         <button
-                          onClick={() => setGpExpanded(e => !e)}
-                          className="ml-2 text-[11px] text-blue-600 hover:underline font-medium"
+                          type="button"
+                          onClick={gpExpanded ? () => setGpExpanded(false) : openGpCalculator}
+                          className="fsg-gp-open mt-1 flex items-center gap-1 rounded border border-blue-300 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
                         >
-                          {gpExpanded ? '▾ Hide Trading A/c' : '▸ Calculate via Trading A/c'}
+                          {gpExpanded ? '▾ Hide calculator' : '▸ Work out from Trading A/c'}
                         </button>
                       )}
                     </td>
@@ -444,6 +451,9 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
                         className={`w-full px-1 py-1 text-xs text-right border rounded focus:outline-none focus:ring-1 focus:ring-blue-400 ${row.id === 'b' && hasGpSelection ? 'bg-blue-50 border-blue-300 text-blue-800 font-medium' : 'border-gray-300'}`}
                         step="0.01"
                       />
+                      {row.id === 'b' && hasGpSelection && (
+                        <span className="mt-0.5 block text-center text-[10px] text-blue-700">From Trading A/c</span>
+                      )}
                     </td>
 
                     {/* Current Year - Denominator Label */}
@@ -516,7 +526,7 @@ export default function Form3CD({ entity, activeTB, prevTB, onPrevTBChange }) {
           </div>
 
           {gpExpanded && (
-            <div className="mt-2 mb-6 border-t-2 border-blue-100 pt-4" style={{ maxWidth: '1400px' }}>
+            <div ref={gpSectionRef} className="mt-2 mb-6 scroll-mt-4 border-t-2 border-blue-100 pt-4" style={{ maxWidth: '1400px' }}>
               <h3 className="text-sm font-bold text-blue-900 mb-1">Gross Profit — Trading Account Calculation</h3>
               <p className="text-xs text-gray-500 mb-3">
                 Tick the note items that belong to Gross Profit. Selected Expense items go to the Debit side, selected Income items to the Credit side.
