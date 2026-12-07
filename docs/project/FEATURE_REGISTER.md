@@ -86,6 +86,8 @@ Evidence: two login/header component-render regressions failed before removal an
 
 ## F-034 Help button, Help Centre and faster tours (T-126, 2 December 2026)
 
+T-148 **Implemented, published for review**: commit `9453187`, [PR #178](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/178), `review-amitesh` against main. Final build/typecheck/scoped lint/docs and stated local tests passed; no code conflicts. Owner UAT, merge/release and committee content acceptance are not inferred from publication. Supersedes earlier uncommitted/publication-in-progress wording below.
+
 T-148 publication (7 December 2026): owner authorised conflict checking, commit/push and PR reporting for the final public continuous About page. Final behaviour: access from sign-in, sidebar before Setup and Help; no section navigation/badges; supplied leadership, CAQC/co-opted and **Conceptualisation, Design & Development Team** lists in one shared responsive grid; requested paragraphs/approval/footer notices removed. Earlier preview restrictions remain historical. Status: implemented and locally checked, publication/review in progress; owner UAT and release remain pending.
 
 T-148 alignment refinement: leadership and all member groups share one responsive 3/2/1-column grid; consistent row spacing and group dividers replace individual underlines. Isolated UI checks 16/16 passed; owner review remains pending.

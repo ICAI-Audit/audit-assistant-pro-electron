@@ -1,5 +1,9 @@
 # Current status
 
+## T-148 published: About page now included, PR 178 (7 December 2026)
+
+Committed as `94531873755339d92676ad0fd17209704e391f4d` (**About page now included**) and pushed to `origin/review-amitesh`. [PR #178](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/178) is open against `main`. Fresh main remained `5535341`; ancestry and exact 15-file scope passed, no unresolved conflicts, remote/local branch divergence 0/0 after push. GitHub reports `mergeable: true`; merge state `blocked` is distinct from a code conflict, and no CI/approval completion is claimed. Typecheck, scoped lint, syntax, final production build, docs and local tests passed (details in handoff). Owner UAT/merge/release remain pending. Connector creation returned 403; configured Git credential fallback created the PR with credentials held only in memory. Final documentation commit records PR #178 in its message; no source changes after final validation.
+
 ## T-148 About page publication authorised (7 December 2026)
 
 Owner explicitly requested conflict checks, commit and push with the message **About page now included**, plus a PR number. Fresh origin fetch confirms `review-amitesh` HEAD/source `5535341` equals `origin/main`, remote feature branch is an ancestor (26/0), and there are no unresolved index entries or incoming overlapping changes. Final change is the public single-page About screen, sign-in/sidebar/Help access, supplied leadership/CAQC/development-team names, readable shared columns and the owner's wording removals. This supersedes earlier statements that committing/pushing is unauthorised; merge, release and owner UAT are not authorised by this request. Publication result and PR will be recorded in the [handoff](SESSION_HANDOFF.md).

@@ -1,5 +1,9 @@
 # Next tasks
 
+## T-148 published for review: PR 178 (7 December 2026)
+
+[PR #178 — About page now included](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/178), branch `review-amitesh`, implementation `9453187`. Code conflict check passed locally and GitHub reports mergeable. First next step: review the PR and complete any required checks/approvals before deciding whether to merge. No merge, release or owner UAT performed.
+
 ## T-148 publication authorised (7 December 2026)
 
 Owner requested committing/pushing the final About page after checking conflicts and reporting its PR number. Implementation scope is the existing 15 changed/new source/documentation files on `review-amitesh`; ignored preview helpers/screenshots are excluded. Publish for review, then review the PR and decide whether to merge. Earlier no-commit/no-push notes are historical; no merge/release/UAT acceptance is inferred.

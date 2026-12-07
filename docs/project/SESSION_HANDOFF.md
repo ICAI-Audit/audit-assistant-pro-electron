@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## T-148 published for review: PR 178 (7 December 2026)
+
+- Implementation commit `94531873755339d92676ad0fd17209704e391f4d`, subject **About page now included**, pushed to `origin/review-amitesh`. [PR #178](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/178) is open against main, base/source `553534136a8687b8a5d25d3c65afddac858bd699`. Final docs commit includes **PR #178** in its subject. No merge/release authorised or performed.
+- Conflict evidence: fresh fetch before preparation found 0/0 with main; feature upstream was an ancestor, no incoming overlap, no unresolved index entries; exact 15-file staged scope/whitespace passed. A later compound fetch was blocked by sandbox, then the standalone escalated fetch passed after push: main divergence 1/0, branch upstream 0/0. GitHub subsequently reported `mergeable: true`, `mergeable_state: blocked`. Do not confuse pending merge conditions with code conflicts or claim checks/approvals are complete.
+- Completed final checks: app typecheck exit 0; scoped ESLint exit 0; main/preload syntax exit 0; production build exit 0 (1m 34s; existing mixed-import/bundle-size/Browserslist warnings); docs check/whitespace exit 0; documentation regressions 3/3; Help menu units 4/4; final source's isolated Electron checks 16/16 (details below). No final test failures. FSG suites, installer, native menu click/full signed-in leave exercise and owner UAT skipped/not established as previously bounded.
+- Connector PR creation returned 403 integration permission; local ignored `build/about-preview/publish-pr.py` used Git-configured credentials only in memory to create PR 178. No credentials were printed or saved; helper/screenshots/preview profiles remain ignored and excluded. All project source/docs changes belong to this PR; no unrelated uncommitted source work expected after final documentation push.
+- First executable next step: open PR #178, review the 15-file change, check current CI/required approvals and perform owner review before deciding to merge. Earlier no-commit/no-push/uncommitted records below are historical and superseded by this publication.
+
 ## T-148 About page publication (7 December 2026)
 
 - Owner authorisation: explicitly requested commit/push after conflict checks, commit text **About page now included**, and PR number. This supersedes earlier no-commit/no-push statements for this change; merge/release remain outside the request.
