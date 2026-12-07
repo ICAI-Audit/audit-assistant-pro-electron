@@ -138,6 +138,11 @@
       "guard": "ProtectedRoute"
     },
     {
+      "path": "/about",
+      "component": "AboutRoute",
+      "guard": "public"
+    },
+    {
       "path": "/help",
       "component": "HelpCentre",
       "guard": "ProtectedRoute"
@@ -1947,6 +1952,7 @@
     "src/modules/permanent-file/response.ts",
     "src/modules/permanent-file/types.ts",
     "src/modules/permanent-file/validation.ts",
+    "src/pages/AboutVera.tsx",
     "src/pages/AdminDashboard.tsx",
     "src/pages/Appointment.tsx",
     "src/pages/AuditExecution.tsx",
@@ -1977,6 +1983,7 @@
     "src/pages/SelectEngagement.tsx",
     "src/pages/Settings.tsx",
     "src/pages/TaxAudit.tsx",
+    "src/pages/aboutVera.css",
     "src/pages/admin-compact.css",
     "src/pages/auth.css",
     "src/pages/caat/tallyToCaat.test.ts",

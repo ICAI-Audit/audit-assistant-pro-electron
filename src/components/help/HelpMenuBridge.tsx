@@ -9,5 +9,6 @@ export function HelpMenuBridge() {
     () => subscribeHelpMenu(typeof window !== 'undefined' ? window.electronAPI : undefined, () => navigate('/help')),
     [navigate],
   );
+  useEffect(() => window.electronAPI?.onOpenAbout?.(() => navigate('/about')), [navigate]);
   return null;
 }

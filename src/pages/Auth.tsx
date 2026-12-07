@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth as sqliteAuth, getSQLiteClient } from '@/integrations/sqlite/client';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -468,7 +468,7 @@ export default function Auth() {
           <h1><VeraLogo className="auth-brand-logo" /></h1>
           <p>Professional audit management for chartered accountants</p>
         </div>
-        <div className="ml-auto"><ThemeToggle /></div>
+        <div className="ml-auto flex items-center gap-4"><Link to="/about" className="text-xs text-primary hover:underline">About ICAI VERA</Link><ThemeToggle /></div>
       </header>
 
       <div className="auth-stage">

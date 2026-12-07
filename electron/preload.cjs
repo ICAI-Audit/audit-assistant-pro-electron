@@ -207,6 +207,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('help:open-help-centre', listener);
     return () => ipcRenderer.removeListener('help:open-help-centre', listener);
   },
+  onOpenAbout: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on('help:open-about', listener);
+    return () => ipcRenderer.removeListener('help:open-about', listener);
+  },
   ledgerAnalysis: {
     tallyCompanies: (opts) => ipcRenderer.invoke('ledger-analysis:tally-companies', opts),
     tallyFetch: (opts) => ipcRenderer.invoke('ledger-analysis:tally-fetch', opts),
