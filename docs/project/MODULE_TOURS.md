@@ -58,6 +58,7 @@ To refresh the tours after a UI change: on `docs/user-manual`, merge the branch 
 
 ## Limits
 
+- Tour 10 (Audit Report) and the manual's Audit Report screenshots show the screens as they were before T-147 (7 December 2026) and need re-recording once that change is merged.
 - The tours show the application as it was at the recording commit. A later UI change makes the affected tour out of date until it is re-recorded.
 - Where a feature did not work at recording time the tour says so rather than hiding it; these are recorded as defects on the documentation branch (`docs/manual/_findings.md`) and are not fixed by this change.
 - Screens drawn without the top bar (the sign-in screen) have no Help button; Getting Started covers them, and the Help Centre is one click away after signing in.

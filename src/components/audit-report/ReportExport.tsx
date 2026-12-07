@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
+import { Panel, PanelBody, PanelHeader } from '@/components/vera/layout';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { 
   Download, 
   FileText, 
-  FileCheck, 
-  Lock,
-  Unlock,
+  FileCheck,
+  FileDown,
+  Circle,
   AlertTriangle,
   CheckCircle2
 } from 'lucide-react';
@@ -44,11 +43,13 @@ import {
 } from 'docx';
 import caIndiaLogo from '@/assets/ca-india-logo.jpg';
 import { WordIcon } from '@/components/icons/WordIcon';
-import { PdfIcon } from '@/components/icons/PdfIcon';
 import { AuditReportGenerator } from '@/services/auditReportGenerator';
 import { useAuditReportDocument } from '@/hooks/useAuditReportDocument';
 import { EvidenceLinksField } from '@/components/evidence/EvidenceLinksField';
 import { auditReportPlace } from '@/lib/reportEvidence';
+import { reportFileName } from '@/lib/auditReportFileName';
+import { longDateFromIso } from '@/lib/auditReportDates';
+import { StatusChip } from './ui/StatusChip';
 import { convertHtmlToDocxElements } from '@/utils/htmlToDocx';
 import { REPORT_PREVIEW_STYLES } from '@/utils/auditReportPreviewStyles';
 import { formatFinancialYearAsReportDate } from '@/utils/dateFormatting';
@@ -84,7 +85,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
   const { kams } = useKeyAuditMatters(engagementId);
   const { currentEngagement } = useEngagement();
   const { content: mainContent } = useAuditReportContent(engagementId);
-  const { content: ifcContent } = useIFCReportContent(engagementId);
+  const { content: ifcContent, loading: ifcLoading } = useIFCReportContent(engagementId);
   const { document: mainPreviewDoc } = useAuditReportDocument(
     engagementId,
     MAIN_REPORT_PREVIEW_SECTION,
@@ -169,6 +170,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
       clientName: currentEngagement?.client_name || '',
       financialYear: financialYearLabel,
       signature: reportSignatureLines({ setup, firmSettings, signingPartner }),
+      annexureLetter: setup?.caro_annexure_letter || 'A',
     }),
     [caroResponses, applicableClauses, currentEngagement?.client_name, financialYearLabel, setup, firmSettings, signingPartner]
   );
@@ -183,14 +185,6 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
   const hasProfitOrLoss = Boolean(setup.company_profit_or_loss);
 
   const completedResponses = applicableClauses.filter((row) => caroStatus(caroResponses[row.id]) === 'completed');
-  const completionPercentage = applicableClauses.length > 0 
-    ? Math.round((completedResponses.length / applicableClauses.length) * 100)
-    : 0;
-
-  const canExport = hasProfitOrLoss && (completedResponses.length > 0 || setup.caro_applicable_status === 'not_applicable');
-
-  // Check if report details are complete
-  const isReportDetailsComplete = signingPartner && (setup as any).report_date && (setup as any).report_city;
 
   const buildFullReportSections = () => {
     const sections = [resolvedMainPreviewHtml];
@@ -248,7 +242,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
 
     try {
       if (!hasProfitOrLoss) {
-        toast.error('Select Profit or Loss before exporting.');
+        toast.error('Choose Profit or Loss before exporting.');
         return;
       }
       const sections = buildFullReportSections();
@@ -259,9 +253,9 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
       const html = sections.join('<div class="page-break"></div>');
       await renderHtmlToPdf(
         html,
-        `Audit_Report_${reportData.entityName.replace(/\s+/g, '_')}_FY${reportData.financialYear}.pdf`
+        reportFileName('pack', reportData.entityName, reportData.financialYear, 'pdf')
       );
-      toast.success('Full Audit Report (PDF) generated successfully!');
+      toast.success('PDF downloaded');
     } catch (error) {
       console.error('Error generating PDF:', error);
       toast.error('Failed to generate PDF');
@@ -283,8 +277,8 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
         toast.error('CARO preview is empty.');
         return;
       }
-      await renderHtmlToPdf(html, `CARO_2020_Annexure_${engagementId.slice(0, 8)}.pdf`);
-      toast.success('CARO Annexure generated successfully');
+      await renderHtmlToPdf(html, reportFileName('caro', reportData.entityName, reportData.financialYear, 'pdf'));
+      toast.success('CARO annexure PDF downloaded');
     } catch (error) {
       console.error('Error generating PDF:', error);
       toast.error('Failed to generate PDF');
@@ -869,7 +863,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
       link.click();
       URL.revokeObjectURL(url);
 
-      toast.success('Full Audit Report (Word) generated successfully!');
+      toast.success('Word file downloaded');
     } catch (error) {
       console.error('Error generating Word document:', error);
       toast.error('Failed to generate Word document');
@@ -883,7 +877,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
 
     try {
       if (!hasProfitOrLoss) {
-        toast.error('Select Profit or Loss before exporting.');
+        toast.error('Choose Profit or Loss before exporting.');
         return;
       }
       const html = resolvedMainPreviewHtml;
@@ -893,9 +887,9 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
       }
       await renderHtmlToPdf(
         html,
-        `Main_Report_${reportData.entityName.replace(/\s+/g, '_')}_FY${reportData.financialYear}.pdf`
+        reportFileName('main', reportData.entityName, reportData.financialYear, 'pdf')
       );
-      toast.success('Main report generated successfully!');
+      toast.success('Main report PDF downloaded');
     } catch (error) {
       console.error('Error generating PDF:', error);
       toast.error('Failed to generate PDF');
@@ -909,7 +903,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
 
     try {
       if (!hasProfitOrLoss) {
-        toast.error('Select Profit or Loss before exporting.');
+        toast.error('Choose Profit or Loss before exporting.');
         return;
       }
       const sections = buildFullReportSections();
@@ -998,11 +992,11 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Audit_Report_${reportData.entityName.replace(/\s+/g, '_')}_FY${reportData.financialYear}.docx`;
+      link.download = reportFileName('pack', reportData.entityName, reportData.financialYear, 'docx');
       link.click();
       URL.revokeObjectURL(url);
 
-      toast.success('Full Audit Report (Word) generated successfully!');
+      toast.success('Word file downloaded');
     } catch (error) {
       console.error('Error generating Word document:', error);
       toast.error('Failed to generate Word document');
@@ -1011,66 +1005,163 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
     }
   };
 
+  const caroLetter = setup.caro_annexure_letter || 'A';
+  const ifcLetter = setup.ifc_annexure_letter || 'B';
+  const caroPending = applicableClauses.length - completedResponses.length;
+  const hasPartner = Boolean(signingPartner);
+  const hasDateAndPlace = Boolean((setup as any).report_date && (setup as any).report_city);
+  const hasUdin = Boolean((setup as any).udin);
+  const mainReady = Boolean(resolvedMainPreviewHtml.trim());
+  const savedPreview = {
+    main: Boolean(mainPreviewDoc?.content_html?.trim()),
+    ifc: Boolean(ifcPreviewDoc?.content_html?.trim()),
+    caro: Boolean(caroPreviewDoc?.content_html?.trim()),
+  };
+  // The IFC report counts as written once a saved preview exists or any of its saved sections has text.
+  const hasText = (value?: string | null) =>
+    Boolean(value && value.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
+  const ifcWritten =
+    savedPreview.ifc ||
+    Boolean(
+      ifcContent &&
+        [
+          ifcContent.opinion_paragraph,
+          ifcContent.basis_for_opinion,
+          ifcContent.management_responsibility_section,
+          ifcContent.auditor_responsibility_section,
+          ifcContent.ifc_meaning_section,
+          ifcContent.inherent_limitations_section,
+        ].some(hasText)
+    );
+
+  type CheckLine = { key: string; ok: boolean; optional?: boolean; label: string; detail: string; href?: string; linkText?: string };
+  const checks: CheckLine[] = [
+    {
+      key: 'result',
+      ok: hasProfitOrLoss,
+      label: 'Result for the year',
+      detail: hasProfitOrLoss
+        ? `Company made a ${setup.company_profit_or_loss === 'loss' ? 'loss' : 'profit'}`
+        : 'Choose profit or loss before you download',
+      href: '#/audit-report?tab=main-report',
+      linkText: 'Choose',
+    },
+    {
+      key: 'main',
+      ok: mainReady,
+      label: 'Main report',
+      detail: mainReady ? 'Ready' : 'The main report is empty',
+      href: '#/audit-report?tab=main-report',
+      linkText: 'Open',
+    },
+  ];
+  if (includeIfc && !ifcLoading) {
+    checks.push({
+      key: 'ifc',
+      ok: ifcWritten,
+      label: 'IFC report',
+      detail: ifcWritten ? 'Ready' : 'Not written yet',
+      href: '#/audit-report?tab=ifc',
+      linkText: 'Open IFC',
+    });
+  }
+  if (includeCaro) {
+    checks.push({
+      key: 'caro',
+      ok: applicableClauses.length > 0 && caroPending === 0,
+      label: 'CARO 2020 rows',
+      detail: `${completedResponses.length} of ${applicableClauses.length} done`,
+      href: '#/audit-report?tab=caro',
+      linkText: 'Open CARO',
+    });
+  }
+  checks.push(
+    {
+      key: 'partner',
+      ok: hasPartner,
+      label: 'Signing partner',
+      detail: hasPartner ? String(signingPartner?.name ?? '') : 'Not chosen yet',
+      href: '#/audit-report?tab=setup',
+      linkText: 'Open Setup',
+    },
+    {
+      key: 'date-place',
+      ok: hasDateAndPlace,
+      label: 'Report date and place',
+      detail: hasDateAndPlace
+        ? `${(setup as any).report_city}, ${longDateFromIso((setup as any).report_date) ?? (setup as any).report_date}`
+        : 'Add the report date and the place of signing',
+      href: '#/audit-report?tab=setup',
+      linkText: 'Open Setup',
+    },
+    {
+      key: 'udin',
+      ok: hasUdin,
+      optional: true,
+      label: 'UDIN (optional)',
+      detail: hasUdin ? String((setup as any).udin) : 'Not added. You can download without it.',
+      href: '#/audit-report?tab=setup',
+      linkText: 'Open Setup',
+    },
+  );
+
+  // The line under the checklist follows the checklist: green only when every line is done or optional.
+  const checklistDone = checks.every((line) => line.ok || line.optional);
+
+  const linkClass =
+    'rounded-sm text-[13px] font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none';
+  const savedNote = (saved: boolean) =>
+    saved ? <span className="text-xs text-subtle"> · Uses the saved preview</span> : null;
+
   return (
-    <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto scrollbar-thin lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
-      {/* Completion Status */}
-      <Panel className="lg:min-h-0">
+    <div className="grid min-h-0 flex-1 content-start items-start gap-4 overflow-y-auto pb-1 scrollbar-thin xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <Panel>
         <PanelHeader
           icon={FileCheck}
           tone="success"
-          title="Report Completion Status"
-          subtitle="Review the completion status before generating the final report"
+          title="Before you download"
+          subtitle="Check the report is ready"
+          actions={<StatusChip status={setup.report_status} locked={Boolean(setup.locked)} />}
         />
         <PanelBody className="space-y-3">
-          <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-[10px] border bg-muted/40 px-2 py-3 text-center">
-                <p className="text-2xl font-bold">{completionPercentage}%</p>
-                <p className="text-[13px] text-muted-foreground">CARO Completion</p>
-              </div>
-              <div className="rounded-[10px] border bg-muted/40 px-2 py-3 text-center">
-                <p className="text-2xl font-bold">{completedResponses.length}</p>
-                <p className="text-[13px] text-muted-foreground">Clauses Completed</p>
-              </div>
-              <div className="rounded-[10px] border bg-muted/40 px-2 py-3 text-center">
-                <p className="text-2xl font-bold">{applicableClauses.length - completedResponses.length}</p>
-                <p className="text-[13px] text-muted-foreground">Clauses Pending</p>
-              </div>
-          </div>
+          <ul className="divide-y divide-border" aria-label="Report checklist">
+            {checks.map((line) => {
+              const open = !line.ok && !line.optional;
+              return (
+                <li key={line.key} className="flex items-start gap-3 py-2.5">
+                  {line.ok ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" role="img" aria-label="Done" />
+                  ) : open ? (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" role="img" aria-label="Needs attention" />
+                  ) : (
+                    <Circle className="mt-0.5 h-4 w-4 shrink-0 text-subtle" role="img" aria-label="Optional" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-foreground">{line.label}</p>
+                    <p className="break-words text-[13px] text-muted-foreground">{line.detail}</p>
+                  </div>
+                  {!line.ok && line.href && (
+                    <a href={line.href} className={linkClass} aria-label={`${line.linkText}: ${line.label}`}>
+                      {line.linkText}
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
 
-          {completionPercentage < 100 && setup.caro_applicable_status !== 'not_applicable' && (
-            <Alert className="border-warning">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              <AlertDescription>
-                Some CARO clauses are not yet completed. You can still generate a draft report.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {!hasProfitOrLoss && (
-            <Alert className="border-warning">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              <AlertDescription>
-                Select Profit or Loss in the Main Report configuration before exporting.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {!isReportDetailsComplete && (
-            <Alert className="border-warning">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              <AlertDescription>
-                Report signing details are incomplete. Please go to Setup tab and fill in the Signing Partner, Report Date, Place, and UDIN before generating the final report.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {canExport && isReportDetailsComplete && (
-            <Alert className="border-success">
-              <CheckCircle2 className="h-4 w-4 text-success" />
-              <AlertDescription>
-                You can now generate the audit report. Use "Generate Full Report Pack" for a complete report.
-              </AlertDescription>
-            </Alert>
+          {hasProfitOrLoss && (
+            checklistDone ? (
+              <Alert className="border-success">
+                <CheckCircle2 className="h-4 w-4 text-success" />
+                <AlertDescription>You can now download the report.</AlertDescription>
+              </Alert>
+            ) : (
+              <Alert className="border-warning">
+                <AlertTriangle className="h-4 w-4 text-warning" />
+                <AlertDescription>You can download now, but some items above are not finished.</AlertDescription>
+              </Alert>
+            )
           )}
 
           {/* T-141: the report as signed (with its UDIN) and its support, kept in the Evidence Vault. */}
@@ -1083,112 +1174,71 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
             className="border-t pt-3"
           />
         </PanelBody>
-        <PanelFooter className="justify-between">
-          <div>
-            <h4 className="text-sm font-medium">Report Status</h4>
-            <p className="text-[13px] text-muted-foreground">
-              {setup.locked ? 'Report is locked and finalized' : 'Report is in draft mode'}
-            </p>
-          </div>
-            {setup.locked ? (
-              <Badge variant="destructive" className="gap-1">
-                <Lock className="h-3 w-3" />
-                Locked
-              </Badge>
-            ) : (
-              <Badge variant="secondary" className="gap-1">
-                <Unlock className="h-3 w-3" />
-                Draft
-              </Badge>
-            )}
-        </PanelFooter>
       </Panel>
 
-      {/* Export Options */}
-      <Panel className="lg:min-h-0">
+      <Panel>
         <PanelHeader
           icon={Download}
           tone="primary"
-          title="Export Report Pack"
-          subtitle="Generate and download the complete audit report package"
+          title="Download"
+          subtitle="Save the report to your computer"
         />
-        <PanelBody>
-          <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-3 rounded-[10px] border border-primary/40 bg-card p-4">
-                <div className="flex items-center gap-3">
-                  <PdfIcon className="h-8 w-8" />
-                  <div>
-                    <h3 className="text-sm font-semibold">Full Report Pack (PDF)</h3>
-                    <p className="text-[13px] text-muted-foreground">Main + IFC + CARO (as applicable)</p>
-                  </div>
-                </div>
-                <Button size="sm"
-                  className="w-full gap-2" 
-                  onClick={generateFullAuditReportPDF}
-                  disabled={generating}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download PDF'}
-                </Button>
-                <p className="text-center text-xs text-muted-foreground">Standard PDF format</p>
+        <PanelBody className="space-y-4">
+          <section aria-labelledby="export-pack-title" className="space-y-3 rounded-[10px] border border-primary/40 bg-card p-4">
+            <div className="flex items-start gap-3">
+              <FileText className="mt-0.5 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 id="export-pack-title" className="text-sm font-semibold">Full report pack</h3>
+                <p className="text-[13px] text-muted-foreground">One file with these parts:</p>
               </div>
-              <div className="flex flex-col gap-3 rounded-[10px] border border-primary/40 bg-card p-4">
-                <div className="flex items-center gap-3">
-                  <WordIcon className="h-8 w-8" />
-                  <div>
-                    <h3 className="text-sm font-semibold">Full Report Pack (Word)</h3>
-                    <p className="text-[13px] text-muted-foreground">Main + IFC + CARO with Letterhead</p>
-                  </div>
-                </div>
-                <Button size="sm"
-                  className="w-full gap-2" 
-                  onClick={generateFullAuditReportWord}
-                  disabled={generating}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download Word'}
-                </Button>
-                <p className="text-center text-xs text-muted-foreground">Editable with Firm Letterhead</p>
+            </div>
+            <ul className="space-y-0.5 text-[13px] text-muted-foreground">
+              <li>Main report{savedNote(savedPreview.main)}</li>
+              {includeIfc && <li>IFC report, Annexure {ifcLetter}{savedNote(savedPreview.ifc)}</li>}
+              {includeCaro && <li>CARO 2020, Annexure {caroLetter}{savedNote(savedPreview.caro)}</li>}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" className="gap-2" onClick={generateFullAuditReportWord} disabled={generating}>
+                <WordIcon className="h-4 w-4" />
+                {generating ? 'Generating...' : 'Download Word'}
+              </Button>
+              <Button size="sm" className="gap-2" onClick={generateFullAuditReportPDF} disabled={generating}>
+                <FileDown className="h-4 w-4" aria-hidden="true" />
+                {generating ? 'Generating...' : 'Download PDF'}
+              </Button>
+            </div>
+            <p className="text-xs text-subtle">Word has the firm letterhead and can be edited. PDF is ready to share.</p>
+          </section>
+
+          <div className="divide-y divide-border rounded-[10px] border">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground">Main report only</p>
+                <p className="text-[13px] text-muted-foreground">
+                  Independent Auditor's Report{savedNote(savedPreview.main)}
+                </p>
               </div>
-              <div className="flex flex-col gap-3 rounded-[10px] border bg-card p-4">
-                <div className="flex items-center gap-3">
-                  <PdfIcon className="h-8 w-8" />
-                  <div>
-                    <h3 className="text-sm font-semibold">CARO Only (PDF)</h3>
-                    <p className="text-[13px] text-muted-foreground">Annexure B - CARO Report</p>
-                  </div>
-                </div>
-                <Button size="sm"
-                  className="w-full gap-2" 
-                  variant="outline"
-                  onClick={generateCAROPDF}
-                  disabled={generating || !includeCaro}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download CARO PDF'}
-                </Button>
-                {!includeCaro && (
-                  <p className="text-center text-xs text-muted-foreground">Not applicable for this engagement.</p>
-                )}
+              <Button size="sm" variant="outline" className="gap-2" onClick={generateMainReportPDF} disabled={generating}>
+                <Download className="h-4 w-4" />
+                {generating ? 'Generating...' : 'Download main report PDF'}
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground">CARO 2020 only</p>
+                <p className="text-[13px] text-muted-foreground">
+                  {includeCaro ? (
+                    <>Annexure {caroLetter}{savedNote(savedPreview.caro)}</>
+                  ) : (
+                    'CARO does not apply to this company.'
+                  )}
+                </p>
               </div>
-              <div className="flex flex-col gap-3 rounded-[10px] border bg-card p-4">
-                <div className="flex items-center gap-3">
-                  <FileText className="h-8 w-8 text-muted-foreground" />
-                  <div>
-                    <h3 className="text-sm font-semibold">Main Report Only</h3>
-                    <p className="text-[13px] text-muted-foreground">Independent Auditor's Report</p>
-                  </div>
-                </div>
-                <Button size="sm"
-                  className="w-full gap-2"
-                  variant="outline"
-                  onClick={generateMainReportPDF}
-                  disabled={generating}
-                >
-                  <Download className="h-4 w-4" />
-                  {generating ? 'Generating...' : 'Download Main Report PDF'}
-                </Button>
-              </div>
+              <Button size="sm" variant="outline" className="gap-2" onClick={generateCAROPDF} disabled={generating || !includeCaro}>
+                <Download className="h-4 w-4" />
+                {generating ? 'Generating...' : 'Download CARO PDF'}
+              </Button>
+            </div>
           </div>
         </PanelBody>
       </Panel>

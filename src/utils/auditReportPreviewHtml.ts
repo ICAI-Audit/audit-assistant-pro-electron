@@ -87,7 +87,7 @@ export const buildIfcPreviewHtml = ({
   const sections: string[] = [];
 
   sections.push(
-    wrapParagraph("ANNEXURE B TO THE INDEPENDENT AUDITOR'S REPORT", 'title'),
+    wrapParagraph(`ANNEXURE ${setup?.ifc_annexure_letter || 'B'} TO THE INDEPENDENT AUDITOR'S REPORT`, 'title'),
     wrapParagraph(
       "(Referred to in paragraph 2 under 'Report on Other Legal and Regulatory Requirements' section of our report of even date)",
       'subtitle'
@@ -178,6 +178,7 @@ export const buildCaroPreviewHtml = ({
   financialYear = '',
   signature = [],
   withOrderText = false,
+  annexureLetter = 'A',
 }: {
   responses: Record<string, CaroResponse>;
   rows: CaroRow[];
@@ -185,10 +186,11 @@ export const buildCaroPreviewHtml = ({
   financialYear?: string;
   signature?: string[];
   withOrderText?: boolean;
+  annexureLetter?: string;
 }) => {
   const sections: string[] = [];
   sections.push(
-    wrapParagraph('Annexure - A to the Auditors\' Report', 'title'),
+    wrapParagraph(`Annexure - ${annexureLetter || 'A'} to the Auditors' Report`, 'title'),
     wrapParagraph(
       "(Referred to in paragraph 1 under 'Report on Other Legal and Regulatory Requirements' section of our report of even date)",
       'subtitle'
