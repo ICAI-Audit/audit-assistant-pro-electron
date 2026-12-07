@@ -1,5 +1,19 @@
 # Current status
 
+## Application regression (7 December 2026)
+
+- Requested application-wide testing on `main` at `8d2a0bd`, using isolated synthetic data; no task ID assigned. Passing unit, build, native, PDF Tools UI (181/181) and several integration checks do not establish that every module works. Financial Statement Review integration and UI checks failed, Tax Audit UI stopped after failures and a timeout, and two client UI harnesses did not complete. See [handoff](SESSION_HANDOFF.md#application-regression-7-december-2026).
+- No product code or client data changed. Live Tally, complete end-to-end workflows, installed package and owner UAT remain unverified. The approved full FSR internal rename remains pending.
+
+## FSR internal rename investigation (7 December 2026)
+
+- The owner requested replacing internal FSG identifiers with FSR and selected a full migration, including database identifiers. Selected task: FSR internal rename; no backlog ID assigned. Affected features include F-007, F-008 and F-009.
+- Investigation only: no application or client database changes were made. An isolated synthetic SQLite experiment preserved branch rows, constraints and a backup across a table rename, and rolled back a name collision. It is not an implemented migration. The rename also crosses Electron IPC, module and asset paths, per-user files, and renderer consolidation selections; see [handoff](SESSION_HANDOFF.md#fsr-internal-rename-investigation-7-december-2026).
+
+## Local main synchronization (7 December 2026)
+
+- Local `main` fast-forwarded from `c258c8c` to `8d2a0bd` after the owner delegated the decision. The three pre-existing documentation edits were preserved and reconciled; no push or client-data operation. The five FSG integration failures reproduce with the same assertion names at both commits; the previously recorded FSG UI failure also remains. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-7-december-2026).
+
 ## T-148 published: About page now included, PR 178 (7 December 2026)
 
 Committed as `94531873755339d92676ad0fd17209704e391f4d` (**About page now included**) and pushed to `origin/review-amitesh`. [PR #178](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/178) is open against `main`. Fresh main remained `5535341`; ancestry and exact 15-file scope passed, no unresolved conflicts, remote/local branch divergence 0/0 after push. GitHub reports `mergeable: true`; merge state `blocked` is distinct from a code conflict, and no CI/approval completion is claimed. Typecheck, scoped lint, syntax, final production build, docs and local tests passed (details in handoff). Owner UAT/merge/release remain pending. Connector creation returned 403; configured Git credential fallback created the PR with credentials held only in memory. Final documentation commit records PR #178 in its message; no source changes after final validation.
@@ -296,6 +310,19 @@ Owner-supplied company workbook is now the editable default for new company note
 - **Requested (owner, 6 December 2026):** make the Form 26 Gross Profit calculator easy to find (a button in the row and a note, no banner). Cash Flow rows say only Increase or Decrease, as the figure shows, in brackets when it is a minus. Rows added to the Cash Flow move up or down within their own section only. Branch `Aditya`, committed and pushed for a pull request on the owner's instruction. (The first commit message says T-135; that number was already used on `main`.)
 - **Changed:** `Ratio/Form3CD.jsx` (button on its own line in row b; "From Trading A/c" under the amount). `utils/cashFlow.js` (`movementLabel`, `moveCustomRow`, `sectionItemIds`; an added row may carry `before`). `CFS/index.jsx` (up and down arrows). One function gives the wording to the screen, PDF and Excel. When the two years moved in opposite directions, the row keeps "(Increase) / decrease".
 - **Checks:** `cashFlow.test.js` 7/7; app on a copy of the database (BEEKAY): wording and row moves checked on screen. Further checks are listed in the pull request.
+
+## Local main synchronization preview (7 December 2026)
+
+- At preview time local `main` was at `c258c8c`; fetched `origin/main` was `8d2a0bd` (72 incoming commits, 487 changed paths). No remote branch had commits outside the fetched `origin/main`.
+- A separate worktree reconciled the three overlapping local documentation edits. Build, typecheck, documentation, FSG unit, migration, evidence, global search, engagement access, Permanent File and authorization checks passed. FSG integration failed 5 of 481 and FSG UI failed 1 of 251. Incoming whitespace check also failed. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-preview-7-december-2026).
+
+## Local main synchronization: PR #160 (4 December 2026)
+
+- Requested: fetch and merge the latest Git code locally, then test. Selected task: Git synchronization only; no new backlog task ID. Incoming changes document T-132 to T-134 and features F-006, F-010 and F-018.
+- Local `main` fast-forwarded from `be2774c` to `c258c8c` (PR #160; two commits, 35 changed paths). `HEAD` matches `origin/main`; no push or application-data operation.
+- Passed: CARO report and FSG unit tests 125/125; application type check; database migrations 4/4; T-003 authorization 28/28; renderer build; project documentation check; whitespace check. `npm run docs:inventory` reported 34 routes, 11 schema files and 267 test files; reviewed the refresh and confirmed no content change.
+- Failed: `npm run test:fsg` 458/463 (two T-035 mappedTB override "record not found" failures and three engagement-summary expectations); `npm run test:fsg-ui` 237/238 (the existing "PI the order is saved" failure). These failures were already recorded for the incoming changes / main; they were not fixed or independently rerun on the pre-merge commit. Two non-gating screenshot captures had no frame within 15 seconds. The production renderer build completed successfully.
+- Not verified: live Tally, owner UAT, CARO Word/PDF output and packaged-app behavior. See the [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-160-4-december-2026).
 
 ## T-134 Faster statements, CARO preview, Tax Audit window (4 December 2026)
 

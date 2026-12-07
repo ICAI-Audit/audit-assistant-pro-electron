@@ -1,5 +1,9 @@
 # Next tasks
 
+Application regression, 7 December 2026: reproduce and investigate the incomplete Tax Audit and client UI tests and the Financial Statement Review failures against isolated synthetic profiles; distinguish stale test fixtures from actual defects before changing financial, lock or tax behaviour. See [handoff](SESSION_HANDOFF.md#application-regression-7-december-2026). No implementation fix is implied by this test request.
+
+FSR internal rename, 7 December 2026: owner selected a full migration, including database identifiers. Implementation is pending. First map and test an isolated pre-schema upgrade for the existing branch table, per-user files and consolidation selections, including backup, restore and interrupted-upgrade recovery; see [handoff](SESSION_HANDOFF.md#fsr-internal-rename-investigation-7-december-2026).
+
 ## T-148 published for review: PR 178 (7 December 2026)
 
 [PR #178 — About page now included](https://github.com/ICAI-Audit/audit-assistant-pro-electron/pull/178), branch `review-amitesh`, implementation `9453187`. Code conflict check passed locally and GitHub reports mergeable. First next step: review the PR and complete any required checks/approvals before deciding whether to merge. No merge, release or owner UAT performed.
@@ -79,6 +83,10 @@ T-136, 4 December 2026: Permanent File steps 2.1 to 4 are written; automated che
 These are recommended tasks derived from the review. They do not grant approval to expand product scope or change professional rules. A new user instruction may select a different task. Record active work here and retain completed task IDs with evidence.
 
 One Settings area, 5 December 2026 (uncommitted, no backlog task ID): owner to decide whether unused accounts may be deleted, then review. See [handoff](SESSION_HANDOFF.md#one-settings-area-5-december-2026).
+
+Local synchronization, 7 December 2026: `main` is at `8d2a0bd`. Investigate the existing FSG integration and policy-order UI failures without changing financial rules merely to make tests pass. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-7-december-2026).
+
+Local synchronization, 4 December 2026: PR #160 is on local `main` at `c258c8c`. The fresh FSG integration and UI checks retain five and one failures respectively, as recorded in [current status](CURRENT_STATUS.md) and the [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-160-4-december-2026). Investigate against the pre-merge baseline before proposing fixes; owner review/UAT remains pending.
 
 Local synchronization, 3 December 2026: PR #159 merged locally with the recovery commit; investigate the recorded FSG test failures and obtain owner review before treating the incoming FSG changes as accepted. See [handoff](SESSION_HANDOFF.md#local-main-synchronization-pr-159-3-december-2026).
 
