@@ -230,6 +230,18 @@ Owner-supplied company workbook is now the editable default for new company note
 
 - Owner asked for the fix. The audit report Word export drew `ca-india-logo.jpg` (1920×1357) as a 132×132 square; it is now 132×93. Branch `ui-redesign`, not merged, not owner-accepted. Checks and limits: [handoff](SESSION_HANDOFF.md#word-report-letterhead-logo-4-december-2026).
 
+## T-147 Policy blanks in red braces; Income-tax Act, 2025 in FSG (7 December 2026)
+
+- **Requested (owner, 7 December 2026):** in the default accounting policies, each blank to fill (date of incorporation, nature of business) should be in { } and red. "Income-tax Act, 1961" should read "Income-tax Act, 2025" wherever it appears. Branch `Aditya`; not committed.
+- **Changed:**
+  - `data/companyPolicyRows.json`: blanks are now `{date of incorporation}`, `{nature of business, e.g. ...}` and `{number of} years`. The current-tax policy and the undisclosed-income disclosure name the Income-tax Act, 2025.
+  - `utils/generalNoteDefaults.js`: `markBlanks`, `unmarkFilled` and `withMarkedBlanks`.
+  - `GeneralNotes/index.jsx`: a `fillBlank` editor mark keeps the red. A blank typed over loses the red before it is saved. A saved note with the old [ ] blanks gets the { } form when opened.
+  - Dep (IT) screen and template: "Income-tax Act, 2025", Section 33 (formerly 32). The unconfirmed "Sec. 50" is dropped.
+- **Not changed:** Tax Audit (Form 3CD and its "About" text), which reports under the 1961 Act for years up to 2025-26. The non-company policy "Income Tax Rules, 1962", because the new Rules' name was not confirmed.
+- **Follow-up (same day):** saved notes with the old default wording are updated when opened: the 1961 sentences become 2025, and "not beyond -------" becomes `{date}` in red. VERA Tools > Related Parties (Post to Notes, Copy from VERA Tools, and the prompt) now replaces only the tables of the Related Party point and keeps its wording (`replaceTablesOnly` in `utils/relatedParties.js`).
+- **Checks:** FSG unit tests 166/166 (10 new); type check; `lint:fsr-ui`.
+
 ## T-146 Client facts typed once (6 December 2026)
 
 - **Requested (owner, 6 December 2026):** build all nine suggestions of the review "Client Data Entered Twice". The branch list sits on the client form. The signing partner is optional. Fees are not carried forward. CARO is left as it is. Branch `Aditya`; not committed.

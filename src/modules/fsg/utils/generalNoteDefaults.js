@@ -35,6 +35,61 @@ const trRow = (cells) => `<tr>${cells.join('')}</tr>`
 const tableHtml = (headers, rows) =>
   `<table><tbody>${trRow(headers.map(thCell))}${rows.map(r => trRow(r.map(cell => tdCell(cell)))).join('')}</tbody></table>`
 
+// ── Blanks to fill (T-147) ─────────────────────────────────────────────────
+// A blank the user must fill is written in braces, {date of incorporation}, and shown in red so it is easy to spot.
+// The red is a <span data-fill> around the braces. Once the user types over the blank and the braces are gone, the
+// span is dropped (unmarkFilled), so filled-in text never prints red.
+const FILL_OPEN = '<span data-fill="" style="color:#dc2626">'
+const BLANK = /\{[^{}<>]+\}/g
+
+/** Wraps every {...} in the HTML's text (not inside a tag, not already wrapped) in the red span. */
+export function markBlanks(html) {
+  if (!html || !html.includes('{')) return html
+  let inFill = 0
+  return String(html).split(/(<[^>]+>)/).map(part => {
+    if (part.startsWith('<')) {
+      if (/^<span\b[^>]*data-fill/i.test(part)) inFill++
+      else if (inFill && /^<\/span>/i.test(part)) inFill--
+      return part
+    }
+    return inFill ? part : part.replace(BLANK, m => `${FILL_OPEN}${m}</span>`)
+  }).join('')
+}
+
+/** Drops the red span from a blank that has been filled in (its text no longer has braces). */
+export function unmarkFilled(html) {
+  if (!html || !html.includes('data-fill')) return html
+  return String(html).replace(/<span\b[^>]*data-fill[^>]*>([^<]*)<\/span>/gi, (whole, inner) => (/[{}]/.test(inner) ? whole : inner))
+}
+
+// The earlier default wording: blanks written in square brackets or as a line, and the 1961 Act. Only these exact
+// default phrases are changed in a saved note; anything the user wrote is left alone.
+const OLD_BLANKS = [
+  ['[date of incorporation]', '{date of incorporation}'],
+  ['[nature of business — e.g. manufacturing/trading of ...]', '{nature of business, e.g. manufacturing / trading of ...}'],
+  ['over a period of __________ years', 'over a period of {number of} years'],
+  ['not beyond -------', 'not beyond {date}'],
+  ['in accordance with the Income-tax Act, 1961.', 'in accordance with the Income-tax Act, 2025.'],
+  ['in the tax assessments under the Income Tax Act, 1961 (such as, search or survey or any other relevant provisions of the Income Tax Act, 1961)',
+    'in the tax assessments under the Income-tax Act, 2025 (such as, search or survey or any other relevant provisions of the Income-tax Act, 2025)'],
+]
+
+/** A saved note with the old [ ] blanks gets the { } form, shown red. Other text is not touched. */
+export function withMarkedBlanks(note) {
+  if (!note || !Array.isArray(note.points)) return note
+  let changed = false
+  const points = note.points.map(pt => {
+    if (typeof pt.contentHtml !== 'string') return pt
+    let html = pt.contentHtml
+    for (const [from, to] of OLD_BLANKS) if (html.includes(from)) html = html.split(from).join(to)
+    html = markBlanks(html)
+    if (html === pt.contentHtml) return pt
+    changed = true
+    return { ...pt, contentHtml: html }
+  })
+  return changed ? { ...note, points } : note
+}
+
 // The Financial Ratios table (styles, builder, refresh) lives in
 // utils/ratioTable.js — the PDF / Excel path refreshes it too.
 
@@ -65,7 +120,7 @@ export function defaultPointsCompany(entity, ratios) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Policy')
   const parsed = parsePolicyWorkbook(wb, linked)
   if (parsed.errors.length) throw new Error(parsed.errors.join(' '))
-  return parsed.points.map(pt => ({ ...pt, id: newPointId() }))
+  return parsed.points.map(pt => ({ ...pt, id: newPointId(), contentHtml: markBlanks(pt.contentHtml) }))
 }
 
 // Constitution 1 & 2 (Individual / Proprietorship / Partnership / LLP): the
@@ -143,7 +198,7 @@ export function resetGeneralNote(entity, ratios, saved) {
   if (!entityNouns(entity).isCompany) return fresh
   const parsed = parsePolicyWorkbook(buildPolicyFilledWorkbook(fresh), saved)
   if (parsed.errors.length) throw new Error(parsed.errors.join(' '))
-  return { ...saved, ...fresh, points: parsed.points,
+  return { ...saved, ...fresh, points: parsed.points.map(pt => ({ ...pt, contentHtml: markBlanks(pt.contentHtml) })),
     position: saved?.position ?? fresh.position,
     regulatoryStart: parsed.regulatoryStart,
     ratioAutoSnapshot: saved?.ratioAutoSnapshot ?? fresh.ratioAutoSnapshot }

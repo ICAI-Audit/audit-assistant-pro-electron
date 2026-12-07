@@ -33,7 +33,7 @@ const RESIDUAL_PCT = 0.05
 function slmRate(life) { return ((1 - RESIDUAL_PCT) / life) * 100 }
 function wdvRate(life) { return (1 - Math.pow(RESIDUAL_PCT, 1 / life)) * 100 }
 
-// ── IT Act 1961 — Block names (for template reference) ──────────────────────
+// ── Income-tax Act, 2025 — Block names (for template reference) ──────────────────────
 const IT_BLOCKS = [
   { id: 'B1',  name: 'Buildings — Residential',                  rate: 5  },
   { id: 'B2',  name: 'Buildings — Non-Residential / Commercial', rate: 10 },
@@ -48,7 +48,7 @@ const IT_BLOCKS = [
   { id: 'IA1', name: 'Intangible Assets (Know-how / Patents)',    rate: 25 },
 ]
 
-// ── IT Act 1961 — Block master for the "Dep (IT)" module ────────────────────
+// ── Income-tax Act, 2025 — Block master for the "Dep (IT)" module ────────────────────
 // This is the statutory WDV-rate table (Appendix I, IT Rules 1962) grouped by
 // Major Category, used to auto-fill Rate once a ledger is assigned a Block.
 // Kept separate from IT_BLOCKS above (which only feeds the existing "Dep"
@@ -180,7 +180,7 @@ export function registerDepreciationHandlers() {
       ['4. If the same ledger has both an opening balance AND an addition, create TWO separate rows — one row with Opening values (col I, J) and one row with the Addition amount (col K).'],
       ['5. Columns I–J (Gross Opening, Accum Dep Opening): Fill for Opening rows. When I has a value, D shows "Opening" and K-based dep formula applies only to opening.'],
       ['6. Column K (Additions): Fill for Addition rows. When K has a value, D shows "Addition" and I/J must be blank for that row.'],
-      ['7. Column H (IT Block): Optional — assign to an IT Act 1961 block for WDV/DTL-DTA computation.'],
+      ['7. Column H (IT Block): Optional — assign to an Income-tax Act, 2025 block for WDV/DTL-DTA computation.'],
       ['8. Columns N–T are auto-computed by Excel formulas — do NOT edit them.'],
       ['9. All amounts in ₹ (rupees). Do NOT include commas or currency symbols.'],
       ['10. Year-end date must be entered in cell B1 of the Assets sheet (format: DD/MM/YYYY or YYYY-MM-DD).'],
@@ -189,7 +189,7 @@ export function registerDepreciationHandlers() {
       ['Asset Category', 'Useful Life (Yrs)', 'SLM Rate (%)', 'WDV Rate (%)'],
       ...SCHEDULE_II.map(r => [r.category, r.life, +slmRate(r.life).toFixed(2), +wdvRate(r.life).toFixed(2)]),
       [''],
-      ['IT ACT 1961 — Block IDs (for Column H):'],
+      ['INCOME-TAX ACT, 2025 — Block IDs (for Column H):'],
       ['Block ID', 'Block Name', 'Rate (%)'],
       ...IT_BLOCKS.map(b => [b.id, b.name, b.rate]),
     ]
@@ -340,7 +340,7 @@ export function registerDepreciationHandlers() {
     return parsed
   })
 
-  // ── "Dep (IT)" — Income Tax Act, 1961 block-wise WDV module ────────────────
+  // ── "Dep (IT)" — Income-tax Act, 2025 block-wise WDV module ────────────────
 
   // Built-in block master (statutory rates) — always available, never edited.
   ipcMain.handle('dep:itBlocksMaster', async () => IT_BLOCKS_MASTER)

@@ -2567,7 +2567,7 @@ function buildAnnexuresPages(entity, activeTB, data, auditor, signatories, signA
       .map(g => ({ ...g, rows: g.rows.filter(r => !isZeroRow(r)) }))
       .filter(g => g.rows.length > 0)
 
-    // PPE only: which IT Act, 1961 block each ledger was assigned to (Dep
+    // PPE only: which Income-tax Act, 2025 block each ledger was assigned to (Dep
     // (IT) tab) — an extra transparency column, additional to the existing
     // Sub-note (asset-category) breakdown, never replacing it.
     const itBlockByLedger = note.itBlockByLedger

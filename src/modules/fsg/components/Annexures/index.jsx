@@ -373,7 +373,7 @@ function NoteAnnexure({ note, activeTB, prevTB, tbId, getRemark, onRemarkSaved, 
   const totalLedgers = getSubnoteGroups(note, levelFormat).reduce((s, g) => s + g.rows.length, 0)
   const visibleLedgers = groups.reduce((s, g) => s + g.rows.length, 0)
 
-  // PPE only: which Income Tax Act, 1961 block each ledger was assigned to
+  // PPE only: which Income-tax Act, 2025 block each ledger was assigned to
   // (see Dep (IT) tab) — shown as an extra transparency column, additional
   // to the existing Sub-note (asset-category) breakdown, never replacing it.
   const itBlockByLedger = note.itBlockByLedger

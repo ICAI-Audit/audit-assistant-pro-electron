@@ -1,7 +1,7 @@
 import { askDialog, confirmDialog, tellDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { withCurrentTitleDeedsText } from '../../utils/generalNoteText'
-import { useEditor, EditorContent } from '@tiptap/react'
+import { useEditor, EditorContent, Mark } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
@@ -44,7 +44,7 @@ import PolicyIndex from './PolicyIndex'
 import { useModalKeys } from '../../hooks/useModalKeys'
 import { preparedTable, relatedPartyTarget, withRelatedPartyTable, friendlyError, fmtAmt } from '../../utils/relatedParties'
 
-import { entityNouns, newPointId, defaultPointsCompany, defaultGeneralNote, resetGeneralNote, withNonCompanySections } from '../../utils/generalNoteDefaults'
+import { entityNouns, newPointId, defaultPointsCompany, defaultGeneralNote, resetGeneralNote, withNonCompanySections, withMarkedBlanks, unmarkFilled } from '../../utils/generalNoteDefaults'
 import { COMPANY_POLICY_VERSION } from '../../utils/generalNoteDefaults'
 import { upgradeCompanyPolicy } from '../../utils/companyPolicyUpgrade'
 export { defaultGeneralNote } from '../../utils/generalNoteDefaults'
@@ -68,6 +68,15 @@ function ToolbarButton({ onClick, active, disabled, title, children }) {
 
 // One rich-text box — the editor and toolbar every General Notes point uses,
 // and each "Comments on Ratios" paragraph below the ratio table.
+// T-147: a blank to fill, {date of incorporation}, shown red (utils/generalNoteDefaults.js markBlanks). Without this
+// mark the editor would drop the colour. Not inclusive, so typing just after a blank is plain text.
+const FillBlank = Mark.create({
+  name: 'fillBlank',
+  inclusive: false,
+  parseHTML: () => [{ tag: 'span[data-fill]' }],
+  renderHTML: () => ['span', { 'data-fill': '', style: 'color:#dc2626' }, 0],
+})
+
 function RichText({ html, onChange, quickInsert, minH = 'min-h-[80px]' }) {
   // The latest onChange, so an edit never saves through a stale point.
   const onChangeRef = useRef(onChange)
@@ -78,10 +87,11 @@ function RichText({ html, onChange, quickInsert, minH = 'min-h-[80px]' }) {
       Underline,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Table.configure({ resizable: true }),
-      TableRow, TableHeader, StyledTableCell,
+      TableRow, TableHeader, StyledTableCell, FillBlank,
     ],
     content: html || '<p></p>',
-    onUpdate: ({ editor }) => onChangeRef.current(editor.getHTML()),
+    // a blank typed over (no braces left) loses its red before it is saved
+    onUpdate: ({ editor }) => onChangeRef.current(unmarkFilled(editor.getHTML())),
   })
 
   // The editor reads `content` only when it mounts. When the HTML is replaced
@@ -305,6 +315,7 @@ export default function GeneralNotes({ entity, activeTB, prevTB, activeRsId }) {
         // are now (utils/ratioTable.js) — every other point is untouched.
         let clean = withNonCompanySections(withoutRatioIntro(saved), entity)
         if (entityNouns(entity).isCompany) clean = withCurrentTitleDeedsText(clean)   // a point still on the old standard wording takes the current one
+        clean = withMarkedBlanks(clean)   // T-147: blanks to fill shown as {…} in red
         if (!finLoading && finData) clean = refreshRatiosInNote(clean, finData)
         setNote(clean)
         if (clean !== saved) fsgApi?.saveGeneralNotes(entity.id, entityPeriodId, clean).catch(err => console.error('Failed to save General Notes:', err))
