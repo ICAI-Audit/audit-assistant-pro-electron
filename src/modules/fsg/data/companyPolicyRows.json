@@ -9,7 +9,7 @@
     "Significant Accounting Policy",
     "Company Overview",
     "Paragraph",
-    "___________________________________-was incorporated under the provisions of the Companies Act, 2013 on [date of incorporation]. The Company is engaged in the business of [nature of business — e.g. manufacturing/trading of ...]."
+    "___________________________________-was incorporated under the provisions of the Companies Act, 2013 on {date of incorporation}. The Company is engaged in the business of {nature of business, e.g. manufacturing / trading of ...}."
   ],
   [
     "Significant Accounting Policy",
@@ -141,7 +141,7 @@
     "",
     "",
     "Paragraph",
-    "Intangible assets are amortized on straight-line basis over a period of __________ years.  "
+    "Intangible assets are amortized on straight-line basis over a period of {number of} years.  "
   ],
   [
     "Significant Accounting Policy",
@@ -213,7 +213,7 @@
     "Significant Accounting Policy",
     "Foreign Currency Transactions",
     "Paragraph",
-    "Foreign currency transactions during the year are recorded at the rate of exchange prevailing on the date of the transactions. At the year end, all the monetary assets and liabilities other than long term foreign currency monetary items denominated in foreign currency are restated at the closing exchange rates. Exchange differences resulting from the settlement of such transactions and from the translation of such monetary assets and liabilities are recognised in the Statement of Profit and Loss.\nExchange rate variation (ERV) arising from settlement / translation of Long Term Foreign Currency Monetary Items, in so far as it relates to the acquisition / construction of capital assets (whether treated as borrowing cost or otherwise) have been adjusted in the carrying cost of the related capital assets / CWIP. Balance ERV, i.e. not related to acquisition / construction of capital assets is being accumulated in the ‘Foreign Currency Monetary Item Translation Difference Account’ (FCMITD) and amortized /adjusted over the balance period of such long term loan not beyond -------"
+    "Foreign currency transactions during the year are recorded at the rate of exchange prevailing on the date of the transactions. At the year end, all the monetary assets and liabilities other than long term foreign currency monetary items denominated in foreign currency are restated at the closing exchange rates. Exchange differences resulting from the settlement of such transactions and from the translation of such monetary assets and liabilities are recognised in the Statement of Profit and Loss.\nExchange rate variation (ERV) arising from settlement / translation of Long Term Foreign Currency Monetary Items, in so far as it relates to the acquisition / construction of capital assets (whether treated as borrowing cost or otherwise) have been adjusted in the carrying cost of the related capital assets / CWIP. Balance ERV, i.e. not related to acquisition / construction of capital assets is being accumulated in the ‘Foreign Currency Monetary Item Translation Difference Account’ (FCMITD) and amortized /adjusted over the balance period of such long term loan not beyond {date}"
   ],
   [
     "",
@@ -279,7 +279,7 @@
     "",
     "",
     "Paragraph",
-    "Provision for current tax is made on the basis of estimated taxable income for the current accounting year in accordance with the Income-tax Act, 1961. Current tax assets and current tax liabilities are offset when there is a legally enforceable right to set off the recognised amounts, and there is an intention to settle the asset and the liability on a net basis."
+    "Provision for current tax is made on the basis of estimated taxable income for the current accounting year in accordance with the Income-tax Act, 2025. Current tax assets and current tax liabilities are offset when there is a legally enforceable right to set off the recognised amounts, and there is an intention to settle the asset and the liability on a net basis."
   ],
   [
     "",
@@ -393,7 +393,7 @@
     "Other Disclosure",
     "Undisclosed Income",
     "Paragraph",
-    "The Company does not have any undisclosed income which is not recorded in the books of account, that has been surrendered or disclosed as income during the year (or previous year) in the tax assessments under the Income Tax Act, 1961 (such as, search or survey or any other relevant provisions of the Income Tax Act, 1961)."
+    "The Company does not have any undisclosed income which is not recorded in the books of account, that has been surrendered or disclosed as income during the year (or previous year) in the tax assessments under the Income-tax Act, 2025 (such as, search or survey or any other relevant provisions of the Income-tax Act, 2025)."
   ],
   [
     "Other Disclosure",
