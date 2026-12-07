@@ -1,5 +1,27 @@
 # Current status
 
+## T-148 About page publication authorised (7 December 2026)
+
+Owner explicitly requested conflict checks, commit and push with the message **About page now included**, plus a PR number. Fresh origin fetch confirms `review-amitesh` HEAD/source `5535341` equals `origin/main`, remote feature branch is an ancestor (26/0), and there are no unresolved index entries or incoming overlapping changes. Final change is the public single-page About screen, sign-in/sidebar/Help access, supplied leadership/CAQC/development-team names, readable shared columns and the owner's wording removals. This supersedes earlier statements that committing/pushing is unauthorised; merge, release and owner UAT are not authorised by this request. Publication result and PR will be recorded in the [handoff](SESSION_HANDOFF.md).
+
+## T-148 compact single-page About follow-up (7 December 2026)
+
+Alignment follow-up requested by owner: leadership, committee, co-opted and development-team lists now share the same responsive column grid and consistent minimum row spacing. Removed fragmented per-name underlines; group headings use continuous dividers. All names/order retained. Isolated Electron checks 16/16 passed, including shared column starts and row sizing; screenshot visually inspected. No owner UAT/acceptance inferred.
+
+Owner requested removal of “Draft content · Committee term awaiting confirmation” from the footer; removed. This wording change does not establish content approval or owner UAT.
+
+Readability follow-up: removed the contributor introductory paragraph on owner request; unified non-logo typeface, 14px prose/names, 13px roles, 18px section headings, aligned section/list edges and strengthened text contrast. Narrow screens use one column without shrinking names. Final isolated Electron checks 14/14 and scoped lint/docs/whitespace checks passed; contributor screenshot visually inspected. Owner design/content review remains open.
+
+Latest owner revision: contributor heading is **Conceptualisation, Design & Development Team**; removed the section jump navigation, section serial badges and the committee approval-note sentence. All names remain on the continuous page. This supersedes the earlier jump-link layout below; content acceptance and committee term remain pending.
+
+Owner subsequently requested removal of the closing “With appreciation” sentence; removed from the About page, with contributor lists preserved.
+
+Owner rejected the spacious banner and hidden contributor tabs. About now uses a short header, concise preface and one continuous page with sticky section jump links, three-column name lists (two on narrow screens), ICAI leadership before CAQC and all 20 study-group names visible without opening tabs. `/about` is public; sign-in links to it and signed-in users retain the sidebar. Global redirect exempts only `/auth` and `/about`; other protected routes are unchanged. This supersedes the initial sign-in-only/tabbed preview below. Uncommitted F-034/T-148; wording/term and owner acceptance still pending. Validation: [handoff](SESSION_HANDOFF.md#t-148-compact-single-page-follow-up-7-december-2026).
+
+## T-148 About ICAI VERA design preview (7 December 2026)
+
+Owner requested an in-tool preview after reviewing proposed About content. On `review-amitesh`, source `5535341`, F-034 now has a signed-in `/about` page, a sidebar entry below the logo and above Setup, and Help > About navigation through a payload-free main-to-renderer event. Overview, ICAI leadership/CAQC and the 20-member study group use owner-supplied names and ordering, including Ankit Jallan and CAQC. Committee description and term are explicitly pending approval. No audit data, database, calculation, permission or external service change. Uncommitted design preview, not owner-accepted. Validation and first next step: [latest handoff](SESSION_HANDOFF.md#t-148-about-icai-vera-design-preview-7-december-2026).
+
 ## T-147 Audit Report: premium look and agreed fixes (7 December 2026)
 
 - **Requested (owner, 6 December 2026):** a premium look for the Audit Report module in step with the rest of the tool, without touching its logic or flow; a calmer Config; no loose ends. He then ruled on each bug found on the way. Feature F-018. Design: [AUDIT_REPORT_UX.md](AUDIT_REPORT_UX.md) (approved 6 December 2026).

@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppTheme } from "@/theme/AppTheme";
 import { GlobalTooltips } from "@/components/ui/GlobalTooltips";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { HashRouter, Link, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { EngagementProvider } from "@/contexts/EngagementContext";
@@ -34,6 +34,7 @@ import Completion from "./pages/Completion";
 import Settings from "./pages/Settings";
 import Feedback from "./pages/Feedback";
 import HelpCentre from "./pages/HelpCentre";
+import AboutVera from "./pages/AboutVera";
 import { HelpMenuBridge } from "@/components/help/HelpMenuBridge";
 import AuditTools from "./pages/AuditTools";
 import PermanentFile from "./pages/PermanentFile";
@@ -57,13 +58,18 @@ function AuthRedirector() {
   useEffect(() => {
     // Force auth route on app load if no user session
     // This avoids restoring a previous route before login.
-    if (!loading && !user && location.pathname !== "/auth") {
+    if (!loading && !user && location.pathname !== "/auth" && location.pathname !== "/about") {
       console.log('🔄 AuthRedirector: No user detected, redirecting to /auth');
       navigate("/auth", { replace: true });
     }
   }, [loading, user, location.pathname, navigate]);
 
   return null;
+}
+
+function AboutRoute() {
+  const { user } = useAuth();
+  return user ? <MainLayout><AboutVera /></MainLayout> : <main className="about-public"><Link className="about-public-back" to="/auth">← Back to sign in</Link><AboutVera /></main>;
 }
 
 const App = () => (
@@ -315,6 +321,10 @@ const App = () => (
                       </MainLayout>
                     </ProtectedRoute>
                   }
+                />
+                <Route
+                  path="/about"
+                  element={<AboutRoute />}
                 />
                 <Route
                   path="/help"

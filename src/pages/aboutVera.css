@@ -1,0 +1,31 @@
+.about-vera { --about-columns: 3; max-width: 1180px; margin: 0 auto; color: hsl(var(--foreground)); font-family: Inter, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.65; }
+.about-vera h1, .about-vera h2, .about-vera h3 { font-family: inherit; letter-spacing: normal; }
+.about-hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 24px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: radial-gradient(ellipse at 90% 10%, hsl(var(--primary) / .1), transparent 70%), hsl(var(--card)); }
+.about-eyebrow { color: hsl(var(--primary)); font-size: 13px; font-weight: 500; }
+.about-hero h1 { font-size: 24px; font-weight: 600;  line-height: 1.3; margin: 5px 0; }
+.about-hero p { color: hsl(var(--foreground) / .85); font-size: 14px; }
+.about-hero .about-logo { font-size: 38px; flex: none; }
+.about-vera a:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.about-section, .about-hero { scroll-margin-top: 68px; }
+.about-section:focus, .about-hero:focus { outline: none; }
+.about-section:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
+.about-section { padding: 20px 24px; border-bottom: 1px solid hsl(var(--border)); }
+.about-vera h2 { font-size: 18px; font-weight: 600; line-height: 1.4; }
+.about-vera h3 { font-size: 14px; font-weight: 600; margin: 16px 0 4px; padding-bottom: 6px; border-bottom: 1px solid hsl(var(--border)); }
+.about-purpose > p { color: hsl(var(--foreground) / .85); margin-top: 8px; font-size: 14px; line-height: 1.75; }
+.about-purpose .about-responsibility { font-size: 14px; border-left: 2px solid hsl(var(--primary) / .35); padding-left: 10px; margin-top: 9px; }
+.about-section-heading { margin-bottom: 8px; }
+.about-section-heading p { font-size: 14px; color: hsl(var(--foreground) / .85); margin-top: 2px; }
+.about-committee-description { font-size: 14px; color: hsl(var(--foreground) / .85); line-height: 1.75; }
+.about-people { display: grid; grid-template-columns: repeat(var(--about-columns), minmax(0,1fr)); grid-auto-rows: minmax(60px, auto); gap: 0 24px; padding: 0; margin: 0; list-style: none; }
+.about-people li { min-width: 0; padding: 6px 0; }
+.about-person-name { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.about-person-role { display: block; color: hsl(var(--foreground) / .8); font-size: 13px; margin-top: 2px; }
+.about-leadership { margin: 12px 0 6px; padding: 6px 0; border-top: 1px solid hsl(var(--border)); border-bottom: 1px solid hsl(var(--border)); }
+.about-contributors .about-people { margin-top: 6px; }
+.about-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; color: hsl(var(--muted-foreground)); font-size: 12px; padding: 14px 24px; }
+.about-footer a { color: hsl(var(--primary)); display: inline-flex; align-items: center; gap: 4px; }
+.about-public { background: hsl(var(--background)); min-height: 100vh; padding: 16px 24px; }
+.about-public-back { display: block; max-width: 1180px; margin: 0 auto 12px; font-size: 14px; color: hsl(var(--primary)); padding-left: 24px; }
+@media(max-width: 850px) { .about-vera { --about-columns: 2; } .about-people { column-gap: 16px; } }
+@media(max-width: 540px) { .about-vera { --about-columns: 1; } .about-hero { padding: 16px; gap: 12px; } .about-hero .about-logo { font-size: 27px; } .about-hero h1 { font-size: 22px; } .about-public { padding: 12px; } .about-section, .about-hero { scroll-margin-top: 120px; } .about-section { padding: 18px 16px; } .about-footer { padding: 14px 16px; } }

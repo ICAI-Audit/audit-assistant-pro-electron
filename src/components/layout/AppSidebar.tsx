@@ -19,6 +19,7 @@ import {
   FileText,
   FileSignature,
   Landmark,
+  Info,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -230,6 +231,7 @@ export function AppSidebar() {
 
         {/* Menu */}
         <nav className="sb-nav" aria-label="Main">
+          {renderItem({ name: 'About ICAI VERA', href: '/about', icon: Info }, 'var(--sb-g-setup)')}
           {GROUPS.map((group) => {
             const items = group.items.map((n) => all.find((i) => i.name === n)).filter(Boolean) as SidebarItem[];
             if (items.length === 0) return null;

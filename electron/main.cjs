@@ -807,19 +807,9 @@ function setAppMenu() {
         { type: 'separator' },
         {
           label: 'About ICAI VERA',
-          click: () => {
-            const { dialog } = require('electron');
-            const aboutIconPath = process.platform === 'win32' 
-              ? path.join(__dirname, '../build/icon.ico')
-              : path.join(__dirname, '../build/icon.png');
-            dialog.showMessageBox({
-              type: 'info',
-              title: 'About ICAI VERA',
-              message: 'ICAI VERA',
-              detail: `Version: ${app.getVersion()}\nProfessional Audit Tool`,
-              buttons: ['OK'],
-              icon: fs.existsSync(aboutIconPath) ? aboutIconPath : undefined,
-            });
+          click: (_item, focusedWindow) => {
+            const win = focusedWindow || BrowserWindow.getAllWindows()[0];
+            if (win && !win.isDestroyed()) win.webContents.send('help:open-about');
           }
         }
       ]

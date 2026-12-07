@@ -1,5 +1,23 @@
 # Next tasks
 
+## T-148 publication authorised (7 December 2026)
+
+Owner requested committing/pushing the final About page after checking conflicts and reporting its PR number. Implementation scope is the existing 15 changed/new source/documentation files on `review-amitesh`; ignored preview helpers/screenshots are excluded. Publish for review, then review the PR and decide whether to merge. Earlier no-commit/no-push notes are historical; no merge/release/UAT acceptance is inferred.
+
+## T-148 compact About: review continuous page (7 December 2026)
+
+Review the latest shared-column alignment refinement (leadership/member columns aligned, uniform row spacing and group dividers). All 16 isolated UI checks pass; next step remains owner visual/content review.
+
+Latest review target is the readable typography revision: 14px names/prose, 13px roles, aligned headings and no contributor introductory paragraph. Automated checks passed; owner visual/content approval remains the next step.
+
+Latest revision removes section navigation and serial numbers, renames the contributor heading **Conceptualisation, Design & Development Team**, and removes the committee approval-note sentence from the page. Review this continuous layout; previous instructions to review jump links are superseded.
+
+Owner requested one concise page with links to sections and efficient use of space. Implemented locally; supersedes the three-tab/sign-in-only preview below. Open **About ICAI VERA** from sign-in, sidebar or Help. Review the preface, CAQC and study group together; confirm official committee description and term before final approval. No commit/push/publication requested.
+
+## T-148 About ICAI VERA: owner design/content review (7 December 2026)
+
+In-tool preview on `review-amitesh`, base `5535341` (F-034). Open **About ICAI VERA** below the sidebar logo, before Setup. Review all three tabs and confirm the preface, official committee description, spellings/designations and committee term. Latest owner instruction authorises showing the page in the tool; it does not approve publication, commit or push. Final wording and UAT remain pending. See [handoff](SESSION_HANDOFF.md#t-148-about-icai-vera-design-preview-7-december-2026).
+
 ## T-147 Audit Report premium look: pull request open (7 December 2026)
 
 Built on `audit-report-UI-change`, committed and pushed; pull request open against `main`. Details in the [handoff](SESSION_HANDOFF.md#t-147-audit-report-premium-look-and-agreed-fixes-7-december-2026).
