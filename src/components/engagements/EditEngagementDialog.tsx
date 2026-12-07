@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useFinancialYears } from '@/hooks/useFinancialYears';
+import { usePartners } from '@/hooks/usePartners';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,13 +39,19 @@ export interface EditableEngagement {
   client_name: string;
   engagement_type: string;
   financial_year: string;
+  signing_partner_id?: string | null;
 }
 
 export interface EngagementEdits {
   name: string;
   engagement_type: string;
   financial_year: string;
+  /** T-146: the signing partner (partners.id); null = not chosen. */
+  signing_partner_id: string | null;
 }
+
+/** The Select needs a non-empty value for "no partner chosen yet". */
+const NO_PARTNER = '__none__';
 
 interface EditEngagementDialogProps {
   engagement: EditableEngagement | null;
@@ -61,7 +68,8 @@ interface EditEngagementDialogProps {
  */
 export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditClient }: EditEngagementDialogProps) {
   const { financialYears } = useFinancialYears();
-  const [form, setForm] = useState<EngagementEdits>({ name: '', engagement_type: 'statutory', financial_year: '' });
+  const { partners } = usePartners();
+  const [form, setForm] = useState<EngagementEdits>({ name: '', engagement_type: 'statutory', financial_year: '', signing_partner_id: null });
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -71,6 +79,7 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditC
         name: engagement.name,
         engagement_type: engagement.engagement_type,
         financial_year: engagement.financial_year,
+        signing_partner_id: engagement.signing_partner_id || null,
       });
     }
   }, [engagement]);
@@ -90,6 +99,10 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditC
   }
   if (form.financial_year !== engagement.financial_year) {
     changes.push(`Financial year: ${yearLabel(engagement.financial_year)} → ${yearLabel(form.financial_year)}`);
+  }
+  const partnerLabel = (id: string | null | undefined) => (id ? partners.find((p) => p.id === id)?.name || 'a former partner' : 'not chosen');
+  if ((form.signing_partner_id || null) !== (engagement.signing_partner_id || null)) {
+    changes.push(`Signing partner: ${partnerLabel(engagement.signing_partner_id)} → ${partnerLabel(form.signing_partner_id)}`);
   }
 
   const handleSaveClick = () => {
@@ -121,7 +134,7 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditC
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Edit Engagement</DialogTitle>
-            <DialogDescription>Change the engagement's name, type or financial year.</DialogDescription>
+            <DialogDescription>Change the engagement's name, type, financial year or signing partner.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
@@ -174,6 +187,26 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditC
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Signing Partner (optional)</Label>
+              <Select
+                value={form.signing_partner_id || NO_PARTNER}
+                onValueChange={(v) => setForm((f) => ({ ...f, signing_partner_id: v === NO_PARTNER ? null : v }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Choose later" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_PARTNER}>Choose later</SelectItem>
+                  {partners.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}{p.membership_number ? ` (M.No. ${p.membership_number})` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Letters, Form 3CA/3CB and the audit report use this partner.</p>
             </div>
           </div>
           <DialogFooter>

@@ -457,17 +457,37 @@ export function shouldPromptCopy(data, { entityPeriodId, snoozed } = {}) {
   return !(snoozed && snoozed.has(`${entityPeriodId}|${edited}`))
 }
 
+const TABLE = /<table\b[\s\S]*?<\/table>/gi
+
 /**
- * The A/c Policy note with the table placed in its Related Party point (body
- * replaced, heading and position kept), or a new point at the end when there
- * is none. Returns { note, target: { exists, label, header } }.
+ * T-147: only the tables of the Related Party point are replaced; its wording is kept. The point's tables are swapped
+ * in order for the prepared ones (A. parties, B. transactions). Prepared tables beyond the point's own are added after
+ * its last table. A point with no table yet takes the whole prepared body.
+ */
+export function replaceTablesOnly(existingHtml, preparedHtml) {
+  const fresh = String(preparedHtml || '').match(TABLE) || []
+  const own = String(existingHtml || '').match(TABLE) || []
+  if (!fresh.length || !own.length) return preparedHtml
+  let i = 0
+  let out = String(existingHtml).replace(TABLE, (t) => (i < fresh.length ? fresh[i++] : t))
+  if (i < fresh.length) {
+    const lastEnd = out.lastIndexOf('</table>') + '</table>'.length
+    out = out.slice(0, lastEnd) + fresh.slice(i).join('') + out.slice(lastEnd)
+  }
+  return out
+}
+
+/**
+ * The A/c Policy note with the table placed in its Related Party point (only the
+ * tables replaced, wording, heading and position kept), or a new point at the end
+ * when there is none. Returns { note, target: { exists, label, header } }.
  */
 export function withRelatedPartyTable(note, html, { isCompany } = {}) {
   const points = note?.points || []
   const idx = findRelatedPartyPoint(points)
   if (idx >= 0) {
     return {
-      note: { ...note, points: points.map((pt, i) => (i === idx ? { ...pt, contentHtml: html } : pt)) },
+      note: { ...note, points: points.map((pt, i) => (i === idx ? { ...pt, contentHtml: replaceTablesOnly(pt.contentHtml, html) } : pt)) },
       target: { exists: true, label: noteLabel(note, idx), header: points[idx].header },
     }
   }

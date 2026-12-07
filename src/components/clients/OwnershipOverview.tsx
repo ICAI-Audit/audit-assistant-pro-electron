@@ -2,8 +2,9 @@
 // register: the current records, Add, and End (never delete: an ended record stays as history).
 //
 // Storage is the Permanent Audit File's dated records (`permanent_file_people`, through the existing Permanent File request), so the same
-// records show in the Permanent File. Records hold a name and details for now; the richer fields (DIN, shares, signing authority)
-// come with the Permanent File ownership registers (PAF step 3.3, decision D10). Registers with no storage yet show as not built.
+// records show in the Permanent File. A record holds a name and details; T-146 adds DIN (or membership number), designation and
+// "signs the financial statements", kept in the same record. FSG's signing authorities and Tax Audit pick people from here.
+// Registers with no storage yet show as not built.
 // A client does not need any of these records to be created.
 import { useCallback, useEffect, useState } from 'react';
 import { Briefcase, ChevronDown, ChevronRight, Crown, FileSignature, Landmark, Loader2, PieChart, Plus, ScrollText, UserCog, Users, type LucideIcon } from 'lucide-react';
@@ -59,8 +60,11 @@ interface Row {
   kind: string;
   effectiveFrom: string;
   effectiveUntil: string | null;
-  attributes: { name: string; details: string };
+  attributes: { name: string; details: string; din?: string; designation?: string; signs_accounts?: boolean };
 }
+
+/** Registers whose people may sign the financial statements (T-146). */
+const SIGNING_KINDS = new Set(['director', 'kmp', 'partner', 'authorized_signatory']);
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isCurrent = (r: Row) => r.effectiveUntil === null || r.effectiveUntil > today();
@@ -138,13 +142,18 @@ export function OwnershipOverview({ clientId, constitution }: { clientId?: strin
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
-                          <th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">Details</th><th className="pb-2 font-medium">Since</th><th className="pb-2" />
+                          <th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">DIN / M.No.</th><th className="pb-2 font-medium">Designation</th><th className="pb-2 font-medium">Details</th><th className="pb-2 font-medium">Since</th><th className="pb-2" />
                         </tr>
                       </thead>
                       <tbody>
                         {current(r.kind).map((row) => (
                           <tr key={row.id} className="border-t">
-                            <td className="py-2 pr-3 font-medium text-foreground">{row.attributes.name}</td>
+                            <td className="py-2 pr-3 font-medium text-foreground">
+                              {row.attributes.name}
+                              {row.attributes.signs_accounts && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Signs accounts</span>}
+                            </td>
+                            <td className="py-2 pr-3 text-muted-foreground">{row.attributes.din || '—'}</td>
+                            <td className="py-2 pr-3 text-muted-foreground">{row.attributes.designation || '—'}</td>
                             <td className="py-2 pr-3 text-muted-foreground">{row.attributes.details || '—'}</td>
                             <td className="whitespace-nowrap py-2 pr-3 text-muted-foreground">{show(row.effectiveFrom)}</td>
                             <td className="py-2 text-right"><Button variant="outline" size="sm" onClick={() => setEnding(row)}>End</Button></td>
@@ -184,6 +193,10 @@ export function OwnershipOverview({ clientId, constitution }: { clientId?: strin
 
 function AddRecordDialog({ clientId, register, onClose, onSaved }: { clientId: string; register: RegisterDef; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState('');
+  const [din, setDin] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [signs, setSigns] = useState(false);
+  const canSign = SIGNING_KINDS.has(register.kind || '');
   const [details, setDetails] = useState('');
   const [from, setFrom] = useState(today());
   const [saving, setSaving] = useState(false);
@@ -198,7 +211,13 @@ function AddRecordDialog({ clientId, register, onClose, onSaved }: { clientId: s
     try {
       const result = await request({
         action: 'addHistory', clientId,
-        entry: { kind: register.kind, subjectId: crypto.randomUUID(), effectiveFrom: from, effectiveUntil: null, attributes: { name: name.trim(), details: details.trim() } },
+        entry: { kind: register.kind, subjectId: crypto.randomUUID(), effectiveFrom: from, effectiveUntil: null, attributes: {
+          name: name.trim(),
+          details: details.trim(),
+          ...(din.trim() ? { din: din.trim().toUpperCase() } : {}),
+          ...(designation.trim() ? { designation: designation.trim() } : {}),
+          ...(canSign && signs ? { signs_accounts: true } : {}),
+        } },
       });
       if (!result.success) throw new Error((result as { error: string }).error);
       toast.success(`${register.title.replace(/s$/, '')} added`);
@@ -216,7 +235,17 @@ function AddRecordDialog({ clientId, register, onClose, onSaved }: { clientId: s
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5"><Label htmlFor="own-name">Name *</Label><Input id="own-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus /></div>
-          <div className="space-y-1.5"><Label htmlFor="own-details">Details</Label><Textarea id="own-details" value={details} onChange={(e) => setDetails(e.target.value)} rows={3} maxLength={500} className="resize-none" placeholder="Designation, DIN or membership number, share held, profit-sharing…" /></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label htmlFor="own-din">DIN or membership no.</Label><Input id="own-din" value={din} onChange={(e) => setDin(e.target.value)} maxLength={20} placeholder="e.g. 01234567" /></div>
+            <div className="space-y-1.5"><Label htmlFor="own-designation">Designation</Label><Input id="own-designation" value={designation} onChange={(e) => setDesignation(e.target.value)} maxLength={60} placeholder="e.g. Managing Director" /></div>
+          </div>
+          {canSign && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={signs} onChange={(e) => setSigns(e.target.checked)} className="h-4 w-4 rounded border-input" />
+              Signs the financial statements
+            </label>
+          )}
+          <div className="space-y-1.5"><Label htmlFor="own-details">Other details</Label><Textarea id="own-details" value={details} onChange={(e) => setDetails(e.target.value)} rows={2} maxLength={500} className="resize-none" placeholder="Share held, profit-sharing…" /></div>
           <div className="space-y-1.5"><Label htmlFor="own-from">Effective from *</Label><Input id="own-from" type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} /></div>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

@@ -13,19 +13,23 @@ export interface Client {
   status: string;
 }
 
-export function useClients() {
+/**
+ * The clients list, sorted by name. Active clients only, unless includeInactive is set (T-146: the New Engagement
+ * picker shows inactive clients greyed out, so nobody adds them again).
+ */
+export function useClients(options: { includeInactive?: boolean } = {}) {
+  const { includeInactive = false } = options;
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchClients = async () => {
     setLoading(true);
     try {
-      const { data, error } = await db
+      let query = db
         .from('clients')
-        .select('id, name, industry, constitution, contact_person, contact_email, status')
-        .eq('status', 'active')
-        .order('name', { ascending: true })
-        .execute();
+        .select('id, name, industry, constitution, contact_person, contact_email, status');
+      if (!includeInactive) query = query.eq('status', 'active');
+      const { data, error } = await query.order('name', { ascending: true }).execute();
 
       if (error) throw error;
       setClients(data || []);

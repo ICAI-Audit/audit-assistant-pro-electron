@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultGeneralNote, resetGeneralNote, withNonCompanySections } from './generalNoteDefaults'
+import { defaultGeneralNote, resetGeneralNote, withNonCompanySections, markBlanks, unmarkFilled, withMarkedBlanks } from './generalNoteDefaults'
 import { regulatoryStart, noteLabel } from './pointSections'
 import { buildPolicyFilledWorkbook, parsePolicyWorkbook } from './policyWorkbook'
 import { computeRatios } from './ratios'
@@ -114,5 +114,53 @@ describe('owner company default policy', () => {
     const before = JSON.stringify(saved)
     expect(() => resetGeneralNote(company, ratios, saved)).toThrow('one unambiguous section heading')
     expect(JSON.stringify(saved)).toBe(before)
+  })
+})
+
+describe('blanks to fill shown as {…} in red (T-147)', () => {
+  const RED = '<span data-fill="" style="color:#dc2626">'
+  it('the default Company Overview has its blanks in braces and red', () => {
+    const overview = defaultGeneralNote(company).points.find(p => /Company Overview/.test(p.header))
+    expect(overview.contentHtml).toContain(`${RED}{date of incorporation}</span>`)
+    expect(overview.contentHtml).toContain('{nature of business, e.g. manufacturing / trading of ...}')
+    expect(overview.contentHtml).not.toContain('[date of incorporation]')
+  })
+  it('the default policies name the Income-tax Act, 2025, not 1961', () => {
+    const all = defaultGeneralNote(company).points.map(p => p.contentHtml).join(' ')
+    expect(all).not.toMatch(/1961/)
+    expect(all).toMatch(/Income-tax Act, 2025/)
+  })
+  it('marks only text, once', () => {
+    const once = markBlanks('<p>On {date} at <a href="x{y}">link</a></p>')
+    expect(once).toBe(`<p>On ${RED}{date}</span> at <a href="x{y}">link</a></p>`)
+    expect(markBlanks(once)).toBe(once)
+  })
+  it('drops the red once the blank is filled in', () => {
+    expect(unmarkFilled(`<p>On ${RED}12 May 2020</span>.</p>`)).toBe('<p>On 12 May 2020.</p>')
+    expect(unmarkFilled(`<p>On ${RED}{date}</span>.</p>`)).toBe(`<p>On ${RED}{date}</span>.</p>`)
+  })
+  it('a saved note with the old [ ] blanks gets the { } form; other text is untouched', () => {
+    const saved = { points: [
+      { id: 'a', header: 'Company Overview', contentHtml: '<p>Incorporated on [date of incorporation].</p>' },
+      { id: 'b', header: 'Other', contentHtml: '<p>Plain [text] stays.</p>' },
+    ] }
+    const out = withMarkedBlanks(saved)
+    expect(out.points[0].contentHtml).toBe(`<p>Incorporated on ${RED}{date of incorporation}</span>.</p>`)
+    expect(out.points[1]).toBe(saved.points[1])
+    expect(withMarkedBlanks(out)).toBe(out)
+  })
+})
+
+describe('saved notes with the old default wording (T-147)', () => {
+  it('get the Income-tax Act, 2025 and the {date} blank; nothing else changes', () => {
+    const saved = { points: [
+      { id: 't', header: 'Taxes on Income', contentHtml: '<p>Provision for current tax ... in accordance with the Income-tax Act, 1961. Current tax assets ...</p>' },
+      { id: 'f', header: 'Foreign Currency', contentHtml: '<p>amortized over the balance period of such long term loan not beyond -------</p>' },
+      { id: 'u', header: 'Own', contentHtml: '<p>My note on the Income-tax Act, 1961 history.</p>' },
+    ] }
+    const out = withMarkedBlanks(saved)
+    expect(out.points[0].contentHtml).toContain('in accordance with the Income-tax Act, 2025.')
+    expect(out.points[1].contentHtml).toContain('not beyond <span data-fill="" style="color:#dc2626">{date}</span>')
+    expect(out.points[2]).toBe(saved.points[2])
   })
 })

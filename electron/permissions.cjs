@@ -24,6 +24,7 @@ const TABLE_PERMISSIONS = {
   designation_master: { actions: WRITES, key: () => 'designations' },
   clients: { actions: WRITES, key: (action) => (action === 'delete' ? 'clients_delete' : 'clients') },
   client_gstins: { actions: WRITES, key: () => 'clients' },
+  client_branches: { actions: WRITES, key: () => 'clients' },
   financial_years: { actions: WRITES, key: () => 'financial_years' },
   engagement_letter_templates: { actions: WRITES, key: () => 'letter_templates' },
   caro_standard_answers: { actions: WRITES, key: () => 'caro_wording' },

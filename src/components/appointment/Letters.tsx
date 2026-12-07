@@ -18,6 +18,7 @@ import { useEngagementRecord } from '@/hooks/useEngagementRecord';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
 import { usePartners } from '@/hooks/usePartners';
+import { useClientGstins } from '@/hooks/useClientGstins';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { useEngagementLetterTemplates } from '@/hooks/useEngagementLetterTemplates';
 import { EngagementLetterDocxTemplate } from '@/services/engagementLetterDocxTemplate';
@@ -49,6 +50,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
   const { currentEngagement } = useEngagement();
   const { client } = useClient(currentEngagement?.client_id || null);
   const { partners } = usePartners();
+  const clientGstins = useClientGstins(currentEngagement?.client_id || null);
   const { members: teamMembers } = useTeamMembers(engagementId || undefined);
   const { getTemplateByType, loading: templatesLoading } = useEngagementLetterTemplates();
   const [activeTab, setActiveTab] = useState('letter-selection');
@@ -88,8 +90,10 @@ export function LettersPage({ engagementId }: LettersPageProps) {
   useEffect(() => {
     if (firmSettings) {
       setFirmName(firmSettings.firm_name || '');
-      // Address can be used for firm location/place
-      if (firmSettings.address) {
+      // T-146: the default signing place from Settings > Firm profile. Only when that is blank, guess it from the address.
+      if (firmSettings.place?.trim()) {
+        setPartnerPlace(firmSettings.place.trim());
+      } else if (firmSettings.address) {
         // Extract city/place from address (last part usually)
         const addressParts = firmSettings.address.split(',');
         const place = addressParts[addressParts.length - 2]?.trim() || '';
@@ -100,8 +104,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
 
   // Auto-populate partner name when partners load or engagement changes
   useEffect(() => {
-    if (currentEngagement?.partner_id && partners.length > 0) {
-      const matched = partners.find((partner) => partner.id === currentEngagement.partner_id);
+    if (currentEngagement?.signing_partner_id && partners.length > 0) {
+      const matched = partners.find((partner) => partner.id === currentEngagement.signing_partner_id);
       if (matched) {
         setPartnerName(matched.name);
         return;
@@ -110,7 +114,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     if (partners.length > 0 && !partnerName) {
       setPartnerName(partners[0].name);
     }
-  }, [currentEngagement?.partner_id, partners]);
+  }, [currentEngagement?.signing_partner_id, partners]);
 
   // Prefill Entity Information from Client Master when engagement changes
   useEffect(() => {
@@ -142,8 +146,18 @@ export function LettersPage({ engagementId }: LettersPageProps) {
     setAddress(client.address || '');
     setEmail(client.contact_email || '');
     setPhone(client.contact_phone || '');
-    // GSTIN not stored in clients table currently; leave as entered by user
   }, [client, letterType]);
+
+  // T-146: the first GSTIN on the client's form, when the box is still blank (a saved draft or a typed GSTIN is kept).
+  useEffect(() => {
+    if (clientGstins.length > 0) setGstinNumber((current) => current || formatGstinInput(clientGstins[0]));
+  }, [clientGstins]);
+
+  // T-146: the signing partner's membership number and PAN, from Settings > Partners.
+  const signingPartner = useMemo(
+    () => partners.find((partner) => partner.name.trim().toLowerCase() === partnerName.trim().toLowerCase()) || null,
+    [partners, partnerName],
+  );
 
   // Commercial Terms Section
   const [professionalFees, setProfessionalFees] = useState('');
@@ -343,8 +357,8 @@ export function LettersPage({ engagementId }: LettersPageProps) {
         firm_name: firmName,
         firm_reg_no: firmSettings?.firm_registration_no || '',
         partner_name: partnerName,
-        partner_mem_no: '',
-        partner_pan: '',
+        partner_mem_no: signingPartner?.membership_number || '',
+        partner_pan: (signingPartner?.pan || '').toUpperCase(),
         place: partnerPlace,
         letter_date: partnerSignatureDate,
       },

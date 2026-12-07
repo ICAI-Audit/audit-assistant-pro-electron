@@ -3,7 +3,7 @@ import {
   tbLedgers, summariseByVoucherType, totalsByVoucherType, buildWorksheet, finalAmount,
   buildRelatedPartyNoteHtml, findRelatedPartyPoint, defaultNature, fmtDrCr,
   captureSummary, summaryNeedsPull, worksheetNeedsBuild, matchKey, periodDates, friendlyError, isCompanyEntity,
-  preparedTable, shouldPromptCopy, withRelatedPartyTable, relatedPartyTarget,
+  preparedTable, shouldPromptCopy, withRelatedPartyTable, relatedPartyTarget, replaceTablesOnly,
   storedVouchers, ledgersToFetch, mergeVouchers, pruneVouchers, vouchersDataset,
 } from './relatedParties'
 
@@ -264,5 +264,27 @@ describe('vouchers kept from Tally', () => {
     expect(storedVouchers({ vouchers: v }, period)).toBe(v)
     expect(storedVouchers({ vouchers: v }, { from: '2024-04-01', to: '2025-03-31' })).toBeNull()
     expect(storedVouchers({}, period)).toBeNull()
+  })
+})
+
+describe('copying the prepared table keeps the wording of the point (T-147)', () => {
+  const A = '<table><tbody><tr><td><p>A new</p></td></tr></tbody></table>'
+  const B = '<table><tbody><tr><td><p>B new</p></td></tr></tbody></table>'
+  const prepared = `<p>Standard text</p><p>A.</p>${A}<p>B.</p>${B}`
+  it('swaps only the tables, in order', () => {
+    const mine = '<p>My own words</p><table><tbody><tr><td><p>old A</p></td></tr></tbody></table><p>More of mine</p><table><tbody><tr><td><p>old B</p></td></tr></tbody></table><p>End</p>'
+    expect(replaceTablesOnly(mine, prepared)).toBe(`<p>My own words</p>${A}<p>More of mine</p>${B}<p>End</p>`)
+  })
+  it('adds a missing second table after the last one', () => {
+    const mine = '<p>Mine</p><table><tbody><tr><td><p>old</p></td></tr></tbody></table><p>After</p>'
+    expect(replaceTablesOnly(mine, prepared)).toBe(`<p>Mine</p>${A}${B}<p>After</p>`)
+  })
+  it('a point with no table takes the whole prepared body', () => {
+    expect(replaceTablesOnly('<p>only words</p>', prepared)).toBe(prepared)
+  })
+  it('is what Copy / Post to Notes writes into the Related Party point', () => {
+    const note = { points: [{ id: 'b', header: 'Related Party Disclosure', contentHtml: '<p>Keep me</p><table><tbody><tr><td><p>old</p></td></tr></tbody></table>' }] }
+    const r = withRelatedPartyTable(note, prepared, { isCompany: true })
+    expect(r.note.points[0].contentHtml).toBe(`<p>Keep me</p>${A}${B}`)
   })
 })

@@ -20,6 +20,8 @@ export interface Engagement {
   start_date: string | null;
   end_date: string | null;
   partner_id: string | null;
+  /** The signing partner (partners.id), chosen on the New or Edit Engagement screen. Optional. */
+  signing_partner_id?: string | null;
   manager_id: string | null;
   materiality_amount: number | null;
   performance_materiality: number | null;

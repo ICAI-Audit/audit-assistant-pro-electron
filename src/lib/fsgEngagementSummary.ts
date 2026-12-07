@@ -10,6 +10,10 @@ export interface FsgPeriodSummary {
   totalRows: number;
   classifiedRows: number;
   unclassifiedRows: number;
+  /** T-146: saved when the year is marked Final in FSG. */
+  finalSignDate?: string | null;
+  finalSignPlace?: string | null;
+  isFinal?: boolean;
 }
 
 export interface FsgEngagementSummary {

@@ -38,7 +38,28 @@ export function registerMastersHandlers() {
         WHERE gs.is_active = TRUE AND f.is_active = TRUE
         ORDER BY f.firm_name, gs.name`
     )
-    return rows
+    // T-146: your own firm's partners come straight from VERA's Settings (Firm profile and Partners), first in the list,
+    // so they are never typed again in FSG. A person also kept in FSG's firm list (same membership number) shows once.
+    let own = []
+    try {
+      const { rows: [firm] } = await query(`SELECT firm_name, firm_registration_no, constitution, address FROM firm_settings LIMIT 1`)
+      if (firm?.firm_name) {
+        const designation = /propriet/i.test(firm.constitution || '') ? 'Proprietor' : 'Partner'
+        const { rows: partners } = await query(
+          `SELECT id, name, membership_number, pan FROM partners
+            WHERE is_active = 1 AND (date_of_exit IS NULL OR date_of_exit = '' OR date_of_exit > date('now'))
+            ORDER BY name`
+        )
+        own = partners.filter(p => p.name && p.membership_number).map(p => ({
+          id: `own:${p.id}`, firm_name: firm.firm_name, frn: firm.firm_registration_no || null, name: p.name,
+          designation, membership_number: p.membership_number, firm_pan: null, firm_address: firm.address || null,
+          firm_email: null, signer_address: null, signer_email: null, membership_category: null, firm_id: null,
+          from_settings: true,
+        }))
+      }
+    } catch { own = [] }
+    const mine = new Set(own.map(p => String(p.membership_number).trim()))
+    return [...own, ...rows.filter(r => !mine.has(String(r.membership_number || '').trim()))]
   })
 
   ipcMain.handle('auditor:list', async (_, entityId) => {

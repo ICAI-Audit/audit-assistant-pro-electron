@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { AlertTriangle, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Pencil, Trash2 } from 'lucide-react';
 import { LlpinInput } from '@/components/shared/LlpinInput';
 import { CIN_LENGTH, PAN_LENGTH, entityKind, normaliseCin, normalisePan, validateClientIdentity } from '@/shared/clientIdentity';
 import { StateSelect } from '@/components/shared/StateSelect';
@@ -8,6 +8,7 @@ import { todayLocal } from './date';
 import { formatConstitution, formatDisplayDate } from './format';
 import { CONSTITUTION_TYPES } from '@/data/constitutionTypes';
 import { cn } from '@/lib/utils';
+import { branchLine, useClientBranches } from '@/hooks/useClientBranches';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -50,6 +51,8 @@ export default function Entity({ clientId, request, onMasterSaved }: Props) {
   const [detailsBase, setDetailsBase] = useState(empty);
   const [branches, setBranches] = useState<string[]>([]);
   const [branchesBase, setBranchesBase] = useState<string[]>([]);
+  // T-146: the branch list typed on the client form. The old free-text lines (branchesBase) are kept and shown as notes.
+  const { branches: clientBranches } = useClientBranches(clientId);
   const [expanded, setExpanded] = useState(true);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
@@ -184,9 +187,14 @@ export default function Entity({ clientId, request, onMasterSaved }: Props) {
               <Item label="Group details">{detailsBase.groupDetails || <EmptyValue />}</Item>
               <Item label="Audit partner">{detailsBase.auditPartner || <EmptyValue />}</Item>
               <Item label="Registered office" className="sm:col-span-2">{office || <EmptyValue soft />}</Item>
-              <Item label="Branches" className="sm:col-span-full">
-                {branchesBase.length > 0 ? <ul className="space-y-0.5">{branchesBase.map((branch, index) => <li key={index}>{branch}</li>)}</ul> : <EmptyValue />}
+              <Item label="Branches (from the client form)" className="sm:col-span-full">
+                {clientBranches.length > 0
+                  ? <ul className="space-y-0.5">{clientBranches.map((b) => <li key={b.id}>{branchLine(b)}{b.audited_by === 'branch_auditor' ? ` (branch auditor${b.branch_auditor ? `: ${b.branch_auditor}` : ''})` : ''}</li>)}</ul>
+                  : <EmptyValue />}
               </Item>
+              {branchesBase.length > 0 && <Item label="Earlier branch notes" className="sm:col-span-full">
+                <ul className="space-y-0.5">{branchesBase.map((branch, index) => <li key={index}>{branch}</li>)}</ul>
+              </Item>}
             </dl>
             <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 border-t pt-4 text-xs text-subtle">
               <p>GST registrations matching client PAN: <strong className="font-semibold text-foreground">{entity.gstins.join(', ') || 'None identified'}</strong>. Matches are based on PAN, not external verification.</p>
@@ -228,13 +236,18 @@ export default function Entity({ clientId, request, onMasterSaved }: Props) {
             </fieldset>
             <fieldset className="space-y-3">
               <legend className="mb-1 text-sm font-semibold text-foreground">Branches</legend>
+              <div className="rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+                {clientBranches.length > 0
+                  ? <ul className="space-y-0.5">{clientBranches.map((b) => <li key={b.id}>{branchLine(b)}{b.audited_by === 'branch_auditor' ? ` (branch auditor${b.branch_auditor ? `: ${b.branch_auditor}` : ''})` : ''}</li>)}</ul>
+                  : <EmptyValue />}
+                <p className="mt-1 text-xs text-subtle">Branches are typed once, on the client form (Settings &gt; Clients, or Edit client): Locations &amp; branches.</p>
+              </div>
               {branches.map((branch, index) => <div key={index} className="flex items-end gap-2">
-                <Field label={`Branch address ${index + 1}`} className="flex-1">{(c) => <Input {...c} value={branch}
+                <Field label={`Earlier branch note ${index + 1}`} className="flex-1">{(c) => <Input {...c} value={branch}
                   onChange={(e) => setBranches((old) => old.map((value, i) => i === index ? e.target.value : value))} />}</Field>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Remove branch address ${index + 1}`}
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove earlier branch note ${index + 1}`}
                   onClick={() => setBranches((old) => old.filter((_, i) => i !== index))}><Trash2 aria-hidden="true" /></Button>
               </div>)}
-              <Button type="button" variant="outline" size="sm" onClick={() => setBranches((old) => [...old, ''])}><Plus aria-hidden="true" /> Add branch</Button>
             </fieldset>
           </div>}
         </SectionCardBody>

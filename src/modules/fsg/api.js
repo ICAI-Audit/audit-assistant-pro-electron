@@ -283,7 +283,7 @@ export const fsgApi = {
   depParseExcel:        (filePath)  => call('dep:parseExcel', filePath),
   depGetMappedLedgers:  (tbId)      => call('dep:getMappedLedgers', tbId),
 
-  // Depreciation — Income Tax Act, 1961 block-wise basis ("Dep (IT)")
+  // Depreciation — Income-tax Act, 2025 block-wise basis ("Dep (IT)")
   depITBlocksMaster:    ()          => call('dep:itBlocksMaster'),
   depITBlocksCustom:    (entityId)  => call('dep:itBlocksCustom', entityId),
   depITSaveCustomBlock: (data)      => call('dep:saveCustomITBlock', data),

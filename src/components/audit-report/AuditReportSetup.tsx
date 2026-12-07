@@ -17,6 +17,7 @@ import { getFsgEngagementSummary, type FsgEngagementSummary } from '@/lib/fsgEng
 import { usePartners } from '@/hooks/usePartners';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { useClient } from '@/hooks/useClient';
+import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { cn } from '@/lib/utils';
 import { Chip, Panel, PanelBody, PanelFooter, PanelHeader } from '@/components/vera/layout';
 
@@ -75,6 +76,7 @@ export function AuditReportSetup({
   const { partners, loading: partnersLoading } = usePartners();
   const { currentEngagement } = useEngagement();
   const { client } = useClient(currentEngagement?.client_id || null);
+  const { firmSettings } = useFirmSettings();
   const [formData, setFormData] = useState({
     company_cin: '',
     registered_office: '',
@@ -180,16 +182,34 @@ export function AuditReportSetup({
     if (!client) return;
     setFormData((prev) => {
       const next = { ...prev };
-      if (!next.company_cin && client.cin) next.company_cin = client.cin;
-      if (!next.registered_office && client.address) next.registered_office = client.address;
-      if (!next.nature_of_business && client.industry) next.nature_of_business = client.industry;
+      // T-146: these three have no box on this screen, so they always follow the client's form.
+      if (client.cin) next.company_cin = client.cin;
+      if (client.address) next.registered_office = client.address;
+      if (client.industry) next.nature_of_business = client.industry;
       if (!next.company_type) {
         const mapped = mapConstitutionToCompanyType(client.constitution);
         if (mapped) next.company_type = mapped;
       }
       return next;
     });
-  }, [client?.id]);
+  }, [client?.id, client?.cin, client?.address, client?.industry, setup]);
+
+  // T-146: blank signing details start from what is already known. The signing partner comes from the engagement. The
+  // place and date come from FSG when the year was marked Final there; otherwise the place comes from Settings > Firm
+  // profile. Anything already chosen or typed is kept.
+  useEffect(() => {
+    const partnerId = currentEngagement?.signing_partner_id || '';
+    const fsgPlace = fsgSummary?.current?.finalSignPlace?.trim() || '';
+    const fsgDate = fsgSummary?.current?.finalSignDate || '';
+    const place = fsgPlace || firmSettings?.place?.trim() || '';
+    if (!partnerId && !place && !fsgDate) return;
+    setFormData((prev) => ({
+      ...prev,
+      signing_partner_id: prev.signing_partner_id || partnerId,
+      report_city: prev.report_city || place,
+      report_date: prev.report_date || fsgDate,
+    }));
+  }, [currentEngagement?.signing_partner_id, firmSettings?.place, fsgSummary, setup]);
 
   const isCaroExcludedType = CARO_EXCLUDED_TYPES.includes(formData.company_type as any);
   const isPublicCompanyType = formData.company_type === 'public_company';
@@ -254,9 +274,9 @@ export function AuditReportSetup({
     if (currentStep === 1) {
       // Save Step 1 data
       await saveSetup({
-        company_cin: formData.company_cin,
-        registered_office: formData.registered_office,
-        nature_of_business: formData.nature_of_business,
+        company_cin: client?.cin || formData.company_cin,
+        registered_office: client?.address || formData.registered_office,
+        nature_of_business: client?.industry || formData.nature_of_business,
         is_standalone: formData.is_standalone,
         accounting_framework: formData.accounting_framework,
         company_type: formData.company_type,

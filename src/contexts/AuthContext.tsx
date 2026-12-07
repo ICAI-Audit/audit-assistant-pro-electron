@@ -14,6 +14,9 @@ interface Profile {
   email: string;
   avatar_url: string | null;
   is_active: boolean;
+  /** Loaded with the profile (select *); typed in My Account. Used to fill the declarations (T-146). */
+  membership_number?: string | null;
+  designation?: string | null;
 }
 
 interface AuthContextType {

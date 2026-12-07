@@ -2,6 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { useEngagements, type Engagement } from '@/hooks/useEngagements';
 import { useClients } from '@/hooks/useClients';
 import { useFinancialYears } from '@/hooks/useFinancialYears';
+import { usePartners } from '@/hooks/usePartners';
+import { carryForward, findPreviousEngagement, type CarryForwardChoice } from '@/lib/engagementCarryForward';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useEngagement } from '@/contexts/EngagementContext';
 import { StatusBadge, getStatusVariant } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
@@ -62,6 +65,8 @@ import { useNavigate } from 'react-router-dom';
 import { formatDisplayDate } from '@/utils/displayDate.js';
 
 const db = getSQLiteClient();
+/** The Select needs a non-empty value for "no partner chosen yet". */
+const NO_PARTNER = '__none__';
 
 export default function Engagements() {
   // State declarations
@@ -87,7 +92,11 @@ export default function Engagements() {
   const [nameEdited, setNameEdited] = useState(false);
   const [engagementType, setEngagementType] = useState('statutory');
   const [financialYear, setFinancialYear] = useState('');
+  // T-146: optional signing partner (partners.id); '' = choose later
+  const [signingPartnerId, setSigningPartnerId] = useState('');
   const [pendingTeam, setPendingTeam] = useState<PendingTeamMember[]>([]);
+  // T-146: what to copy from the client's previous engagement
+  const [carry, setCarry] = useState<CarryForwardChoice>({ team: true, compliance: true, reportSettings: true });
   const [newEngagementId, setNewEngagementId] = useState<string | null>(null);
   const [newEngagementName, setNewEngagementName] = useState<string | null>(null);
   const [showTeamDialog, setShowTeamDialog] = useState(false);
@@ -112,8 +121,10 @@ export default function Engagements() {
     permanentlyDeleteEngagement,
     refetch: refetchEngagements,
   } = useEngagements();
-  const { clients, refetch: refetchClients } = useClients();
+  // T-146: inactive clients too - shown greyed out in the picker, and so their engagements are not shown as orphans
+  const { clients, refetch: refetchClients } = useClients({ includeInactive: true });
   const { financialYears } = useFinancialYears();
+  const { partners } = usePartners();
   const { currentEngagement, setCurrentEngagement, refreshEngagements } = useEngagement();
   const { user, role: currentUserRole } = useAuth();
   const canAssignTeam = currentUserRole === 'partner' || currentUserRole === 'manager' || currentUserRole === 'admin';
@@ -131,6 +142,12 @@ export default function Engagements() {
     setEngagementName(suggestEngagementName(engagementType, fy?.display_name));
   }, [engagementType, financialYear, financialYears, nameEdited]);
   
+  // T-146: the client's latest earlier engagement, offered for carry forward
+  const previousEngagement = useMemo(
+    () => (selectedClientId && financialYear ? findPreviousEngagement(engagements, selectedClientId, financialYear, engagementType) : null),
+    [engagements, selectedClientId, financialYear, engagementType],
+  );
+
   // Build a set of client IDs for detecting orphan engagements
   const clientIdsSet = useMemo(() => new Set(clients.map(c => c.id)), [clients]);
   
@@ -150,7 +167,10 @@ export default function Engagements() {
   useEffect(() => {
     if (clientName) {
       const normalizedName = clientName.trim().toLowerCase();
-      const matchingClient = clients.find(c => c.name.trim().toLowerCase() === normalizedName);
+      // T-146: keep the client picked from the list (two clients can share a name); else match an active client by name
+      const picked = clients.find(c => c.id === selectedClientId);
+      if (picked && picked.name.trim().toLowerCase() === normalizedName) return;
+      const matchingClient = clients.find(c => c.status === 'active' && c.name.trim().toLowerCase() === normalizedName);
       if (matchingClient) {
         setSelectedClientId(matchingClient.id);
       } else {
@@ -195,6 +215,7 @@ export default function Engagements() {
         start_date: null,
         end_date: null,
         partner_id: null,
+        signing_partner_id: signingPartnerId || (carry.reportSettings ? previousEngagement?.signing_partner_id : null) || null,
         manager_id: null,
         materiality_amount: null,
         performance_materiality: null,
@@ -231,6 +252,20 @@ export default function Engagements() {
         toast.success(`${assigned} team member${assigned === 1 ? '' : 's'} assigned`);
       }
 
+      // T-146: copy what was ticked from last year's engagement
+      let teamCarried = false;
+      if (previousEngagement) {
+        const choice = { ...carry, team: carry.team && team.length === 0 };
+        try {
+          const copied = await carryForward(previousEngagement.id, newEngagement.id, choice, user?.id);
+          teamCarried = copied.some((line) => line.includes('team member'));
+          if (copied.length) toast.success(`Copied from last year: ${copied.join(', ')}`);
+        } catch (error) {
+          console.warn('Carry forward failed', error);
+          toast.error('The engagement was created, but copying from last year did not finish.');
+        }
+      }
+
       // Reset form
       setClientName('');
       setSelectedClientId('');
@@ -238,11 +273,12 @@ export default function Engagements() {
       setNameEdited(false);
       setEngagementType('statutory');
       setFinancialYear('');
+      setSigningPartnerId('');
       setPendingTeam([]);
       setIsDialogOpen(false);
 
-      // No team chosen in the form: open the team dialog, as before.
-      if (team.length === 0) {
+      // No team chosen in the form or copied from last year: open the team dialog, as before.
+      if (team.length === 0 && !teamCarried) {
         setNewEngagementId(newEngagement.id);
         setNewEngagementName(newEngagement.name || pendingEngagementName || 'New Engagement');
         setShowTeamDialog(true);
@@ -373,7 +409,8 @@ export default function Engagements() {
                 <ClientCombobox
                   clients={clients}
                   value={clientName}
-                  onSelect={setClientName}
+                  onSelect={(name, id) => { setSelectedClientId(id); setClientName(name); }}
+                  selectedId={selectedClientId}
                   onCreateNew={() => setCreateClientOpen(true)}
                   onEdit={handleEditClient}
                 />
@@ -438,6 +475,41 @@ export default function Engagements() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="signingPartner">Signing Partner (optional)</Label>
+                <Select value={signingPartnerId || NO_PARTNER} onValueChange={(v) => setSigningPartnerId(v === NO_PARTNER ? '' : v)}>
+                  <SelectTrigger id="signingPartner">
+                    <SelectValue placeholder="Choose later" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_PARTNER}>Choose later</SelectItem>
+                    {partners.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}{p.membership_number ? ` (M.No. ${p.membership_number})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Letters, Form 3CA/3CB and the audit report use this partner.</p>
+              </div>
+              {previousEngagement && (
+                <div className="space-y-2 rounded-lg border bg-muted/20 p-3" data-testid="carry-forward">
+                  <p className="text-sm font-medium">Copy from last year: {previousEngagement.name}</p>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={carry.team && pendingTeam.length === 0} disabled={pendingTeam.length > 0}
+                      onCheckedChange={(v) => setCarry((c) => ({ ...c, team: !!v }))} />
+                    Same team{pendingTeam.length > 0 ? ' (you chose a team below)' : ''}
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={carry.compliance} onCheckedChange={(v) => setCarry((c) => ({ ...c, compliance: !!v }))} />
+                    Compliance answers (click Evaluate again)
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={carry.reportSettings} onCheckedChange={(v) => setCarry((c) => ({ ...c, reportSettings: !!v }))} />
+                    Audit report settings (no figures, dates or UDIN)
+                  </label>
+                </div>
+              )}
               {canAssignTeam ? (
                 <NewEngagementTeamPicker value={pendingTeam} onChange={setPendingTeam} />
               ) : (

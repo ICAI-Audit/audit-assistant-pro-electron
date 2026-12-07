@@ -67,16 +67,18 @@ export function ConfidentialityDeclaration() {
   // T-141: this assignment's Vault files, for the signed declarations slot's "not attached here" line.
   const { files } = useEvidenceFiles(currentEngagement?.id);
   const [showPreview, setShowPreview] = useState(false);
+  // T-146: the member is the signed-in user; name and designation come from My Account
+  const { profile: me } = useAuth();
 
   const defaultState = useMemo<ConfidentialityFormState>(() => ({
     clientName: currentEngagement?.client_name || '',
     engagementType: getEngagementTypeLabel(currentEngagement?.engagement_type),
     period: buildEngagementPeriod(currentEngagement?.financial_year),
-    memberName: '',
+    memberName: me?.full_name || '',
     auditEntityName: currentEngagement?.client_name || '',
-    designation: '',
+    designation: me?.designation || '',
     declarationDate: '',
-  }), [currentEngagement?.client_name, currentEngagement?.engagement_type, currentEngagement?.financial_year]);
+  }), [currentEngagement?.client_name, currentEngagement?.engagement_type, currentEngagement?.financial_year, me?.full_name, me?.designation]);
 
   const [formState, setFormState] = useState<ConfidentialityFormState>(defaultState);
 

@@ -21,6 +21,7 @@ import { entityKind, identityFromClient, normaliseLlpin, normalisePan, registrat
 import { StateSelect } from '@/components/shared/StateSelect';
 import { AddressTypeToggle } from './AddressTypeToggle';
 import { GstRegistrations, saveClientGstins } from './GstRegistrations';
+import { ClientBranches, saveClientBranches, type ClientBranch } from './ClientBranches';
 import { PanelGroup, ProfileFormShell, WorkspacePanel, type ProfileSectionDef } from './ProfileFormShell';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { OwnershipOverview } from './OwnershipOverview';
@@ -150,8 +151,8 @@ const SECTION_DEFS: (Omit<ProfileSectionDef, 'id'> & { id: SectionId })[] = [
 ];
 
 /** A comparable picture of everything the user can edit, to tell whether anything changed since the form opened. */
-function snapshot(form: ClientFormData, category: ClientCategorySelection, llpin: string, tally: TallyAccessState, gstins: string[]): string {
-  return JSON.stringify({ form: { ...form, id: undefined }, category, llpin, tally, gstins });
+function snapshot(form: ClientFormData, category: ClientCategorySelection, llpin: string, tally: TallyAccessState, gstins: string[], branches: ClientBranch[] = []): string {
+  return JSON.stringify({ form: { ...form, id: undefined }, category, llpin, tally, gstins, branches });
 }
 
 /** Input with a small leading icon. */
@@ -174,13 +175,8 @@ function Pending({ children }: { children?: ReactNode }) {
 }
 
 const PENDING_EXTRAS: ClientExtras = {
-  branches: (
-    <Pending>
-      <label className="flex items-center gap-2.5 rounded-lg border bg-muted/20 px-3 py-2.5 text-sm">
-        <input type="checkbox" disabled className="h-4 w-4 rounded border-input" /> This client has branches
-      </label>
-    </Pending>
-  ),
+  // T-146: the branch list itself is part of this form (ClientBranches); nothing extra outside FSG
+  branches: null,
   auditor: (
     <Pending>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -212,6 +208,7 @@ export function ClientFormDialog({
   const [saving, setSaving] = useState(false);
   const parts = extras ?? PENDING_EXTRAS;
   const [pendingGstins, setPendingGstins] = useState<string[]>([]);
+  const [pendingBranches, setPendingBranches] = useState<ClientBranch[]>([]);
   const [form, setForm] = useState<ClientFormData>(emptyForm);
   const [category, setCategory] = useState<ClientCategorySelection>(emptyCategorySelection);
   const [duplicates, setDuplicates] = useState<PossibleDuplicate[]>([]);
@@ -246,6 +243,7 @@ export function ClientFormDialog({
     setDuplicates([]);
     setErrors({});
     setPendingGstins([]);
+    setPendingBranches([]);
     setTallyFilled(new Set());
     setActive('general');
     setDiscardOpen(false);
@@ -274,7 +272,7 @@ export function ClientFormDialog({
   }, [open, client, resetIdentity]);
 
   // Unsaved changes: the form now against how it opened (plus the extra sections' own flag).
-  const dirty = baseline !== null && (snapshot(form, category, llpin, tally, pendingGstins) !== baseline || extrasDirty);
+  const dirty = baseline !== null && (snapshot(form, category, llpin, tally, pendingGstins, pendingBranches) !== baseline || extrasDirty);
   const requestClose = () => {
     if (dirty && !saving) setDiscardOpen(true);
     else onOpenChange(false);
@@ -356,7 +354,7 @@ export function ClientFormDialog({
     await saveClient();
   };
 
-  const saveClient = async () => {
+  const saveClient = async (duplicateReason?: string) => {
     setDuplicates([]);
     setSaving(true);
     try {
@@ -377,7 +375,8 @@ export function ClientFormDialog({
         contact_person: form.contact_person.trim(),
         contact_email: form.contact_email.trim(),
         contact_phone: form.contact_phone.trim(),
-        notes: form.notes.trim(),
+        // T-146: the reason given for creating a client that looks like an existing one is kept in the notes
+        notes: [form.notes.trim(), duplicateReason ? `Created as a separate client: ${duplicateReason}` : ''].filter(Boolean).join('\n'),
         tally_access: tally.allowed ? 1 : 0,
         tally_company: tally.allowed && tally.company ? tally.company : '',
       };
@@ -390,6 +389,7 @@ export function ClientFormDialog({
         toast.success('Client updated');
       } else {
         if (createdId && pendingGstins.length) await saveClientGstins(createdId, pendingGstins, user?.id);
+        if (createdId && pendingBranches.length) await saveClientBranches(createdId, pendingBranches, user?.id);
         toast.success('Client created');
         if (onCreated && createdId) onCreated(clientData.name, createdId);
       }
@@ -570,7 +570,14 @@ export function ClientFormDialog({
               </div>
             </div>
           </PanelGroup>
-          <PanelGroup title="Branches">{parts.branches}</PanelGroup>
+          <PanelGroup title="Branches">
+            <ClientBranches
+              clientId={isEditing ? form.id : null}
+              pending={pendingBranches}
+              onPendingChange={setPendingBranches}
+            />
+            {parts.branches}
+          </PanelGroup>
         </WorkspacePanel>
 
         <WorkspacePanel id="contacts" title="Contacts" description="The primary contact for this client.">
@@ -655,7 +662,8 @@ export function ClientFormDialog({
       <DuplicateClientWarning
         matches={duplicates}
         onCancel={() => setDuplicates([])}
-        onConfirm={saveClient}
+        onConfirm={(reason) => saveClient(reason)}
+        askReason={!isEditing}
         confirmLabel={isEditing ? 'Save anyway' : 'Create anyway'}
       />
     </>

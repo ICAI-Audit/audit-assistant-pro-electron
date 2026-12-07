@@ -7,6 +7,7 @@ export const downloadClientTemplate = () => {
   const templateData = [
     {
       'Client Name': 'ABC Corporation Ltd',
+      'Constitution': 'Private Limited Company',
       'Category': 'Manufacturer',
       'Contact Person': 'John Doe',
       'Contact Email': 'john@abc.com',
@@ -19,6 +20,7 @@ export const downloadClientTemplate = () => {
     },
     {
       'Client Name': 'XYZ Industries',
+      'Constitution': 'Company',
       'Category': 'Trader, Service Provider',
       'Contact Person': 'Jane Smith',
       'Contact Email': 'jane@xyz.com',
@@ -40,6 +42,8 @@ export const downloadClientTemplate = () => {
     { 'Notes': 'Mandatory Fields: Client Name, Category, PAN (for example ABCDE1234F)' },
     { 'Notes': 'CIN / LLPIN: a 21-character CIN, or an LLPIN such as AAA-1234; separate CIN and LLPIN columns are also read' },
     { 'Notes': 'Category: one or more of Manufacturer, Trader, Service Provider, separated by commas; anything else is saved as Others' },
+    { 'Notes': 'Constitution: Company, Private Limited Company, Unlisted Public Company, LLP, Partnership, Proprietorship, Trust, Society, AOP, HUF or Cooperative Society. If blank, it is worked out from the LLPIN, CIN or PAN' },
+    { 'Notes': 'A row that is already a client (same name, PAN or CIN / LLPIN) is skipped' },
     { 'Notes': 'All other fields are optional' },
     { 'Notes': '' },
     { 'Notes': 'Valid States (use exact name from this list):' },
@@ -53,6 +57,7 @@ export const downloadClientTemplate = () => {
   // Set column widths
   ws['!cols'] = [
     { wch: 25 }, // Client Name
+    { wch: 24 }, // Constitution
     { wch: 20 }, // Category
     { wch: 20 }, // Contact Person
     { wch: 25 }, // Contact Email
@@ -116,6 +121,8 @@ export interface ParsedClient {
   /** The LLPIN column, when the sheet has one. */
   llpin?: string | null;
   name: string;
+  /** T-146: the Constitution column as written (blank when the sheet has none). */
+  constitution?: string | null;
   industry: string;
   contact_person: string | null;
   contact_email: string | null;
@@ -150,6 +157,7 @@ export const parseClientExcel = (file: File): Promise<ParsedClient[]> => {
           row: typeof row.__rowNum__ === 'number' ? row.__rowNum__ + 1 : undefined,
           llpin: row['LLPIN']?.toString().trim()?.toUpperCase() || null,
           name: row['Client Name']?.toString().trim() || '',
+          constitution: row['Constitution']?.toString().trim() || null,
           industry: formatClientCategory(parseClientCategory((row['Category'] ?? row['Industry'])?.toString())),
           contact_person: row['Contact Person']?.toString().trim() || null,
           contact_email: row['Contact Email']?.toString().trim() || null,

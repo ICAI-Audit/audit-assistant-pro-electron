@@ -1,12 +1,12 @@
 /**
- * Depreciation — Income Tax Act, 1961 (Block-wise WDV) — "Dep (IT)"
+ * Depreciation — Income-tax Act, 2025 (Block-wise WDV) — "Dep (IT)"
  *
  * Separate module from the existing "Dep" tab (Useful Life / Schedule II
  * basis, left untouched). Every ledger mapped to Property, Plant & Equipment
  * or Intangible Assets in the Mapped TB is auto-listed as a row here; the
  * preparer assigns each ledger to an IT Act Block (rate auto-fills) and
  * enters Opening WDV / Additions / Deduction per ledger. Depreciation is a
- * BLOCK concept under Section 32 — not a per-asset one — so Depreciation,
+ * BLOCK concept under Section 33 (formerly Section 32) — not a per-asset one — so Depreciation,
  * Closing WDV, STCL/STCG and the reconciliation Difference are computed and
  * shown on each Block's subtotal row, aggregating its ledger rows.
  *
@@ -85,7 +85,7 @@ function isEffectivelyEmpty(ledger, inputs) {
   return Math.abs(ledger.tbAmount) < ZERO_TOL && !hasData
 }
 
-// ── Block-level WDV computation (Section 32) ──────────────────────────────────
+// ── Block-level WDV computation (Section 33, formerly 32) ──────────────────────────────────
 // Sec. 32(1), second proviso: an asset used for 180 days or more in the year
 // of acquisition gets the FULL rate; one used for LESS than 180 days gets
 // only HALF the rate. (Bug fixed here: this used to be backwards — the
@@ -287,7 +287,7 @@ function BlockSummaryTab({ summaryRows, includeInPPENote, onToggleInclude, entit
   return (
     <div className="p-4 space-y-4">
       <div className="flex items-center gap-3">
-        <h3 className="text-sm font-bold text-gray-700">Block-wise Summary — Income Tax Act, 1961</h3>
+        <h3 className="text-sm font-bold text-gray-700">Block-wise Summary — Income-tax Act, 2025</h3>
       </div>
 
       {summaryRows.length === 0 ? (
@@ -773,7 +773,7 @@ export default function DepreciationIT({ entity, activeTB }) {
     <div className="flex flex-col h-full overflow-hidden">
       {/* Top bar */}
       <div className="flex items-center gap-3 px-5 py-2 border-b border-blue-100 bg-gray-50 shrink-0 flex-wrap">
-        <span className="text-xs text-gray-500 font-medium">Depreciation — Income Tax Act, 1961 (Block-wise WDV)</span>
+        <span className="text-xs text-gray-500 font-medium">Depreciation — Income-tax Act, 2025 (Block-wise WDV)</span>
         <div className="ml-auto flex items-center gap-3">
           {!isCompany && (
             <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
@@ -1015,9 +1015,9 @@ export default function DepreciationIT({ entity, activeTB }) {
             </div>
 
             <p className="text-[10px] text-gray-400 mt-3">
-              Depreciation is computed per Block (Section 32, IT Act 1961) — full rate on Opening WDV + Additions held
+              Depreciation is computed per Block (Section 33, Income-tax Act, 2025) — full rate on Opening WDV + Additions held
               ≥180 days, half rate on Additions held &lt;180 days, after netting off Deductions. STCL/(STCG) is
-              auto-suggested only when a Block's value goes negative on sale (Sec. 50 short-term capital gain);
+              auto-suggested only when a Block's value goes negative on sale (short-term capital gain on a depreciable block);
               a short-term capital loss requires the entire Block to have ceased — enter that manually if applicable.
             </p>
           </div>
