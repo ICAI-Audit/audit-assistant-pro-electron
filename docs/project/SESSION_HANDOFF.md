@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## T-146/T-149 publication to main (8 December 2026)
+
+- **Request and source:** the owner requested pushing all current changes to `main`. Starting source was `4c67126`; fetched `origin/main` had no divergence. Commit `6717071` (`fix: reuse client and firm signatory masters`) was pushed to `origin/main`.
+- **Changed paths:** `src/modules/fsg/components/Master/AuditorManageModal.jsx`, `FirmPartnerPicker.jsx`, `SignatoryManageModal.jsx`, `src/modules/fsg/components/shared/GlobalAuditorPicker.jsx`, `MastersModal.jsx`, `src/components/engagements/EditEngagementDialog.tsx`, `TeamAssignmentDialog.tsx`, `src/pages/Engagements.tsx`, `scripts/test-fsg-ui.cjs`, `docs/project/CURRENT_STATUS.md`, `FEATURE_REGISTER.md`, `FINANCIAL_STATEMENT_REVIEW.md`, `NEXT_TASKS.md` and this handoff. The refreshed `inventory.json` and `SCREEN_MAP.md` had no content diff and were not committed.
+- **Validation:** `npm run test:fsg-ui` built successfully and reported 253/257; all six T-149 scenarios and the T-146 Settings-backed auditor-picker check passed. `npm run test:fsg` reported 476/481. `npm run lint:fsr-ui`, `npx vitest run src/components/engagements/TeamAssignmentDialog.test.tsx` (1/1), `npm run docs:inventory`, `npm run docs:check` and `git diff --check` passed.
+- **Known failures and limits:** four FSR UI assertions failed: PI save order, T-050 BS/PL toolbar width and T-054 CFS toolbar width. Five integration assertions failed: two T-035 locked/final `mappedTB:override` checks and three engagement-summary expectations. These match the failures recorded in the T-149 handoff below. No packaged test, live-client data test or owner desktop review was performed; UAT is not claimed.
+- **First next step:** owner reviews the Auditor and Add Signing Authority flows with synthetic records in the running desktop app; retain the client-register copy behavior unless the owner approves a live-link design.
+
 ## T-149 Client-master directors in FSR signing authorities (8 December 2026)
 
 - **Request and scope:** the owner reported that client directors already entered in Client Master were missing from Financial Statement Review signing authorities and shared a screenshot of the blank New Signing Authority form. Selected task: T-149; affected features F-002 and F-007. Branch `main`, starting source `4c67126`; preserved the uncommitted T-146 follow-up and existing generated-file worktree state.
