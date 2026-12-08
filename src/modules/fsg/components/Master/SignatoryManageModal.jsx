@@ -27,37 +27,66 @@ const REGISTER_KINDS = new Set(['director', 'kmp', 'partner', 'authorized_signat
 const KIND_LABEL = { director: 'Director', kmp: 'KMP', partner: 'Partner', authorized_signatory: 'Authorised signatory' }
 function useRegisterPeople(clientId) {
   const [people, setPeople] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
     let off = false
     const request = window.electronAPI?.permanentFile?.request
-    if (!clientId || !request) { setPeople([]); return }
+    if (!clientId) { setPeople([]); setLoading(false); setError(''); return }
+    if (!request) { setPeople([]); setLoading(false); setError('Client register is unavailable.'); return }
+    setLoading(true)
+    setError('')
     request({ action: 'history', clientId })
       .then(res => {
-        if (off || !res?.success) return
+        if (off) return
+        if (!res?.success || !Array.isArray(res.data?.history)) {
+          throw new Error(res?.error || 'The client register could not be loaded.')
+        }
         const today = new Date().toISOString().slice(0, 10)
-        const rows = (res.data?.history || [])
+        const rows = res.data.history
           .filter(r => REGISTER_KINDS.has(r.kind) && (r.effectiveUntil === null || r.effectiveUntil > today) && r.attributes?.name)
           .sort((a, b) => Number(!!b.attributes.signs_accounts) - Number(!!a.attributes.signs_accounts) || a.attributes.name.localeCompare(b.attributes.name))
         setPeople(rows)
       })
-      .catch(() => { if (!off) setPeople([]) })
+      .catch(e => {
+        if (!off) {
+          setPeople([])
+          setError(e.message || 'The client register could not be loaded.')
+        }
+      })
+      .finally(() => { if (!off) setLoading(false) })
     return () => { off = true }
-  }, [clientId])
-  return people
+  }, [clientId, revision])
+  return { people, loading, error, retry: () => setRevision(value => value + 1) }
 }
 
 // PAN is captured because it is useful in Masters, but it is never printed on
 // the statements — see utils/signatoryFormat.js.
 const NOT_PRINTED = new Set(['PAN'])
 
-function SignatoryForm({ entityId, constitutionDisplay, editing, onSaved, onCancel }) {
+function SignatoryForm({
+  entityId, constitutionDisplay, editing, registerPeople, hasRegisterPeople,
+  registerLoading, registerError, onRetryRegister, onSaved, onCancel,
+}) {
   const defaults = defaultsFor(constitutionDisplay)
   const [name, setName] = useState(editing?.name || '')
   const [designation, setDesignation] = useState(editing?.designation ?? defaults.designation)
   const [din, setDin] = useState(editing?.din || '')
   const [idType, setIdType] = useState(editing?.id_type || defaults.idType)
+  const [selectedRegisterId, setSelectedRegisterId] = useState('')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+
+  const selectRegisterPerson = (id) => {
+    setSelectedRegisterId(id)
+    const person = registerPeople.find(p => p.id === id)
+    if (!person) return
+    setName(person.attributes.name)
+    setDesignation((person.attributes.designation || defaults.designation || KIND_LABEL[person.kind] || '').trim())
+    setDin((person.attributes.din || '').trim())
+    setIdType(defaults.idType || '')
+  }
 
   const submit = async () => {
     setErr('')
@@ -81,14 +110,53 @@ function SignatoryForm({ entityId, constitutionDisplay, editing, onSaved, onCanc
   return (
     <div className="border border-slate-200 rounded-xl p-4 mb-3 bg-slate-50 overflow-y-auto min-h-0">
       <div className="text-xs font-semibold text-blue-900 mb-2">{editing ? 'Edit Signatory' : 'New Signing Authority'}</div>
+      {!editing && (
+        <div className="mb-3">
+          <label htmlFor="signatory-client-person" className="block text-[10px] text-gray-500 mb-0.5">
+            Select from Client Master (Ownership &amp; Management)
+          </label>
+          {registerLoading ? (
+            <p className="text-xs text-gray-500 py-1">Loading the client register…</p>
+          ) : registerError ? (
+            <p role="alert" className="text-xs text-red-600 py-1">
+              {registerError}{' '}
+              <button type="button" onClick={onRetryRegister} className="underline">Retry</button>
+            </p>
+          ) : registerPeople.length > 0 ? (
+            <select
+              id="signatory-client-person"
+              aria-label="Select from Client Master"
+              value={selectedRegisterId}
+              onChange={e => selectRegisterPerson(e.target.value)}
+              className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white"
+            >
+              <option value="">Choose a current person…</option>
+              {registerPeople.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.attributes.name} · {p.attributes.designation || KIND_LABEL[p.kind]}
+                  {p.attributes.din ? ` · ${p.attributes.din}` : ''}
+                  {p.attributes.signs_accounts ? ' · signs accounts' : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-xs text-gray-500 py-1">
+              {hasRegisterPeople
+                ? 'All current people from the client register are already added. You can still enter details manually.'
+                : 'No current eligible people found in the client register. You can still enter details manually.'}
+            </p>
+          )}
+          <p className="text-[10px] text-gray-400 mt-0.5">Selecting copies the details here; it does not change the Client Master.</p>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 mb-2">
         <div className="col-span-2">
           <label className="block text-[10px] text-gray-500 mb-0.5">Name *</label>
-          <input value={name} onChange={e => setName(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" autoFocus />
+          <input value={name} onChange={e => { setSelectedRegisterId(''); setName(e.target.value) }} className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" autoFocus />
         </div>
         <div>
           <label className="block text-[10px] text-gray-500 mb-0.5">Designation</label>
-          <input value={designation} onChange={e => setDesignation(e.target.value)} placeholder={defaults.designation || '—'}
+          <input value={designation} onChange={e => { setSelectedRegisterId(''); setDesignation(e.target.value) }} placeholder={defaults.designation || '—'}
             className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" />
         </div>
         <div>
@@ -102,7 +170,7 @@ function SignatoryForm({ entityId, constitutionDisplay, editing, onSaved, onCanc
                 {defaults.choose.map(o => <option key={o} value={o}>{o}</option>)}
               </select>
             )}
-            <input value={din} onChange={e => setDin(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" />
+            <input value={din} onChange={e => { setSelectedRegisterId(''); setDin(e.target.value) }} className="w-full border border-gray-300 rounded px-2 py-1.5 text-xs bg-white" />
           </div>
           {NOT_PRINTED.has(idType) && (
             <p className="text-[10px] text-gray-400 mt-0.5">Kept for reference — not printed on the statements.</p>
@@ -127,7 +195,8 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
   const [error, setError] = useState('')
   const containerRef = useModalKeys({ onClose })
   const defaults = defaultsFor(entity?.constitution_display)
-  const registerPeople = useRegisterPeople(entity?.client_id)
+  const register = useRegisterPeople(entity?.client_id)
+  const registerPeople = register.people
   const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
   const notYetAdded = registerPeople.filter(p => !signatories.some(s => sameName(s.name, p.attributes.name)))
   const addFromRegister = async (p) => {
@@ -191,6 +260,11 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
             entityId={entity.id}
             constitutionDisplay={entity.constitution_display}
             editing={editing.id ? editing : null}
+            registerPeople={notYetAdded}
+            hasRegisterPeople={registerPeople.length > 0}
+            registerLoading={register.loading}
+            registerError={register.error}
+            onRetryRegister={register.retry}
             onSaved={() => { setEditing(null); load() }}
             onCancel={() => setEditing(null)}
           />
@@ -224,6 +298,15 @@ export default function SignatoryManageModal({ entity, startInCreate = false, on
               ))}
             </ul>
           </div>
+        )}
+        {entity && !editing && register.loading && (
+          <p className="mb-3 text-xs text-gray-500">Loading the client register…</p>
+        )}
+        {entity && !editing && register.error && (
+          <p role="alert" className="mb-3 text-xs text-red-600">
+            {register.error}{' '}
+            <button type="button" onClick={register.retry} className="underline">Retry</button>
+          </p>
         )}
 
         {entity && (

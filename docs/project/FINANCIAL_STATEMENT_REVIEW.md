@@ -110,7 +110,7 @@ Implementation choices made during the task and **awaiting owner confirmation** 
 
 The FSG workflow, unchanged from FSG_Bharat except where noted:
 
-- **Master:** Auditee details (read and edit of FSG-only fields), auditors, signatories, mapping rules.
+- **Master:** Auditee details (read and edit of FSG-only fields), auditors, signatories and mapping rules. Add Signing Authority can copy the name, designation and DIN from a current eligible person in Client > Ownership & Management. The FSR record remains a separate editable copy; it does not update or stay linked to the client record.
 - **Trial Balance:** upload from Excel, Tally (live HTTP XML), Tally/RealBooks/Zoho/Busy exports, actual TB, journal entries, mapped TB with adjustments and an adjustment log.
 - **Stock, Mapping:** the three-stage mapping engine (Map1 → Map2 → Map3 from `Mapping_v2.xlsx`), rectification/recategorisation, learned ledger rules, conflict and discrepancy resolution.
 - **Depreciation:** Companies Act (Schedule II, feeds the PPE note), Income-tax Act block-wise, and the older ledger-level schedule.

@@ -490,7 +490,7 @@ export default function Engagements() {
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Letters, Form 3CA/3CB and the audit report use this partner.</p>
+                <p className="text-xs text-muted-foreground">Select and maintain partners in Settings &gt; Partners. This sets the report signer; add the person to the team separately if they will work on the engagement.</p>
               </div>
               {previousEngagement && (
                 <div className="space-y-2 rounded-lg border bg-muted/20 p-3" data-testid="carry-forward">

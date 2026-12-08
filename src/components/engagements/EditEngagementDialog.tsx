@@ -206,7 +206,7 @@ export function EditEngagementDialog({ engagement, onOpenChange, onSave, onEditC
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Letters, Form 3CA/3CB and the audit report use this partner.</p>
+              <p className="text-xs text-muted-foreground">Select and maintain partners in Settings &gt; Partners. This sets the report signer; add the person to the team separately if they will work on the engagement.</p>
             </div>
           </div>
           <DialogFooter>

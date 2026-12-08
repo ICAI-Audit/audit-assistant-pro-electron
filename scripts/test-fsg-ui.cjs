@@ -287,11 +287,23 @@ async function main() {
     return r.data[0];
   };
   const client = await insert('clients', { name: 'Synthetic Manufacturing Private Limited', constitution: 'company', pan: 'AAACS1234A', cin: 'U12345KA2020PTC000001', address: '1 Example Road, Bengaluru' });
-  await insert('firm_settings', { firm_name: 'Synthetic Auditor Firm', place: 'Kolkata' });
+  await insert('firm_settings', { firm_name: 'Synthetic Auditor Firm', firm_registration_no: '123456W', place: 'Kolkata' });
+  await insert('partners', { name: 'Settings Partner T088', membership_number: '987654', pan: 'AAAPS1234A', is_active: 1 });
   const engagement = await insert('engagements', { name: 'Statutory audit FY 2024-25', client_id: client.id, client_name: client.name, financial_year: '2024-25', engagement_type: 'statutory', created_by: signup.data.user_id });
 
   const signedIn = await openAsUser('fsg-admin@example.invalid', password, engagement, '#/financial-statement-review');
   check('signed in through the login screen', signedIn);
+  const t149People = [
+    { kind: 'director', name: 'Synthetic Director A T149', designation: 'Managing Director', din: '01234567', signs_accounts: true, effectiveUntil: null, subjectId: 'director-t149-a' },
+    { kind: 'director', name: 'Synthetic Director B T149', designation: 'Director', din: '01234568', signs_accounts: true, effectiveUntil: null, subjectId: 'director-t149-b' },
+    { kind: 'director', name: 'Former Director T149', designation: 'Director', din: '01234569', signs_accounts: true, effectiveUntil: '2025-01-01', subjectId: 'director-t149-former' },
+  ];
+  const t149SeededPeople = await evaluate(`Promise.all(${JSON.stringify(t149People)}.map(p => globalThis.electronAPI.permanentFile.request({
+    action: 'addHistory', clientId: ${JSON.stringify(client.id)},
+    entry: { kind: p.kind, subjectId: p.subjectId, effectiveFrom: '2024-01-01', effectiveUntil: p.effectiveUntil,
+      attributes: { name: p.name, designation: p.designation, din: p.din, signs_accounts: p.signs_accounts } }
+  })))`);
+  check('T-149 synthetic client register directors are available to FSR', t149SeededPeople.every(r => r?.success), t149SeededPeople);
   await goto('#/settings?section=firm-profile');
   await waitFor(`document.querySelector('#admin-firm-place')?.value === 'Kolkata'`);
   await setInputValue('#admin-firm-place', 'Bengaluru');
@@ -808,6 +820,19 @@ async function main() {
   // Auditors: Add, then Manage > Delete
   await evaluate(`window.__t.click('Add auditor')`);
   await waitFor(`!!window.__t.modal()`, 5000);
+  const settingsAuditorPrefilled = await waitFor(`(() => {
+    const modal = window.__t.modal();
+    const value = (label) => [...modal.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(label))?.nextElementSibling?.value || '';
+    return value('Firm Name') === 'Synthetic Auditor Firm' && value('Auditor Name') === 'Settings Partner T088';
+  })()`, 8000);
+  const settingsAuditorFields = await evaluate(`(() => {
+    const modal = window.__t.modal();
+    const value = (label) => [...modal.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(label))?.nextElementSibling?.value || '';
+    return { firm: value('Firm Name'), name: value('Auditor Name'), membership: value('Membership No.'), frn: value('FRN'), pan: value('PAN') };
+  })()`);
+  check('Auditor form reuses the own firm and partner from Settings', settingsAuditorPrefilled
+    && settingsAuditorFields.membership === '987654' && settingsAuditorFields.frn === '123456W'
+    && settingsAuditorFields.pan === 'AAAPS1234A', settingsAuditorFields);
   await evaluate(`window.__t.fill('Auditor Name', 'Synthetic Partner T088') && window.__t.fill('Membership No.', '123456')`);
   await evaluate(`window.__t.click('Save', window.__t.modal())`);
   await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Partner T088')`, 8000);
@@ -828,22 +853,80 @@ async function main() {
   // Signing authorities: Add, then Manage > Delete
   await evaluate(`window.__t.click('Add signatory')`);
   await waitFor(`!!window.__t.modal()`, 5000);
-  await evaluate(`window.__t.fill('Name', 'Synthetic Director T088')`);
+  const t149PickerReady = await waitFor(`(() => {
+    const select = window.__t.modal()?.querySelector('[aria-label="Select from Client Master"]');
+    return select && [...select.options].some(o => o.textContent.includes('Synthetic Director A T149'))
+      && [...select.options].some(o => o.textContent.includes('Synthetic Director B T149'))
+      && ![...select.options].some(o => o.textContent.includes('Former Director T149'));
+  })()`, 10000);
+  check('T-149 new Signing Authority offers current client directors and excludes ended records', t149PickerReady,
+    await evaluate(`window.__t.modal()?.innerText || ''`));
+  await evaluate(`(() => {
+    const select = window.__t.modal()?.querySelector('[aria-label="Select from Client Master"]');
+    const option = [...(select?.options || [])].find(o => o.textContent.includes('Synthetic Director A T149'));
+    if (!select || !option) return false;
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  const t149Prefilled = await waitFor(`(() => {
+    const modal = window.__t.modal();
+    const value = label => {
+      const field = [...modal.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(label))?.nextElementSibling;
+      return field?.value || field?.querySelector('input')?.value || '';
+    };
+    return value('Name') === 'Synthetic Director A T149' && value('Designation') === 'Managing Director' && value('DIN') === '01234567';
+  })()`, 5000);
+  const t149Fields = await evaluate(`(() => {
+    const modal = window.__t.modal();
+    const value = label => {
+      const field = [...modal.querySelectorAll('label')].find(x => x.textContent.trim().startsWith(label))?.nextElementSibling;
+      return field?.value || field?.querySelector('input')?.value || '';
+    };
+    return { name: value('Name'), designation: value('Designation'), din: value('DIN') };
+  })()`);
+  check('T-149 selecting a client director prefills name, designation and DIN', t149Prefilled, t149Fields);
   await evaluate(`window.__t.click('Save', window.__t.modal())`);
-  await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 8000);
+  await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Director A T149')`, 8000);
   await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
-  check('T-088 Add signatory saves and the Signing authorities card lists the person',
-    await waitFor(`(window.__t.card('master-signatories')?.innerText || '').includes('Synthetic Director T088')`, 8000)
-      && (await fsg('signatory:list', entityId)).result?.some((s) => s.name === 'Synthetic Director T088'), await t88Text('master-signatories'));
+  const t149SavedSignatory = (await fsg('signatory:list', entityId)).result?.find(s => s.name === 'Synthetic Director A T149');
+  check('T-149 Add signatory saves the selected client director',
+    await waitFor(`(window.__t.card('master-signatories')?.innerText || '').includes('Synthetic Director A T149')`, 8000)
+      && t149SavedSignatory?.designation === 'Managing Director' && t149SavedSignatory?.din === '01234567', t149SavedSignatory);
+  const t149RegisterUnchanged = await evaluate(`globalThis.electronAPI.permanentFile.request({ action: 'history', clientId: ${JSON.stringify(client.id)} })`);
+  check('T-149 importing a director into FSR leaves Client Master details unchanged',
+    t149RegisterUnchanged.success && t149RegisterUnchanged.data.history.some(p => p.subjectId === 'director-t149-a'
+      && p.attributes.name === 'Synthetic Director A T149' && p.attributes.din === '01234567'), t149RegisterUnchanged);
   await evaluate(`window.__t.click('Manage signatories')`);
-  await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 5000);
+  await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Director A T149')`, 5000);
   await evaluate(`window.__t.click('Delete', window.__t.modal())`);
   await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
   await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
-  await waitFor(`!(window.__t.modal()?.innerText || '').includes('Synthetic Director T088')`, 8000);
+  await waitFor(`(async () => {
+    const r = await globalThis.electronAPI.fsg.invoke('fsg:signatory:list', ${JSON.stringify(entityId)});
+    return r.ok && !r.result?.some(s => s.name === 'Synthetic Director A T149');
+  })()`, 8000);
   await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
-  check('T-088 Manage signatories > Delete removes the person',
+  check('T-149 Manage signatories > Delete removes the copied client director',
     await waitFor(`(window.__t.card('master-signatories')?.innerText || '').includes('No signing authorities added yet')`, 8000), await t88Text('master-signatories'));
+  await evaluate(`window.__t.click('Add signatory')`);
+  await waitFor(`!!window.__t.modal()`, 5000);
+  await evaluate(`window.__t.fill('Name', 'Synthetic Manual Signatory T149')`);
+  await evaluate(`window.__t.click('Save', window.__t.modal())`);
+  const t149ManualSaved = await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Manual Signatory T149')`, 8000);
+  check('T-149 manual signing-authority entry remains available', t149ManualSaved
+    && (await fsg('signatory:list', entityId)).result?.some(s => s.name === 'Synthetic Manual Signatory T149'));
+  await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
+  await evaluate(`window.__t.click('Manage signatories')`);
+  await waitFor(`(window.__t.modal()?.innerText || '').includes('Synthetic Manual Signatory T149')`, 5000);
+  await evaluate(`window.__t.click('Delete', window.__t.modal())`);
+  await waitFor(`!!document.querySelector('[data-testid="fsg-dialog"]')`, 5000);
+  await evaluate(`([...document.querySelectorAll('[data-testid="fsg-dialog"] button')].pop()?.click(), true)`);
+  await waitFor(`(async () => {
+    const r = await globalThis.electronAPI.fsg.invoke('fsg:signatory:list', ${JSON.stringify(entityId)});
+    return r.ok && !r.result?.some(s => s.name === 'Synthetic Manual Signatory T149');
+  })()`, 8000);
+  await evaluate(`(window.__t.modal()?.querySelector('[aria-label="Close"]')?.click(), true)`);
 
   // Branch Master on the page: add, rename, delete
   await setInputValue('[aria-label="New branch name"]', 'Synthetic Branch T088');

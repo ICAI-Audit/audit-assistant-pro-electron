@@ -122,7 +122,7 @@ export function TeamAssignmentDialog({
         <DialogHeader>
           <DialogTitle>Team Assignments</DialogTitle>
           <DialogDescription>
-            Manage team members assigned to {engagementName}
+            Manage the people assigned to {engagementName}. The report signing partner is selected separately on the engagement form.
           </DialogDescription>
         </DialogHeader>
 

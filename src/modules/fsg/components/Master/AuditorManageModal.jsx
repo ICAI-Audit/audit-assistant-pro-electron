@@ -1,7 +1,7 @@
 import { confirmDialog } from '../shared/FsgDialog'
 import React, { useState, useEffect } from 'react'
 import { useModalKeys } from '../../hooks/useModalKeys'
-import GlobalAuditorPicker from '../shared/GlobalAuditorPicker'
+import FirmPartnerPicker from './FirmPartnerPicker'
 import { fsgApi } from '../../api.js'
 
 function AuditorForm({ entityId, editing, onSaved, onCancel }) {
@@ -15,11 +15,12 @@ function AuditorForm({ entityId, editing, onSaved, onCancel }) {
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
-  // Picked from the Global Auditor list: fills every field (still editable).
-  const fromGlobal = (g) => {
+  // Prefill from Settings for our own firm or from the Global Auditor master for other firms.
+  const fromMaster = (g) => {
     if (!g) return
     setFirmName(g.firm_name); setFrn(g.frn); setName(g.name)
-    setDesignation(g.designation || 'Partner'); setMembershipNumber(g.membership_number); setCategory(g.membership_category || '')
+    setDesignation(g.designation || 'Partner'); setMembershipNumber(g.membership_number)
+    setCategory(g.membership_category || ''); setPan(g.pan || '')
   }
 
   const submit = async () => {
@@ -46,8 +47,10 @@ function AuditorForm({ entityId, editing, onSaved, onCancel }) {
       <div className="text-xs font-semibold text-blue-900 mb-2">{editing ? 'Edit Auditor' : 'New Auditor'}</div>
       {!editing && (
         <div className="mb-3 pb-3 border-b border-blue-100">
-          <GlobalAuditorPicker compact onPick={fromGlobal} />
-          <p className="text-[10px] text-gray-400 mt-1">Pick from the Global list — or type below for an auditor not in it.</p>
+          <FirmPartnerPicker onPick={fromMaster} />
+          <p className="text-[10px] text-gray-500 mt-1">
+            Choose your firm and partner from Settings, or another firm from the Auditor master. The selection fills this client&apos;s auditor record; you can still edit the details below.
+          </p>
         </div>
       )}
       <div className="grid grid-cols-2 gap-2 mb-2">

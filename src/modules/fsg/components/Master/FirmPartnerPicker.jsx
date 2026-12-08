@@ -16,8 +16,8 @@ import { auditorFromGlobal } from '../shared/GlobalAuditorPicker'
 //
 // Firms come from two places: the firm set up in Settings > Firm (its partners are the active partners kept under Admin >
 // Partners, a partner who has exited is left out) and any firms in the Global Auditor list (their signatories). Picking a
-// partner hands back the same details the Global picker did, so the form saves it the same way:
-//   onPick({ firm_name, frn, name, designation, membership_number, membership_category } | null)
+// partner hands back the same details as the other auditor picker, so the form saves it the same way:
+//   onPick({ firm_name, frn, pan, name, designation, membership_number, membership_category } | null)
 const OWN = 'own'
 // The main process lets only an Admin write the firm and its partners; others see them read-only.
 const READ_ONLY_NOTE = 'Read only. Only an Admin can change the firm details and partners (Settings > Firm profile and Partners).'

@@ -1,5 +1,19 @@
 # Current status
 
+## Client-master directors in FSR signing authorities (T-149, 8 December 2026)
+
+- The FSR **Add signatory** form previously opened as an empty form and hid the client-register choices, even though the Manage view had a separate “From the client's register” list. It now offers current directors, KMP, partners and authorised signatories from Client > Ownership & Management; selecting one prefills the name, designation and identifier. Ended records are excluded, manual entry remains available, and load errors can be retried.
+- The FSR record remains a copy, not a live link: changing the FSR signing authority does not alter the Client Master. No schema, financial-rule, export or authorization changes.
+- Affected features: F-002 and F-007. Source: local `main` at `4c67126`; see [handoff](SESSION_HANDOFF.md#t-149-client-master-directors-in-fsr-signing-authorities-8-december-2026).
+- Validation: `npm run test:fsg-ui` built and reported 253/257; all six T-149 scenarios passed. Four unrelated failures remain: PI save order and the T-050 BS/PL and T-054 CFS toolbar-width assertions. `npm run test:fsg` reported 476/481 with the same five mapped-TB override and engagement-summary failures recorded on 7 December. `npm run lint:fsr-ui`, JavaScript syntax, docs inventory/check and `git diff --check` passed. Owner desktop review remains pending; no UAT is claimed.
+
+## Settings-backed auditor and partner masters (8 December 2026)
+
+- Follow-up to T-146, no new task ID: three different records are involved—the engagement's report signer (Settings > Partners), the engagement's assigned working team (user accounts and engagement assignments), and the client's auditor record (saved per FSG auditee). A person can serve in more than one role, but choosing the signer does not grant team access.
+- Both FSG auditor-entry screens now use the same Settings-aware firm/partner picker: the own firm and active partners come from Settings, while other firms and their members come from the FSG master. Choosing one pre-fills the client's auditor record; manually entered one-off auditors remain supported. The FSG Masters modal labels its firm/member records for other firms, and New/Edit Engagement plus Team Assignments explain their separate purposes. No schema, IPC, assignment or client-record migration.
+- Affected features: F-002, F-003 and F-007. Source: local `main` at `4c67126`; T-146 source commit `9c2a16f` is in this checkout. See [handoff](SESSION_HANDOFF.md#settings-backed-auditor-and-partner-masters-8-december-2026).
+- Validation: `npm run build`, `npm run lint:fsr-ui`, and `npx vitest run src/components/engagements/TeamAssignmentDialog.test.tsx` (1/1) passed. `npm run test:fsg-ui` built successfully; the new Settings-prefill assertion passed, with 248/252 total checks. Four other checks failed: PI save order and toolbar width for T-050 BS/PL and T-054 CFS. `npm run test:fsg` reported 476/481; its five mapped-row and engagement-summary assertions match the existing 7 December failures. Inventory refreshed (35 routes, 11 schema files, 321 test files; no generated-content diff); docs and whitespace checks are in the latest handoff.
+
 ## Application regression (7 December 2026)
 
 - Requested application-wide testing on `main` at `8d2a0bd`, using isolated synthetic data; no task ID assigned. Passing unit, build, native, PDF Tools UI (181/181) and several integration checks do not establish that every module works. Financial Statement Review integration and UI checks failed, Tax Audit UI stopped after failures and a timeout, and two client UI harnesses did not complete. See [handoff](SESSION_HANDOFF.md#application-regression-7-december-2026).

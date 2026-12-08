@@ -1,17 +1,16 @@
 import React, { useState, useEffect } from 'react'
 import { fsgApi } from '../../api.js'
 
-// Picks an auditor from the GLOBAL list (Masters → Auditor Firms / Signatories):
-// choose the Firm, and its partners / proprietor are offered — the only one is
-// chosen by itself — and the firm name, FRN, name, designation and membership
-// number come with it. Nothing has to be typed for an auditee the firm audits.
+// Normalize a selected firm/person for an auditee auditor record. The firm may
+// come from Settings or the Global Auditor master.
 //
-//   onPick({ firm_name, frn, name, designation, membership_number } | null)
+//   onPick({ firm_name, frn, pan, name, designation, membership_number } | null)
 export function auditorFromGlobal(firm, person) {
   if (!firm || !person) return null
   return {
     firm_name: firm.firm_name || '',
     frn: firm.frn || '',
+    pan: firm.pan || firm.raw?.pan || person.pan || person.raw?.pan || '',
     name: person.name || '',
     designation: person.designation || '',
     membership_number: person.membership_number || '',

@@ -235,8 +235,8 @@ export default function MastersModal({ entity, onClose }) {
   useEffect(() => { loadEntitySigns() }, [entity?.id])
 
   const TABS = [
-    { key: 'firms',       label: `Auditor Firms (${firms.length})` },
-    { key: 'signatories', label: `Auditor Members (${globalSigns.length})` },
+    { key: 'firms',       label: `Other Auditor Firms (${firms.length})` },
+    { key: 'signatories', label: `Other Auditor Members (${globalSigns.length})` },
     { key: 'entity_sign', label: `Signing Authorities${entity ? ` — ${entity.name}` : ''}` },
   ]
 
@@ -257,6 +257,12 @@ export default function MastersModal({ entity, onClose }) {
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
         </div>
 
+        <p role="note" className="mb-4 rounded border px-3 py-2 text-xs text-gray-700"
+          style={{ borderColor: 'var(--color-border-soft)', background: 'var(--color-primary-50)' }}>
+          Your firm profile and partners are maintained in Settings. The Signing Partner on a new or edited engagement comes from Settings &gt; Partners.
+          Use Auditor Firms and Auditor Members here for other firms, such as an external auditor.
+        </p>
+
         <div className="flex border-b mb-4" style={{ borderColor: 'var(--color-border-soft)' }}>
           {TABS.map(t => tabBtn(t.key, t.label))}
         </div>
@@ -273,11 +279,11 @@ export default function MastersModal({ entity, onClose }) {
               <button onClick={() => { setEditingFirm(null); setShowFirmForm(true) }}
                 className="mb-3 px-3 py-1.5 text-sm rounded text-white font-medium"
                 style={{ background: 'var(--color-primary)' }}>
-                + Add Auditor Firm
+                + Add Other Auditor Firm
               </button>
             )}
             {firms.length === 0 && !showFirmForm && (
-              <div className="text-center text-gray-400 text-sm py-8">No auditor firms added yet.</div>
+              <div className="text-center text-gray-400 text-sm py-8">No other auditor firms added yet.</div>
             )}
             {firms.length > 0 && (
               <table className="w-full text-sm border rounded" style={{ borderColor: 'var(--color-border-soft)' }}>
@@ -314,17 +320,17 @@ export default function MastersModal({ entity, onClose }) {
           <div>
             {/* Filter by firm */}
             <div className="flex items-center gap-3 mb-3">
-              <label className="text-xs text-gray-500 font-medium whitespace-nowrap">Filter by firm:</label>
+              <label className="text-xs text-gray-500 font-medium whitespace-nowrap">Filter by other firm:</label>
               <select value={selectedFirmId ?? ''} onChange={e => setSelectedFirmId(e.target.value || null)}
                 className="border border-gray-300 rounded px-2 py-1 text-sm">
-                <option value="">— All firms —</option>
+                <option value="">— All other firms —</option>
                 {firms.map(f => <option key={f.id} value={f.id}>{f.firm_name}</option>)}
               </select>
               {showGSignForm ? null : (
                 <button onClick={() => { setEditingGSign(null); setShowGSignForm(true) }}
                   className="ml-auto px-3 py-1.5 text-sm rounded text-white font-medium"
                   style={{ background: 'var(--color-primary)' }}>
-                  + Add Member
+                  + Add Other Auditor Member
                 </button>
               )}
             </div>
@@ -336,7 +342,7 @@ export default function MastersModal({ entity, onClose }) {
             )}
 
             {globalSigns.length === 0 && !showGSignForm && (
-              <div className="text-center text-gray-400 text-sm py-8">No auditor members found.</div>
+              <div className="text-center text-gray-400 text-sm py-8">No other auditor members found.</div>
             )}
             {globalSigns.length > 0 && (
               <table className="w-full text-sm border rounded" style={{ borderColor: 'var(--color-border-soft)' }}>
