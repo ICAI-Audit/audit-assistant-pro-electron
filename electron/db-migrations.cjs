@@ -94,6 +94,7 @@ const USER_REFERENCE_COLUMNS = {
   audit_program_boxes: ['created_by'],
   audit_program_attachments: ['uploaded_by'],
   caat_workspaces: ['created_by', 'updated_by'],
+  caro_tool_workspaces: ['created_by', 'updated_by'],
   caat_source_files: ['created_by'],
   engagements: ['deleted_by'],
   engagement_records: ['user_id', 'created_by', 'updated_by'],

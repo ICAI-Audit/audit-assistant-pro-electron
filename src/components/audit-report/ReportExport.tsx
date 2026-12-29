@@ -15,6 +15,8 @@ import { AuditReportSetup } from '@/hooks/useAuditReportSetup';
 import { useCAROClauseResponses } from '@/hooks/useCAROClauseResponses';
 import { useCAROClauseLibrary } from '@/hooks/useCAROClauseLibrary';
 import { applicableCaroRows, caroResponseFromRow, caroStatus } from '@/lib/caroReport';
+import { useCaroSource } from '@/hooks/useCaroSource';
+import { caroToolAnnexure, caroToolRowDone, caroToolRowsFor, isConsolidatedCaro } from '@/lib/caroTool';
 import { useFirmSettings } from '@/hooks/useFirmSettings';
 import { usePartners } from '@/hooks/usePartners';
 import { useKeyAuditMatters } from '@/hooks/useKeyAuditMatters';
@@ -23,7 +25,6 @@ import { useAuditReportContent } from '@/hooks/useAuditReportContent';
 import { useIFCReportContent } from '@/hooks/useIFCReportContent';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import {
   Document,
   Packer,
@@ -52,6 +53,7 @@ import { longDateFromIso } from '@/lib/auditReportDates';
 import { StatusChip } from './ui/StatusChip';
 import { convertHtmlToDocxElements } from '@/utils/htmlToDocx';
 import { REPORT_PREVIEW_STYLES } from '@/utils/auditReportPreviewStyles';
+import { fitToPages } from '@/utils/pdfPages';
 import { formatFinancialYearAsReportDate } from '@/utils/dateFormatting';
 import {
   buildCaroPreviewHtml,
@@ -70,6 +72,11 @@ import {
 
 const KAM_ENABLED = false;
 
+// For the PDF only. html2canvas measures the text line with an image of its own in the body, which the app's
+// "img { display: block }" would push down; and it draws bold words after everything else, so that a line moved to the
+// next page shifted the bold words of earlier pages, unless each block is drawn on its own. The PDF fonts have no 600.
+const PDF_STYLES = 'body > div > img { display: inline !important; } .preview-doc > * { position: relative; z-index: 0; } .preview-doc * { overflow: visible !important; } .preview-doc .heading, .preview-doc .subheading { font-weight: 700; }';
+
 interface ReportExportProps {
   engagementId: string;
   setup: AuditReportSetup;
@@ -80,6 +87,7 @@ interface ReportExportProps {
 export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: ReportExportProps) {
   const { responses } = useCAROClauseResponses(engagementId);
   const { clauses } = useCAROClauseLibrary();
+  const caro = useCaroSource(engagementId);
   const { firmSettings } = useFirmSettings();
   const { getPartnerById } = usePartners();
   const { kams } = useKeyAuditMatters(engagementId);
@@ -163,28 +171,47 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
     [responses]
   );
 
+  // The Reporting Tool's own clauses and words; the Questionnaire's for an assignment answered only there.
+  const caroFromTool = caro.source === 'tool';
+  const toolRows = useMemo(
+    () => (caroFromTool && caro.report ? caroToolRowsFor(caro.report, isConsolidatedCaro(setup)) : null),
+    [caroFromTool, caro.report, setup]
+  );
+
   const generatedCaroPreviewHtml = useMemo(
     () => buildCaroPreviewHtml({
-      responses: caroResponses,
-      rows: applicableClauses,
+      ...(toolRows
+        ? { ...caroToolAnnexure(toolRows), paragraph: caro.report?.paragraph, intro: isConsolidatedCaro(setup) ? '' : caro.report?.intro }
+        : { responses: caroResponses, rows: applicableClauses }),
       clientName: currentEngagement?.client_name || '',
       financialYear: financialYearLabel,
       signature: reportSignatureLines({ setup, firmSettings, signingPartner }),
       annexureLetter: setup?.caro_annexure_letter || 'A',
     }),
-    [caroResponses, applicableClauses, currentEngagement?.client_name, financialYearLabel, setup, firmSettings, signingPartner]
+    [toolRows, caro.report, caroResponses, applicableClauses, currentEngagement?.client_name, financialYearLabel, setup, firmSettings, signingPartner]
   );
 
   const resolvedMainPreviewHtml =
     mainPreviewDoc?.content_html?.trim() || (mainContent ? generatedMainPreviewHtml : '');
   const resolvedIfcPreviewHtml = ifcPreviewDoc?.content_html?.trim() || generatedIfcPreviewHtml;
-  const resolvedCaroPreviewHtml = caroPreviewDoc?.content_html?.trim() || generatedCaroPreviewHtml;
+  // The saved preview is the Questionnaire's.
+  const savedCaroPreviewHtml = caroFromTool ? '' : caroPreviewDoc?.content_html?.trim() || '';
+  const resolvedCaroPreviewHtml = savedCaroPreviewHtml || generatedCaroPreviewHtml;
 
   const includeIfc = Boolean(setup.ifc_applicable);
   const includeCaro = setup.caro_applicable_status !== 'not_applicable';
   const hasProfitOrLoss = Boolean(setup.company_profit_or_loss);
 
-  const completedResponses = applicableClauses.filter((row) => caroStatus(caroResponses[row.id]) === 'completed');
+  const caroTotal = toolRows ? toolRows.length : applicableClauses.length;
+  const caroDone = toolRows
+    ? toolRows.filter(caroToolRowDone).length
+    : applicableClauses.filter((row) => caroStatus(caroResponses[row.id]) === 'completed').length;
+  // Nothing with a CARO annexure is made while its answers are not known.
+  const caroProblem = !includeCaro ? ''
+    : caro.loading ? 'The CARO answers are still loading. Try again in a moment.'
+      : caro.error ? `The CARO answers could not be read. ${caro.error}`
+        : caroFromTool && caro.toolAnswered && !toolRows ? 'Open CARO > Reporting Tool once, then download.'
+          : '';
 
   const buildFullReportSections = () => {
     const sections = [resolvedMainPreviewHtml];
@@ -198,29 +225,37 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
       toast.error('PDF export is not available in this environment.');
       return;
     }
+    // The off-screen position is on a holder: jsPDF copies the container with its own style, and an off-screen copy
+    // came out as blank pages.
+    const holder = document.createElement('div');
+    holder.style.position = 'fixed';
+    holder.style.left = '-10000px';
+    holder.style.top = '0';
     const container = document.createElement('div');
-    container.style.position = 'fixed';
-    container.style.left = '-10000px';
-    container.style.top = '0';
     container.style.width = '595pt';
     // The PDF is drawn from this element: keep it light and dark-inked whatever theme is on screen.
     container.className = 'theme-paper';
     container.style.color = 'hsl(var(--foreground))';
-    container.innerHTML = `<style>${REPORT_PREVIEW_STYLES}</style>${html}`;
-    document.body.appendChild(container);
+    container.innerHTML = `<style>${REPORT_PREVIEW_STYLES}${PDF_STYLES}</style>${html}`;
+    holder.appendChild(container);
+    document.body.appendChild(holder);
     try {
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      const margin = 40;
+      const width = 515;
+      fitToPages(container, (doc.internal.pageSize.getHeight() - 2 * margin) * (container.scrollWidth / width));
       await doc.html(container, {
-        // jsPDF types this as options; the function is passed as before and jsPDF loads html2canvas itself.
-        html2canvas: html2canvas as unknown as Record<string, never>,
-        margin: [40, 40, 40, 40],
+        // A new object each time: jsPDF keeps the document's canvas in it. (It loads html2canvas itself.)
+        html2canvas: {},
+        // jsPDF cuts letters that pass the right margin by its own letter widths; the words are placed by `width`.
+        margin: [margin, margin / 2, margin, margin],
         autoPaging: 'text',
-        width: 515,
+        width,
         windowWidth: container.scrollWidth,
       });
       doc.save(filename);
     } finally {
-      document.body.removeChild(container);
+      document.body.removeChild(holder);
     }
   };
 
@@ -243,6 +278,10 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
     try {
       if (!hasProfitOrLoss) {
         toast.error('Choose Profit or Loss before exporting.');
+        return;
+      }
+      if (caroProblem) {
+        toast.error(caroProblem);
         return;
       }
       const sections = buildFullReportSections();
@@ -270,6 +309,10 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
     try {
       if (!includeCaro) {
         toast.error('CARO is not applicable for this engagement.');
+        return;
+      }
+      if (caroProblem) {
+        toast.error(caroProblem);
         return;
       }
       const html = resolvedCaroPreviewHtml;
@@ -906,6 +949,10 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
         toast.error('Choose Profit or Loss before exporting.');
         return;
       }
+      if (caroProblem) {
+        toast.error(caroProblem);
+        return;
+      }
       const sections = buildFullReportSections();
       if (!sections.length || !resolvedMainPreviewHtml.trim()) {
         toast.error('Main report preview is empty.');
@@ -1007,7 +1054,6 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
 
   const caroLetter = setup.caro_annexure_letter || 'A';
   const ifcLetter = setup.ifc_annexure_letter || 'B';
-  const caroPending = applicableClauses.length - completedResponses.length;
   const hasPartner = Boolean(signingPartner);
   const hasDateAndPlace = Boolean((setup as any).report_date && (setup as any).report_city);
   const hasUdin = Boolean((setup as any).udin);
@@ -1015,7 +1061,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
   const savedPreview = {
     main: Boolean(mainPreviewDoc?.content_html?.trim()),
     ifc: Boolean(ifcPreviewDoc?.content_html?.trim()),
-    caro: Boolean(caroPreviewDoc?.content_html?.trim()),
+    caro: Boolean(savedCaroPreviewHtml),
   };
   // The IFC report counts as written once a saved preview exists or any of its saved sections has text.
   const hasText = (value?: string | null) =>
@@ -1068,9 +1114,11 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
   if (includeCaro) {
     checks.push({
       key: 'caro',
-      ok: applicableClauses.length > 0 && caroPending === 0,
-      label: 'CARO 2020 rows',
-      detail: `${completedResponses.length} of ${applicableClauses.length} done`,
+      ok: !caroProblem && caroTotal > 0 && caroDone === caroTotal,
+      label: 'CARO rows',
+      detail: caroProblem || (caroFromTool && !caro.toolAnswered
+        ? 'Nothing answered yet in the Reporting Tool'
+        : `${caroDone} of ${caroTotal} done in the ${caroFromTool ? 'Reporting Tool' : 'Questionnaire'}`),
       href: '#/audit-report?tab=caro',
       linkText: 'Open CARO',
     });
@@ -1195,7 +1243,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
             <ul className="space-y-0.5 text-[13px] text-muted-foreground">
               <li>Main report{savedNote(savedPreview.main)}</li>
               {includeIfc && <li>IFC report, Annexure {ifcLetter}{savedNote(savedPreview.ifc)}</li>}
-              {includeCaro && <li>CARO 2020, Annexure {caroLetter}{savedNote(savedPreview.caro)}</li>}
+              {includeCaro && <li>CARO, Annexure {caroLetter}{savedNote(savedPreview.caro)}</li>}
             </ul>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" className="gap-2" onClick={generateFullAuditReportWord} disabled={generating}>
@@ -1225,7 +1273,7 @@ export function ReportExport({ engagementId, setup, evidenceReadOnly = false }: 
             </div>
             <div className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">CARO 2020 only</p>
+                <p className="text-sm font-medium text-foreground">CARO only</p>
                 <p className="text-[13px] text-muted-foreground">
                   {includeCaro ? (
                     <>Annexure {caroLetter}{savedNote(savedPreview.caro)}</>

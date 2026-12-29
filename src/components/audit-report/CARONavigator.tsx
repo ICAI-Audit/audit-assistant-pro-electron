@@ -201,7 +201,7 @@ function CaroReport({ engagementId, caroApplicableStatus, locked: finalised = fa
   const savePreviewRef = useRef(savePreviewText);
   savePreviewRef.current = savePreviewText;
   useEffect(() => auditReportUnsaved.register({
-    label: 'CARO 2020 preview',
+    label: 'CARO preview',
     isDirty: () => live.current.preview !== null && !sameHtml(live.current.preview, live.current.opened),
     save: async () => {
       const html = live.current.preview;
@@ -253,7 +253,7 @@ function CaroReport({ engagementId, caroApplicableStatus, locked: finalised = fa
   if (caroApplicableStatus === 'not_applicable') {
     return (
       <Panel className="p-5">
-        <EmptyState icon={FileText} title="CARO 2020 does not apply" text="Based on the setup, this engagement needs no CARO 2020 report." />
+        <EmptyState icon={FileText} title="CARO does not apply" text="Based on the setup, this engagement needs no CARO report." />
       </Panel>
     );
   }
@@ -298,7 +298,7 @@ function CaroReport({ engagementId, caroApplicableStatus, locked: finalised = fa
     return (
       <Panel className="min-h-0 flex-1 overflow-hidden">
         <PanelHeader
-          title="CARO 2020 Report Preview"
+          title="CARO Report Preview"
           subtitle={pending.length ? `${done} of ${rows.length} rows done` : 'All rows are done'}
           actions={
             <>
@@ -365,7 +365,7 @@ function CaroReport({ engagementId, caroApplicableStatus, locked: finalised = fa
             {done} <span className="font-medium text-muted-foreground">of {rows.length} rows done</span>
           </p>
           <div className="h-1.5 min-w-[40px] flex-1 overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border"
-            role="progressbar" aria-label="CARO 2020 progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressNow}>
+            role="progressbar" aria-label="CARO progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressNow}>
             <div className="h-full rounded-full bg-success transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${progressNow}%` }} />
           </div>
         </Panel>
@@ -380,7 +380,7 @@ function CaroReport({ engagementId, caroApplicableStatus, locked: finalised = fa
       </div>
       <Panel className="min-h-0 flex-1 overflow-hidden">
         <PanelHeader
-          title="CARO 2020"
+          title="CARO"
           subtitle={
             <span role="status">
               {saveText ?? <span className="font-semibold text-destructive">Not saved</span>}

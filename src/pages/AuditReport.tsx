@@ -7,7 +7,7 @@ import { registerScreenLeaveCheck, useEngagement } from '@/contexts/EngagementCo
 import { useAuth } from '@/contexts/AuthContext';
 import { AlertCircle, ClipboardCheck, Download, FileText, Lock } from 'lucide-react';
 import { AuditReportSetup } from '@/components/audit-report/AuditReportSetup';
-import { CARONavigator } from '@/components/audit-report/CARONavigator';
+import { CaroSection } from '@/components/audit-report/caro/CaroSection';
 import { MainReportEditor } from '@/components/audit-report/MainReportEditor';
 import { IFCReportEditor } from '@/components/audit-report/IFCReportEditor';
 import { ReportExport } from '@/components/audit-report/ReportExport';
@@ -286,7 +286,7 @@ export default function AuditReport() {
                 disabled={!setup?.setup_completed}
                 {...gatedBy(needsSetup)}
               >
-                CARO 2020
+                CARO
               </TabsTrigger>
               <TabsTrigger
                 value="ifc"
@@ -365,7 +365,7 @@ export default function AuditReport() {
 
             <TabsContent value="caro" className={fillContent}>
               {setup?.setup_completed ? (
-                <CARONavigator
+                <CaroSection
                   engagementId={currentEngagement.id}
                   caroApplicableStatus={setup.caro_applicable_status}
                   isStandalone={setup.is_standalone}

@@ -179,6 +179,8 @@ export const buildCaroPreviewHtml = ({
   signature = [],
   withOrderText = false,
   annexureLetter = 'A',
+  paragraph = '1',
+  intro = '',
 }: {
   responses: Record<string, CaroResponse>;
   rows: CaroRow[];
@@ -187,17 +189,22 @@ export const buildCaroPreviewHtml = ({
   signature?: string[];
   withOrderText?: boolean;
   annexureLetter?: string;
+  /** The paragraph of the main report that refers to this annexure. */
+  paragraph?: string;
+  /** The words before the first clause. */
+  intro?: string;
 }) => {
   const sections: string[] = [];
   sections.push(
     wrapParagraph(`Annexure - ${annexureLetter || 'A'} to the Auditors' Report`, 'title'),
     wrapParagraph(
-      "(Referred to in paragraph 1 under 'Report on Other Legal and Regulatory Requirements' section of our report of even date)",
+      `(Referred to in paragraph ${paragraph || '1'} under 'Report on Other Legal and Regulatory Requirements' section of our report of even date)`,
       'subtitle'
     )
   );
   const about = [clientName, financialYear ? `Year ended ${financialYear}` : ''].filter(Boolean).join(' | ');
   if (about) sections.push(wrapParagraph(about, 'subtitle'));
+  if (intro) sections.push(wrapParagraph(intro));
   sections.push(caroAnnexureBody(rows, responses, withOrderText));
   if (signature.length) sections.push(`<div class="signature">${wrapLines(signature)}</div>`);
 

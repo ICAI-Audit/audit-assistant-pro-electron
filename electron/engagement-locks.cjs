@@ -15,13 +15,13 @@ const FILE_TABLES = new Set([
   'materiality_risk_assessment', 'audit_report_setup', 'audit_report_main_content', 'audit_report_documents',
   'key_audit_matters', 'caro_clause_responses', 'trial_balance_lines', 'ifc_report_content', 'ifc_control_responses',
   'tax_audit_engagements', 'tax_audit_clause_responses', 'tax_audit_clause_evidence', 'tax_audit_acceptance_checks',
-  'caat_workspaces', 'caat_source_files', 'audit_programs_new', 'audit_program_sections', 'audit_program_boxes',
+  'caat_workspaces', 'caat_source_files', 'caro_tool_workspaces', 'audit_programs_new', 'audit_program_sections', 'audit_program_boxes',
   'audit_program_attachments',
 ]);
 
 const REPORT_TABLES = new Set([
   'audit_report_setup', 'audit_report_main_content', 'audit_report_documents', 'key_audit_matters',
-  'caro_clause_responses', 'ifc_report_content', 'ifc_control_responses',
+  'caro_clause_responses', 'caro_tool_workspaces', 'ifc_report_content', 'ifc_control_responses',
 ]);
 
 // Documents kept in audit_report_documents that are appointment or tax audit papers, not the audit report.

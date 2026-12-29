@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import { addSheet, type Row } from './sheets';
 import { checklistRows, misstatementRows } from './completionRows';
+import { caroToolSheetRows, parseCaroToolState } from '@/lib/caroTool';
 
 export interface AuditFileSection {
   id: string;
@@ -180,6 +181,8 @@ export async function buildAuditFile(request: AuditFileRequest, source: AuditFil
       sheet('Main report', await of('audit_report_main_content'));
       sheet('Key audit matters', await of('key_audit_matters'));
       sheet('CARO responses', await of('caro_clause_responses'));
+      // In words, clause by clause; a workspace without its finished text goes in as it is stored.
+      sheet('CARO Reporting Tool', (await of('caro_tool_workspaces')).flatMap((row) => caroToolSheetRows(parseCaroToolState(row.state)) ?? [row]));
       sheet('IFC controls', await of('ifc_control_responses'));
       sheet('IFC report', await of('ifc_report_content'));
       documentSheet('Report documents', await documents((name) => !APPOINTMENT_DOCUMENTS.includes(name) && !TAX_DOCUMENTS.includes(name)));

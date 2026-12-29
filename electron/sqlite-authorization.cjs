@@ -32,6 +32,7 @@ const ENGAGEMENT_TABLES = new Set([
   'tax_audit_clause_evidence',
   'tax_audit_acceptance_checks',
   'caat_workspaces',
+  'caro_tool_workspaces',
   'caat_source_files',
   'engagement_records',
   'evidence_file_links',

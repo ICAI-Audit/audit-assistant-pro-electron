@@ -494,7 +494,7 @@ function resolveCaroClause(db, id) {
   if (!row) return null;
   // Main's rule (engagement-locks.cjs isFinalisedReport): the setup row is locked, or its status is finalized/locked.
   // Step 15: the Audit Report screen opens the tab ?tab= names (batch B), so a CARO place opens its CARO tab.
-  return { engagementId: row.engagement_id, label: `CARO 2020 · Clause ${row.clause_id}`, route: '/audit-report?tab=caro',
+  return { engagementId: row.engagement_id, label: `CARO · Clause ${row.clause_id}`, route: '/audit-report?tab=caro',
     locked: engagementLocks.isFinalisedReport(db, row.engagement_id) };
 }
 

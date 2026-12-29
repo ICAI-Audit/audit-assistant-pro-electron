@@ -527,7 +527,7 @@ export function EngagementLetterGeneratorUI({ engagementId }: EngagementLetterGe
                           id="caro"
                         />
                         <Label htmlFor="caro" className="font-normal cursor-pointer">
-                          CARO 2020 applicable
+                          CARO applicable
                         </Label>
                       </div>
                     </div>

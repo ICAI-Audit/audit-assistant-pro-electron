@@ -927,7 +927,7 @@ export function MainReportEditor({
                       }
                     />
                     <SettingRow
-                      title={rowTitle('CARO 2020 report', configDisabled)}
+                      title={rowTitle('CARO report', configDisabled)}
                       description="Decided in Setup from the company type and figures."
                       reason={
                         (rowReason() || setup.caro_applicable_status === 'not_applicable') && (

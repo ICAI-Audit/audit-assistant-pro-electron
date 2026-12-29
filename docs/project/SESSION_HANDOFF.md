@@ -1,5 +1,13 @@
 # Latest session handoff
 
+## CARO Reporting Tool (29 December 2026)
+
+- **Branch and source:** `03122026ankj`, based on `9316228` (`origin/main` at the time). Committed and pushed for a pull request to `main`; not merged. A local `package-lock.json` change from before this work is left out.
+- **Changed paths:** `public/caro/` (new), `src/components/audit-report/caro/CaroSection.tsx` and `CaroReportingTool.tsx` (new), `src/lib/caroTool.ts` and its test (new), `src/hooks/useCaroSource.ts` (new; which answers Export uses), `src/components/audit-report/ReportExport.tsx`, `src/utils/auditReportPreviewHtml.ts`, `src/utils/pdfPages.ts` (new; page layout for report PDFs), "CARO 2020" to "CARO" labels in the audit report, appointment, engagement letter, admin and evidence-link files, `scripts/test-caro-tool-ui.cjs` (new), `src/pages/AuditReport.tsx`, `src/lib/auditFile/buildAuditFile.ts`, `sqlite/schema/04_audit_report_tables.sql`, `electron/sqlite-authorization.cjs`, `electron/engagement-locks.cjs`, `electron/db-migrations.cjs` (user-reference list only, no numbered migration), `package.json` (test script).
+- **Checks:** typecheck, scoped lint, production build and `test:db-migrations` (6/6) passed; the CARO tool UI check on an isolated profile passed 35/35, including the Word pack, several PDFs in one session and a long CARO PDF checked word by word; `scripts/test-evidence-links.cjs` passed 135/135. Unit suite: the only remaining failures are three `node:test` files that Vitest reports as "No test suite found", as before the change; PDF Tools tests that timed out under parallel load passed when run alone (136/136).
+- **Not checked:** the Save and print windows by hand, the installed package, and owner UAT.
+- **First next step:** owner tries the Reporting Tool and the exported Word pack on a real assignment.
+
 ## T-146/T-149 publication to main (8 December 2026)
 
 - **Request and source:** the owner requested pushing all current changes to `main`. Starting source was `4c67126`; fetched `origin/main` had no divergence. Commit `6717071` (`fix: reuse client and firm signatory masters`) was pushed to `origin/main`.
