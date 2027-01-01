@@ -1104,7 +1104,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                           checked={caroApplicable}
                           onCheckedChange={(v) => setCaroApplicable(!!v)}
                         />
-                        <Label className="font-normal">CARO (Auditor's Report on CARO 2020) Applicable</Label>
+                        <Label className="font-normal">CARO Applicable</Label>
                       </div>
                     </div>
                   </div>
@@ -1231,7 +1231,7 @@ export function LettersPage({ engagementId }: LettersPageProps) {
                       <h5 className="font-semibold text-sm text-muted-foreground">Reporting</h5>
                       <div className="space-y-1 text-sm">
                         {ifcApplicable && <p>✓ IFC Reporting</p>}
-                        {caroApplicable && <p>✓ CARO 2020</p>}
+                        {caroApplicable && <p>✓ CARO</p>}
                         {!ifcApplicable && !caroApplicable && (
                           <p className="text-muted-foreground">Standard statutory audit</p>
                         )}

@@ -38,7 +38,7 @@ export interface CaroDefault {
 export const EMPTY_CARO_DEFAULT: CaroDefault = { usual: null, yes: '', no: '', na: '' };
 export type CaroDefaults = Record<string, CaroDefault>;
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 export const isHtml = (text: string) => /<(p|ul|ol|table|h[1-6]|div|br)\b/i.test(text);

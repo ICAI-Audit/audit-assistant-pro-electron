@@ -1,4 +1,4 @@
-/** Shared pieces of the three report previews (Main report, CARO 2020, IFC). On-screen only: nothing here reaches Word or PDF. */
+/** Shared pieces of the three report previews (Main report, CARO, IFC). On-screen only: nothing here reaches Word or PDF. */
 
 /** Class for the scrolling pane that holds a preview sheet. */
 export const DESK_CLASS = 'report-desk';

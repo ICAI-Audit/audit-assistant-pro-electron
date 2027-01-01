@@ -8,6 +8,7 @@ import { ReportExport } from './ReportExport';
 
 vi.mock('@/hooks/useCAROClauseResponses', () => ({ useCAROClauseResponses: () => ({ responses: [] }) }));
 vi.mock('@/hooks/useCAROClauseLibrary', () => ({ useCAROClauseLibrary: () => ({ clauses: [] }) }));
+vi.mock('@/hooks/useCaroSource', () => ({ useCaroSource: () => ({ loading: false, error: '', source: 'questionnaire', toolAnswered: false, questionnaireStarted: false, report: null }) }));
 vi.mock('@/hooks/useFirmSettings', () => ({ useFirmSettings: () => ({ firmSettings: { firm_name: 'Synthetic & Co', address: 'Synthetic Road' } }) }));
 vi.mock('@/hooks/usePartners', () => ({ usePartners: () => ({ getPartnerById: () => null }) }));
 vi.mock('@/hooks/useKeyAuditMatters', () => ({ useKeyAuditMatters: () => ({ kams: [] }) }));

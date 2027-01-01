@@ -212,6 +212,20 @@ CREATE TABLE IF NOT EXISTS caro_clause_responses (
 CREATE INDEX IF NOT EXISTS idx_caro_clause_responses_engagement_id ON caro_clause_responses(engagement_id);
 CREATE INDEX IF NOT EXISTS idx_caro_clause_responses_clause_id ON caro_clause_responses(clause_id);
 
+-- CARO Reporting Tool (public/caro/caro-tool.html): one row per engagement with the tool's answers, blanks, tables and
+-- notes as JSON. Separate from caro_clause_responses, which holds the questionnaire the audit report is built from.
+CREATE TABLE IF NOT EXISTS caro_tool_workspaces (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    engagement_id TEXT NOT NULL UNIQUE,
+    state TEXT NOT NULL DEFAULT '{}', -- JSON object
+    state_version INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT,
+    updated_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (engagement_id) REFERENCES engagements(id) ON DELETE CASCADE
+);
+
 -- CARO Standard Answers
 CREATE TABLE IF NOT EXISTS caro_standard_answers (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
@@ -294,6 +308,12 @@ CREATE TRIGGER IF NOT EXISTS key_audit_matters_remove_evidence_links
 AFTER DELETE ON key_audit_matters
 BEGIN
     DELETE FROM evidence_file_links WHERE place_kind = 'key-audit-matter' AND place_id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS update_caro_tool_workspaces_timestamp
+AFTER UPDATE ON caro_tool_workspaces
+BEGIN
+    UPDATE caro_tool_workspaces SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS update_caro_standard_answers_timestamp

@@ -1,4 +1,4 @@
-const PREFIX = { pack: 'Audit_Report', main: 'Main_Report', caro: 'CARO_2020' } as const;
+const PREFIX = { pack: 'Audit_Report', main: 'Main_Report', caro: 'CARO' } as const;
 
 export function reportFileName(
   kind: 'pack' | 'main' | 'caro',

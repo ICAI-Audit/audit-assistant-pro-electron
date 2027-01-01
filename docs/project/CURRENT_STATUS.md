@@ -1,5 +1,14 @@
 # Current status
 
+## CARO Reporting Tool in the CARO tab (29 December 2026)
+
+- Owner request, no task ID assigned; feature F-018. Audit Report > CARO (renamed from "CARO 2020" on the owner's word, on screen and in file names; legal wording keeps the Order's name) now has two views: **Reporting Tool** (opens first) and **Questionnaire**. The Reporting Tool is the owner's "CARO 2020 Reporting Tool V4" embedded from `public/caro/caro-tool.html` with one added line that loads `caro-bridge.js`.
+- Company, year end, standalone/consolidated, firm, signing partner, UDIN, place and date come from the assignment, setup and firm settings; blank ones stay editable. Work is saved per engagement in the new table `caro_tool_workspaces`, under the engagement access rules and both locks (closed assignment, finalised report), and is in the audit file export. Custom wordings stay in localStorage, per VERA user.
+- The two views keep separate answers. By owner decision of 29 December 2026 the Export tab (checklist, report pack, CARO PDF) uses the Reporting Tool. An assignment answered only in the Questionnaire keeps using the Questionnaire until a clause is answered in the tool; both screens say which is used. Unanswered clauses and unfilled blanks are marked in the export.
+- Report PDFs (main report, CARO, full pack) were already coming out blank before this work; found while checking the CARO PDF and fixed in `ReportExport.tsx` and the new `src/utils/pdfPages.ts`: off-screen position copied by jsPDF, one document's canvas reused for the next PDF, text height measured wrongly, words shifted out of table cells after a page end, and last letters cut at the right margin. Each part of the pack now starts on a new page and long tables repeat their heading.
+- Sample wordings have not been professionally reviewed.
+- Validation is in the [handoff](SESSION_HANDOFF.md#caro-reporting-tool-29-december-2026). Owner UAT pending.
+
 ## Client-master directors in FSR signing authorities (T-149, 8 December 2026)
 
 - The FSR **Add signatory** form previously opened as an empty form and hid the client-register choices, even though the Manage view had a separate “From the client's register” list. It now offers current directors, KMP, partners and authorised signatories from Client > Ownership & Management; selecting one prefills the name, designation and identifier. Ended records are excluded, manual entry remains available, and load errors can be retried.

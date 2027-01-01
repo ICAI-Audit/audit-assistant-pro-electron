@@ -16,13 +16,13 @@ export async function buildCaroDefaultsWorkbook(saved: CaroDefaults = {}): Promi
   const guide = wb.addWorksheet('How to Fill');
   guide.columns = [{ width: 110 }];
   [
-    'CARO 2020: my default answers',
+    'CARO: my default answers',
     '1. Open the sheet "CARO answers". Fill only the yellow cells.',
     '2. My usual answer: choose Yes, No or NA from the list. Leave it blank if it changes from client to client.',
     '3. Remark if Yes / No / NA: write the words you normally use. In VERA, clicking that answer fills them in an empty remark.',
     '4. Press Alt+Enter inside a cell for a new line. A blank line starts a new paragraph.',
     '5. Do not change the Clause column: VERA uses it to match the rows.',
-    '6. Save the file. In VERA open CARO 2020 > My defaults, choose "For me" or "For this auditee", and upload it.',
+    '6. Save the file. In VERA open Audit Report > CARO > Questionnaire > My defaults, choose "For me" or "For this auditee", and upload it.',
     'Blank cells do not remove anything already saved. VERA does not supply any answer; every answer is yours.',
   ].forEach((text, i) => {
     const cell = guide.getCell(i + 1, 1);

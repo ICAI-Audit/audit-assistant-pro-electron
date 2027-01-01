@@ -114,7 +114,7 @@ The general query channel allows:
 | Evidence Vault | (home of the files: "Used in" with "Remove from here", delete, open, upload, "Edit details") | Built, reviewed, user-tested twice; "Edit details" added in T-143, user-tested. |
 | Tax Audit: Form 3CD and Form No. 26 | `tax-clause` | Built, reviewed, user-tested twice. |
 | Tax Audit: signed Form 3CA | `form-3ca-doc` | Built, reviewed, user-tested. |
-| Audit Report: CARO 2020 | `caro-clause` | Built, reviewed, user-tested twice. "Used in" opens the CARO tab. |
+| Audit Report: CARO | `caro-clause` | Built, reviewed, user-tested twice. "Used in" opens the CARO tab. |
 | Appointment & Engagement tabs | `appointment-doc` | Built, reviewed, user-tested twice. |
 | Engagement letter (the signed letter) | `engagement-letter` | Built, reviewed, user-tested. |
 | Review Notes | `review-note` | Built, reviewed, user-tested. |

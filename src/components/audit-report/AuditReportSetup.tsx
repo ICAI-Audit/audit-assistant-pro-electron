@@ -48,7 +48,7 @@ const STEPS = [
 const NO_SPINNER =
   '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
-/** Short answer for the facts strip, whose label already says "CARO 2020". Same status values as the result line. */
+/** Short answer for the facts strip, whose label already says "CARO". Same status values as the result line. */
 const CARO_CHIP_TEXT: Record<string, string> = {
   applicable: 'Applies',
   not_applicable: 'Does not apply',
@@ -419,15 +419,15 @@ export function AuditReportSetup({
     const status = calculateCAROApplicability();
     switch (status) {
       case 'applicable':
-        return { text: 'CARO 2020 applies.', tone: 'info' };
+        return { text: 'CARO applies.', tone: 'info' };
       case 'not_applicable':
-        return { text: 'CARO 2020 does not apply.', tone: 'neutral' };
+        return { text: 'CARO does not apply.', tone: 'neutral' };
       case 'cfs_only_xxi':
-        return { text: 'CARO 2020 applies to clause 3(xxi) only.', tone: 'info' };
+        return { text: 'CARO applies to clause 3(xxi) only.', tone: 'info' };
       case 'pending':
-        return { text: 'CARO 2020 is not decided yet.', tone: 'neutral' };
+        return { text: 'CARO is not decided yet.', tone: 'neutral' };
       default:
-        return { text: 'CARO 2020 is not decided yet.', tone: 'neutral' };
+        return { text: 'CARO is not decided yet.', tone: 'neutral' };
     }
   };
 
@@ -479,9 +479,9 @@ export function AuditReportSetup({
   ];
 
   const privateReason = isPublicCompanyType
-    ? 'Not needed: a public company is always covered by CARO 2020.'
+    ? 'Not needed: a public company is always covered by CARO.'
     : isCaroExcludedType
-      ? 'Not needed: CARO 2020 does not apply to this type of company.'
+      ? 'Not needed: CARO does not apply to this type of company.'
       : null;
 
   return (
@@ -624,7 +624,7 @@ export function AuditReportSetup({
         <>
           <PanelBody className="space-y-4">
             <Callout className="max-w-3xl">
-              CARO 2020 does not apply to banking companies, insurance companies, Section 8 companies,
+              CARO does not apply to banking companies, insurance companies, Section 8 companies,
               one person companies and small companies.
             </Callout>
 
@@ -743,7 +743,7 @@ export function AuditReportSetup({
 
             {!formData.is_standalone && (
               <Callout tone="warning" className="max-w-3xl">
-                For consolidated financial statements, CARO 2020 does not apply except for clause 3(xxi),
+                For consolidated financial statements, CARO does not apply except for clause 3(xxi),
                 which requires reporting on qualifications or adverse remarks in component CARO reports.
               </Callout>
             )}
@@ -791,7 +791,7 @@ export function AuditReportSetup({
                 <Fact label="Accounting framework">
                   {formData.accounting_framework === 'AS' ? 'Accounting Standards (AS)' : formData.accounting_framework}
                 </Fact>
-                <Fact label="CARO 2020">
+                <Fact label="CARO">
                   <Chip tone={applicability.tone}>
                     {CARO_CHIP_TEXT[calculateCAROApplicability()] ?? CARO_CHIP_TEXT.pending}
                   </Chip>

@@ -1425,11 +1425,11 @@ test('CARO: a row links Vault files of its assignment; label, module and route a
   assert.deepEqual(listed.links.map((l) => [l.fileId, l.name, l.canRemove, l.missing]).sort(),
     [['f1', 'fixed asset register.xlsx', true, false], ['f2', 'title deeds.pdf', true, false]]);
   assert.deepEqual(service.usageOf(db, staff, { fileId: 'f1' }).uses,
-    [{ kind: 'caro-clause', id: 'cr1', module: 'Audit Report', label: 'CARO 2020 · Clause 3(i)(a)(A)', route: '/audit-report?tab=caro', locked: false }]);
+    [{ kind: 'caro-clause', id: 'cr1', module: 'Audit Report', label: 'CARO · Clause 3(i)(a)(A)', route: '/audit-report?tab=caro', locked: false }]);
   // A row of another clause is another place.
   service.add(db, staff, { place: caro('cr2'), fileIds: ['f1'] });
   assert.deepEqual(service.usageOf(db, staff, { fileId: 'f1' }).uses.map((u) => u.label),
-    ['CARO 2020 · Clause 3(i)(a)(A)', 'CARO 2020 · Clause 3(xxi)']);
+    ['CARO · Clause 3(i)(a)(A)', 'CARO · Clause 3(xxi)']);
   assert.deepEqual(service.remove(db, staff, { place: caro('cr2'), fileId: 'f1' }), { ok: true, removed: true });
   assert.equal(service.list(db, staff, { place: caro('cr2') }).links.length, 0);
   assert.equal(service.list(db, staff, { place: caro('cr1') }).links.length, 2, 'the other row keeps its files');

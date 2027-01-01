@@ -115,7 +115,7 @@ describe('audit file export', () => {
     const uses = async (engagementId: string) => (engagementId === 'e1'
       ? {
         f1: [
-          { kind: 'caro-clause', id: 'cr1', module: 'Audit Report', label: 'CARO 2020 · Clause 3(i)(a)(A)' },
+          { kind: 'caro-clause', id: 'cr1', module: 'Audit Report', label: 'CARO · Clause 3(i)(a)(A)' },
           { kind: 'tax-clause', id: 'r21', module: 'Tax Audit', label: 'Clause 21' },
           { kind: 'some-new-kind', id: 'x1', module: 'Misstatements', label: 'Cut-off error' },
         ],
@@ -124,7 +124,7 @@ describe('audit file export', () => {
       }
       : {});
     expect(await placesOf({ ...source, uses })).toEqual([
-      ['Bank confirmation', 'Audit Report', 'CARO 2020 · Clause 3(i)(a)(A)'],
+      ['Bank confirmation', 'Audit Report', 'CARO · Clause 3(i)(a)(A)'],
       ['Bank confirmation', 'Tax Audit', 'Clause 21'],
       ['Bank confirmation', 'Misstatements', 'Cut-off error'],
       ['Missing.xlsx', 'Audit Execution', 'Trade receivables · Test of details'],

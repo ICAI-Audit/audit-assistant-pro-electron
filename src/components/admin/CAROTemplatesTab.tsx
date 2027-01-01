@@ -184,7 +184,7 @@ export const CAROTemplatesTab: React.FC = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>CARO 2020 Standard Answers</CardTitle>
+        <CardTitle>CARO Standard Answers</CardTitle>
         <CardDescription>
           Standard wordings for each CARO clause. They are saved, but the CARO report does not use them yet.
         </CardDescription>

@@ -45,7 +45,7 @@ export function CaroDefaultsDialog({ open, onOpenChange, defaults, clientName, h
     const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = filled ? 'CARO_2020_My_Answers.xlsx' : 'CARO_2020_Answers_Template.xlsx';
+    a.download = filled ? 'CARO_My_Answers.xlsx' : 'CARO_Answers_Template.xlsx';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, 'The file could not be prepared.');

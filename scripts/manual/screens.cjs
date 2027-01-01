@@ -168,7 +168,7 @@ module.exports = [
     id: '15-audit-report', module: 'Audit Report', title: 'Audit Report', route: '/audit-report',
     intro: 'Set up and draft the audit report, CARO and the internal financial controls report.',
     callouts: [
-      c({ text: 'Setup', exact: true }, 'Tabs', 'Setup, Main Report, CARO 2020, IFC Report and Export are the stages in order.', 'Follows the order you work in.', 'Move left to right.'),
+      c({ text: 'Setup', exact: true }, 'Tabs', 'Setup, Main Report, CARO, IFC Report and Export are the stages in order.', 'Follows the order you work in.', 'Move left to right.'),
       c({ text: 'Company Type', exact: false }, 'Company Type', 'Choose the type of company.', 'Decides which report wording applies.', 'First.'),
       c({ text: 'Standalone Financial Statements', exact: false }, 'Financial statements type', 'Standalone or consolidated.', 'Changes the report wording.', 'Choose the one you audit.'),
       c({ text: 'Next Step', exact: false }, 'Next Step', 'Saves and moves to the next stage.', 'Walks you through the set-up.', 'When the page is complete.'),
